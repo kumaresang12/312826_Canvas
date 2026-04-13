@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy import update
 from sqlmodel import Session, desc, select
 
-from app.api.exceptions import DatabaseError
+from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Tenant, JourneyChatSession
@@ -22,7 +22,10 @@ from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
+    prune_latest_project_context_replay,
     log_conversation_message,
+    reorder_user_document_then_chat_message,
+    should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
     create_tenant,
@@ -38,11 +41,15 @@ from app.helpers.response_formatter import (
     extract_standalone_json_fences,
     stream_formatted_response,
     transform_json_to_mcp_ui,
+    format_response_for_ui_renderer,
+    transform_tool_results_and_hitl_request_to_mcp_ui,
 )
 from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
+from fastapi import APIRouter, HTTPException, Request
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +75,32 @@ def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
             result = session.exec(statement).first()
             return result is None
     except Exception as e:
-        logger.debug("Error checking if first message: %s", e)
+        logger.info("Error checking if first message: %s", e)
+        return False
+
+
+def _chat_session_has_project_id(chat_id: UUID, tenant_id: str) -> bool:
+    """Return True when the chat session exists and has a non-null project_id."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ChatSession.project_id)
+                .where(
+                    ChatSession.chat_id == chat_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted.is_(False),
+                )
+                .limit(1)
+            )
+            project_id = session.exec(statement).first()
+            return project_id is not None
+    except Exception:
+        logger.info(
+            "Could not determine project association for chat=%s tenant=%s",
+            chat_id,
+            tenant_id,
+            exc_info=True,
+        )
         return False
 
 
@@ -162,12 +194,14 @@ async def _invoke_chat_summary_trigger(
     tenant_id: str,
     user_id: str,
     trigger_key: str,
+    access_token: str | None,
 ) -> None:
     try:
         await invoke_cumulative_summary_tool(
             chat_id=str(chat_id),
             tenant_id=tenant_id,
             user_id=user_id,
+            access_token=access_token,
         )
         logger.info(
             "Triggered cumulative chat summary for chat=%s tenant=%s trigger=%s",
@@ -188,6 +222,9 @@ def _record_summary_trigger_for_sse_event(
     sse_event: str,
     stream_state: dict[str, Any],
 ) -> None:
+    if not bool(stream_state.get("summary_trigger_detection_enabled")):
+        return
+
     metadata = _extract_system_generated_metadata_from_sse_event(sse_event)
     trigger_key = resolve_chat_summary_trigger(metadata)
     if not trigger_key:
@@ -208,6 +245,9 @@ def _schedule_deferred_summary_triggers(
     stream_state: dict[str, Any],
     stream_context: dict[str, Any],
 ) -> None:
+    if not bool(stream_state.get("summary_trigger_detection_enabled")):
+        return
+
     pending_keys = stream_state.get("summary_pending_trigger_keys")
     if not isinstance(pending_keys, set) or not pending_keys:
         return
@@ -220,8 +260,9 @@ def _schedule_deferred_summary_triggers(
     chat_id = stream_context.get("chat_id")
     tenant_id = stream_context.get("tenant_id")
     user_id = stream_context.get("user_id")
+    access_token = stream_context.get("access_token")
     if not isinstance(chat_id, UUID) or not isinstance(tenant_id, str) or not isinstance(user_id, str):
-        logger.debug(
+        logger.info(
             "Skipping summary trigger due to missing context: chat_id=%s tenant_id=%s user_id=%s",
             chat_id,
             tenant_id,
@@ -229,19 +270,23 @@ def _schedule_deferred_summary_triggers(
         )
         return
 
-    for trigger_key in sorted(pending_keys):
-        if trigger_key in triggered_keys:
-            continue
+    pending_keys_sorted = sorted(pending_keys)
+    if not pending_keys_sorted:
+        return
 
+    for trigger_key in pending_keys_sorted:
         triggered_keys.add(trigger_key)
-        asyncio.create_task(
-            _invoke_chat_summary_trigger(
-                chat_id=chat_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                trigger_key=trigger_key,
-            )
+
+    batched_trigger_key = f"batched:{len(pending_keys_sorted)}:{pending_keys_sorted[0]}"
+    asyncio.create_task(
+        _invoke_chat_summary_trigger(
+            chat_id=chat_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            trigger_key=batched_trigger_key,
+            access_token=access_token if isinstance(access_token, str) else None,
         )
+    )
     pending_keys.clear()
 
 
@@ -285,6 +330,9 @@ def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any
 def _should_bypass_post_format_buffer(event_name: str) -> bool:
     """Return True for events that should always be yielded immediately."""
     name_lc = str(event_name or "").strip().lower()
+    # Always bypass HITL requests so we can synthesize and emit MCP UI immediately
+    if name_lc == "hitl_request":
+        return True
     if name_lc == "journey_run_started":
         return True
     if name_lc == "journey_run_completed":
@@ -360,7 +408,7 @@ def _filter_deferred_sse_events(sse_events: list[str], defer_content: bool) -> l
             filtered.append(sse_event)
             continue
 
-        event_name = str(payload.get("type") or "").strip().lower()
+        event_name = str((payload or {}).get("type") or "").strip().lower()
         if event_name in {"content", "stream_end"}:
             continue
         filtered.append(sse_event)
@@ -450,6 +498,124 @@ async def _iter_formatted_chat_chunks(formatter_input: str):
     async for chunk in stream_formatted_response(formatter_input):
         if chunk:
             yield chunk
+
+
+async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
+    """Async generator: for a given SSE event string, if it's a HITL_request
+    attempt to build an MCP UI via the LLM and emit it (mcp-ui) before
+    yielding the original event.
+    """
+    payload = _parse_sse_payload(event_str)
+
+    # detect shapes
+    is_hitl = False
+    is_tool_result = False
+    if isinstance(payload, dict):
+        t = str(payload.get("type") or "").strip().lower()
+        en = str(payload.get("eventName") or "").strip()
+        if t == "hitl_request" or en.lower() == "hitl_request":
+            is_hitl = True
+        if t == "event" and en.lower() == "tool_result":
+            is_tool_result = True
+    logger.info("[_emit_event_with_mcp_ui] detected event type=%s eventName=%s is_hitl=%s is_tool_result=%s", str(payload.get("type") or ""), str(payload.get("eventName") or ""), is_hitl, is_tool_result)
+
+    async def _call_transform_and_emit(blocks: list):
+        try:
+            logger.info("MCP transform: calling LLM with %d blocks", len(blocks))
+            try:
+                mcp_src = json.dumps({"blocks": blocks}, ensure_ascii=False)
+                _trunc_in = mcp_src
+            except Exception:
+                mcp_src = None
+                _trunc_in = str(blocks)
+            logger.info("MCP transform input (truncated): %s", (_trunc_in[:1000] + '...') if len(_trunc_in) > 1000 else _trunc_in)
+            _mcp_emit, _mcp_ui = await transform_tool_results_and_hitl_request_to_mcp_ui(blocks)
+            logger.info("MCP transform result emit=%s", bool(_mcp_emit))
+            if _mcp_ui:
+                logger.info("MCP transform output (truncated): %s", (_mcp_ui[:1000] + '...') if len(_mcp_ui) > 1000 else _mcp_ui)
+            if _mcp_emit and _mcp_ui:
+                try:
+                    ui_obj = json.loads(_mcp_ui)
+                    req_id = None
+                    for b in blocks:
+                        if isinstance(b, dict) and b.get("request_id"):
+                            req_id = b.get("request_id")
+                            break
+                    if req_id and isinstance(ui_obj, dict):
+                        ui_obj["request_id"] = req_id
+                        _mcp_ui = json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
+                except Exception:
+                    logger.info("Failed to inject request_id into mcp_ui; leaving as-is")
+                try:
+                    stream_state["mcp_ui_content"] = _mcp_ui
+                except Exception:
+                    logger.exception("Failed to store mcp_ui_content in stream_state")
+                out = "data: " + json.dumps({"type": "mcp-ui", "content": _mcp_ui}) + "\n\n"
+                logger.info("Emitting mcp-ui SSE for request_id=%s", (stream_state.get("mcp_ui_content") and json.loads(stream_state.get("mcp_ui_content", "{}")).get("request_id")) if isinstance(stream_state.get("mcp_ui_content"), str) else None)
+                logger.info("Emitting mcp-ui SSE (truncated content): %s", (_mcp_ui[:500] + '...') if len(_mcp_ui) > 500 else _mcp_ui)
+                yield out
+            else:
+                # Fallback: try deterministic formatter to build a basic MCP UI
+                try:
+                    fallback_ui = format_response_for_ui_renderer(mcp_src if mcp_src is not None else json.dumps({"blocks": blocks}, ensure_ascii=False))
+                    if isinstance(fallback_ui, dict) and fallback_ui:
+                        _mcp_ui = json.dumps(fallback_ui, ensure_ascii=False, separators=(",", ":"))
+                        try:
+                            stream_state["mcp_ui_content"] = _mcp_ui
+                        except Exception:
+                            logger.exception("Failed to store fallback mcp_ui_content in stream_state")
+                        out = "data: " + json.dumps({"type": "mcp-ui", "content": _mcp_ui}) + "\n\n"
+                        logger.info("Emitting fallback mcp-ui SSE for request_id=%s", (json.loads(_mcp_ui).get("request_id") if isinstance(_mcp_ui, str) else None))
+                        logger.info("Emitting fallback mcp-ui SSE (truncated): %s", (_mcp_ui[:500] + '...') if len(_mcp_ui) > 500 else _mcp_ui)
+                        yield out
+                except Exception:
+                    logger.exception("Fallback MCP UI formatter failed")
+        except Exception:
+            logger.exception("MCP UI transform LLM call failed")
+
+    # If this event is a tool_result, produce an MCP UI from the tool output
+    # Do not call the LLM on standalone tool_result events; they are buffered
+    # by the stream handlers and will be used when a subsequent HITL_request
+    # arrives. Keep a debug log for visibility.
+    if is_tool_result:
+        try:
+            logger.info("[_emit_event_with_mcp_ui] standalone tool_result payload (truncated): %s", (json.dumps(payload)[:1000] + '...') if isinstance(payload, dict) and len(json.dumps(payload)) > 1000 else str(payload))
+        except Exception:
+            logger.exception("Failed to log standalone tool_result payload")
+        logger.debug("Received standalone tool_result; buffered for future HITL transform")
+
+    # If HITL, combine recent tool_results + hitl payload and call transform
+    if is_hitl:
+        try:
+            recent = stream_state.get("recent_tool_results") if isinstance(stream_state.get("recent_tool_results"), list) else []
+            logger.info("[_emit_event_with_mcp_ui] HITL received; recent_tool_results=%d recent_system_events=%d", len(recent), len(stream_state.get("recent_system_events") or []))
+            try:
+                logger.info("[_emit_event_with_mcp_ui] HITL payload (truncated): %s", (json.dumps(payload)[:1000] + '...') if isinstance(payload, dict) and len(json.dumps(payload)) > 1000 else str(payload))
+            except Exception:
+                logger.exception("Failed to log HITL payload")
+            blocks = [dict(b) for b in recent]
+            # include recent system/content events for context when available
+            try:
+                recent_sys = stream_state.get("recent_system_events") if isinstance(stream_state.get("recent_system_events"), list) else []
+                for s in recent_sys:
+                    try:
+                        blocks.append({"type": "stream_context", "event": dict(s)})
+                    except Exception:
+                        blocks.append({"type": "stream_context", "event": s})
+            except Exception:
+                logger.exception("Failed to include recent system events in MCP transform blocks")
+        except Exception:
+            blocks = []
+        try:
+            blocks.append(payload)
+        except Exception:
+            blocks.append({"hitl": payload})
+
+        async for evt in _call_transform_and_emit(blocks):
+            yield evt
+
+    # Always yield the original event afterwards
+    yield event_str
 
 
 def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None:
@@ -599,7 +765,7 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
                     if not status_val:
                         step_row["status"] = "completed"
         except Exception:
-            logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
+            logger.info("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
     return {
         "journey_ids": unique_journey_ids,
@@ -765,11 +931,13 @@ def create_chat_session(
     status: str = "Active",
     memory_id: str | None = None,
     project_id: str | UUID | None = None,
+    journey_ids: list[str | UUID] | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
-    Inserts:
-      chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+        Inserts:
+            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+        Optionally links the chat session to journey_ids when provided.
     """
     # Ensure tenant exists, create if necessary
     if not tenant_exists(tenant_id):
@@ -785,6 +953,52 @@ def create_chat_session(
             else:
                 resolved_project_id = UUID(project_id)
 
+            resolved_journey_ids: list[UUID] = []
+            if journey_ids:
+                if resolved_project_id is None:
+                    raise ValidationError(
+                        message="project_id is required when journey_ids are provided",
+                    )
+                for journey_id in journey_ids:
+                    if isinstance(journey_id, UUID):
+                        resolved_journey_ids.append(journey_id)
+                    else:
+                        resolved_journey_ids.append(UUID(str(journey_id)))
+                resolved_journey_ids = list(dict.fromkeys(resolved_journey_ids))
+
+                journeys = session.exec(
+                    select(Journey).where(
+                        Journey.journey_id.in_(resolved_journey_ids),
+                        Journey.tenant_id == tenant_id,
+                    )
+                ).all()
+                journey_by_id = {journey.journey_id: journey for journey in journeys}
+
+                missing_journey_ids = [
+                    str(journey_id)
+                    for journey_id in resolved_journey_ids
+                    if journey_id not in journey_by_id
+                ]
+                if missing_journey_ids:
+                    raise ValidationError(
+                        message="Some journey_ids were not found for the tenant",
+                        details={"journey_ids": missing_journey_ids},
+                    )
+
+                mismatched_project_journey_ids = [
+                    str(journey_id)
+                    for journey_id in resolved_journey_ids
+                    if journey_by_id[journey_id].project_id != resolved_project_id
+                ]
+                if mismatched_project_journey_ids:
+                    raise ValidationError(
+                        message="Some journey_ids do not belong to the provided project_id",
+                        details={
+                            "project_id": str(resolved_project_id),
+                            "journey_ids": mismatched_project_journey_ids,
+                        },
+                    )
+
             # Create new chat session
             chat_session = ChatSession(
                 tenant_id=tenant_id,
@@ -798,10 +1012,33 @@ def create_chat_session(
             )
             
             session.add(chat_session)
+            session.flush()
+
+            if resolved_journey_ids:
+                now = datetime.now(timezone.utc)
+                for resolved_journey_id in resolved_journey_ids:
+                    session.add(
+                        JourneyChatSession(
+                            journey_id=resolved_journey_id,
+                            project_id=resolved_project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            chat_id=chat_session.chat_id,
+                            status="LINKED",
+                            created_at=now,
+                            last_activity_at=now,
+                        )
+                    )
+
             session.commit()
             session.refresh(chat_session)
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+            return row
+
+    except AppException:
+        raise
 
     except Exception as e:
         logger.error(
@@ -1158,7 +1395,7 @@ def _build_execution_payload_from_draft(chat_id: UUID, workflow_event: dict | No
                 matches.append(parsed)
 
     except Exception:
-        logger.debug("Failed to build execution payload from draft", exc_info=True)
+        logger.info("Failed to build execution payload from draft", exc_info=True)
 
     # Fallback to workflow_event.matches if we couldn't extract any
     if not matches and workflow_event and isinstance(workflow_event, dict):
@@ -1209,7 +1446,7 @@ def get_journey_for_chat(chat_id: UUID, tenant_id: str | None = None) -> tuple[U
             except Exception:
                 return None, flow
     except Exception:
-        logger.debug("Could not lookup journey for chat %s", chat_id, exc_info=True)
+        logger.info("Could not lookup journey for chat %s", chat_id, exc_info=True)
         return None, None
 
 
@@ -1310,6 +1547,37 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
         raise
 
 
+async def get_ih_models(access_token: str | None) -> Any:
+    """Fetch available models from Integration Hub and return response payload as-is."""
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(
+            access_token,
+            audience=settings.ih_audience,
+        )
+
+    if not ih_access_token:
+        logger.warning(
+            "Could not obtain IH access token via token exchange; proceeding without Authorization header."
+        )
+
+    headers = {
+        "accept": "application/json",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/models"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(url, headers=headers)
+        response.raise_for_status()
+        return response.json()
+
+
 async def stream_and_log_chat_completion(
     message: str,
     access_token: str | None,
@@ -1360,40 +1628,53 @@ async def stream_and_log_chat_completion(
     # Build messages array from conversation history with robust fallbacks.
     messages = []
 
-    # 1) Prefer raw history (keeps assistant's raw responses intact)
+    # 1) Prefer raw history for this authenticated user only.
+    # This avoids mixing messages from other users in shared chat sessions.
     try:
-        history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
+        history_records = get_conversation_history_with_raw_content(
+            str(chat_id),
+            tenant_id,
+            user_id=user_id,
+        )
         if history_records:
             for msg in history_records:
-                role = (msg.get("role") or "").lower()
-                if role not in ("user", "assistant"):
+                if not should_include_in_ih_replay(msg):
                     continue
+                role = (msg.get("role") or "").lower()
                 content = msg.get("raw_content") or msg.get("content") or ""
                 messages.append({"role": role, "content": content})
     except Exception as e:
-        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+        logger.info("get_conversation_history_with_raw_content failed: %s", e)
 
     # 2) If no messages from raw history, try formatted helper which also appends current message
     if not messages:
         try:
             messages = format_conversation_context(message, chat_id, tenant_id, user_id)
         except Exception as e:
-            logger.debug("format_conversation_context failed: %s", e)
+            logger.info("format_conversation_context failed: %s", e)
             messages = []
 
     # 3) As a further fallback, try the non-raw history fetch
     if not messages:
         try:
-            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
+            simple_history = get_conversation_history(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
             if simple_history:
                 for msg in simple_history:
-                    role = (msg.get("role") or "").lower()
-                    if role not in ("user", "assistant"):
+                    if not should_include_in_ih_replay(msg):
                         continue
+                    role = (msg.get("role") or "").lower()
                     content = msg.get("raw_content") or msg.get("content") or ""
                     messages.append({"role": role, "content": content})
         except Exception as e:
-            logger.debug("get_conversation_history failed: %s", e)
+            logger.info("get_conversation_history failed: %s", e)
+
+    # On injection turns, project context already exists in the current user
+    # marker-formatted message, so skip replaying the latest system context row.
+    messages = prune_latest_project_context_replay(messages, message)
 
     # Ensure we always include the current user message as the last entry
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
@@ -1401,6 +1682,8 @@ async def stream_and_log_chat_completion(
     
     # Use model provided by frontend only; fall back to "auto" when absent.
     model_for_payload = (model.strip() if isinstance(model, str) and model.strip() else "auto")
+    if model_for_payload.lower() == "auto":
+        model_for_payload = "auto"
 
     # Build the request payload
     payload = {
@@ -1408,7 +1691,7 @@ async def stream_and_log_chat_completion(
         "stream": True,
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
-        "model": model_for_payload,
+        "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
     }
 
     if documents:
@@ -1438,6 +1721,14 @@ async def stream_and_log_chat_completion(
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
+
+    summary_trigger_detection_enabled = _chat_session_has_project_id(chat_id, tenant_id)
+    if not summary_trigger_detection_enabled:
+        logger.info(
+            "Skipping summary trigger detection for chat=%s tenant=%s because no project_id is associated",
+            chat_id,
+            tenant_id,
+        )
 
     _stream_state = {}
 
@@ -1493,6 +1784,7 @@ async def stream_and_log_chat_completion(
         "post_format_event_queue": [],
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
+        "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1501,7 +1793,7 @@ async def stream_and_log_chat_completion(
         _stream_state["stream_started"] = True
     except Exception:
         # non-fatal if client disconnects immediately
-        logger.debug("Failed to yield initial stream_start event")
+        logger.info("Failed to yield initial stream_start event")
 
     # context with callbacks and dynamic values for handlers
     _stream_context: dict = {
@@ -1509,6 +1801,7 @@ async def stream_and_log_chat_completion(
         "project_id": project_id,
         "tenant_id": tenant_id,
         "user_id": user_id,
+        "access_token": access_token,
         "model_used": model_for_payload,
         "minio_bucket_name": minio_bucket_name,
         "document_path": document_path,
@@ -1661,7 +1954,27 @@ async def stream_and_log_chat_completion(
                                     else:
                                         for _ev in emit_events:
                                             _record_summary_trigger_for_sse_event(_ev, _stream_state)
-                                            yield _ev
+                                            # Buffer recent system/content events for context (keep small rolling buffer)
+                                            try:
+                                                _parsed = _parse_sse_payload(_ev)
+                                                if isinstance(_parsed, dict):
+                                                    _t = str((_parsed.get("type") or "")).lower()
+                                                    _meta = _parsed.get("metadata") if isinstance(_parsed.get("metadata"), dict) else {}
+                                                    _m_event = str(_meta.get("event") or "").lower() if isinstance(_meta.get("event"), str) else None
+                                                    if _t in {"system_generated", "content", "stream_start"} or (_m_event and _m_event in {"agent_activity", "journey_run_started", "journey_run_completed", "step_started", "step: 1_started"}):
+                                                        buf_sys = _stream_state.get("recent_system_events") if isinstance(_stream_state.get("recent_system_events"), list) else []
+                                                        buf_sys.append(_parsed)
+                                                        _stream_state["recent_system_events"] = buf_sys[-10:]
+                                            except Exception:
+                                                logger.exception("Failed to buffer recent system event")
+
+                                            try:
+                                                async for out_evt in _emit_event_with_mcp_ui(_ev, _stream_state):
+                                                    yield out_evt
+                                            except Exception:
+                                                # fallback to yielding original event if MCP emission fails
+                                                logger.exception("_emit_event_with_mcp_ui failed")
+                                                yield _ev
 
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
                                     if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
@@ -1704,11 +2017,30 @@ async def stream_and_log_chat_completion(
                                             if _stream_state.get("prioritize_formatted_response"):
                                                 queued_events = _drain_post_format_events(_stream_state)
                                                 for _ev in queued_events:
-                                                    _record_summary_trigger_for_sse_event(
-                                                        _ev,
-                                                        _stream_state,
-                                                    )
-                                                    yield _ev
+                                                        _record_summary_trigger_for_sse_event(
+                                                            _ev,
+                                                            _stream_state,
+                                                        )
+                                                        # Buffer recent system/content events for queued items as well
+                                                        try:
+                                                            _parsed_q = _parse_sse_payload(_ev)
+                                                            if isinstance(_parsed_q, dict):
+                                                                _tq = str((_parsed_q.get("type") or "")).lower()
+                                                                _metaq = _parsed_q.get("metadata") if isinstance(_parsed_q.get("metadata"), dict) else {}
+                                                                _mq = str(_metaq.get("event") or "").lower() if isinstance(_metaq.get("event"), str) else None
+                                                                if _tq in {"system_generated", "content", "stream_start"} or (_mq and _mq in {"agent_activity", "journey_run_started", "journey_run_completed", "step_started", "step: 1_started"}):
+                                                                    buf_sysq = _stream_state.get("recent_system_events") if isinstance(_stream_state.get("recent_system_events"), list) else []
+                                                                    buf_sysq.append(_parsed_q)
+                                                                    _stream_state["recent_system_events"] = buf_sysq[-10:]
+                                                        except Exception:
+                                                            logger.exception("Failed to buffer recent system event (queued)")
+
+                                                        try:
+                                                            async for out_evt in _emit_event_with_mcp_ui(_ev, _stream_state):
+                                                                yield out_evt
+                                                        except Exception:
+                                                            logger.exception("_emit_event_with_mcp_ui failed (queued)")
+                                                            yield _ev
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
@@ -1797,7 +2129,7 @@ async def stream_and_log_chat_completion(
             if '_stream_state' in locals():
                 _stream_state["stream_ended"] = True
         except Exception:
-            logger.debug("Failed to yield final stream_end/[DONE] after error")
+            logger.info("Failed to yield final stream_end/[DONE] after error")
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         # Yield a generic error event to the client
@@ -1817,7 +2149,7 @@ async def stream_and_log_chat_completion(
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
             yield "data: [DONE]\n\n"
         except Exception:
-            logger.debug("Failed to yield final stream_end/[DONE] after error")
+            logger.info("Failed to yield final stream_end/[DONE] after error")
     finally:
         try:
             if not _stream_state.get("ih_handled"):
@@ -1921,7 +2253,7 @@ async def stream_and_log_chat_completion(
                     _stream_state["ih_handled"] = True
 
         except Exception:
-            logger.debug("Failed to run post-stream IH processing")
+            logger.info("Failed to run post-stream IH processing")
 
         # ensure stream_end and final [DONE] are emitted if handlers didn't
         try:
@@ -1931,7 +2263,7 @@ async def stream_and_log_chat_completion(
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True
         except Exception:
-            logger.debug("Failed to yield final stream_end/[DONE]")
+            logger.info("Failed to yield final stream_end/[DONE]")
 
         try:
             _schedule_deferred_summary_triggers(_stream_state, _stream_context)
@@ -2344,7 +2676,7 @@ async def handleIHResponse(
                     exc_info=True,
                 )
         elif journey_created_event_received and journeyJson and journey_persisted:
-            logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
+            logger.info("Skipping modify_and_save_journey because journey_persisted flag is set")
 
     # IH streams agent matches inside <!-- EXECUTION_PAYLOAD ```json ... ``` --> on raw content.
     if journey_id is None and not journey_persisted:
@@ -2357,7 +2689,7 @@ async def handleIHResponse(
             try:
                 marketplace_info = exec_payload.get("marketplaceInfo") or exec_payload.get("marketplace_info")
             except Exception:
-                logger.debug("Error reading marketplaceInfo from EXECUTION_PAYLOAD", exc_info=True)
+                logger.info("Error reading marketplaceInfo from EXECUTION_PAYLOAD", exc_info=True)
 
         matches = exec_payload.get("matches") if isinstance(exec_payload, dict) else None
         if isinstance(matches, list) and len(matches) > 0:
@@ -2371,13 +2703,14 @@ async def handleIHResponse(
                             flow = dict(flow)
                             flow["marketplaceInfo"] = marketplace_info
                     except Exception:
-                        logger.debug("Failed to attach marketplaceInfo to flow_json", exc_info=True)
+                        logger.info("Failed to attach marketplaceInfo to flow_json", exc_info=True)
 
                 existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
                 res = persist_flow_json_and_emit_event(
                     chat_id=chat_id,
                     project_id=project_id,
                     flow_json=flow,
+                    execution_payload=exec_payload,
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,
@@ -2436,9 +2769,9 @@ async def handleIHResponse(
                         try:
                             append_or_create_draft(existing_jid, project_id, flow_json={"marketplaceInfo": marketplace_info})
                         except Exception:
-                            logger.debug("append_or_create_draft failed for marketplaceInfo", exc_info=True)
+                            logger.info("append_or_create_draft failed for marketplaceInfo", exc_info=True)
             except Exception:
-                logger.debug("Error persisting marketplaceInfo into draft", exc_info=True)
+                logger.info("Error persisting marketplaceInfo into draft", exc_info=True)
 
     return journey_id, journey_message_id
 

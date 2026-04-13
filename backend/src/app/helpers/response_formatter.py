@@ -41,7 +41,7 @@ _FORMATTER_SYSTEM_PROMPT = (
 
 _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "You receive a JSON object with key \"blocks\": an array of JSON values parsed from standalone ```json``` "
-    "fragments in an assistant message (may include journey steps/phases and interactive forms). "
+    "fragments in an assistant message (may include journey steps/phases, interactive forms, or renderer-specific data). "
     "Your task: decide ONE MCP UI payload (or none). Ignore blocks that are only journey plans, phases, or steps "
     "without interactive forms or a Generate PPT / PowerPoint choice. "
     "If there is nothing suitable to render, respond with exactly: {\"emit\":false}. "
@@ -49,17 +49,26 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "(confirm vs decline), emit a button UI only—do not use inputForm for that case. "
     "(2) Else if ANY block is an interactive form (e.g. question + options arrays, optional freeTextLabel), "
     "produce an inputForm MCP UI payload. "
+    "(3) For renderer-specific data (e.g., charts, tables, or visualizations), emit a renderer UI payload. "
+    "(4) For any other supported components (e.g., MCP Renderer, MCP Forms), follow these rules: "
+    "- MCP Renderer: Use {\"responseType\":\"ui\",\"uiKind\":\"renderer\",\"data\":{...}}. Ensure data includes "
+    "  visualization-specific properties like type (e.g., chart, table) and configuration. "
+    "- MCP Forms: Use {\"responseType\":\"ui\",\"uiKind\":\"inputForm\",\"title\":string,\"data\":{\"fields\":array}}. "
+    "  Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
     "If you emit UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. "
     "No extra keys outside emit/mcpUi. "
     "For Generate PPT / PowerPoint confirmation, mcpUi MUST be exactly this shape (valid JSON): "
     '{"responseType":"ui","uiKind":"button","data":['
-    '{"label":"Generate ppt","action":"invokeTool","value":"Generate ppt"},'
+    '{"label":"Generate ppt","action":"invokeTool","tool-name":"generate-ppt","value":"Generate ppt"},'
     '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
+    "Always include \"tool-name\" on invokeTool buttons to identify which backend tool to call. "
     "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "
     "Put the two buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
     "For interactive forms (when not using the button case above), mcpUi matches: "
-    '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
+    "{\"responseType\":\"ui\",\"uiKind\":\"inputForm\",\"title\":string,\"data\":{\"fields\":array}}. "
     "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
+    "For renderer-specific data, mcpUi matches: "
+    "{\"responseType\":\"ui\",\"uiKind\":\"renderer\",\"data\":{...}}. "
     "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
     "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
     "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
@@ -67,7 +76,7 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "Inside inputForm only: do not add type \"button\" entries or button rows to data.fields. "
     "Standalone uiKind \"button\" (above) is separate and allowed for Generate PPT. "
     "Always include an additional text field with the following properties in interactive forms only: "
-    "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}'. "
+    "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}\". "
 )
 
 _METADATA_BLOCK_RE = re.compile(
@@ -199,24 +208,14 @@ def _strip_wrapping_fence(text: str) -> str:
 
 def _strip_mcp_button_fields(ui: dict) -> dict:
     """Remove button fields from data.fields (defensive)."""
-    out = dict(ui)
-    data = out.get("data")
-    if not isinstance(data, dict):
-        return out
-    fields = data.get("fields")
-    if not isinstance(fields, list):
-        return out
-    kept = []
-    for f in fields:
-        if not isinstance(f, dict):
-            continue
-        t = str(f.get("type") or "").lower()
-        if t == "button":
-            continue
-        kept.append(f)
-    out = dict(out)
-    out["data"] = {**data, "fields": kept}
-    return out
+    # Preserve button fields. Historically we removed all `button` typed
+    # fields defensively, but that strips important correlation data such as
+    # `request_id` that the frontend needs to forward HITL responses. Keep the
+    # UI unchanged and rely on downstream validation instead.
+    try:
+        return dict(ui)
+    except Exception:
+        return ui
 
 
 def _parse_mcp_transform_llm_output(raw: str | None) -> tuple[bool, dict | None]:
@@ -299,12 +298,7 @@ def strip_metadata_markup(text: str) -> str:
 
 
 async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
-    """LLM decides whether to emit mcp-ui SSE.
-
-    Returns:
-        (True, serialized_mcpUi) — caller should emit type mcp-ui with this content.
-        (False, None) — do not emit mcp-ui (LLM said no form, or failure).
-    """
+    """LLM decides whether to emit mcp-ui SSE, including renderer-specific transformations."""
     if not source_json or not source_json.strip():
         return False, None
 
@@ -331,6 +325,71 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
         return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
         logger.exception("MCP UI transform serialization failed")
+        return False, None
+
+
+_MCP_UI_TOOLRESULT_HITL_PROMPT = (
+    "You receive a JSON payload with two keys: \"tool_results\" (an array of tool output objects)"
+    " and \"hitl_request\" (an object representing a human-in-the-loop request).\n"
+    "Your task: decide whether to emit exactly one MCP UI payload for the frontend.\n"
+    "If nothing appropriate can be rendered, respond with exactly: {\"emit\":false}.\n"
+    "If you choose to emit, respond with exactly: {\"emit\":true,\"mcpUi\":{...}} and no other keys.\n"
+    "Rules: prefer a \"button\" UI for simple confirm/decline flows (e.g., generate vs cancel).\n"
+    "Otherwise map interactive question+options blocks to an \"inputForm\" (responseType=\"ui\", uiKind=\"inputForm\").\n"
+    "For charts/tables/visualizations, emit uiKind=\"renderer\" with a data object.\n"
+    "Always include any \"request_id\" found in the inputs on the top-level returned mcpUi as mcpUi.request_id.\n"
+    "Do not add extra explanatory text, metadata, or markdown fences. Return only valid JSON.")
+
+
+async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tuple[bool, str | None]:
+    """Specialized transformer: send tool_result list + HITL request content to the LLM.
+
+    `blocks` is expected to be a list mixing tool_result dicts and possibly a hitl payload dict.
+    This function calls the LLM with a focused prompt and returns (emit_bool, mcp_ui_json_string|None).
+    """
+    if not isinstance(blocks, list) or not blocks:
+        return False, None
+
+    # Separate potential hitl payload (last item often the HITL request) for clarity
+    hitl = None
+    tool_results = []
+    for b in blocks:
+        if not isinstance(b, dict):
+            continue
+        # Heuristic: HITL payload carries type 'hitl' or 'hitl_request' or eventName == 'HITL_request'
+        t = str(b.get("type") or "").lower()
+        if t in {"hitl", "hitl_request"} or str(b.get("eventName") or "").lower() == "hitl_request":
+            hitl = b
+            continue
+        tool_results.append(b)
+
+    payload = {"tool_results": tool_results, "hitl_request": hitl}
+
+    client = LLMClient()
+    try:
+        raw = await client.complete(
+            messages=[
+                {"role": "system", "content": _MCP_UI_TOOLRESULT_HITL_PROMPT},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ],
+            extra_body={"temperature": 0},
+        )
+    except Exception:
+        logger.exception("MCP UI tool_result+HITL transform LLM call failed")
+        return False, None
+
+    emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
+    if not emit or not ui_obj:
+        return False, None
+    try:
+        # ensure request_id propagation if present
+        if isinstance(hitl, dict) and isinstance(ui_obj, dict):
+            req = hitl.get("request_id") or hitl.get("requestId")
+            if req:
+                ui_obj["request_id"] = req
+        return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        logger.exception("MCP UI transform (tool_result+hitl) serialization failed")
         return False, None
 
 
@@ -402,3 +461,52 @@ async def stream_formatted_response(
         return
     if full:
         yield full
+
+
+def format_response_for_ui_renderer(raw_json: str) -> dict:
+    """
+    Transform raw JSON into a format compatible with MCP UI renderers, including HITL-specific content.
+
+    Args:
+        raw_json (str): The raw JSON string to be transformed.
+
+    Returns:
+        dict: A dictionary formatted for MCP UI renderers.
+    """
+    try:
+        # Parse the raw JSON string
+        parsed_json = json.loads(raw_json)
+
+        # Ensure the response contains the required structure for MCP UI
+        if not isinstance(parsed_json, dict) or "blocks" not in parsed_json:
+            raise ValueError("Invalid JSON structure for MCP UI renderers")
+
+        # Transform the blocks into the expected MCP UI format
+        transformed_blocks = []
+        for block in parsed_json["blocks"]:
+            if isinstance(block, dict):
+                # Handle HITL-specific content
+                if block.get("type") == "hitl_request":
+                    transformed_blocks.append({
+                        "type": "button",
+                        "label": block.get("label", "Submit HITL Response"),
+                        "action": "invokeTool",
+                        "value": block.get("actionValue", "submit_hitl_response"),
+                        "request_id": block.get("request_id"),
+                    })
+                else:
+                    transformed_blocks.append({
+                        "type": block.get("type", "unknown"),
+                        "content": block.get("content", {}),
+                    })
+
+        return {
+            "responseType": "ui",
+            "uiKind": "inputForm",
+            "data": {
+                "fields": transformed_blocks
+            }
+        }
+    except (json.JSONDecodeError, ValueError) as e:
+        logger.error("Failed to format response for UI renderer: %s", e)
+        return {}

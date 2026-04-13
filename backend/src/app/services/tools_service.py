@@ -12,6 +12,7 @@ from fastapi import HTTPException, status
 
 from app.core.config import settings
 from app.utils.minio_client import MinioClient
+from app.utils.keycloak import exchange_token_for_access
 from app.helpers.conversation_helpers import (
     get_conversation_history,
     log_conversation_message,
@@ -41,7 +42,57 @@ class ToolsService:
     def __init__(self):
         self.minio_client = _get_minio_client()
 
-    async def generate_ppt(self, project_id: str | None, chat_id: str, tenant_id: str, user_id: str) -> dict:
+    async def invoke_tool(
+        self,
+        tool_name: str,
+        project_id: str | None,
+        chat_id: str,
+        tenant_id: str,
+        user_id: str,
+        access_token: str | None,
+    ) -> dict:
+        """Dispatch to the appropriate tool handler based on tool_name."""
+        if tool_name == "generate-ppt":
+            return await self.generate_ppt(
+                project_id, chat_id, tenant_id, user_id, access_token,
+            )
+        raise ValueError(f"Unsupported tool: {tool_name}")
+
+    async def _build_tools_auth_headers(self, access_token: str | None) -> dict[str, str]:
+        """Build authorization headers using token exchange for tools audience."""
+        if not access_token or not access_token.strip():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authorization token is required for tools invocation",
+            )
+
+        target_audience = (settings.tools_audience or "").strip()
+        if not target_audience:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="TOOLS_AUDIENCE is not configured",
+            )
+
+        exchanged_token = await exchange_token_for_access(
+            access_token=access_token,
+            audience=target_audience,
+        )
+        if not exchanged_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Failed to exchange token for tools audience",
+            )
+
+        return {"authorization": f"Bearer {exchanged_token}"}
+
+    async def generate_ppt(
+        self,
+        project_id: str | None,
+        chat_id: str,
+        tenant_id: str,
+        user_id: str,
+        access_token: str | None,
+    ) -> dict:
         """Generate a PowerPoint presentation from a conversation.
 
         `project_id` is optional; conversation history is retrieved using
@@ -111,7 +162,7 @@ class ToolsService:
             if not chat_history:
                 raise ValueError("No chat history found for the given chat ID")
             
-            tools_response = await self.invoke_tools_mcp(chat_history, document_urls)
+            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token)
             
             # Extract PPT URL from tool response
             ppt_url = None
@@ -165,12 +216,19 @@ class ToolsService:
             ) from e
 
 
-    async def invoke_tools_mcp(self, chat_history: list[dict], document_urls: list[str]) -> dict:
+    async def invoke_tools_mcp(
+        self,
+        chat_history: list[dict],
+        document_urls: list[str],
+        access_token: str | None,
+    ) -> dict:
         """Invoke the MCP tool with chat history and document URLs."""
+        auth_headers = await self._build_tools_auth_headers(access_token)
         mcp_client = MultiServerMCPClient({
             "reinvention-ai-tools": {
                 "transport": "streamable_http",
                 "url": settings.tools_service_url,
+                "headers": auth_headers,
             }
         })
         try:
@@ -233,13 +291,19 @@ class ToolsService:
                 detail="Failed to invoke PPT generation tool",
             ) from e
 
-    async def invoke_cumulative_summary_mcp(self, tool_input: dict) -> dict:
+    async def invoke_cumulative_summary_mcp(
+        self,
+        tool_input: dict,
+        access_token: str | None,
+    ) -> dict:
         """Invoke tools.rfp.generateCumulativeSummary using a prebuilt payload."""
         tools_url = settings.tools_service_url.rstrip("/")
+        auth_headers = await self._build_tools_auth_headers(access_token)
         mcp_client = MultiServerMCPClient({
             "reinvention-ai-tools": {
                 "transport": "streamable_http",
                 "url": tools_url,
+                "headers": auth_headers,
             }
         })
         cumulative_summary_tool_name = "tools.rfp.generateCumulativeSummary"
@@ -315,7 +379,11 @@ class ToolsService:
                 detail=str(e),
             ) from e
 
-    async def generate_cumulative_summary(self, summary_context: dict) -> dict:
+    async def generate_cumulative_summary(
+        self,
+        summary_context: dict,
+        access_token: str | None,
+    ) -> dict:
         """Generate cumulative summary output for prepared summary context."""
         tool_input = self.build_cumulative_summary_tool_input(summary_context)
 
@@ -323,7 +391,7 @@ class ToolsService:
         if not chat_history:
             raise ValueError("No chat history found for summary generation")
 
-        return await self.invoke_cumulative_summary_mcp(tool_input)
+        return await self.invoke_cumulative_summary_mcp(tool_input, access_token)
 
     def build_cumulative_summary_tool_input(
         self,

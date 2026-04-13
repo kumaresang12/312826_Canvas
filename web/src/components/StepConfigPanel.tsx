@@ -51,10 +51,14 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
     if (step) {
+      const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
+      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : (step.agent ? 'agent' : 'human');
+
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
         description: getStepDisplayDescription(step),
         stepType: step.stepType || '',
+        execution_mode: validExecutionMode,
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
@@ -66,6 +70,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
 
   // Get all top-level steps for the Map Step dropdown from central store only
   const availableSteps: Step[] = useMemo(() => {

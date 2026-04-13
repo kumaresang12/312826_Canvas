@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from "react";
 
-import type { McpFieldConfig } from '../hooks/useMcpParser';
+import type { McpFieldConfig } from "../hooks/useMcpParser";
+import { getMcpFieldKey } from "../utils/fieldKey";
 
 import { McpButton } from './McpButton';
 import { McpCard } from './McpCard';
@@ -10,9 +11,8 @@ import type { CarouselSlide } from './McpCarousel';
 import { McpFieldFallback } from './McpFieldFallback';
 import { McpMetricsTable } from './McpMetricsTable';
 import type { MetricsRow } from './McpMetricsTable';
-
-import { McpInput } from './McpInput';
-import { McpMultiSelect } from './McpMultiSelect';
+import { McpInput } from "./McpInput";
+import { McpMultiSelect } from "./McpMultiSelect";
 
 export interface McpFormConfig {
   fields?: McpFieldConfig[];
@@ -23,20 +23,23 @@ export interface McpFormProps {
   /** Notify parent of formData changes so Confirm CTA (outside form) can use latest values */
   onFormDataChange?: (formData: Record<string, unknown>) => void;
   /** Called when a button with action=invokeTool is clicked */
-  onButtonInvoke?: () => void;
+  onButtonInvoke?: (toolName?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
   onButtonRefresh?: (value: string) => void;
   /** Called when a card action button is clicked (e.g. "View", "Dismiss") */
   onCardAction?: (action: string, cardTitle: string, value?: string) => void;
   /** Called when a button with action=view/continue is clicked; triggers MCP UI flow */
   onButtonViewAction?: (label: string) => void;
+  /** Inline field-level validation errors keyed by field label */
+  fieldErrors?: Record<string, string>;
 }
 
 type FieldRenderContext = {
   formData: Record<string, unknown>;
   onChange: (label: string, value: string | string[]) => void;
   getFieldKey: (field: McpFieldConfig) => string;
-  onButtonInvoke?: () => void;
+  fieldErrors: Record<string, string>;
+  onButtonInvoke?: (toolName?: string) => void;
   onButtonRefresh?: (value: string) => void;
   onCardAction?: (action: string, cardTitle: string, value?: string) => void;
   onButtonViewAction?: (label: string) => void;
@@ -48,7 +51,11 @@ type FieldRenderContext = {
  */
 function getFieldRenderers(): Record<
   string,
-  (field: McpFieldConfig, ctx: FieldRenderContext, key: string) => React.ReactNode
+  (
+    field: McpFieldConfig,
+    ctx: FieldRenderContext,
+    key: string,
+  ) => React.ReactNode
 > {
   return {
     text: (field, ctx, key) => {
@@ -59,7 +66,8 @@ function getFieldRenderers(): Record<
           label={field.label}
           name={field.name}
           placeholder={field.placeholder}
-          value={(ctx.formData[fieldKey] as string) ?? ''}
+          value={(ctx.formData[fieldKey] as string) ?? ""}
+          error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
       );
@@ -73,6 +81,7 @@ function getFieldRenderers(): Record<
           name={field.name}
           options={field.options}
           value={(ctx.formData[fieldKey] as string[]) ?? []}
+          error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
       );
@@ -141,7 +150,7 @@ function getFieldRenderers(): Record<
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh, onCardAction, onButtonViewAction }) => {
+export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh, onCardAction, onButtonViewAction, fieldErrors = {} }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -149,18 +158,22 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onBu
     onFormDataChange?.(formData);
   }, [formData, onFormDataChange]);
 
-  const handleChange = useCallback((label: string, value: string | string[]) => {
-    setFormData((prev) => ({ ...prev, [label]: value }));
-  }, []);
+  const handleChange = useCallback(
+    (fieldKey: string, value: string | string[]) => {
+      setFormData((prev) => ({ ...prev, [fieldKey]: value }));
+    },
+    [],
+  );
 
   const getFieldKey = useCallback((field: McpFieldConfig) => {
-    return field.label ?? field.name ?? '';
+    return getMcpFieldKey(field);
   }, []);
 
   const context: FieldRenderContext = {
     formData,
     onChange: handleChange,
     getFieldKey,
+    fieldErrors,
     onButtonInvoke,
     onButtonRefresh,
     onCardAction,

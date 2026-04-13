@@ -19,6 +19,7 @@ export interface DropdownProps {
   placeholder?: string;
   disabled?: boolean;
   searchable?: boolean;
+  expandAllByDefault?: boolean;
   onChange: (value: string, option: DropdownOption) => void;
   className?: string;
   id?: string;
@@ -137,6 +138,20 @@ function getSingleLeafOption(options: DropdownOption[]): DropdownOption | null {
   return leafOptions.length === 1 ? leafOptions[0] : null;
 }
 
+function getExpandableIds(options: DropdownOption[]): string[] {
+  const ids: string[] = [];
+  const walk = (opts: DropdownOption[]) => {
+    for (const option of opts) {
+      if (option.children && option.children.length > 0) {
+        ids.push(option.id);
+        walk(option.children);
+      }
+    }
+  };
+  walk(options);
+  return ids;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Chevron Icon Component
 // ═══════════════════════════════════════════════════════════════════════════
@@ -166,6 +181,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   placeholder = 'Select',
   disabled = false,
   searchable = false,
+  expandAllByDefault = false,
   onChange,
   className = '',
   id,
@@ -188,6 +204,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+
+  const allExpandableIds = useMemo(() => getExpandableIds(options), [options]);
 
   // Find selected option
   const selectedOption = useMemo(() => {
@@ -303,13 +321,18 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   // Auto-expand parents of selected option on mount
   useEffect(() => {
+    if (expandAllByDefault) {
+      setExpandedNodes(new Set(allExpandableIds));
+      return;
+    }
+
     if (value && selectedOption) {
       const parentIds = findParentIds(options, selectedOption.id);
       if (parentIds.length > 0) {
         setExpandedNodes(new Set(parentIds));
       }
     }
-  }, [value, selectedOption, options]);
+  }, [value, selectedOption, options, expandAllByDefault, allExpandableIds]);
 
   // Handle click outside
   useEffect(() => {
@@ -339,7 +362,6 @@ export const Dropdown: React.FC<DropdownProps> = ({
     }
   }, [isOpen, searchable]);
 
-  // Scroll highlighted option into view
   useEffect(() => {
     if (highlightedIndex !== undefined && optionRefs.current.has(highlightedIndex)) {
       optionRefs.current.get(highlightedIndex)?.scrollIntoView({
@@ -365,7 +387,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
             const highlighted = filteredVisibleOptions[highlightedIndex];
             if (highlighted && highlighted.isLeaf && !highlighted.option.disabled) {
               handleSelect(highlighted.option);
-            } else if (highlighted && !highlighted.isLeaf) {
+            } else if (highlighted && !highlighted.isLeaf && !expandAllByDefault) {
               handleToggleExpand(highlighted.option.id);
             }
           }
@@ -418,6 +440,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   );
 
   const handleToggleExpand = useCallback((nodeId: string) => {
+    if (expandAllByDefault) return;
     setExpandedNodes((prev) => {
       const next = new Set(prev);
       if (next.has(nodeId)) {
@@ -506,7 +529,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
           </div>
         )}
 
-        <div className="overflow-y-auto max-h-[280px]">
+        <div className="relative">
+          <div className="overflow-y-auto max-h-[230px] pr-3">
           {!hasOptions ? (
             <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
               No options available
@@ -524,7 +548,15 @@ export const Dropdown: React.FC<DropdownProps> = ({
               const hasChildren = option.children && option.children.length > 0;
               const indentLevel = Math.min(level, 4); // Cap indentation at 4 levels
 
+              const nextItem = filteredVisibleOptions[index + 1];
+              const showGroupDivider =
+                expandAllByDefault &&
+                isLeaf &&
+                nextItem !== undefined &&
+                nextItem.level === 0;
+
               return (
+                <React.Fragment key={option.id}>
                 <div
                   key={option.id}
                   ref={(el) => {
@@ -541,12 +573,12 @@ export const Dropdown: React.FC<DropdownProps> = ({
                     flex items-center justify-start gap-spacing-sm px-spacing-md py-spacing-sm
                     text-body-md text-text-primary text-left
                     transition-colors duration-150
-                    cursor-pointer
+                    ${!expandAllByDefault || isLeaf ? 'cursor-pointer' : 'cursor-default'}
                     ${option.disabled ? 'opacity-50 cursor-not-allowed' : ''}
-                    ${!isLeaf ? 'cursor-pointer' : ''}
+                    ${!isLeaf && !expandAllByDefault ? 'cursor-pointer' : ''}
                     ${isHighlighted && !option.disabled ? 'bg-bg-hover' : ''}
                     ${isSelected && isLeaf ? 'bg-bg-hover-light' : ''}
-                    ${!isLeaf ? 'font-medium' : ''}
+                    ${!isLeaf ? 'font-semibold' : ''}
                   `}
                   style={{
                     paddingLeft: `calc(var(--spacing-md) + ${indentLevel * 1.25}rem)`,
@@ -555,17 +587,17 @@ export const Dropdown: React.FC<DropdownProps> = ({
                     if (option.disabled) return;
                     if (isLeaf) {
                       handleSelect(option);
-                    } else {
+                    } else if (!expandAllByDefault) {
                       handleToggleExpand(option.id);
                     }
                   }}
                   onMouseEnter={() => {
-                    if (!option.disabled) {
+                    if (!option.disabled && (!expandAllByDefault || isLeaf)) {
                       setHighlightedIndex(index);
                     }
                   }}
                 >
-                  {hasChildren && (
+                  {hasChildren && !expandAllByDefault && (
                     <span className="flex-shrink-0 text-text-tertiary">
                       <ChevronIcon isExpanded={isExpanded} />
                     </span>
@@ -582,9 +614,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
                     </span>
                   )}
                 </div>
+                {showGroupDivider && (
+                  <hr className="my-0 mx-[10px] border-0 border-t border-zinc-200" />
+                )}
+                </React.Fragment>
               );
             })
           )}
+          </div>
         </div>
       </div>
     );

@@ -55,7 +55,9 @@ export interface StrategyFlowStep {
   stepUuid?: string;
   status?: string;
   stepType?: string;
-  mapStepId?: string;
+  mapStepId?: string | null;
+  /** Lifecycle for newly authored steps; kept separate from execution `status` so execution badges remain unchanged. */
+  definitionStatus?: string;
   hasActions?: boolean;
   layout?: StepLayout;
   agent?: StrategyFlowStepAgent | null;
@@ -159,6 +161,7 @@ export interface InsertStepPayload {
   stepType?: string;
   count?: number | null;
   hasActions?: boolean;
+  definitionStatus?: string;
   [key: string]: unknown;
 }
 

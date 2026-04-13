@@ -4,7 +4,9 @@ import {
   MdAdd,
   MdCheck,
   MdChevronRight,
+  MdDrafts,
   MdMoreVert,
+  MdFactCheck,
   MdOutlineRefresh,
   MdPriorityHigh,
 } from 'react-icons/md';
@@ -45,6 +47,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
+  const definitionStatus = typeof data.definitionStatus === 'string' ? data.definitionStatus.trim().toLowerCase() : '';
+  const isDraftDefinition = definitionStatus === 'draft';
+  const isDefinedDefinition = definitionStatus === 'defined';
   const status = typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
   const isCurrentStep = data.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
@@ -146,6 +151,24 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             >
               <span className="journey-flow-step-node__badge-tooltip">Journey Executed</span>
               <MdCheck size={BADGE_ICON_SIZE} />
+            </div>
+          )}
+          {!isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
+              aria-label="Draft Step"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
+              <MdDrafts size={BADGE_ICON_SIZE} />
+            </div>
+          )}
+          {!isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
+              aria-label="Defined Step"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
+              <MdFactCheck size={BADGE_ICON_SIZE} />
             </div>
           )}
           {!isCompleted && isCurrentStep && !isFailed && (

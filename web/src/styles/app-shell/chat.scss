@@ -79,7 +79,9 @@
   background: transparent;
   cursor: pointer;
   padding: 4px;
-  transition: color 0.15s ease, opacity 0.15s ease;
+  transition:
+    color 0.15s ease,
+    opacity 0.15s ease;
   width: 24px;
   height: 24px;
   color: var(--color-text-tertiary);
@@ -400,7 +402,7 @@
   position: relative;
 
   &::before {
-    content: '•';
+    content: "•";
     position: absolute;
     left: 0;
     color: var(--color-text-secondary);
@@ -535,7 +537,7 @@
 
 .thinking-thread__subject {
   font-size: 14px;
-  font-family: var(--font-family-primary, 'Inter', sans-serif);
+  font-family: var(--font-family-primary, "Inter", sans-serif);
   color: var(--color-text-secondary, #6b7280);
   line-height: 20px;
 }
@@ -558,7 +560,7 @@
 
 .thinking-thread__detail-text {
   font-size: 13px;
-  font-family: var(--font-family-primary, 'Inter', sans-serif);
+  font-family: var(--font-family-primary, "Inter", sans-serif);
   color: var(--color-text-secondary, #6b7280);
   line-height: 1.5;
   margin: 0;
@@ -604,14 +606,14 @@
 }
 
 .app-chat__thinking-loader__text {
- background: linear-gradient(90deg, #1e163c 0%, #aaa 47.6%, #1e163c 94.23%);
+  background: linear-gradient(90deg, #1e163c 0%, #aaa 47.6%, #1e163c 94.23%);
   background-size: 200% auto;
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: shimmer 2s linear infinite;
 
-  font-family:  var(--font-family-primary, sans-serif);
+  font-family: var(--font-family-primary, sans-serif);
   font-size: var(--font-size-body-md, 0.875rem);
   font-style: normal;
   font-weight: var(--font-weight-body-md, 400);
@@ -680,7 +682,7 @@
 }
 
 .app-chat__input-wrapper {
-   /* Reference: p-3 */
+  /* Reference: p-3 */
   padding: var(--spacing-12);
   border-top: none;
   background: var(--color-bg-default);
@@ -698,7 +700,7 @@
   width: 100%;
   min-width: 0;
   border: 1px solid var(--color-border-default);
-  background: var(--color-bg-default);
+  background: var(--color-bg-white);
   padding: 14px 16px 10px 16px;
   display: flex;
   flex-direction: column;
@@ -721,7 +723,7 @@
   resize: none;
   border: none;
   outline: none;
-  background: var(--color-bg-default);
+  background: transparent;
   font-size: var(--font-size-chat-regular);
   color: var(--color-text-primary);
   line-height: 1.4;
@@ -804,7 +806,7 @@
   }
 
   .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
-  .chatUtilityRow .leftUtilities [role='combobox'] {
+  .chatUtilityRow .leftUtilities [role="combobox"] {
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -847,35 +849,45 @@
     gap: 4px;
   }
 
+  /* Reduce spacer and allow left utilities to take more of the row */
+  .chatUtilityRow__spacer {
+    flex: 0 0 8px;
+    min-width: 8px;
+  }
+
   .chatUtilityRow .leftUtilities {
     min-width: 0;
-    max-width: 55%;
+    max-width: 72%;
     flex: 1 1 auto;
   }
 
   .chatUtilityRow .leftUtilities > * {
-    max-width: 62px;
+    max-width: 96px;
     min-width: 0;
     flex: 0 1 auto;
   }
 
   .chatUtilityRow .leftUtilities .relative {
-    max-width: 62px;
+    max-width: 96px;
     min-width: 0;
   }
 
   .chatUtilityRow .leftUtilities .brain-model-menu {
-    max-width: 62px;
+    max-width: 96px;
     min-width: 0;
   }
 
   .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
-  .chatUtilityRow .leftUtilities [role='combobox'] {
+  .chatUtilityRow .leftUtilities [role="combobox"] {
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .chatUtilityRow .rightUtilities {
+    flex: 0 0 auto;
   }
 
   .chatUtilityRow .bubbleIcon {
@@ -905,20 +917,29 @@
 
   .chatUtilityRow .leftUtilities {
     gap: 3px;
-    max-width: 50%;
+    max-width: 66%;
+  }
+
+  /* Reduce spacer to give left utilities more room */
+  .chatUtilityRow__spacer {
+    flex: 0 0 6px;
+    min-width: 6px;
   }
 
   .chatUtilityRow .leftUtilities > * {
-    max-width: 52px;
+    max-width: 80px;
   }
 
   .chatUtilityRow .leftUtilities .relative,
   .chatUtilityRow .leftUtilities .brain-model-menu {
-    max-width: 52px;
+    max-width: 80px;
   }
 
   /* Hide the text label inside dropdowns, show only the icon/chevron */
-  .chatUtilityRow .leftUtilities [role='combobox'] span:not(.dropdown__chevron) {
+  .chatUtilityRow
+    .leftUtilities
+    [role="combobox"]
+    span:not(.dropdown__chevron) {
     display: none;
   }
 
@@ -972,20 +993,20 @@
   background: var(--color-bg-hover);
 }
 
-.sendBtn.active{
+.sendBtn.active {
   background: var(--gradient-chat-send);
-  .sendIcon{
-     filter: brightness(0) invert(1);
+  .sendIcon {
+    filter: brightness(0) invert(1);
   }
 }
-
 
 .chatTextareaContainer.active {
   border-radius: 15px;
   border: 1px solid transparent;
 
-  background: 
-    linear-gradient(var(--color-bg-default), var(--color-bg-default)) padding-box,
+  background:
+    linear-gradient(var(--color-bg-default), var(--color-bg-default))
+      padding-box,
     var(--gradient-chat-send) border-box;
 }
 /* File preview cards  — match file upload design (228×52, #DFE7E8 border, #F5F8F8 bg)*/
@@ -1055,7 +1076,7 @@
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 13px;
- color: var(--color-text-primary, #1e163c);
+  color: var(--color-text-primary, #1e163c);
 }
 
 .fileCard__icon {
@@ -1270,7 +1291,7 @@
   gap: 10px;
   padding: 0 12px;
   color: var(--color-text-primary);
-  font-family:  var(--font-family-primary), sans-serif;
+  font-family: var(--font-family-primary), sans-serif;
   font-size: var(--font-size-chat-regular);
   font-style: normal;
   font-weight: 400;
@@ -1330,7 +1351,7 @@
   width: 32px;
   height: 32px;
   border-radius: 4px;
- color: #1e163c;
+  color: #1e163c;
   transition: background-color 0.15s ease;
 
   &:hover {
@@ -1658,11 +1679,11 @@
   appearance: none;
   -webkit-appearance: none;
 
-  &:hover:not([aria-disabled='true']) {
+  &:hover:not([aria-disabled="true"]) {
     background: var(--color-bg-hover-light);
   }
 
-  &[aria-disabled='true'] {
+  &[aria-disabled="true"] {
     opacity: 0.6;
     cursor: not-allowed;
   }
@@ -1811,4 +1832,23 @@
 .brain-model-menu__check {
   flex-shrink: 0;
   color: var(--color-brand-teal);
+}
+
+.brain-model-menu__spinner {
+  width: 18px;
+  height: 18px;
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  color: var(--color-text-secondary);
+  animation: brain-model-spin 0.9s linear infinite;
+}
+.brain-model-menu__spinner circle,
+.brain-model-menu__spinner path {
+  stroke: currentColor;
+}
+
+@keyframes brain-model-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
 }

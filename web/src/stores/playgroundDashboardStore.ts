@@ -9,11 +9,17 @@ type PlaygroundDashboardState = {
   open: () => void;
   close: () => void;
   toggle: () => void;
+  defaultAgent: string;
+  agentList: string[];
+  setListAgent: (a: string[]) => void;
 };
 
 export const usePlaygroundDashboardStore = create<PlaygroundDashboardState>((set, get) => ({
   isOpen: false,
+  defaultAgent: "Auto",
+  agentList:[],
   open: () => set({ isOpen: true }),
   close: () => set({ isOpen: false }),
   toggle: () => set({ isOpen: !get().isOpen }),
+  setListAgent:(a) => set({ agentList: a }),
 }));

@@ -12,6 +12,7 @@ import CollectionsPage from '../pages/CollectionsPage';
 import DashboardPage from '../pages/DashboardPage';
 import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
+import EarlyPreviewPage from '../pages/EarlyPreviewPage';
 import FavoritesPage from '../pages/FavoritesPage';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
@@ -31,6 +32,7 @@ export const ROUTE_PATHS = {
   CANVAS: '/canvas',
   STRATEGY: '/strategy',
   EXAMPLE: '/example',
+  EARLY_PREVIEW: '/early-preview',
   PLAYGROUND: '/playground',
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
@@ -44,6 +46,7 @@ export const ROUTE_PATHS = {
   PROMPT_LIBRARY: '/prompt-library',
   DASHBOARD: '/dashboard',
   COLLECTIONS: '/collections',
+  ARCHIVE: '/archive',
   PROJECTS: '/projects',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
@@ -57,6 +60,13 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
+  {
+    path: ROUTE_PATHS.EARLY_PREVIEW,
+    element: <EarlyPreviewPage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
   {
     path: ROUTE_PATHS.HOME,
     element: (
@@ -78,6 +88,7 @@ export const routes: RouteObject[] = [
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+      { path: 'archive/:projectId', element: <ProjectDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
     ],

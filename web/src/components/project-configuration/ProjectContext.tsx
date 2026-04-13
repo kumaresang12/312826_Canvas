@@ -6,6 +6,7 @@ import { MdCheck, MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
 import type { ProjectClientOption, ProjectIndustryOption } from '../../api/session-api';
+import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../../constants/projectLimits';
 import { validateFiles } from '../../utils/validation';
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
@@ -96,6 +97,14 @@ const normalizeContextAttachments = (attachmentLabels?: string | string[]): stri
     .map((label) => label.trim())
     .filter(Boolean)
     .map((label) => stripAttachmentSizeSuffix(label));
+};
+
+const isContextLimitError = (message: string): boolean => {
+  if (!message) return false;
+  return (
+    message.includes('contexts only') ||
+    /^Only \d+ more context(?:s are| is) allowed\.$/.test(message)
+  );
 };
 
 export interface ProjectContextPayloadItem {
@@ -331,6 +340,13 @@ const ProjectContext: FC<ProjectContextProps> = ({
   const showBulkActionsPopup = !isAddContextPanelOpen && selectedContextCount > 0;
   const hasAnyContexts = allContexts.length > 0;
   const hasVisibleContexts = visibleContexts.length > 0;
+  const isContextLimitReached = allContexts.length >= MAX_CONTEXT_ITEMS_PER_PROJECT;
+
+  useEffect(() => {
+    if (!isContextLimitReached && isContextLimitError(uploadError)) {
+      setUploadError('');
+    }
+  }, [isContextLimitReached, uploadError]);
 
   useEffect(() => {
     onChange?.({ contexts: contextPayloadItems });
@@ -421,6 +437,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
   }, []);
 
   const handleOpenAddContextPanel = useCallback(() => {
+    setUploadError('');
     resetAddContextForm();
     setIsAddContextPanelOpen(true);
   }, [resetAddContextForm]);
@@ -502,6 +519,11 @@ const ProjectContext: FC<ProjectContextProps> = ({
   }, []);
 
   const handleSubmitAddContext = useCallback(() => {
+    if (!editingContext && allContexts.length >= MAX_CONTEXT_ITEMS_PER_PROJECT) {
+      setAddContextError(`You can add up to ${MAX_CONTEXT_ITEMS_PER_PROJECT} contexts only.`);
+      return;
+    }
+
     const title = newContextName.trim();
     if (!title) {
       setAddContextError('Context name is required.');
@@ -573,7 +595,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
     setIsAddContextPanelOpen(false);
     resetAddContextForm();
-  }, [editingContext, newContextDescription, newContextFiles, newContextName, resetAddContextForm]);
+  }, [allContexts.length, editingContext, newContextDescription, newContextFiles, newContextName, resetAddContextForm]);
 
   const handleEditContext = useCallback((context: ContextListItem) => {
     setEditingContextKey(context.key);
@@ -586,6 +608,11 @@ const ProjectContext: FC<ProjectContextProps> = ({
   }, []);
 
   const handleDuplicateContext = useCallback((context: ContextListItem) => {
+    if (allContexts.length >= MAX_CONTEXT_ITEMS_PER_PROJECT) {
+      setUploadError(`You can add up to ${MAX_CONTEXT_ITEMS_PER_PROJECT} contexts only.`);
+      return;
+    }
+
     const duplicated: PresetContextItem = {
       id: createContextId(),
       title: `${context.title} Copy`,
@@ -595,7 +622,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
     };
 
     setPresetContexts((prev) => [duplicated, ...prev]);
-  }, []);
+    setUploadError('');
+  }, [allContexts.length]);
 
   const clearSelectedContexts = useCallback(() => {
     setSelectedContexts((prev) => {
@@ -621,8 +649,13 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
   const handleDuplicateSelectedContexts = useCallback(() => {
     if (selectedContextItems.length === 0) return;
+    const availableSlots = Math.max(0, MAX_CONTEXT_ITEMS_PER_PROJECT - allContexts.length);
+    if (availableSlots <= 0) {
+      setUploadError(`You can add up to ${MAX_CONTEXT_ITEMS_PER_PROJECT} contexts only.`);
+      return;
+    }
 
-    const duplicated: PresetContextItem[] = selectedContextItems.map((context) => ({
+    const duplicated: PresetContextItem[] = selectedContextItems.slice(0, availableSlots).map((context) => ({
       id: createContextId(),
       title: `${context.title} Copy`,
       description: context.description,
@@ -632,7 +665,12 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
     setPresetContexts((prev) => [...duplicated, ...prev]);
     clearSelectedContexts();
-  }, [clearSelectedContexts, selectedContextItems]);
+    if (selectedContextItems.length > availableSlots) {
+      setUploadError(`Only ${availableSlots} more context${availableSlots > 1 ? 's are' : ' is'} allowed.`);
+    } else {
+      setUploadError('');
+    }
+  }, [allContexts.length, clearSelectedContexts, selectedContextItems]);
 
   const handleDeleteSelectedContexts = useCallback(() => {
     if (selectedContextItems.length === 0) return;

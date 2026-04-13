@@ -578,6 +578,13 @@ class JourneyDraft(SQLModel, table=True):
             server_default=text("'{}'::jsonb")
         )
     )
+    execution_payload: dict = Field(
+        sa_column=Column(
+            JSONB,
+            nullable=False,
+            server_default=text("'{}'::jsonb")
+        )
+    )    
     version: int = Field(
         default=1,
         sa_column_kwargs={"server_default": text("1")}
@@ -624,6 +631,12 @@ class JourneyVersion(SQLModel, table=True):
             nullable=False
         )
     )
+    draft_id: uuid.UUID = Field(
+        sa_column=Column(
+            ForeignKey("journey_draft.draft_id", ondelete="CASCADE"),
+            nullable=False
+        )
+    )    
     version_number: int = Field(nullable=False)
     snapshot_json: dict = Field(
         sa_column=Column(
@@ -845,3 +858,18 @@ class LLMAction(SQLModel, table=True):
 
     tenant: Optional["Tenant"] = Relationship(back_populates="actions")
  
+ 
+class EarlyAccessRequest(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "early_access_request"
+
+    request_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    email: str = Field(max_length=255, nullable=False)
+    business_and_regions: Optional[str] = Field(default=None, max_length=1000, nullable=False)
+    markets_and_industry_details: Optional[str] = Field(default=None, max_length=1000, nullable=False)
+    location: Optional[str] = Field(default=None, max_length=255, nullable=False)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )

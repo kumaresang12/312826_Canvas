@@ -27,6 +27,7 @@ import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
+import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
 import type { TeamMember, TeamMemberRole } from '../TeamMembersManager';
 
 import ProjectActivityLog from './ProjectActivityLog';
@@ -301,6 +302,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   // --- Edit mode state ---
   const [isEditMode, setIsEditMode] = useState(false);
@@ -580,6 +582,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
         await updateProject(editProjectId, {
           project_name: formData.projectName,
+          project_type: formData.projectType || null,
           client: formData.client || null,
           industry: industryArray.length > 0 ? industryArray : null,
           team_members: formData.teamMembers.map((m) => ({
@@ -596,6 +599,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
           project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
         });
+
+        const previousProjectName =
+          projects.find((project) => project.project_id === editProjectId)?.project_name?.trim() ??
+          '';
+        const nextProjectName = formData.projectName.trim();
+        if (nextProjectName && nextProjectName !== previousProjectName) {
+          markProjectUpdated({
+            projectId: editProjectId,
+            project_name: nextProjectName,
+            previous_project_name: previousProjectName || undefined,
+            kind: 'renamed',
+          });
+        }
 
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
@@ -646,14 +662,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         });
 
         addProject(formData.projectName, res.project_id);
-
-        // Persist project_id, project_name and chat_id in the session store
-        // so AssignMembers (and other components) can read them without prop-drilling.
-        useCanvasSessionStore.getState().setSessionIds({
-          projectId: res.project_id,
-          chatId: resolvedChatSessionId ?? chatId ?? null,
-        });
-        useCanvasSessionStore.getState().setProjectName(formData.projectName);
 
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
@@ -1023,7 +1031,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
             {activeTab === 'activity-log' && (
-              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} />
+              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} showTitle={true} />
             )}
           </div>
           <div

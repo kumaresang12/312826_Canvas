@@ -200,7 +200,9 @@ const Canvas: React.FC<CanvasProps> = ({
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
+    isReadOnly?: boolean;
   } | null;
+  const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
 
   // Check journey_status from session API to enable preview
@@ -1463,6 +1465,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         onTogglePreview={handleTogglePreview}
                         onShare={handleShare}
                         onOpenProjectConfig={openProjectConfigurationForActiveChat}
+                        isReadOnly={isReadOnly}
                       />
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (
@@ -1502,6 +1505,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               <ProjectDetailsPanel
                                 projectId={resolvedProjectId}
                                 onClose={handleProjectClose}
+                                isReadOnly={isReadOnly}
                                 onEdit={() => openProjectConfigurationForActiveChat('save')}
                               />
                             );

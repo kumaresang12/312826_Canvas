@@ -19,6 +19,11 @@ export function isJourneyJsonHistoryMessage(apiMessage: ChatSessionHistoryMessag
   return normalizeHistoryMessageType(apiMessage.type) === 'journey-json';
 }
 
+/** Project-context system rows are injected for LLM context only; hide from chat transcript. */
+function isProjectContextSystemMessage(apiMessage: ChatSessionHistoryMessage): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === 'project-context';
+}
+
 function getMcpUiExtraFromHistory(msg: ChatSessionHistoryMessage): string | undefined {
   const s = (msg['mcp-ui'] ?? msg.mcp_ui ?? '').trim();
   return s || undefined;
@@ -212,7 +217,7 @@ export function historyApiMessageToChatMessages(
       {
         id: apiMessage.message_id,
         role: apiMessage.role as 'user' | 'assistant' | 'system',
-        content,
+        content: '',
         fileUploads: [
           {
             fileName,
@@ -220,7 +225,6 @@ export function historyApiMessageToChatMessages(
             ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
           },
         ],
-        parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
         timestamp: new Date(apiMessage.created_at),
         isFinal: true,
       },
@@ -228,6 +232,10 @@ export function historyApiMessageToChatMessages(
   }
 
   if (isJourneyJsonHistoryMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isProjectContextSystemMessage(apiMessage)) {
     return [];
   }
 

@@ -1,5 +1,5 @@
 import { Dropdown, type DropdownOption } from "@reinvention-ai/canvas-core";
-import type { FC } from "react";
+import type { FC, MouseEvent as ReactMouseEvent, ChangeEvent } from "react";
 import {
   useCallback,
   useEffect,
@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { FiCheck, FiSearch, FiTrash2, FiCalendar, FiAlertCircle } from "react-icons/fi";
 
 import { useAuth } from "../auth/hooks/useAuth";
+import type { UserItem, ProjectTeamMemberItem } from "../api/session-api";
 import {
   useCreateWorklistTask,
   useGetChatSessionById,
@@ -29,8 +30,19 @@ export interface Member {
   email: string;
   role: MemberRole;
   due_date?: string;
+  task_id?: string;
   [key: string]: unknown;
 }
+
+// Loose shape used when project team member objects come from different sources
+type LooseMember = {
+  user_id?: string;
+  id?: string;
+  first_name?: string;
+  last_name?: string;
+  name?: string;
+  email?: string;
+};
 
 /* ── constants ── */
 const ROLE_OPTIONS: DropdownOption[] = [
@@ -82,23 +94,45 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const storedProjectName = useCanvasSessionStore((s) => s.projectName);
   const cachedUsers = useCanvasSessionStore((s) => s.cachedUsers);
   const cachedAssignees = useCanvasSessionStore((s) => s.cachedAssignees);
-  const [availableUsers, setAvailableUsers] = useState<
-    { id: string; name: string; email: string }[]
-  >([]);
+  const selfUserId = useCanvasSessionStore((s) => s.selfUserId);
+  const projectTeamMembers = useCanvasSessionStore((s) => s.projectTeamMembers);
+
+  /* Priority 1: project-scoped team members; Priority 2: global cachedUsers */
+  const availableUsers = useMemo(() => {
+    const projectMembers = storedProjectId
+      ? (projectTeamMembers?.[storedProjectId] ?? [])
+      : [];
+    const cacheMap = new Map(cachedUsers.map((u) => [u.user_id, u]));
+    const source =
+      projectMembers.length > 0
+        ? projectMembers.map((u: ProjectTeamMemberItem | LooseMember) => {
+            const p = u as ProjectTeamMemberItem & LooseMember;
+            const id = p.user_id ?? p.id ?? "";
+            const cached = cacheMap.get(id);
+            const nameFromProject = p.name ?? (p.first_name || p.last_name ? `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() : undefined);
+            return {
+              id,
+              name: cached?.name ?? nameFromProject ?? "",
+              email: p.email ?? cached?.email ?? "",
+            };
+          })
+        : cachedUsers.map((u: UserItem) => ({ id: u.user_id, name: u.name, email: u.email }));
+    return source.filter((u) => !selfUserId || u.id !== selfUserId);
+  }, [projectTeamMembers, storedProjectId, cachedUsers, selfUserId]);
   const [query, setQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showNoProjectModal, setShowNoProjectModal] = useState(false);
   const [members, setMembers] = useState<Member[]>(() => {
-    const name = currentUser?.name ?? "Jeremy Zucker";
-    const email = currentUser?.email ?? "jeremyzucker@email.com";
+    // const name = currentUser?.name ?? "";
+    // const email = currentUser?.email ?? "";
     return [
-      {
-        id: currentUser?.id ?? "me",
-        name,
-        email,
-        role: "Review" as MemberRole,
-      },
+      // {
+      //   id: currentUser?.id ?? "me",
+      //   name,
+      //   email,
+      //   role: "Review" as MemberRole,
+      // },
     ];
   });
 
@@ -158,25 +192,20 @@ const AssignMembers: FC<AssignMembersProps> = ({
       });
   }, [journeyId, chatId, getChatSessionById]);
 
-  /* Load users from cache or fetch once per session */
+  /* Fallback: fetch global users only when neither project members nor cachedUsers are available */
   useEffect(() => {
-    if (cachedUsers.length > 0) {
-      setAvailableUsers(
-        cachedUsers.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
-      );
-      return;
-    }
+    const projectMembers = storedProjectId
+      ? (projectTeamMembers?.[storedProjectId] ?? [])
+      : [];
+    if (projectMembers.length > 0 || cachedUsers.length > 0) return;
     listUsers()
       .then((users) => {
         useCanvasSessionStore.getState().setCachedUsers(users);
-        setAvailableUsers(
-          users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
-        );
       })
       .catch((err) => {
         console.error('[AssignMembers] failed to load users', err);
       });
-  }, [cachedUsers, listUsers]);
+  }, [storedProjectId, projectTeamMembers, cachedUsers, listUsers]);
 
   /* Load assignees from cache on mount; always re-fetch when step_id or step_name changes */
   useEffect(() => {
@@ -189,10 +218,41 @@ const AssignMembers: FC<AssignMembersProps> = ({
     prevStepRef.current = { stepId, stepName };
 
     const cached = cachedAssignees[stepId];
-    const resolvedUsers = cachedUsers.length > 0 ? cachedUsers : [];
+    // Merge cached global users with project-scoped team members so
+    // assignees can be resolved to names/emails even when cachedUsers
+    // is empty but projectTeamMembers for the project exist.
+    const projectMembersForProject = storedProjectId
+      ? projectTeamMembers?.[storedProjectId] ?? []
+      : [];
+    type ResolvedUser = { user_id: string; name?: string; email?: string };
+    const resolvedUsers: ResolvedUser[] = cachedUsers.map((u) => ({
+      user_id: u.user_id,
+      name: u.name,
+      email: u.email,
+    }));
+    for (const pm of projectMembersForProject as Array<ProjectTeamMemberItem | LooseMember>) {
+      const p = pm as ProjectTeamMemberItem & LooseMember;
+      const id = p.user_id ?? p.id ?? "";
+      if (!id) continue;
+      if (!resolvedUsers.find((u) => u.user_id === id)) {
+        resolvedUsers.push({
+          user_id: id,
+          name: p.name ?? `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim(),
+          email: p.email ?? undefined,
+        });
+      }
+    }
 
     const applyAssignees = (assignees: typeof cached) => {
       if (!assignees) return;
+      // If we don't have resolved project team members yet, don't show assignees
+      // (they would otherwise fall back to raw ids). Wait until cachedUsers
+      // are available and then reconcile.
+      if (resolvedUsers.length === 0) {
+        setMembers([]);
+        return;
+      }
+
       const userMap = new Map(resolvedUsers.map((u) => [u.user_id, u]));
       const seen = new Set<string>();
       const deduped = assignees.filter((a) => {
@@ -200,15 +260,24 @@ const AssignMembers: FC<AssignMembersProps> = ({
         seen.add(a.user_id);
         return true;
       });
+
+      // Only include assignees that exist in the project's team_members
+      // and exclude the currently logged-in user (selfUserId).
+      const allowed = deduped.filter(
+        (a) => userMap.has(a.user_id) && (!selfUserId || a.user_id !== selfUserId)
+      );
+
       setMembers(
-        deduped.map((a) => {
-          const u = userMap.get(a.user_id);
+        allowed.map((a) => {
+          const u = userMap.get(a.user_id)!;
           return {
             id: a.user_id,
-            name: u?.name ?? a.name ?? a.user_id,
+            name: u?.name ?? a.name ?? "",
             email: u?.email ?? a.email ?? "",
             role: (a.task_type as MemberRole) ?? "Review",
             due_date: a.due_date,
+            // preserve backend assignment/task id so edits can include it in payload
+            task_id: (a.task_id as string) ?? (a.assignment_id as string) ?? undefined,
           };
         }),
       );
@@ -227,7 +296,68 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load assignees', err);
       });
-  }, [cachedAssignees, cachedUsers, phaseId, stepId, stepName, listWorklistAssignees]);
+  }, [phaseId, stepId, stepName, listWorklistAssignees]);
+
+  /*
+   * When cachedUsers (project team_members) arrive after assignees were loaded,
+   * reconcile and populate members only for assignees that match the team's user_ids.
+   */
+  useEffect(() => {
+    if (!stepId) return;
+    const assignees = cachedAssignees[stepId];
+    if (!assignees) return;
+    // Allow reconciling when either cachedUsers or projectTeamMembers
+    // are available so names can be resolved from either source.
+    const projectMembersForProject = storedProjectId
+      ? projectTeamMembers?.[storedProjectId] ?? []
+      : [];
+    if (cachedUsers.length === 0 && projectMembersForProject.length === 0)
+      return; // nothing to reconcile yet
+
+    type ResolvedUser = { user_id: string; name?: string; email?: string };
+    const resolvedUsers: ResolvedUser[] = cachedUsers.map((u) => ({
+      user_id: u.user_id,
+      name: u.name,
+      email: u.email,
+    }));
+    for (const pm of projectMembersForProject as Array<ProjectTeamMemberItem | LooseMember>) {
+      const p = pm as ProjectTeamMemberItem & LooseMember;
+      const id = p.user_id ?? p.id ?? "";
+      if (!id) continue;
+      if (!resolvedUsers.find((u) => u.user_id === id)) {
+        resolvedUsers.push({
+          user_id: id,
+          name: p.name ?? `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim(),
+          email: p.email ?? undefined,
+        });
+      }
+    }
+
+    const userMap = new Map(resolvedUsers.map((u) => [u.user_id, u]));
+    const seen = new Set<string>();
+    const deduped = assignees.filter((a) => {
+      if (seen.has(a.user_id)) return false;
+      seen.add(a.user_id);
+      return true;
+    });
+
+    const allowed = deduped.filter(
+      (a) => userMap.has(a.user_id) && (!selfUserId || a.user_id !== selfUserId)
+    );
+    setMembers(
+      allowed.map((a) => {
+        const u = userMap.get(a.user_id)!;
+        return {
+          id: a.user_id,
+          name: u?.name ?? a.name ?? "",
+          email: u?.email ?? a.email ?? "",
+          role: (a.task_type as MemberRole) ?? "Review",
+          due_date: a.due_date,
+          task_id: (a.task_id as string) ?? (a.assignment_id as string) ?? undefined,
+        };
+      }),
+    );
+  }, [cachedUsers, cachedAssignees, stepId, selfUserId]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
   // If input is YYYY-MM-DD, returns YYYY-MM-DDT23:59:59.000Z. Falls back to today EOD.
@@ -257,33 +387,38 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   const buildPayload = (meta: Record<string, unknown>, activeMembers: Member[]) => {
     const rawDue =
-      (meta.due_date ??
+      meta.due_date ??
       meta.dueDate ??
-      activeMembers.find((m) => m.due_date)?.due_date) as string | undefined;
+      activeMembers.find((m) => m.due_date)?.due_date;
     const computedDueDate = toEndOfDayISO(rawDue);
-    const metaPhase = meta.phase as { phase_id?: string; phase_name?: string } | undefined;
 
     return {
-      project_id: (meta.project_id ?? meta.projectId ?? storedProjectId ?? "") as string,
-      project_name: (meta.project_name ?? meta.projectName ?? storedProjectName ?? "") as string,
-      journey_id: (journeyId ?? meta.journey_id ?? meta.journeyId ?? "") as string,
+      project_id: meta.project_id ?? meta.projectId ?? storedProjectId ?? "",
+      project_name: meta.project_name ?? meta.projectName ?? storedProjectName ?? "",
+      journey_id: journeyId ?? meta.journey_id ?? meta.journeyId ?? "",
       phase: {
-        phase_id: (metaPhase?.phase_id ?? meta.phase_id ?? meta.phaseId ?? "") as string,
-        phase_name: (metaPhase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "") as string,
+        phase_id: meta.phase?.phase_id ?? meta.phase_id ?? meta.phaseId ?? "",
+        phase_name:
+          meta.phase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "",
       },
-      step_id: (meta.step_id ?? meta.stepId ?? "") as string,
-      chat_id: (meta.chat_id ?? meta.chatId ?? "") as string,
-      step_name: (meta.step_name ?? meta.stepName ?? "") as string,
-      task_type: (meta.task_type ?? meta.taskType ?? "task") as string,
+      step_id: meta.step_id ?? meta.stepId ?? "",
+      chat_id: "",
+      step_name: meta.step_name ?? meta.stepName ?? "",
       due_date: computedDueDate,
-      assignees: activeMembers.map((m) => ({
-        user_id: m.id,
-        role: m.role,
-        status: "active",
-        message: "",
-        completed: "false",
-        completed_at: "",
-      })),
+      assignees: activeMembers.map((m) => {
+        const a: Record<string, unknown> = {
+          user_id: m.id,
+          task_type: m.role,
+          status: "active",
+          due_date: toEndOfDayISO(m.due_date ?? rawDue),
+          message: "",
+          completed: false,
+          completed_at: null,
+        };
+        // Only include task_id when present so new members omit it
+        if (m.task_id) a.task_id = m.task_id;
+        return a;
+      }),
     };
   };
 
@@ -321,7 +456,9 @@ const AssignMembers: FC<AssignMembersProps> = ({
   /* filtered search results */
   const filteredUsers = useMemo(() => {
     const memberIds = new Set(members.map((m) => m.id));
-    const available = availableUsers.filter((u) => !memberIds.has(u.id));
+    const available = availableUsers.filter(
+      (u) => !memberIds.has(u.id) && u.id !== currentUser?.id,
+    );
     const term = query.trim().toLowerCase();
     if (!term) return available;
     return available.filter(
@@ -329,7 +466,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
         u.name.toLowerCase().includes(term) ||
         u.email.toLowerCase().includes(term),
     );
-  }, [query, members, availableUsers]);
+  }, [query, members, availableUsers, currentUser]);
 
   /* toggle selection in search dropdown */
   const toggleSelection = (id: string) => {
@@ -390,7 +527,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   /* close dropdown on outside click */
   useEffect(() => {
     if (!showDropdown) return;
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: Event) => {
       if (
         dropdownRef.current &&
         !dropdownRef.current.contains(e.target as Node)
@@ -417,8 +554,142 @@ const AssignMembers: FC<AssignMembersProps> = ({
     return AVATAR_COLOR_CYCLE[Math.abs(hash) % AVATAR_COLOR_CYCLE.length];
   };
 
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeDateMember, setActiveDateMember] = useState<string | null>(null);
+
+  const isoToDateInput = (iso?: string) => {
+    if (!iso) return "";
+    // accept YYYY-MM-DD or full ISO
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    // Use UTC date parts when parsing full ISO datetimes from backend
+    // (backend sends end-of-day UTC like 2026-04-30T23:59:59Z). Using
+    // UTC parts prevents timezone shifts that would display the wrong
+    // day in the native date picker (e.g., showing May 1 instead of Apr 30).
+    const y = d.getUTCFullYear();
+    const m = `${d.getUTCMonth() + 1}`.padStart(2, "0");
+    const day = `${d.getUTCDate()}`.padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const handleDateInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const val: string = e.target.value; // YYYY-MM-DD or empty
+    if (!activeDateMember) return;
+    setMembers((prev) => {
+      const updated = prev.map((m) =>
+        m.id === activeDateMember ? { ...m, due_date: val || undefined } : m,
+      );
+      onMembersChange?.(updated);
+      return updated;
+    });
+    // reset
+    setActiveDateMember(null);
+    if (dateInputRef.current) dateInputRef.current.value = "";
+  };
+
+  const handleDateInputBlur = () => {
+    setActiveDateMember(null);
+    const input = dateInputRef.current;
+    if (!input) return;
+    // reset to original hidden corner position
+    input.style.left = `0px`;
+    input.style.top = `0px`;
+    input.style.width = `1px`;
+    input.style.height = `1px`;
+    input.style.opacity = "0";
+  };
+
+  const openDatePicker = (e: ReactMouseEvent<HTMLButtonElement>, member: Member) => {
+    e.preventDefault();
+    setActiveDateMember(member.id);
+    // if assignee has a due_date from API, convert using UTC date parts so
+    // the native picker shows the same calendar day as the backend value.
+    // If no due_date is present, default to today's local date.
+    let v = "";
+    if (member.due_date) {
+      v = isoToDateInput(member.due_date);
+    } else {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = `${now.getMonth() + 1}`.padStart(2, "0");
+      const day = `${now.getDate()}`.padStart(2, "0");
+      v = `${y}-${m}-${day}`;
+    }
+    const input = dateInputRef.current;
+    if (!input) return;
+    // set value
+    input.value = v;
+
+    // position the hidden input near the button so the native picker appears next to the icon
+    try {
+      const btn = e.currentTarget as HTMLElement;
+      const rect = btn.getBoundingClientRect();
+      // place the input just below the button (or above if near bottom)
+      const left = Math.max(2, rect.left);
+      const top = rect.bottom + 6;
+      input.style.position = "fixed";
+      input.style.left = `${left}px`;
+      input.style.top = `${top}px`;
+      input.style.width = `1px`;
+      input.style.height = `1px`;
+      input.style.opacity = "0";
+      input.style.pointerEvents = "auto";
+    } catch (_err) {
+      // ignore positioning errors
+    }
+
+    // prefer showPicker if available. Some browsers will open the
+    // native picker at the element's *previous* position if the
+    // style changes haven't been applied yet, which causes the
+    // first-click-to-top-left behaviour. Force a layout reflow and
+    // invoke the picker on the next tick to ensure correct placement.
+    const openPicker = () => {
+      // @ts-expect-error showPicker is not in all TS DOM types yet
+      if (typeof input.showPicker === "function") {
+        try {
+          // @ts-expect-error showPicker is not in all TS DOM types yet
+          input.showPicker();
+          return;
+        } catch (_err) {
+          // fall through to focus+click fallback
+        }
+      }
+
+      try {
+        input.focus();
+      } catch (_err) {
+        // ignore
+      }
+      // programmatic click as final fallback
+      try {
+        input.click();
+      } catch (_err) {
+        // ignore
+      }
+    };
+
+    // force reflow so the browser recognises the new fixed position
+    // before opening the picker
+    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+    input.offsetHeight;
+    // open on next microtask so styles have time to apply
+    Promise.resolve().then(openPicker);
+  };
+
   return (
     <div className="h-full flex flex-col overflow-hidden rounded-lg bg-[var(--color-bg-white)] font-sans">
+      {/* hidden native date input used to trigger browser date picker */}
+      <input
+        ref={dateInputRef}
+        type="date"
+        onChange={handleDateInputChange}
+        onBlur={handleDateInputBlur}
+        // keep the input visually hidden but present in the viewport so
+        // programmatic click/focus can open the native picker in all browsers
+        className="fixed left-0 top-0 w-px h-px opacity-0"
+        style={{ pointerEvents: "auto" }}
+      />
       {/* No-project warning modal */}
       {showNoProjectModal &&
         createPortal(
@@ -524,7 +795,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                             {getInitial(user.name)}
                           </div>
                           <span className="text-sm text-[color:var(--color-text-primary)]">
-                            {user.name},{" "}
+                            {user.name}
                             <span className="font-normal text-[color:var(--color-text-secondary)]">
                               {user.email}
                             </span>
@@ -601,16 +872,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      aria-label={`Remove due date for ${member.name}`}
-                      onClick={() => {
-                        const updated = members.map((m) =>
-                          m.id === member.id
-                            ? { ...m, due_date: undefined }
-                            : m,
-                        );
-                        setMembers(updated);
-                        onMembersChange?.(updated);
-                      }}
+                      aria-label={`Set due date for ${member.name}`}
+                      onClick={(e) => openDatePicker(e, member)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
                     >
                       <FiCalendar className="h-4 w-4" />

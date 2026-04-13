@@ -4,6 +4,8 @@ Endpoints:
 - GET /v1/projects/{project_id}   (header: access_token) -> returns full project details
 - POST /v1/projects/              (header: access_token) -> creates project and returns { project_id, em_project_id, chat_sessions }
 - GET /v1/projects/all            (header: access_token) -> returns list of projects for tenant
+- GET /v1/projects/archived       (header: access_token) -> returns archived projects for tenant with chat sessions
+- GET /v1/projects/archived/{project_id} (header: access_token) -> returns archived project for tenant by project id
 - GET /v1/projects/               (header: access_token) -> returns list of projects for logged-in user
 """
 
@@ -18,11 +20,13 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Respo
 from pydantic import ValidationError as PydanticValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from minio.error import S3Error
+from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
+from app.db.postgres import get_connection
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
@@ -50,17 +54,21 @@ from app.services.keycloak_admin_service import KeycloakAdminError, list_all_key
 from app.services.project_service import (
     create_project as create_project_legacy,
     get_project ,
+    list_archived_projects_for_tenant,
     list_projects_for_tenant ,
     list_projects_for_user ,
     list_projects_for_user_categorized,
     update_project ,
     delete_project ,
+    restore_project,
 )
 from app.services.project_service_new import (
     create_project,
     get_project_entity,
+    is_duplicate_project_name,
     update_project as update_project_new,
 )
+from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse
 from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -174,6 +182,259 @@ ROLE_DROPDOWN_VALUES = [
 ]
 
 
+def _extract_member_identifiers(members: object) -> set[str]:
+    """Normalize team member lists into comparable identifier sets."""
+    if not isinstance(members, list):
+        return set()
+
+    identifiers: set[str] = set()
+    for member in members:
+        if hasattr(member, "model_dump"):
+            try:
+                member = member.model_dump(by_alias=True)
+            except Exception:
+                member = None
+        if not isinstance(member, dict):
+            continue
+
+        raw_id = member.get("user_id") or member.get("id") or member.get("email")
+        if raw_id is None:
+            first_name = str(member.get("first_name") or "").strip().lower()
+            last_name = str(member.get("last_name") or "").strip().lower()
+            if first_name or last_name:
+                raw_id = f"name:{first_name}:{last_name}"
+            else:
+                continue
+
+        token = str(raw_id).strip().lower()
+        if token:
+            identifiers.add(token)
+
+    return identifiers
+
+
+def _has_team_member_addition(previous_members: object, incoming_members: object) -> bool:
+    previous_ids = _extract_member_identifiers(previous_members)
+    incoming_ids = _extract_member_identifiers(incoming_members)
+    return len(incoming_ids - previous_ids) > 0
+
+
+def _stringify_audit_value(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, list):
+        parts = [str(item).strip() for item in value if str(item).strip()]
+        return ", ".join(parts)
+    return str(value).strip()
+
+
+def _sanitize_team_role(role: object) -> str:
+    text = _stringify_audit_value(role)
+    return text if text else "member"
+
+
+def _normalize_member(member: object) -> dict | None:
+    if hasattr(member, "model_dump"):
+        try:
+            member = member.model_dump(by_alias=True)
+        except Exception:
+            member = None
+    if not isinstance(member, dict):
+        return None
+
+    member_id = member.get("user_id") or member.get("id") or member.get("email")
+    first_name = _stringify_audit_value(member.get("first_name") or member.get("firstName"))
+    last_name = _stringify_audit_value(member.get("last_name") or member.get("lastName"))
+    role = _sanitize_team_role(member.get("role"))
+
+    if member_id is None and (first_name or last_name):
+        member_id = f"name:{first_name.lower()}:{last_name.lower()}"
+    member_id_text = _stringify_audit_value(member_id)
+    if not member_id_text:
+        return None
+
+    full_name = " ".join(part for part in [first_name, last_name] if part).strip()
+    if not full_name:
+        full_name = member_id_text
+
+    return {
+        "id": member_id_text.lower(),
+        "display_name": full_name,
+        "role": role,
+    }
+
+
+def _index_team_members(members: object) -> dict[str, dict]:
+    if not isinstance(members, list):
+        return {}
+
+    indexed: dict[str, dict] = {}
+    for member in members:
+        normalized = _normalize_member(member)
+        if normalized is None:
+            continue
+        indexed[normalized["id"]] = normalized
+    return indexed
+
+
+def _project_event_type_for_field(field_name: str) -> str:
+    if field_name in {"models", "agent_selection_policy"}:
+        return "project.policy.updated"
+    return "project.updated"
+
+
+def _project_field_message(field_name: str, value: object, *, is_creation: bool) -> str:
+    value_text = _stringify_audit_value(value)
+    verb = "set to" if is_creation else "updated to"
+    if field_name == "project_name":
+        return f"Project name {verb} {value_text}."
+    if field_name == "project_type":
+        return f"Project type {verb} {value_text}."
+    if field_name in {"project_description", "description"}:
+        return f"Project description {verb} {value_text}."
+    if field_name == "client":
+        return f"Project client {verb} {value_text}."
+    if field_name == "industry":
+        return f"Project industry type {verb} {value_text}."
+    if field_name == "project_start_date":
+        return f"Project start date {verb} {value_text}."
+    if field_name == "project_end_date":
+        return f"Project end date {verb} {value_text}."
+    if field_name == "models":
+        return f"Model selection {verb} {value_text}."
+    if field_name == "agent_selection_policy":
+        return f"Agent selection policy {verb} {value_text}."
+    if field_name == "status":
+        return f"Project status {verb} {value_text}."
+    if field_name == "classification":
+        return f"Project classification {verb} {value_text}."
+    return f"{field_name.replace('_', ' ').capitalize()} {verb} {value_text}."
+
+
+def _emit_project_field_level_audits(
+    *,
+    tenant_id: str,
+    user_id: str,
+    project_id: UUID,
+    current_fields: dict[str, object],
+    previous_fields: dict[str, object] | None = None,
+) -> None:
+    is_creation = previous_fields is None
+    for field_name, new_value in current_fields.items():
+        if new_value is None:
+            continue
+
+        previous_value = previous_fields.get(field_name) if previous_fields else None
+        if previous_fields is not None and previous_value == new_value:
+            continue
+
+        emit_audit_event(
+            event_type=_project_event_type_for_field(field_name),
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "field": field_name,
+                "previous_value": previous_value,
+                "new_value": new_value,
+                "message": _project_field_message(field_name, new_value, is_creation=is_creation),
+            },
+        )
+
+
+def _emit_team_member_audits(
+    *,
+    tenant_id: str,
+    user_id: str,
+    project_id: UUID,
+    previous_members: object,
+    current_members: object,
+) -> None:
+    before = _index_team_members(previous_members)
+    after = _index_team_members(current_members)
+
+    added_ids = sorted(set(after.keys()) - set(before.keys()))
+    removed_ids = sorted(set(before.keys()) - set(after.keys()))
+    common_ids = sorted(set(before.keys()) & set(after.keys()))
+
+    for member_id in added_ids:
+        member = after[member_id]
+        display_name = member["display_name"]
+        role = member["role"]
+        emit_audit_event(
+            event_type="project.team_member.added",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "member_id": member_id,
+                "member_name": display_name,
+                "role": role,
+                "message": f"{display_name} added to the project.",
+            },
+        )
+        emit_audit_event(
+            event_type="project.team_member.role_assigned",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "member_id": member_id,
+                "member_name": display_name,
+                "role": role,
+                "message": f"{display_name} assigned the {role} role.",
+            },
+        )
+
+    for member_id in removed_ids:
+        member = before[member_id]
+        display_name = member["display_name"]
+        emit_audit_event(
+            event_type="project.team_member.removed",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "member_id": member_id,
+                "member_name": display_name,
+                "message": f"{display_name} removed from the project.",
+            },
+        )
+
+    for member_id in common_ids:
+        old_role = _sanitize_team_role(before[member_id].get("role"))
+        new_role = _sanitize_team_role(after[member_id].get("role"))
+        if old_role == new_role:
+            continue
+
+        display_name = after[member_id].get("display_name") or before[member_id].get("display_name")
+        emit_audit_event(
+            event_type="project.team_member.role_assigned",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "member_id": member_id,
+                "member_name": display_name,
+                "old_role": old_role,
+                "new_role": new_role,
+                "message": f"{display_name} assigned the {new_role} role.",
+            },
+        )
+
+
 def _parse_team_members_form(team_members: str | None) -> list[dict]:
     if team_members is None or not team_members.strip():
         return []
@@ -190,6 +451,27 @@ def _parse_team_members_form(team_members: str | None) -> list[dict]:
         raise ValidationError("team_members must contain objects with id, first_name, last_name, and role")
 
     return parsed
+
+
+def _normalize_optional_text_form(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = value.strip()
+    return normalized if normalized else None
+
+
+def _parse_optional_datetime_form(field_name: str, value: str | None) -> datetime | None:
+    if value is None:
+        return None
+
+    normalized = value.strip()
+    if not normalized:
+        return None
+
+    try:
+        return datetime.fromisoformat(normalized.replace("Z", "+00:00"))
+    except ValueError as e:
+        raise ValidationError(f"{field_name} must be a valid ISO date or datetime") from e
 
 
 def _get_minio_client() -> MinioClient:
@@ -388,26 +670,6 @@ async def create(
             uploaded_attachments=uploaded_attachments,
         )
         
-        _serialize = lambda v: (
-            v.isoformat() if hasattr(v, "isoformat") else
-            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
-            v
-        )
-        _created_fields = {
-            k: _serialize(v)
-            for k, v in {
-                "project_name": payload.project_name,
-                "client": payload.client,
-                "industry": payload.industry,
-                "team_members": payload.team_members if payload.team_members else None,
-                "models": payload.models,
-                "agent_selection_policy": payload.agent_selection_policy,
-                "description": payload.description,
-                "project_start_date": payload.project_start_date,
-                "project_end_date": payload.project_end_date,
-            }.items()
-            if v is not None
-        }
         emit_audit_event(
             event_type="project.created",
             resource_type="project",
@@ -416,9 +678,30 @@ async def create(
             user_id=str(user_id),
             project_id=created_project_id,
             event_data={
-                "fields_audited": _created_fields,
-                "message": f"The project has been successfully created",
+                "message": "Project created.",
             },
+        )
+        _emit_project_field_level_audits(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=created_project_id,
+            current_fields={
+                "project_name": payload.project_name,
+                "client": payload.client,
+                "industry": payload.industry,
+                "project_description": payload.description,
+                "models": payload.models,
+                "agent_selection_policy": payload.agent_selection_policy,
+                "project_start_date": payload.project_start_date,
+                "project_end_date": payload.project_end_date,
+            },
+        )
+        _emit_team_member_audits(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=created_project_id,
+            previous_members=[],
+            current_members=payload.team_members,
         )
 
         return ProjectCreateResponseLegacy(project_id=created_project_id)
@@ -565,27 +848,6 @@ async def create_project_handler(
             x_api_key=x_api_key,
         )
         
-        _serialize = lambda v: (
-            v.isoformat() if hasattr(v, "isoformat") else
-            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
-            v
-        )
-        _created_fields = {
-            k: _serialize(v)
-            for k, v in {
-                "project_name": request.project_name,
-                "project_type": request.project_type,
-                "project_description": request.project_description,
-                "client": request.client,
-                "industry": request.industry,
-                "team_members": request.team_members if request.team_members else None,
-                "models": request.models,
-                "agent_selection_policy": request.agent_selection_policy,
-                "project_start_date": request.project_start_date,
-                "project_end_date": request.project_end_date,
-            }.items()
-            if v is not None
-        }
         emit_audit_event(
             event_type="project.created",
             resource_type="project",
@@ -594,9 +856,31 @@ async def create_project_handler(
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "fields_audited": _created_fields,
-                "message": f"The project has been successfully created",
+                "message": "Project created.",
             },
+        )
+        _emit_project_field_level_audits(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            current_fields={
+                "project_name": request.project_name,
+                "project_type": request.project_type,
+                "project_description": request.project_description,
+                "client": request.client,
+                "industry": request.industry,
+                "models": request.models,
+                "agent_selection_policy": request.agent_selection_policy,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+            },
+        )
+        _emit_team_member_audits(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            previous_members=[],
+            current_members=request.team_members,
         )
 
         return CreateProjectResponse(
@@ -757,13 +1041,13 @@ async def create_project_handler(
 )
 async def edit_project_handler(
     project_id: UUID,
-    project_name: str = Form(...),
-    project_type: str = Form(...),
+    project_name: str | None = Form(None),
+    project_type: str | None = Form(None),
     project_description: str | None = Form(None),
     client: str | None = Form(None),
     industry: str | None = Form(None),
-    project_start_date: datetime | None = Form(None),
-    project_end_date: datetime | None = Form(None),
+    project_start_date: str | None = Form(None),
+    project_end_date: str | None = Form(None),
     team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
@@ -775,10 +1059,67 @@ async def edit_project_handler(
     """
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
+        existing_project = get_project_entity(project_id, tenant_id, str(user_id))
+        provided_fields: set[str] = set()
+
+        if project_name is not None:
+            provided_fields.add("project_name")
+        if project_type is not None:
+            provided_fields.add("project_type")
+        if project_description is not None:
+            provided_fields.add("project_description")
+        if client is not None:
+            provided_fields.add("client")
+        if industry is not None:
+            provided_fields.add("industry")
+        if project_start_date is not None:
+            provided_fields.add("project_start_date")
+        if project_end_date is not None:
+            provided_fields.add("project_end_date")
+        if team_members is not None:
+            provided_fields.add("team_members")
+        if models is not None:
+            provided_fields.add("models")
+        if agent_selection_policy is not None:
+            provided_fields.add("agent_selection_policy")
+
+        previous_team_members = (
+            existing_project.get("team_members")
+            if isinstance(existing_project, dict)
+            else getattr(existing_project, "team_members", None)
+        )
+
+        normalized_project_name = _normalize_optional_text_form(project_name)
+        if project_name is not None and normalized_project_name is None:
+            raise ValidationError("project_name cannot be empty")
+
+        normalized_project_type = project_type.strip() if project_type is not None else None
+        normalized_project_description = (
+            project_description.strip() if project_description is not None else None
+        )
+        normalized_client = client.strip() if client is not None else None
+        normalized_agent_selection_policy = (
+            agent_selection_policy.strip() if agent_selection_policy is not None else None
+        )
+        normalized_project_start_date = _parse_optional_datetime_form(
+            "project_start_date", project_start_date
+        )
+        normalized_project_end_date = _parse_optional_datetime_form(
+            "project_end_date", project_end_date
+        )
+
+        if normalized_project_name is not None and is_duplicate_project_name(
+            tenant_id,
+            normalized_project_name,
+            exclude_project_id=project_id,
+        ):
+            raise ValidationError("A project with the same name already exists.")
 
         parsed_industry = None
-        if industry:
-            if industry.strip().startswith("["):
+        if industry is not None:
+            if not industry.strip():
+                parsed_industry = []
+            elif industry.strip().startswith("["):
                 try:
                     parsed_industry = json.loads(industry)
                 except json.JSONDecodeError:
@@ -787,8 +1128,10 @@ async def edit_project_handler(
                 parsed_industry = [item.strip() for item in industry.split(",") if item.strip()]
 
         parsed_models = None
-        if models:
-            if models.strip().startswith("["):
+        if models is not None:
+            if not models.strip():
+                parsed_models = []
+            elif models.strip().startswith("["):
                 try:
                     parsed_models = json.loads(models)
                 except json.JSONDecodeError:
@@ -809,16 +1152,16 @@ async def edit_project_handler(
                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
 
         request = UpdateProjectRequest(
-            project_name=project_name,
-            project_type=project_type,
-            project_description=project_description,
-            client=client,
+            project_name=normalized_project_name,
+            project_type=normalized_project_type,
+            project_description=normalized_project_description,
+            client=normalized_client,
             industry=parsed_industry,
-            project_start_date=project_start_date,
-            project_end_date=project_end_date,
+            project_start_date=normalized_project_start_date,
+            project_end_date=normalized_project_end_date,
             team_members=parsed_team_members,
             models=parsed_models,
-            agent_selection_policy=agent_selection_policy,
+            agent_selection_policy=normalized_agent_selection_policy,
         )
 
         updated_project_id = update_project_new(
@@ -826,41 +1169,45 @@ async def edit_project_handler(
             tenant_id=tenant_id,
             user_id=user_id,
             request=request,
+            provided_fields=provided_fields,
         )
         
-        _serialize = lambda v: (
-            v.isoformat() if hasattr(v, "isoformat") else
-            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
-            v
-        )
-        _changed_fields = {
-            k: _serialize(v)
-            for k, v in {
+        previous_fields = {
+            "project_name": existing_project.get("project_name") if isinstance(existing_project, dict) else getattr(existing_project, "project_name", None),
+            "project_type": existing_project.get("project_type") if isinstance(existing_project, dict) else getattr(existing_project, "project_type", None),
+            "project_description": existing_project.get("description") if isinstance(existing_project, dict) else getattr(existing_project, "description", None),
+            "client": existing_project.get("client") if isinstance(existing_project, dict) else getattr(existing_project, "client", None),
+            "industry": existing_project.get("industry") if isinstance(existing_project, dict) else getattr(existing_project, "industry", None),
+            "models": existing_project.get("models") if isinstance(existing_project, dict) else getattr(existing_project, "models", None),
+            "agent_selection_policy": existing_project.get("agent_selection_policy") if isinstance(existing_project, dict) else getattr(existing_project, "agent_selection_policy", None),
+            "project_start_date": existing_project.get("project_start_date") if isinstance(existing_project, dict) else getattr(existing_project, "project_start_date", None),
+            "project_end_date": existing_project.get("project_end_date") if isinstance(existing_project, dict) else getattr(existing_project, "project_end_date", None),
+        }
+        _emit_project_field_level_audits(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=updated_project_id,
+            previous_fields=previous_fields,
+            current_fields={
                 "project_name": request.project_name,
                 "project_type": request.project_type,
                 "project_description": request.project_description,
                 "client": request.client,
                 "industry": request.industry,
-                "team_members": request.team_members if request.team_members else None,
                 "models": request.models,
                 "agent_selection_policy": request.agent_selection_policy,
                 "project_start_date": request.project_start_date,
                 "project_end_date": request.project_end_date,
-            }.items()
-            if v is not None
-        }
-        emit_audit_event(
-            event_type="project.updated",
-            resource_type="project",
-            resource_id=str(updated_project_id),
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            project_id=updated_project_id,
-            event_data={
-                "fields_audited": _changed_fields,
-                "message": f"The project has been successfully updated",
             },
         )
+        if request.team_members is not None:
+            _emit_team_member_audits(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=updated_project_id,
+                previous_members=previous_team_members,
+                current_members=request.team_members,
+            )
 
         return UpdateProjectResponse(project_id=updated_project_id)
 
@@ -904,6 +1251,96 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list projects",
+        ) from e
+
+
+@router.get("/archived", response_model=list[ProjectResponse])
+async def get_archived_projects(
+    project_id: UUID | None = Query(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list archived projects: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list archived projects",
+        ) from e
+
+
+@router.get("/archived/{project_id}", response_model=ProjectResponse)
+async def get_archived_project_by_id(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return a specific archived (soft-deleted) project for the authenticated tenant."""
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        if not projects:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Archived project with id {project_id} not found",
+            )
+        return projects[0]
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in get archived project by id: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch archived project",
+        ) from e
+
+
+@router.post("/{project_id}/restore", status_code=status.HTTP_200_OK)
+async def restore_project_by_id(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Restore a previously archived project and its related chat sessions."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        restore_project(project_id=project_id, tenant_id=tenant_id)
+
+        emit_audit_event(
+            event_type="project.restored",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={"message": "The project has been restored from archive"},
+        )
+
+        return {"project_id": str(project_id), "restored": True}
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.message if hasattr(e, "message") else str(e),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in restore project: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to restore project",
         ) from e
 
 
@@ -1098,6 +1535,154 @@ async def get_keycloak_users(
 #         ) from e
 
 
+@router.get("/{project_id}/audit-events", response_model=ProjectAuditLogResponse)
+async def get_project_audit_events(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return the activity log for a project grouped by category.
+
+    Categories: general, context, policies, team-members
+    Entries are ordered most-recent first within each category.
+    """
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        events_sql = """
+            SELECT
+                id,
+                event_type,
+                user_id,
+                event_data,
+                occurred_at
+            FROM audit_events
+            WHERE tenant_id = %s
+              AND project_id = %s::uuid
+            ORDER BY occurred_at DESC
+        """
+
+        connection = None
+        try:
+            connection = get_connection()
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(events_sql, (tenant_id, str(project_id)))
+                rows = cursor.fetchall()
+
+            # Build username map
+            unique_user_ids = sorted(
+                {
+                    str(row.get("user_id"))
+                    for row in rows
+                    if row.get("user_id") is not None and str(row.get("user_id")).strip()
+                }
+            )
+            username_map: dict[str, str] = {}
+            if unique_user_ids:
+                user_sql = """
+                    SELECT
+                        u.user_id,
+                        COALESCE(
+                            NULLIF(u.display_name, ''),
+                            NULLIF(u.name, ''),
+                            NULLIF(u.preferred_username, ''),
+                            NULLIF(CONCAT_WS(' ', u.given_name, u.family_name), ''),
+                            NULLIF(u.email, ''),
+                            u.user_id
+                        ) AS username
+                    FROM "user" u
+                    WHERE u.tenant_id = %s
+                      AND u.user_id = ANY(%s)
+                """
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(user_sql, (tenant_id, unique_user_ids))
+                    user_rows = cursor.fetchall()
+                username_map = {
+                    str(r["user_id"]): str(r["username"])
+                    for r in user_rows
+                    if r.get("user_id") and r.get("username")
+                }
+        finally:
+            if connection is not None:
+                try:
+                    connection.close()
+                except Exception:
+                    logger.exception("Failed to close audit query DB connection")
+
+        grouped = ProjectAuditEventsGrouped()
+
+        for row in rows:
+            event_type: str = row.get("event_type") or ""
+            event_data: dict = row.get("event_data") or {}
+            occurred_at = row.get("occurred_at")
+            uid = str(row.get("user_id")) if row.get("user_id") else None
+
+            # Resolve username: prefer actor_name embedded in event_data
+            actor_name = event_data.get("actor_name")
+            if isinstance(actor_name, str) and actor_name.strip():
+                resolved_username = actor_name.strip()
+            elif uid:
+                resolved_username = username_map.get(uid, uid)
+            else:
+                resolved_username = "System"
+
+            # Resolve message from event_data
+            message = str(event_data.get("message") or event_type)
+
+            # Determine category
+            category = _classify_audit_event(event_type, event_data)
+
+            entry = ProjectAuditEntry(
+                message=message,
+                timestamp=occurred_at,
+                username=resolved_username,
+            )
+            if category == "context":
+                grouped.context.append(entry)
+            elif category == "policies":
+                grouped.policies.append(entry)
+            elif category == "team-members":
+                grouped.team_members.append(entry)
+            else:
+                grouped.general.append(entry)
+
+        return ProjectAuditLogResponse(
+            project_id=str(project_id),
+            audit_events=grouped,
+        )
+
+    except ForbiddenError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error fetching project audit events: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch project audit events",
+        ) from e
+
+
+def _classify_audit_event(event_type: str, event_data: dict) -> str:
+    """Map an audit event to one of the four display categories."""
+    if "context" in event_type:
+        return "context"
+    if "polic" in event_type:
+        return "policies"
+    if "team" in event_type or "member" in event_type:
+        return "team-members"
+    if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
+        # If the only audited field is team_members it is a team-member change
+        fields_audited = event_data.get("fields_audited")
+        if isinstance(fields_audited, dict) and list(fields_audited.keys()) == ["team_members"]:
+            return "team-members"
+        message = str(event_data.get("message") or "").lower()
+        if "team member" in message:
+            return "team-members"
+    return "general"
+
+
 @router.get("/{project_id}", response_model=ProjectEntityResponse)
 async def api_get_project(
     project_id: UUID,
@@ -1142,6 +1727,8 @@ async def update_project_by_id(
 ):
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        existing_project = get_project(project_id, str(user_id))
+        previous_team_members = getattr(existing_project, "team_members", None)
 
         updated_project_id = update_project(
             project_id=project_id,
@@ -1168,42 +1755,45 @@ async def update_project_by_id(
             status=request.status,
         )
 
-        _serialize = lambda v: (
-            v.isoformat() if hasattr(v, "isoformat") else
-            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
-            v
-        )
-        changed_fields = {
-            k: _serialize(v)
-            for k, v in {
+        previous_fields = {
+            "project_name": getattr(existing_project, "project_name", None),
+            "client": getattr(existing_project, "client", None),
+            "industry": getattr(existing_project, "industry", None),
+            "models": getattr(existing_project, "models", None),
+            "agent_selection_policy": getattr(existing_project, "agent_selection_policy", None),
+            "project_description": getattr(existing_project, "description", None),
+            "classification": getattr(existing_project, "classification", None),
+            "project_start_date": getattr(existing_project, "project_start_date", None),
+            "project_end_date": getattr(existing_project, "project_end_date", None),
+            "status": getattr(existing_project, "status", None),
+        }
+
+        _emit_project_field_level_audits(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=updated_project_id,
+            previous_fields=previous_fields,
+            current_fields={
                 "project_name": request.project_name,
                 "client": request.client,
                 "industry": request.industry,
-                "team_members": request.team_members,
                 "models": request.models,
                 "agent_selection_policy": request.agent_selection_policy,
-                "description": request.description,
-                "attachments": request.attachments,
+                "project_description": request.description,
                 "classification": request.classification,
                 "project_start_date": request.project_start_date,
                 "project_end_date": request.project_end_date,
                 "status": request.status,
-            }.items()
-            if v is not None
-        }
-
-        emit_audit_event(
-            event_type="project.updated",
-            resource_type="project",
-            resource_id=str(updated_project_id),
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            project_id=updated_project_id,
-            event_data={
-                "fields_audited": changed_fields,
-                "message": f"The project has been successfully updated",
             },
         )
+        if request.team_members is not None:
+            _emit_team_member_audits(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=updated_project_id,
+                previous_members=previous_team_members,
+                current_members=request.team_members,
+            )
 
         project = get_project(updated_project_id, str(user_id))
         if project.tenant_id != tenant_id:
@@ -1244,14 +1834,14 @@ async def delete_project_by_id(
         delete_project(project_id=project_id, tenant_id=tenant_id)
         
         emit_audit_event(
-            event_type="project.deleted",
+            event_type="project.archived",
             resource_type="project",
             resource_id=str(project_id),
             tenant_id=tenant_id,
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "message": f"The project has been successfully deleted",
+                "message": "Project archived.",
             },
         )
 
