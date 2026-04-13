@@ -323,7 +323,7 @@ def _emit_project_field_level_audits(
 ) -> None:
     is_creation = previous_fields is None
     for field_name, new_value in current_fields.items():
-        if new_value is None:
+        if is_creation and new_value is None:
             continue
 
         previous_value = previous_fields.get(field_name) if previous_fields else None
