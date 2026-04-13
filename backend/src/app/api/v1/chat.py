@@ -521,6 +521,7 @@ async def get_archived_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                mode=msg.get("mode"),
             )
             for msg in messages_data
         ]
@@ -816,6 +817,7 @@ async def get_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                mode=msg.get("mode"),
             )
             for msg in messages_data
         ]

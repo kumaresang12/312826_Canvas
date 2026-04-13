@@ -1,7 +1,7 @@
 """add mode column to conversation_history
 
 Revision ID: a1b2c3d4e5f6
-Revises: ec7fd1454801
+Revises: e1dba538d05c
 Create Date: 2026-04-13 00:00:00.000000
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a1b2c3d4e5f6"
-down_revision: Union[str, Sequence[str], None] = "ec7fd1454801"
+down_revision: Union[str, Sequence[str], None] = "e1dba538d05c"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
