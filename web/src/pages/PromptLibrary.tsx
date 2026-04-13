@@ -224,14 +224,92 @@ const promptTemplates: Record<
   },
 };
 
+const journeyTemplatesSeed: Omit<PromptLibraryItem, "id">[] = [
+  {
+    industry: "Communications & Media",
+    buyerPersona: "HR Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify workforce challenges, improve employee experience, and recommend actions to strengthen talent strategy.",
+  },
+  {
+    industry: "Software & Platforms",
+    buyerPersona: "Technology Leader",
+    sellerRole: "Solution Architect",
+    prompt:
+      "Identify technology gaps, improve systems, and define solution approach and architecture to modernize platforms and architecture.",
+  },
+  {
+    industry: "Banking",
+    buyerPersona: "Finance Leader",
+    sellerRole: "Sales",
+    prompt:
+      "Highlight cost, margin, and financial planning improvements, and suggest deal-oriented actions to increase profitability.",
+  },
+  {
+    industry: "Capital Markets",
+    buyerPersona: "Operations Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify efficiency gaps, improve processes, and recommend actions to enhance operational performance.",
+  },
+  {
+    industry: "Insurance",
+    buyerPersona: "Business Leader",
+    sellerRole: "Solution Architect",
+    prompt:
+      "Identify growth opportunities, improve business performance, and define solution approach and architecture to drive enterprise value.",
+  },
+  {
+    industry: "Health",
+    buyerPersona: "Marketing Leader",
+    sellerRole: "Sales",
+    prompt:
+      "Highlight customer growth opportunities, improve engagement, and suggest deal-oriented actions to increase market impact.",
+  },
+  {
+    industry: "Public Service",
+    buyerPersona: "Finance Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify cost, margin, and financial planning improvements, and recommend actions to increase profitability.",
+  },
+  {
+    industry: "Aerospace & Defense",
+    buyerPersona: "Technology Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify technology gaps, improve systems, and recommend actions to modernize platforms and architecture.",
+  },
+  {
+    industry: "Retail",
+    buyerPersona: "Operations Leader",
+    sellerRole: "Solution Architect",
+    prompt:
+      "Identify efficiency gaps, improve processes, and define solution approach and architecture to enhance operational performance.",
+  },
+  {
+    industry: "Energy",
+    buyerPersona: "Business Leader",
+    sellerRole: "Sales",
+    prompt:
+      "Highlight growth opportunities, improve business performance, and suggest deal-oriented actions to drive enterprise value.",
+  },
+];
+
 // Generate all prompt library items
 const generatePromptLibraryData = (): PromptLibraryItem[] => {
-  const data: PromptLibraryItem[] = [];
-  let id = 1;
+  const data: PromptLibraryItem[] = journeyTemplatesSeed.map(
+    (template, index) => ({
+      id: index + 1,
+      ...template,
+    }),
+  );
+  let id = data.length + 1;
 
   for (const industry of industries) {
     for (const buyerPersona of buyerPersonas) {
-      for (const sellerRole of sellerRoles) {
+      for (const sellerRole of PROMPT_CATEGORIES) {
         data.push({
           id,
           industry,
