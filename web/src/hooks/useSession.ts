@@ -121,7 +121,7 @@ export interface ChatMessage {
 
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
-  mode?: 'ask';
+  chatMode?: 'ask';
 }
 
 interface UseSessionOptions {
@@ -258,7 +258,7 @@ export const useSession = (
     projectId?: string;
     journey_ids?: string[];
     model?: string;
-    mode?: 'ask';
+    chatMode?: 'ask';
     isReadOnly?: boolean;
   } | null;
   const projectId =
@@ -279,7 +279,7 @@ export const useSession = (
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
   const initialModel = locationState?.model;
-  const initialChatMode = locationState?.mode;
+  const initialChatMode = locationState?.chatMode;
   const shouldUseArchivedSessionApis = locationState?.isReadOnly === true;
 
   const getChatSessionByIdForCurrentContext = useCallback(
@@ -2236,7 +2236,7 @@ export const useSession = (
       );
       if (!messageExists) {
         sendMessageWithStream(initialMessage ?? '', initialModel, {
-          ...(initialChatMode === 'ask' && { mode: 'ask' }),
+          ...(initialChatMode === 'ask' && { chatMode: 'ask' }),
         }).catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;

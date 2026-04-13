@@ -18,7 +18,7 @@ interface RightPanelProps {
     onSendMessage?: (
       content: string,
       model?: string,
-      options?: { mode?: 'ask' }
+      options?: { chatMode?: 'ask' }
     ) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
@@ -32,7 +32,7 @@ interface RightPanelProps {
     startTextStreamOnly?: (
       content: string,
       onStreamComplete?: () => void,
-      options?: { mode?: 'ask' }
+      options?: { chatMode?: 'ask' }
     ) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
