@@ -13,6 +13,14 @@ from app.db.postgres import get_connection
 logger = logging.getLogger(__name__)
 
 
+def _json_default_serializer(value: Any) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    return str(value)
+
+
 def has_audit_event(
     *,
     event_type: str,
@@ -129,7 +137,7 @@ def emit_audit_event(
                     _to_uuid_text(project_id),
                     _to_uuid_text(journey_id),
                     _to_uuid_text(step_id),
-                    json.dumps(event_data or {}),
+                    json.dumps(event_data or {}, default=_json_default_serializer),
                     occurred_at or datetime.now(timezone.utc),
                     classification,
                     trace_id,

@@ -1500,6 +1500,19 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
             project.deleted_at = now
             project.updated_at = now
 
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.project_id == project_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == False,
+                )
+                .values(
+                    is_deleted=True,
+                    deleted_at=now,
+                )
+            )
+
             session.add(project)
             session.commit()
 
@@ -1545,6 +1558,19 @@ def restore_project(project_id: UUID, tenant_id: str) -> None:
             project.is_deleted = False
             project.deleted_at = None
             project.updated_at = datetime.now(timezone.utc)
+
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.project_id == project_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == True,
+                )
+                .values(
+                    is_deleted=False,
+                    deleted_at=None,
+                )
+            )
 
             session.add(project)
             session.commit()

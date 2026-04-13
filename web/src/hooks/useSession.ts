@@ -7,6 +7,8 @@ import {
 } from "react-router-dom";
 
 import {
+  useGetArchivedChatSessionById,
+  useGetArchivedChatSessionHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
 } from "../api/session-api";
@@ -201,7 +203,9 @@ export const useSession = (
   const location = useLocation();
   const navigate = useNavigate();
   const getChatSessionById = useGetChatSessionById();
+  const getArchivedChatSessionById = useGetArchivedChatSessionById();
   const getChatSessionHistory = useGetChatSessionHistory();
+  const getArchivedChatSessionHistory = useGetArchivedChatSessionHistory();
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>("idle");
   const [error, setError] = useState<Error | null>(null);
@@ -289,6 +293,7 @@ export const useSession = (
     projectId?: string;
     journey_ids?: string[];
     model?: string;
+    isReadOnly?: boolean;
   } | null;
   const projectId =
     params.projectId ||
@@ -313,6 +318,33 @@ export const useSession = (
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
   const initialModel = locationState?.model;
+  const shouldUseArchivedSessionApis = locationState?.isReadOnly === true;
+
+  const getChatSessionByIdForCurrentContext = useCallback(
+    async (chatId: string) => {
+      return shouldUseArchivedSessionApis
+        ? getArchivedChatSessionById(chatId)
+        : getChatSessionById(chatId);
+    },
+    [
+      getArchivedChatSessionById,
+      getChatSessionById,
+      shouldUseArchivedSessionApis,
+    ],
+  );
+
+  const getChatSessionHistoryForCurrentContext = useCallback(
+    async (chatId: string) => {
+      return shouldUseArchivedSessionApis
+        ? getArchivedChatSessionHistory(chatId)
+        : getChatSessionHistory(chatId);
+    },
+    [
+      getArchivedChatSessionHistory,
+      getChatSessionHistory,
+      shouldUseArchivedSessionApis,
+    ],
+  );
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -684,8 +716,8 @@ export const useSession = (
       setError,
       setSession,
       abortControllerRef,
-      getChatSessionById,
-      getChatSessionHistory,
+      getChatSessionById: getChatSessionByIdForCurrentContext,
+      getChatSessionHistory: getChatSessionHistoryForCurrentContext,
       lastLoadedSessionIdRef,
       isFirstStreamRef,
       firstStreamChunksRef,
@@ -697,11 +729,17 @@ export const useSession = (
     }),
     [
       cancelRequest,
+
       setStatus,
+
       setError,
+
       setSession,
-      getChatSessionById,
-      getChatSessionHistory,
+
+      getChatSessionByIdForCurrentContext,
+
+      getChatSessionHistoryForCurrentContext,
+      ,
     ],
   );
 

@@ -227,7 +227,7 @@ class WorklistBatchCreateRequest(BaseModel):
     step_id: str = Field(min_length=1, max_length=255)
     chat_id: UUID | None = None
     step_name: str = Field(min_length=1, max_length=255)
-    assignees: list[WorklistAssigneeCreateRequest] = Field(min_length=1)
+    assignees: list[WorklistAssigneeCreateRequest] = Field(default_factory=list)
 
     @field_validator("project_name", "step_id", "step_name", mode="before")
     @classmethod

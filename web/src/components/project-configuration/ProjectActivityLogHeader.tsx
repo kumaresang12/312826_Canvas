@@ -20,6 +20,7 @@ interface ProjectActivityLogHeaderProps {
   searchValue: string;
   sortDirection: ActivityLogSortDirection;
   selectedFilters: ActivityLogFilterCategory[];
+  isReadOnly?: boolean;
   hasDateFilter?: boolean;
   onSearchChange: (value: string) => void;
   onSortChange: (direction: ActivityLogSortDirection) => void;
@@ -179,6 +180,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   searchValue,
   sortDirection,
   selectedFilters,
+  isReadOnly = false,
   hasDateFilter = false,
   onSearchChange,
   onSortChange,
@@ -198,6 +200,15 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   useEffect(() => {
     setDraftFilters(selectedFilters);
   }, [selectedFilters]);
+
+  useEffect(() => {
+    if (!isReadOnly) {
+      return;
+    }
+    setIsExportMenuOpen(false);
+    setIsSortMenuOpen(false);
+    setIsFilterMenuOpen(false);
+  }, [isReadOnly]);
 
   useEffect(() => {
     if (!isExportMenuOpen && !isSortMenuOpen && !isFilterMenuOpen) {
@@ -292,6 +303,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search logs"
             aria-label="Search logs"
+            disabled={isReadOnly}
             className="h-full flex-1 bg-transparent font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-tertiary)]"
           />
         </label>
@@ -302,11 +314,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
               label="Filter activity log"
               onClick={handleFilterButtonClick}
               isActive={isFilterMenuOpen}
+              disabled={isReadOnly}
             >
               <FilterIcon />
             </ActionButton>
 
-            {isFilterMenuOpen ? (
+            {isFilterMenuOpen && !isReadOnly ? (
               <div
                 className="absolute left-0 top-full z-50 mt-3 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[14px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)]"
                 style={{ width: '194px', height: '226px' }}
@@ -364,18 +377,24 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
               </div>
             ) : null}
           </div>
-          <ActionButton label="Filter by date" onClick={onDateClick} isActive={hasDateFilter}>
+          <ActionButton
+            label="Filter by date"
+            onClick={onDateClick}
+            isActive={hasDateFilter}
+            disabled={isReadOnly}
+          >
             <CalendarIcon />
           </ActionButton>
           <div ref={sortMenuRef} className="relative">
             <ActionButton
               label={sortDirection === 'desc' ? 'Sort by newest' : 'Sort by oldest'}
               onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
+              disabled={isReadOnly}
             >
               <SortIcon direction={sortDirection} />
             </ActionButton>
 
-            {isSortMenuOpen ? (
+            {isSortMenuOpen && !isReadOnly ? (
               <div
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: '105px', height: '73px' }}
@@ -409,12 +428,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             <ActionButton
               label="Export activity log"
               onClick={() => setIsExportMenuOpen((currentValue) => !currentValue)}
-              disabled={disableExport}
+              disabled={disableExport || isReadOnly}
             >
               <DownloadIcon />
             </ActionButton>
 
-            {isExportMenuOpen && !disableExport ? (
+            {isExportMenuOpen && !disableExport && !isReadOnly ? (
               <div
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: '105px', height: '73px' }}
