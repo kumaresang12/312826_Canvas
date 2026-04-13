@@ -703,6 +703,21 @@ async def create(
             previous_members=[],
             current_members=payload.team_members,
         )
+        
+        if payload.chat_session_id:
+            emit_audit_event(
+                event_type="session.linked",
+                resource_type="chat_session",
+                resource_id=str(payload.chat_session_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=created_project_id,
+                event_data={
+                    "session_context": "project_linked",
+                    "changed_fields": ["project_id"],
+                    "message": "Chat session linked to project.",
+                },
+            )
 
         return ProjectCreateResponseLegacy(project_id=created_project_id)
 
@@ -882,6 +897,21 @@ async def create_project_handler(
             previous_members=[],
             current_members=request.team_members,
         )
+        
+        if request.chat_session_id:
+            emit_audit_event(
+                event_type="session.linked",
+                resource_type="chat_session",
+                resource_id=str(request.chat_session_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                event_data={
+                    "session_context": "project_linked",
+                    "changed_fields": ["project_id"],
+                    "message": "Chat session linked to project.",
+                },
+            )
 
         return CreateProjectResponse(
             project_id=project_id,
@@ -1695,7 +1725,7 @@ async def get_project_audit_events(
             elif category == "team-members":
                 grouped.team_members.append(entry)
             elif category == "chat-sessions":
-                grouped.chat_session.append(entry)
+                grouped.chat_sessions.append(entry)
             else:
                 grouped.general.append(entry)
 
@@ -1774,7 +1804,7 @@ def _classify_audit_event(event_type: str, event_data: dict) -> str:
     if "team" in event_type or "member" in event_type:
         return "team-members"
     if "chat" in event_type or "session" in event_type:
-        return "chat-session"
+        return "chat-sessions"
     if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
         # If the only audited field is team_members it is a team-member change
         fields_audited = event_data.get("fields_audited")
