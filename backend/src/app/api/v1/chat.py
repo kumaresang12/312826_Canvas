@@ -707,6 +707,7 @@ async def stream_chat_handler(
             raw_message=payload.message,
             role="User",
             message_type="chat_message",
+            mode=payload.mode,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -715,6 +716,7 @@ async def stream_chat_handler(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
+                mode=payload.mode if payload is not None else None,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
