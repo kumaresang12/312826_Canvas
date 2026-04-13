@@ -36,6 +36,21 @@ FastAPI service for managing notifications. Consumes notifications from Kafka, p
 | Notification API | 8001 | 8001 | Avoid conflict with backend API on 8000 |
 | Notification Postgres | 5433 | 5432 | Avoid conflict with backend Postgres on 5432 |
 
+
+## Kafka Usage & Configuration
+
+Kafka is used for event streaming. By default, the service expects Kafka at `kafka:9092` (the service name in Docker Compose). If running outside Docker, use `localhost:9092`.
+
+Override the broker address in your `.env` or environment variables:
+
+```
+NOTIF_KAFKA_BROKERS=["kafka:9092"]
+```
+
+This matches the platform's KRaft/PLAINTEXT Kafka setup. See your team's Compose file for details.
+
+---
+
 ### 1. Start Services
 
 ```bash

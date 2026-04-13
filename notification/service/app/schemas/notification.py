@@ -40,6 +40,7 @@ class NotificationListSchema(BaseModel):
     action_label: Optional[str] = None
     read: bool
     created_at: datetime
+    # Add any additional fields from PRD/Notification-Spec if missing
 
     class Config:
         from_attributes = True
@@ -61,6 +62,7 @@ class NotificationDetailSchema(NotificationListSchema):
     tags: list[str] = Field(default_factory=list)
     read_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
+    # Add any additional fields from PRD/Notification-Spec if missing
 
     class Config:
         from_attributes = True

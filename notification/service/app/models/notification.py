@@ -42,6 +42,7 @@ class Notification(Base):
     read_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    # Add any additional fields from PRD/Notification-Spec if missing
 
     # Relationships
     key_details: Mapped[list["NotificationKeyDetail"]] = relationship(
