@@ -676,6 +676,13 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     };
   }, [getAuditLog, isEmpty, projectId]);
 
+  // When users are loaded and no users are selected yet, select all users by default
+  useEffect(() => {
+    if (users.length > 0 && selectedUsers.length === 0) {
+      setSelectedUsers(users.map((u) => u.username));
+    }
+  }, [users, selectedUsers]);
+
   const sortedActivities = useMemo(
     () =>
       [...activities].sort((left, right) => {
