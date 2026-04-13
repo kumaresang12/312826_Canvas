@@ -328,6 +328,71 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
         return False, None
 
 
+_MCP_UI_TOOLRESULT_HITL_PROMPT = (
+    "You receive a JSON payload with two keys: \"tool_results\" (an array of tool output objects)"
+    " and \"hitl_request\" (an object representing a human-in-the-loop request).\n"
+    "Your task: decide whether to emit exactly one MCP UI payload for the frontend.\n"
+    "If nothing appropriate can be rendered, respond with exactly: {\"emit\":false}.\n"
+    "If you choose to emit, respond with exactly: {\"emit\":true,\"mcpUi\":{...}} and no other keys.\n"
+    "Rules: prefer a \"button\" UI for simple confirm/decline flows (e.g., generate vs cancel).\n"
+    "Otherwise map interactive question+options blocks to an \"inputForm\" (responseType=\"ui\", uiKind=\"inputForm\").\n"
+    "For charts/tables/visualizations, emit uiKind=\"renderer\" with a data object.\n"
+    "Always include any \"request_id\" found in the inputs on the top-level returned mcpUi as mcpUi.request_id.\n"
+    "Do not add extra explanatory text, metadata, or markdown fences. Return only valid JSON.")
+
+
+async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tuple[bool, str | None]:
+    """Specialized transformer: send tool_result list + HITL request content to the LLM.
+
+    `blocks` is expected to be a list mixing tool_result dicts and possibly a hitl payload dict.
+    This function calls the LLM with a focused prompt and returns (emit_bool, mcp_ui_json_string|None).
+    """
+    if not isinstance(blocks, list) or not blocks:
+        return False, None
+
+    # Separate potential hitl payload (last item often the HITL request) for clarity
+    hitl = None
+    tool_results = []
+    for b in blocks:
+        if not isinstance(b, dict):
+            continue
+        # Heuristic: HITL payload carries type 'hitl' or 'hitl_request' or eventName == 'HITL_request'
+        t = str(b.get("type") or "").lower()
+        if t in {"hitl", "hitl_request"} or str(b.get("eventName") or "").lower() == "hitl_request":
+            hitl = b
+            continue
+        tool_results.append(b)
+
+    payload = {"tool_results": tool_results, "hitl_request": hitl}
+
+    client = LLMClient()
+    try:
+        raw = await client.complete(
+            messages=[
+                {"role": "system", "content": _MCP_UI_TOOLRESULT_HITL_PROMPT},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ],
+            extra_body={"temperature": 0},
+        )
+    except Exception:
+        logger.exception("MCP UI tool_result+HITL transform LLM call failed")
+        return False, None
+
+    emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
+    if not emit or not ui_obj:
+        return False, None
+    try:
+        # ensure request_id propagation if present
+        if isinstance(hitl, dict) and isinstance(ui_obj, dict):
+            req = hitl.get("request_id") or hitl.get("requestId")
+            if req:
+                ui_obj["request_id"] = req
+        return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        logger.exception("MCP UI transform (tool_result+hitl) serialization failed")
+        return False, None
+
+
 async def stream_formatted_response(
     raw_text: str,
     use_html: bool = False,

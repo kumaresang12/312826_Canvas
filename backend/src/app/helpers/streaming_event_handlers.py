@@ -1505,6 +1505,10 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
                 }
                 buf = state.get("recent_tool_results") if isinstance(state.get("recent_tool_results"), list) else []
                 buf.append(block)
+                try:
+                    logger.info("Buffered tool_result: tool_name=%s tool_index=%s buffer_len=%d", block.get("tool_name"), block.get("tool_index"), len(buf))
+                except Exception:
+                    logger.exception("Failed to log buffered tool_result")
                 # keep last 10
                 state["recent_tool_results"] = buf[-10:]
                 # Emit the original tool_result event unchanged
@@ -1705,6 +1709,10 @@ def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) 
     events: List[str] = []
     try:
         req_id = str(uuid.uuid4())
+        try:
+            logger.info("handle_hitl_request: generated request_id=%s for event: %s", req_id, (str(event_data)[:1000] + '...') if isinstance(event_data, dict) and len(str(event_data)) > 1000 else str(event_data))
+        except Exception:
+            logger.exception("Failed to log handle_hitl_request event")
         # Emit the original IH event payload unmodified (preserve metadata as-is)
         try:
             # Register for correlation (store original event under generated request id)
@@ -1726,6 +1734,7 @@ def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) 
                     emitted["request_id"] = req_id
                 else:
                     emitted = {"raw": event_data, "request_id": req_id}
+                logger.info("handle_hitl_request: emitting HITL_request with request_id=%s", req_id)
                 events.append(_make_sse(emitted))
             except Exception:
                 logger.exception("Failed to attach request_id to emitted HITL_request event")
