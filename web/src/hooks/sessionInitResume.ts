@@ -5,7 +5,12 @@ import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useStepProgressStore } from '../stores/stepProgressStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
 
-import { historyApiMessageToChatMessages, isProjectInitHiddenOnlyMessage, mergeHistoryChainOfThought } from './sessionHelpers';
+import {
+  getLatestHistoryAgentValue,
+  historyApiMessageToChatMessages,
+  isProjectInitHiddenOnlyMessage,
+  mergeHistoryChainOfThought,
+} from './sessionHelpers';
 import type { SessionLocationState } from './sessionRouteParams';
 import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 
@@ -188,6 +193,7 @@ export async function runResumeSession(
     if (controller.signal.aborted) return;
 
     const rawMsgs = historyResponse.messages ?? [];
+    const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
     const flatMessages = rawMsgs
       .filter(
         (msg) =>
@@ -208,6 +214,12 @@ export async function runResumeSession(
       journeyStatus: sessionResponse?.journey_status,
       messages,
       canvasState: currentSession?.canvasState || null,
+      metadata:
+        historyAgentValue
+          ? {
+              ...(historyAgentValue ? { historyAgentValue } : {}),
+            }
+          : undefined,
     };
 
     setSession(resumedSession);

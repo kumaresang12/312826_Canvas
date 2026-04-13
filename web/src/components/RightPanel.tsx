@@ -15,7 +15,11 @@ interface RightPanelProps {
     isLoading?: boolean;
     isStreaming?: boolean;
     activeStreams?: number;
-    onSendMessage?: (content: string, model?: string) => Promise<void>;
+    onSendMessage?: (
+      content: string,
+      model?: string,
+      options?: { mode?: 'ask' }
+    ) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
@@ -25,7 +29,11 @@ interface RightPanelProps {
       content?: string,
       isInitialCombined?: boolean
     ) => void;
-    startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
+    startTextStreamOnly?: (
+      content: string,
+      onStreamComplete?: () => void,
+      options?: { mode?: 'ask' }
+    ) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
     clearUploadStreaming?: () => void;
@@ -34,6 +42,7 @@ interface RightPanelProps {
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
     showEmptyStateMessage?: boolean;
+    initialAgent?: string;
     initialModel?: string;
     isReadOnly?: boolean;
   };
@@ -78,6 +87,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
             showEmptyStateMessage={chatProps.showEmptyStateMessage}
+            initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
           />
