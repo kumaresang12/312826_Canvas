@@ -239,7 +239,6 @@ const HighlightedText: FC<{ text: string; query?: string }> = ({ text, query }) 
     let lastIndex = 0;
     let m: RegExpExecArray | null;
 
-    // eslint-disable-next-line no-cond-assign
     while ((m = regex.exec(text)) !== null) {
       if (m.index > lastIndex) {
         parts.push({ text: text.slice(lastIndex, m.index), match: false });
