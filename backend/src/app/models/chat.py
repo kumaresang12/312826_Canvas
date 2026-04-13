@@ -54,10 +54,15 @@ class ChatSessionUpdateRequest(BaseModel):
 class ChatStreamRequest(BaseModel):
     """Request model for chat streaming."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     message: str
     share_project_context: bool = False
     model: str | None = None
-    mode: str | None = None
+    mode: str | None = Field(
+        default=None,
+        alias="chatMode",
+    )
 
 
 class ChatStreamEvent(BaseModel):
@@ -90,7 +95,10 @@ class ConversationMessage(BaseModel):
     time_taken_ms: int | None = None
     created_at: datetime
     chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
-    mode: str | None = None
+    mode: str | None = Field(
+        default=None,
+        alias="chatMode",
+    )
 
 
 class ConversationHistoryResponse(BaseModel):
