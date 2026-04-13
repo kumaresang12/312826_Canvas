@@ -86,7 +86,7 @@ function formatVersionDate(dateStr: string): string {
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Agent", label: "Agent", value: "Agent" },
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
-  { id: "Ask", label: "Ask", value: "Ask", disabled: true },
+  { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
 function getFileTypeLabel(ext: string): string {
@@ -333,7 +333,11 @@ interface ChatPanelProps {
   isLoading?: boolean;
   isStreaming?: boolean;
   activeStreams?: number;
-  onSendMessage?: (content: string, model?: string) => Promise<void>;
+  onSendMessage?: (
+    content: string,
+    model?: string,
+    options?: { chatMode?: 'ask' },
+  ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
@@ -346,6 +350,7 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
+    options?: { chatMode?: 'ask' },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
@@ -461,7 +466,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Agent");
+  const [selectedAgent, setSelectedAgent] = useState("Ask");
   const [selectedModel, setSelectedModel] = useState(
     initialModel || "auto",
   );
@@ -890,6 +895,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+  const streamOptions =
+    selectedAgent === "Ask"
+      ? ({ chatMode: "ask" } as const)
+      : undefined;
 
   const handleSend = async () => {
     if (isReadOnly) return;
@@ -926,7 +935,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           })();
         };
-        startTextStreamOnly(content, runUploadAfterStream);
+        startTextStreamOnly(content, runUploadAfterStream, streamOptions);
       }
       return;
     }
@@ -990,7 +999,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel);
+      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
       setInputText("");
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
@@ -1311,7 +1320,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               if (isReadOnly) return;
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText, selectedModel);
+                  await onSendMessage(responseText, selectedModel, streamOptions);
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1474,7 +1483,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
               try {
-                await onSendMessage(responseText, selectedModel);
+                await onSendMessage(responseText, selectedModel, streamOptions);
               } catch (error) {
                 console.error("Failed to send form response:", error);
               }
@@ -1568,7 +1577,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       if (isReadOnly) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText, selectedModel);
+                          await onSendMessage(responseText, selectedModel, streamOptions);
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1614,7 +1623,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   if (isReadOnly) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText, selectedModel);
+                      await onSendMessage(responseText, selectedModel, streamOptions);
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1702,7 +1711,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           // Don't display in input box, just send it
           if (onSendMessage && responseText.trim()) {
             try {
-              await onSendMessage(responseText, selectedModel);
+              await onSendMessage(responseText, selectedModel, streamOptions);
             } catch (error) {
               console.error("Failed to send form response:", error);
             }

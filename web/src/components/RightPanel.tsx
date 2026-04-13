@@ -15,7 +15,11 @@ interface RightPanelProps {
     isLoading?: boolean;
     isStreaming?: boolean;
     activeStreams?: number;
-    onSendMessage?: (content: string, model?: string) => Promise<void>;
+    onSendMessage?: (
+      content: string,
+      model?: string,
+      options?: { chatMode?: 'ask' }
+    ) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
@@ -25,7 +29,11 @@ interface RightPanelProps {
       content?: string,
       isInitialCombined?: boolean
     ) => void;
-    startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
+    startTextStreamOnly?: (
+      content: string,
+      onStreamComplete?: () => void,
+      options?: { chatMode?: 'ask' }
+    ) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
     clearUploadStreaming?: () => void;

@@ -121,6 +121,7 @@ export interface ChatMessage {
 
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
+  chatMode?: 'ask';
 }
 
 interface UseSessionOptions {
@@ -143,7 +144,11 @@ interface UseSessionReturn {
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;
   addFileUploadMessages: (files: File[], content?: string, isInitialCombined?: boolean) => void;
-  startTextStreamOnly: (content: string, onStreamComplete?: () => void) => void;
+  startTextStreamOnly: (
+    content: string,
+    onStreamComplete?: () => void,
+    options?: SendMessageOptions
+  ) => void;
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
@@ -253,6 +258,7 @@ export const useSession = (
     projectId?: string;
     journey_ids?: string[];
     model?: string;
+    chatMode?: 'ask';
     isReadOnly?: boolean;
   } | null;
   const projectId =
@@ -273,6 +279,7 @@ export const useSession = (
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
   const initialModel = locationState?.model;
+  const initialChatMode = locationState?.chatMode;
   const shouldUseArchivedSessionApis = locationState?.isReadOnly === true;
 
   const getChatSessionByIdForCurrentContext = useCallback(
@@ -1929,7 +1936,7 @@ export const useSession = (
 
   // Start text stream only (no user message) — for combined bootstrap when user message already exists
   const startTextStreamOnly = useCallback(
-    (content: string, onStreamComplete?: () => void) => {
+    (content: string, onStreamComplete?: () => void, options?: SendMessageOptions) => {
       if (!session?.sessionId || !content.trim()) return;
 
       pendingTextStreamCompleteCallbackRef.current = onStreamComplete ?? null;
@@ -1970,7 +1977,7 @@ export const useSession = (
       });
 
       setActiveStreams((prev) => prev + 1);
-      startStream(content.trim());
+      startStream(content.trim(), undefined, options);
     },
     [session, startStream]
   );
@@ -2228,7 +2235,9 @@ export const useSession = (
         (msg) => msg.role === 'user' && msg.content === initialMessage
       );
       if (!messageExists) {
-        sendMessageWithStream(initialMessage ?? '', initialModel).catch((err) => {
+        sendMessageWithStream(initialMessage ?? '', initialModel, {
+          ...(initialChatMode === 'ask' && { chatMode: 'ask' }),
+        }).catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;
           lastTriggeredSessionIdRef.current = null;
@@ -2282,6 +2291,8 @@ export const useSession = (
     location.pathname,
     location.search,
     sendMessageWithStream,
+    initialModel,
+    initialChatMode,
   ]);
 
   // Stable location key so effect only re-runs when path/search actually change (avoids object reference churn)
