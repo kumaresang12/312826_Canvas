@@ -1,12 +1,14 @@
 import { jwtDecode } from 'jwt-decode';
 
 import { keycloakConfig } from './config/keycloak.config';
+import { clearSessionTokens, loadSessionTokens, persistSessionTokens } from './services/sessionStoreAPI';
 
 import type { IdTokenClaims, TokenData, User } from './types';
 
 // In-memory cache
 let accessToken: string | null = null;
 let idToken: string | null = null;
+let refreshToken: string | null = null;
 let expiresAt: number | null = null;
 
 // Token refresh buffer: refresh tokens 60 seconds before expiry
@@ -57,7 +59,7 @@ export function decodeToken(tokens: TokenData | null | undefined): IdTokenClaims
   };
 }
 
-export function setTokens(tokens: TokenData): void {
+export async function setTokens(tokens: TokenData): Promise<void> {
   // Validate tokens before storing
   if (!tokens.accessToken || !tokens.refreshToken || !tokens.idToken || !tokens.expiresIn) {
     console.error('[AuthUtils] Invalid token data received');
@@ -74,13 +76,11 @@ export function setTokens(tokens: TokenData): void {
   // Update in-memory cache
   accessToken = tokens.accessToken;
   idToken = tokens.idToken;
+  refreshToken = tokens.refreshToken;
   expiresAt = Date.now() + tokens.expiresIn * 1000;
 
-  // Persist to localStorage (tokens only, no user data)
-  localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, tokens.accessToken);
-  localStorage.setItem(STORAGE_KEYS.ID_TOKEN, tokens.idToken);
-  localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, tokens.refreshToken);
-  localStorage.setItem(STORAGE_KEYS.EXPIRES_AT, expiresAt.toString());
+  // Persist token material server-side in Redis via session cookie.
+  await persistSessionTokens(tokens);
 
   // Decode and log claims (for debugging, but don't store)
   const claims = decodeToken(tokens);
@@ -95,55 +95,49 @@ export function setTokens(tokens: TokenData): void {
 }
 
 export function getAccessToken(): string | null {
-  // Check localStorage first to ensure we have the latest value
-  const stored = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
-  if (stored) {
-    accessToken = stored;
-    return accessToken;
-  }
-  // If not in localStorage, clear in-memory cache
-  accessToken = null;
-  return null;
+  return accessToken;
 }
 
 export function getRefreshToken(): string | null {
-  return localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+  return refreshToken;
 }
 
 export function getIdToken(): string | null {
-  // Check localStorage first to ensure we have the latest value
-  const stored = localStorage.getItem(STORAGE_KEYS.ID_TOKEN);
-  if (stored) {
-    idToken = stored;
-    return idToken;
-  }
-  // If not in localStorage, clear in-memory cache
-  idToken = null;
-  return null;
+  return idToken;
 }
 
 export function isTokenExpired(): boolean {
-  if (!expiresAt) {
-    const stored = localStorage.getItem(STORAGE_KEYS.EXPIRES_AT);
-    if (!stored) return true;
-    expiresAt = parseInt(stored, 10);
-  }
+  if (!expiresAt) return true;
   return Date.now() >= expiresAt - TOKEN_REFRESH_BUFFER_MS;
 }
 
 export function getTokenExpiryTime(): number | null {
-  if (expiresAt) return expiresAt;
-  const stored = localStorage.getItem(STORAGE_KEYS.EXPIRES_AT);
-  return stored ? parseInt(stored, 10) : null;
+  return expiresAt;
+}
+
+export async function hydrateTokensFromSession(): Promise<boolean> {
+  const sessionTokens = await loadSessionTokens();
+  if (!sessionTokens) {
+    accessToken = null;
+    idToken = null;
+    refreshToken = null;
+    expiresAt = null;
+    return false;
+  }
+
+  accessToken = sessionTokens.accessToken;
+  idToken = sessionTokens.idToken;
+  refreshToken = sessionTokens.refreshToken;
+  expiresAt = Date.now() + sessionTokens.expiresIn * 1000;
+  return true;
 }
 
 /**
- * Extract user data from JWT tokens instead of localStorage
- * Decodes the ID token and access token to get current user information
- * This ensures user data is always fresh from the token and not stale from localStorage
+ * Extract user data from hydrated JWT tokens in memory.
+ * Decodes the ID token and access token to get current user information.
  */
 export function getStoredUserData(): IdTokenClaims | null {
-  // Get tokens from memory or localStorage
+  // Get tokens from memory.
   const idToken = getIdToken();
   const accessToken = getAccessToken();
 
@@ -204,13 +198,16 @@ export function hasApplicationAccess(): boolean {
 export function clearTokens(): void {
   accessToken = null;
   idToken = null;
+  refreshToken = null;
   expiresAt = null;
 
-  // Clear all auth-related storage (includes tokens, PKCE, and redirect path)
-  Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
-
-  // Clean up legacy user_data if it exists (from previous implementation)
-  localStorage.removeItem('user_data');
+  // Clear auth session in backend (best effort) and local non-token keys.
+  void clearSessionTokens();
+  localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.ID_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.EXPIRES_AT);
+  localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
 }
 
 export function isUserAuthenticated(): boolean {

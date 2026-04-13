@@ -10,12 +10,14 @@ import {
   getIdToken,
   getRefreshToken,
   getStoredUserData,
+  hydrateTokensFromSession,
   isTokenExpired,
   setTokens,
   STORAGE_KEYS,
 } from '../authUtils';
 import { keycloakConfig } from '../config/keycloak.config';
-import { buildAuthorizationUrl, buildLogoutUrl, refreshAccessToken } from '../services/KeycloakAPI';
+import { buildAuthorizationUrl, buildLogoutUrl } from '../services/KeycloakAPI';
+import { refreshSessionTokens } from '../services/sessionStoreAPI';
 import type { AuthState, User } from '../types';
 import {
   generateCodeChallenge,
@@ -88,12 +90,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * - DOES NOT refresh tokens
    */
   useEffect(() => {
-    initializeAuth();
+    void initializeAuth();
   }, []);
 
-  const initializeAuth = () => {
+  const initializeAuth = async () => {
     try {
       console.info('[Auth] Initializing (passive)...');
+
+      // Load token material into memory from server-side Redis session.
+      await hydrateTokensFromSession();
 
       // Check for all required tokens - all three tokens must be present
       const refreshToken = getRefreshToken();
@@ -209,19 +214,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const refreshSession = useCallback(async () => {
     try {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) throw new Error('No refresh token');
+      const tokenData = await refreshSessionTokens();
 
-      const tokenResponse = await refreshAccessToken(refreshToken);
-
-      const tokenData = {
-        accessToken: tokenResponse.access_token,
-        refreshToken: tokenResponse.refresh_token,
-        idToken: tokenResponse.id_token,
-        expiresIn: tokenResponse.expires_in,
-      };
-
-      setTokens(tokenData);
+      await setTokens(tokenData);
 
       const claims = decodeToken(tokenData);
       if (!claims) throw new Error('Invalid ID token');

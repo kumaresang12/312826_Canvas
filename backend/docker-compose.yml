@@ -12,6 +12,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
     networks:
       - backend-network
     restart: unless-stopped
@@ -54,9 +56,22 @@ services:
       - backend-network
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    container_name: canvas-redis
+    ports:
+      - '6379:6379'
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend-network
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   minio_data:
+  redis_data:
 
 networks:
   backend-network:

@@ -101,22 +101,15 @@ def create_app() -> FastAPI:
         """Health check endpoint for readiness/liveness probes."""
         return {"status": "ok"}
 
-    # Configure CORS based on environment
-    # Development: Allow all origins for testing
-    # Production: Restrict to configured origins
-    if settings.debug:
-        allowed_origins = ["*"]
-        allow_credentials = False  # Wildcard cannot be used with credentials=True
-        logger.info("CORS: Development mode - allowing all origins")
-    else:
-        allowed_origins = [
-            "http://localhost:3000",
-            "https://localhost:3000",
-            "http://localhost:5173",
-            "https://localhost:5173",
-        ]
-        allow_credentials = True
-        logger.info(f"CORS: Production mode - allowed origins: {allowed_origins}")
+    # Cookie-based auth requires credentials and explicit origins.
+    allowed_origins = [
+        "http://localhost:3000",
+        "https://localhost:3000",
+        "http://localhost:5173",
+        "https://localhost:5173",
+    ]
+    allow_credentials = True
+    logger.info(f"CORS: Allowed origins: {allowed_origins}")
 
     app.add_middleware(
         CORSMiddleware,
@@ -165,14 +158,6 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 if __name__ == "__main__":

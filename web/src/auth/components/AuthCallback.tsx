@@ -4,7 +4,16 @@ import { useNavigate } from "react-router-dom";
 import { keycloakConfig } from '../config/keycloak.config';
 import { ROUTE_PATHS } from '../../router/routes';
 import { getRouteUrl } from '../../utils/assets';
-import { clearTokens, decodeToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
+import {
+  clearTokens,
+  decodeToken,
+  getAccessToken,
+  getIdToken,
+  getRefreshToken,
+  isUserAuthenticated,
+  setTokens,
+  STORAGE_KEYS,
+} from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
 
@@ -22,9 +31,9 @@ export const AuthCallback: React.FC = () => {
     // This handles: back button after login, manual navigation to /callback while logged in
     if (isUserAuthenticated()) {
       const currentUser = decodeToken({
-        accessToken: localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) || '',
-        refreshToken: localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN) || '',
-        idToken: localStorage.getItem(STORAGE_KEYS.ID_TOKEN) || '',
+        accessToken: getAccessToken() || '',
+        refreshToken: getRefreshToken() || '',
+        idToken: getIdToken() || '',
         expiresIn: 0,
       });
 
@@ -132,7 +141,7 @@ export const AuthCallback: React.FC = () => {
       console.info("[AuthCallback] Token exchange successful");
 
       // Store tokens
-      setTokens({
+      await setTokens({
         accessToken: tokenResponse.access_token,
         refreshToken: tokenResponse.refresh_token,
         idToken: tokenResponse.id_token,

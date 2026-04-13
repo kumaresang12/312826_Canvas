@@ -1,6 +1,7 @@
 """Application configuration with environment-based settings."""
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
@@ -132,6 +133,16 @@ class Settings(BaseSettings):
     mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    # Redis-backed auth session settings
+    redis_url: str = Field(default="redis://localhost:6379/0", description="Redis URL for auth session storage")
+    auth_session_cookie_name: str = Field(default="canvas_auth_session", description="Cookie name used to track auth sessions")
+    auth_session_cookie_secure: bool = Field(default=False, description="Set auth session cookie as secure")
+    auth_session_cookie_domain: str | None = Field(default=None, description="Optional auth session cookie domain")
+    auth_session_cookie_samesite: Literal["lax", "strict", "none"] = Field(
+        default="lax",
+        description="SameSite policy for auth session cookie",
+    )
 
     class Config:
         env_file = ".env"
