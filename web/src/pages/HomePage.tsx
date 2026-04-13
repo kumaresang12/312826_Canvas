@@ -67,7 +67,7 @@ const slides: Slide[] = [
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
   { id: 'Plan', label: 'Plan', value: 'Plan', disabled: true },
-  { id: 'Ask', label: 'Ask', value: 'Ask', disabled: true },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
 ];
 
 const HomePage: React.FC = () => {
@@ -76,7 +76,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState('Agent');
+  const [selectedAgent, setSelectedAgent] = useState('Ask');
   const [selectedModel, setSelectedModel] = useState('auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -117,6 +117,7 @@ const HomePage: React.FC = () => {
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
         model: selectedModel || 'sonnet-4-5',
+        ...(selectedAgent === 'Ask' ? { mode: 'ask' } : {}),
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),
@@ -133,6 +134,7 @@ const HomePage: React.FC = () => {
       state: {
         initialMessage,
         chatInitiator: 'home',
+        mode: 'ask',
       },
     });
   };

@@ -53,6 +53,7 @@ def log_conversation_message(
     document_path: str | None = None,
     mcp_ui: str | None = None,
     time_taken_ms: int | None = None,
+    mode: str | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -85,6 +86,7 @@ def log_conversation_message(
                 mcp_ui=mcp_ui,
                 time_taken_ms=time_taken_ms,
                 source=source,
+                mode=mode,
                 created_at=datetime.now(timezone.utc),
             )
 
