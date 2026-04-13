@@ -336,7 +336,7 @@ interface ChatPanelProps {
   onSendMessage?: (
     content: string,
     model?: string,
-    options?: { chatMode?: 'ask' },
+    options?: { mode?: 'ask' },
   ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
@@ -350,7 +350,7 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
-    options?: { chatMode?: 'ask' },
+    options?: { mode?: 'ask' },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
@@ -360,6 +360,8 @@ interface ChatPanelProps {
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
+  /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
+  initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
   initialModel?: string;
   /** Canvas read-only mode: block all chat interactions. */
@@ -396,6 +398,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
+  initialAgent,
   initialModel,
   isReadOnly = false,
 }) => {
@@ -466,7 +469,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Ask");
+  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(
     initialModel || "auto",
   );
@@ -496,6 +499,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
   }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+
+  useEffect(() => {
+    const nextAgent = initialAgent?.trim() || "Ask";
+    setSelectedAgent(nextAgent);
+  }, [chatSessionId, initialAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -897,7 +905,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
   const streamOptions =
     selectedAgent === "Ask"
-      ? ({ chatMode: "ask" } as const)
+      ? ({ mode: "ask" } as const)
       : undefined;
 
   const handleSend = async () => {
