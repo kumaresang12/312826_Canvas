@@ -227,6 +227,49 @@ const getDisplayMessage = (activity: ActivityLogEntry): string => {
   return `${activity.category} updated`;
 };
 
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const HighlightedText: FC<{ text: string; query?: string }> = ({ text, query }) => {
+  if (!query || query.trim() === '') return <>{text}</>;
+
+  try {
+    const pattern = escapeRegExp(query.trim());
+    const regex = new RegExp(pattern, 'gi');
+    const parts: Array<{ text: string; match: boolean }> = [];
+    let lastIndex = 0;
+    let m: RegExpExecArray | null;
+
+    // eslint-disable-next-line no-cond-assign
+    while ((m = regex.exec(text)) !== null) {
+      if (m.index > lastIndex) {
+        parts.push({ text: text.slice(lastIndex, m.index), match: false });
+      }
+      parts.push({ text: m[0], match: true });
+      lastIndex = m.index + m[0].length;
+    }
+
+    if (lastIndex < text.length) {
+      parts.push({ text: text.slice(lastIndex), match: false });
+    }
+
+    return (
+      <>
+        {parts.map((p, i) =>
+          p.match ? (
+            <mark key={i} className="rounded-sm bg-yellow-100 px-0.5 text-yellow-800">
+              {p.text}
+            </mark>
+          ) : (
+            <span key={i}>{p.text}</span>
+          )
+        )}
+      </>
+    );
+  } catch {
+    return <>{text}</>;
+  }
+};
+
 const getCategoryBadgeClassName = (category: ActivityLogFilterCategory): string => {
   if (category === 'General') {
     return 'bg-[#EEE9FF] text-[#49416D]';
@@ -467,6 +510,7 @@ interface ActivityLogTreeItemProps {
   isExpanded: boolean;
   onToggle: () => void;
   isUserActive?: boolean;
+  searchQuery?: string;
 }
 
 const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
@@ -475,6 +519,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
   isExpanded,
   onToggle,
   isUserActive = true,
+  searchQuery,
 }) => (
   <button
     type="button"
@@ -489,9 +534,9 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
     <div className="min-w-0 flex-1">
       <div className="flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between xl:gap-4">
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
+            <p className="flex flex-wrap items-center gap-2 font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
             <span className="min-w-0 break-words font-medium text-[#11153B]">
-              {getDisplayMessage(entry)}
+              <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
             </span>
             <span
               className={`inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] ${getCategoryBadgeClassName(category)}`}
@@ -515,15 +560,16 @@ interface ActivityLogTreeChildProps {
   entry: ActivityLogEntry;
   isLast: boolean;
   isUserActive?: boolean;
+  searchQuery?: string;
 }
 
-const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, isUserActive = true }) => (
+const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, isUserActive = true, searchQuery }) => (
   <div className="relative pl-10">
     <ActivityLogTreeConnector isLast={isLast} />
     <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[#FCFCFD] px-4 py-3">
       <div className="flex flex-col gap-2">
         <p className="min-w-0 break-words font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
-          {getDisplayMessage(entry)}
+          <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
         </p>
         <div className="flex items-center gap-2">
           <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} tone="muted" />
@@ -828,6 +874,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
                 category={group.category}
                 isExpanded={isExpanded}
                 onToggle={() => toggleCategory(group.category)}
+                searchQuery={searchQuery}
                 isUserActive={latestUserActive}
               />
               {isExpanded && childEntries.length > 0 ? (
@@ -845,6 +892,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
                           entry={entry}
                           isLast={index === childEntries.length - 1}
                           isUserActive={childUserActive}
+                          searchQuery={searchQuery}
                         />
                       );
                     })}
