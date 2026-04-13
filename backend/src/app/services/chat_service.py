@@ -501,20 +501,96 @@ async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
     yielding the original event.
     """
     payload = _parse_sse_payload(event_str)
-    if isinstance(payload, dict) and str(payload.get("type") or "").strip().lower() == "hitl_request":
-        # Build a simple blocks wrapper so the MCP transform LLM sees the event
+
+    # detect shapes
+    is_hitl = False
+    is_tool_result = False
+    if isinstance(payload, dict):
+        t = str(payload.get("type") or "").strip().lower()
+        en = str(payload.get("eventName") or "").strip()
+        if t == "hitl_request" or en.lower() == "hitl_request":
+            is_hitl = True
+        if t == "event" and en.lower() == "tool_result":
+            is_tool_result = True
+
+    async def _call_transform_and_emit(blocks: list):
         try:
-            mcp_src = json.dumps({"blocks": [payload]}, ensure_ascii=False)
+            mcp_src = json.dumps({"blocks": blocks}, ensure_ascii=False)
+            logger.debug("MCP transform: calling LLM with %d blocks", len(blocks))
+            logger.debug("MCP transform input (truncated): %s", (mcp_src[:1000] + '...') if len(mcp_src) > 1000 else mcp_src)
             _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(mcp_src)
+            logger.debug("MCP transform result emit=%s", bool(_mcp_emit))
+            if _mcp_ui:
+                logger.debug("MCP transform output (truncated): %s", (_mcp_ui[:1000] + '...') if len(_mcp_ui) > 1000 else _mcp_ui)
             if _mcp_emit and _mcp_ui:
-                # Store last emitted UI in stream_state for downstream persistence
+                try:
+                    ui_obj = json.loads(_mcp_ui)
+                    req_id = None
+                    for b in blocks:
+                        if isinstance(b, dict) and b.get("request_id"):
+                            req_id = b.get("request_id")
+                            break
+                    if req_id and isinstance(ui_obj, dict):
+                        ui_obj["request_id"] = req_id
+                        _mcp_ui = json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
+                except Exception:
+                    logger.debug("Failed to inject request_id into mcp_ui; leaving as-is")
                 try:
                     stream_state["mcp_ui_content"] = _mcp_ui
                 except Exception:
                     logger.exception("Failed to store mcp_ui_content in stream_state")
-                yield "data: " + json.dumps({"type": "mcp-ui", "content": _mcp_ui}) + "\n\n"
+                out = "data: " + json.dumps({"type": "mcp-ui", "content": _mcp_ui}) + "\n\n"
+                logger.info("Emitting mcp-ui SSE for request_id=%s", (stream_state.get("mcp_ui_content") and json.loads(stream_state.get("mcp_ui_content", "{}")).get("request_id")) if isinstance(stream_state.get("mcp_ui_content"), str) else None)
+                logger.debug("Emitting mcp-ui SSE (truncated content): %s", (_mcp_ui[:500] + '...') if len(_mcp_ui) > 500 else _mcp_ui)
+                yield out
         except Exception:
-            logger.exception("Failed to transform HITL_request to MCP UI via LLM")
+            logger.exception("MCP UI transform LLM call failed")
+
+    # If this event is a tool_result, produce an MCP UI from the tool output
+    if is_tool_result:
+        try:
+            blocks = []
+            recent = stream_state.get("recent_tool_results") if isinstance(stream_state.get("recent_tool_results"), list) else []
+            blocks.extend([dict(b) for b in recent])
+            try:
+                to = payload.get("tool_output")
+                parsed = None
+                if isinstance(to, str):
+                    try:
+                        parsed = json.loads(to)
+                    except Exception:
+                        parsed = None
+                block = {
+                    "type": "tool_result",
+                    "tool_name": payload.get("tool_name"),
+                    "tool_index": payload.get("tool_index"),
+                    "tool_status": payload.get("tool_status"),
+                    "tool_output": parsed if parsed is not None else to,
+                    "raw": payload,
+                }
+                blocks.append(block)
+            except Exception:
+                blocks.append({"tool_result": payload})
+
+            async for evt in _call_transform_and_emit(blocks):
+                yield evt
+        except Exception:
+            logger.exception("Failed to build mcp blocks for tool_result")
+
+    # If HITL, combine recent tool_results + hitl payload and call transform
+    if is_hitl:
+        try:
+            recent = stream_state.get("recent_tool_results") if isinstance(stream_state.get("recent_tool_results"), list) else []
+            blocks = [dict(b) for b in recent]
+        except Exception:
+            blocks = []
+        try:
+            blocks.append(payload)
+        except Exception:
+            blocks.append({"hitl": payload})
+
+        async for evt in _call_transform_and_emit(blocks):
+            yield evt
 
     # Always yield the original event afterwards
     yield event_str
@@ -1593,7 +1669,7 @@ async def stream_and_log_chat_completion(
         "stream": True,
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
-        "model": model_for_payload,
+        "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
     }
 
     if documents:
@@ -1856,7 +1932,13 @@ async def stream_and_log_chat_completion(
                                     else:
                                         for _ev in emit_events:
                                             _record_summary_trigger_for_sse_event(_ev, _stream_state)
-                                            yield _ev
+                                            try:
+                                                async for out_evt in _emit_event_with_mcp_ui(_ev, _stream_state):
+                                                    yield out_evt
+                                            except Exception:
+                                                # fallback to yielding original event if MCP emission fails
+                                                logger.exception("_emit_event_with_mcp_ui failed")
+                                                yield _ev
 
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
                                     if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
@@ -1903,7 +1985,12 @@ async def stream_and_log_chat_completion(
                                                         _ev,
                                                         _stream_state,
                                                     )
-                                                    yield _ev
+                                                    try:
+                                                        async for out_evt in _emit_event_with_mcp_ui(_ev, _stream_state):
+                                                            yield out_evt
+                                                    except Exception:
+                                                        logger.exception("_emit_event_with_mcp_ui failed (queued)")
+                                                        yield _ev
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 

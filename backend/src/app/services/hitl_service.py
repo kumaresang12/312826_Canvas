@@ -67,15 +67,18 @@ async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_acces
         for path in IH_HITL_RESPONSE_PATHS:
             url = base + path
             try:
+                logger.debug("Attempting HITL forward to IH URL=%s request_id=%s body=%s", url, request_id, body)
                 resp = await client.post(url, json=body, headers=headers)
                 resp.raise_for_status()
                 try:
+                    logger.debug("HITL forward succeeded to %s status=%s", url, resp.status_code)
                     return resp.json()
                 except Exception:
+                    logger.debug("HITL forward succeeded but failed to parse JSON; returning raw text")
                     return {"status": "ok", "raw_response": resp.text}
             except Exception as e:
                 last_err = e
-                logger.debug("HITL forward to %s failed: %s", url, e)
+                logger.debug("HITL forward to %s failed: %s", url, e, exc_info=True)
 
         logger.error("Failed to forward HITL response to IH for request %s; last error: %s", request_id, last_err)
         raise last_err

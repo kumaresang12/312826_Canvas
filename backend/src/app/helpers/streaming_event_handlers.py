@@ -1483,6 +1483,35 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
 
         if ih_en == "hitl_request":
             return handle_hitl_request(work_data, state, context)
+        # Capture tool_result outputs so they can be used to build MCP UI when a subsequent
+        # HITL_request arrives. We keep a short rolling buffer in state.
+        if ih_en == "tool_result":
+            try:
+                tool_output_raw = work_data.get("tool_output")
+                parsed_output = None
+                if isinstance(tool_output_raw, str):
+                    try:
+                        parsed_output = json.loads(tool_output_raw)
+                    except Exception:
+                        parsed_output = None
+
+                block = {
+                    "type": "tool_result",
+                    "tool_name": work_data.get("tool_name"),
+                    "tool_index": work_data.get("tool_index"),
+                    "tool_status": work_data.get("tool_status"),
+                    "tool_output": parsed_output if parsed_output is not None else tool_output_raw,
+                    "raw": work_data,
+                }
+                buf = state.get("recent_tool_results") if isinstance(state.get("recent_tool_results"), list) else []
+                buf.append(block)
+                # keep last 10
+                state["recent_tool_results"] = buf[-10:]
+                # Emit the original tool_result event unchanged
+                return [_make_sse(work_data)], state
+            except Exception:
+                logger.exception("Failed to capture tool_result into state")
+                return [_make_sse(work_data)], state
 
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
@@ -1676,32 +1705,32 @@ def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) 
     events: List[str] = []
     try:
         req_id = str(uuid.uuid4())
-        # normalize common fields into UI-friendly shape
-        norm = {
-            "type": "HITL_request",
-            "request_id": req_id,
-            "input_type": event_data.get("input_type") or event_data.get("inputType"),
-            "message": event_data.get("message") or event_data.get("msg") or "",
-            "step": event_data.get("step"),
-            "scenario": event_data.get("scenario"),
-            "tool_name": event_data.get("tool_name") or event_data.get("toolName"),
-            "tool_index": event_data.get("tool_index") or event_data.get("toolIndex"),
-            "missing_params": event_data.get("missing_params"),
-            "options": event_data.get("options"),
-            "timestamp": event_data.get("timestamp"),
-            "raw": event_data,
-        }
-
-        # Register for correlation; include workflow id when present
+        # Emit the original IH event payload unmodified (preserve metadata as-is)
         try:
+            # Register for correlation (store original event under generated request id)
             workflow_id = None
             if isinstance(event_data, dict):
                 workflow_id = event_data.get("workflow_id") or (event_data.get("data") or {}).get("workflow_id")
-            register_request(req_id, {"workflow_id": workflow_id, "event": event_data})
-        except Exception:
-            logger.exception("Failed to register HITL pending request")
+            try:
+                register_request(req_id, {"workflow_id": workflow_id, "event": event_data})
+            except Exception:
+                logger.exception("Failed to register HITL pending request")
 
-        events.append(_make_sse(norm))
+            # Emit the raw event_data exactly as received from IH so downstream
+            # LLM reformatter sees original metadata without normalization.
+            # Attach the generated request_id as a lightweight correlation field
+            # so the frontend can include it when posting HITL tool responses.
+            try:
+                if isinstance(event_data, dict):
+                    emitted = dict(event_data)
+                    emitted["request_id"] = req_id
+                else:
+                    emitted = {"raw": event_data, "request_id": req_id}
+                events.append(_make_sse(emitted))
+            except Exception:
+                logger.exception("Failed to attach request_id to emitted HITL_request event")
+        except Exception:
+            logger.exception("Failed to emit raw HITL_request event")
     except Exception:
         logger.exception("Failed to normalize HITL_request event")
     return events, state

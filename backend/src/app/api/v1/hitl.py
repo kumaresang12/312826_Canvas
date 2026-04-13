@@ -49,6 +49,12 @@ async def post_hitl_response(
     # Prepare body to forward. Allow callers to send either a top-level `response` key
     body_to_forward = payload.get("response") if payload.get("response") is not None else payload
 
+    # Log the exact payload that will be forwarded for debugging/comparison with test client
+    try:
+        logger.debug("Forwarding HITL payload to IH for request_id=%s tenant=%s user=%s: %s", request_id, tenant_id, user_id, body_to_forward)
+    except Exception:
+        logger.exception("Failed to log HITL forwarding payload")
+
     # Exchange token for IH access token when possible
     ih_token = None
     try:
