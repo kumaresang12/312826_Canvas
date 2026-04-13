@@ -46,6 +46,8 @@ from app.helpers.streaming_event_handlers import build_flow_json_from_execution_
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
+from fastapi import APIRouter, HTTPException, Request
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -401,7 +403,7 @@ def _filter_deferred_sse_events(sse_events: list[str], defer_content: bool) -> l
             filtered.append(sse_event)
             continue
 
-        event_name = str(payload.get("type") or "").strip().lower()
+        event_name = str((payload or {}).get("type") or "").strip().lower()
         if event_name in {"content", "stream_end"}:
             continue
         filtered.append(sse_event)
@@ -491,6 +493,31 @@ async def _iter_formatted_chat_chunks(formatter_input: str):
     async for chunk in stream_formatted_response(formatter_input):
         if chunk:
             yield chunk
+
+
+async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
+    """Async generator: for a given SSE event string, if it's a HITL_request
+    attempt to build an MCP UI via the LLM and emit it (mcp-ui) before
+    yielding the original event.
+    """
+    payload = _parse_sse_payload(event_str)
+    if isinstance(payload, dict) and str(payload.get("type") or "").strip().lower() == "hitl_request":
+        # Build a simple blocks wrapper so the MCP transform LLM sees the event
+        try:
+            mcp_src = json.dumps({"blocks": [payload]}, ensure_ascii=False)
+            _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(mcp_src)
+            if _mcp_emit and _mcp_ui:
+                # Store last emitted UI in stream_state for downstream persistence
+                try:
+                    stream_state["mcp_ui_content"] = _mcp_ui
+                except Exception:
+                    logger.exception("Failed to store mcp_ui_content in stream_state")
+                yield "data: " + json.dumps({"type": "mcp-ui", "content": _mcp_ui}) + "\n\n"
+        except Exception:
+            logger.exception("Failed to transform HITL_request to MCP UI via LLM")
+
+    # Always yield the original event afterwards
+    yield event_str
 
 
 def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None:
