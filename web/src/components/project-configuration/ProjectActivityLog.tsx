@@ -97,7 +97,7 @@ const ActivityLogStatusMessage: FC<ActivityLogStatusMessageProps> = ({ message }
 );
 
 const ActivityLogEmptyState: FC<ActivityLogEmptyStateProps> = ({ message }) => (
-  <div className="flex min-h-[420px] w-full items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-6 py-10">
+  <div className="flex min-h-[420px] w-full items-center justify-center rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-6 py-10">
     <div className="flex max-w-[320px] flex-col items-center text-center">
       <div className="flex h-10 w-10 items-center justify-center">
         <img
@@ -117,6 +117,7 @@ const ALL_FILTER_CATEGORIES: ActivityLogFilterCategory[] = [
   'General',
   'Context',
   'Team Members',
+  'Chat Sessions',
   'Policies',
 ];
 
@@ -125,6 +126,8 @@ const CATEGORY_LABEL_BY_KEY: Record<string, ActivityLogFilterCategory> = {
   context: 'Context',
   policies: 'Policies',
   'team-members': 'Team Members',
+  'chat-sessions': 'Chat History',
+  'chat-sessions': 'Chat Sessions',
   team_members: 'Team Members',
   teammembers: 'Team Members',
 };
@@ -463,6 +466,7 @@ interface ActivityLogTreeItemProps {
   category: ActivityLogFilterCategory;
   isExpanded: boolean;
   onToggle: () => void;
+  isUserActive?: boolean;
 }
 
 const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
@@ -470,6 +474,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
   category,
   isExpanded,
   onToggle,
+  isUserActive = true,
 }) => (
   <button
     type="button"
@@ -495,8 +500,11 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
             </span>
           </p>
         </div>
-        <div className="shrink-0 pt-0.5">
+        <div className="shrink-0 pt-0.5 flex items-center gap-2">
           <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} dateOnly />
+          {!isUserActive && entry.username ? (
+            <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">Inactive</span>
+          ) : null}
         </div>
       </div>
     </div>
@@ -506,17 +514,23 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
 interface ActivityLogTreeChildProps {
   entry: ActivityLogEntry;
   isLast: boolean;
+  isUserActive?: boolean;
 }
 
-const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast }) => (
+const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, isUserActive = true }) => (
   <div className="relative pl-10">
     <ActivityLogTreeConnector isLast={isLast} />
-    <div className="rounded-[14px] border border-[var(--color-border-default)] bg-[#FCFCFD] px-4 py-3">
+    <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[#FCFCFD] px-4 py-3">
       <div className="flex flex-col gap-2">
         <p className="min-w-0 break-words font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
           {getDisplayMessage(entry)}
         </p>
-        <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} tone="muted" />
+        <div className="flex items-center gap-2">
+          <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} tone="muted" />
+          {!isUserActive && entry.username ? (
+            <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">Inactive</span>
+          ) : null}
+        </div>
       </div>
     </div>
   </div>
@@ -530,6 +544,8 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   isReadOnly = false,
 }) => {
   const getAuditLog = useGetAuditLog();
+  const [users, setUsers] = useState<{ username: string; active: boolean }[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [activities, setActivities] = useState<ActivityLogEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -558,6 +574,12 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       setActivities([]);
       setLoading(false);
       setError(null);
+      // Debug: missing projectId or empty state
+      // eslint-disable-next-line no-console
+      console.debug('[ProjectActivityLog] loadAuditLog skipped, projectId or isEmpty:', {
+        projectId,
+        isEmpty,
+      });
       return;
     }
 
@@ -566,14 +588,34 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     const loadAuditLog = async () => {
       setLoading(true);
       setError(null);
-
       try {
+        // Debug: calling getAuditLog
+        // eslint-disable-next-line no-console
+        console.debug('[ProjectActivityLog] calling getAuditLog', { projectId });
+
         const result = await getAuditLog(projectId);
+
+        // Debug: got result
+        // eslint-disable-next-line no-console
+        console.debug('[ProjectActivityLog] getAuditLog result', { projectId, result });
 
         if (!cancelled) {
           setActivities(getEventsFromAuditResponse(result));
+          // If backend returns users alongside grouped audit_events, populate users list
+          if (isAuditLogGroupedResponse(result) && (result as any).users) {
+            try {
+              const apiUsers = (result as any).users as Array<{ username: string; active?: boolean }>;
+              setUsers(apiUsers.map((u) => ({ username: u.username, active: !!u.active })));
+            } catch {
+              // ignore if shape unexpected
+            }
+          }
         }
       } catch (fetchError) {
+        // Debug: fetch failed
+        // eslint-disable-next-line no-console
+        console.error('[ProjectActivityLog] getAuditLog failed', fetchError);
+
         if (!cancelled) {
           const message =
             fetchError instanceof Error ? fetchError.message : 'Failed to load activity log';
@@ -611,9 +653,10 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
         (activity) =>
           matchesActivitySearch(activity, searchQuery) &&
           matchesActivityDateRange(activity, dateRange) &&
-          (selectedFilters.length === 0 || selectedFilters.includes(activity.category))
+          (selectedFilters.length === 0 || selectedFilters.includes(activity.category)) &&
+          (selectedUsers.length === 0 || (typeof activity.username === 'string' && selectedUsers.includes(activity.username)))
       ),
-    [dateRange, searchQuery, selectedFilters, sortedActivities]
+    [dateRange, searchQuery, selectedFilters, sortedActivities, selectedUsers]
   );
 
   const visibleGroups = useMemo<ActivityLogGroup[]>(() => {
@@ -775,28 +818,41 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
         {visibleGroups.map((group) => {
           const [latestEntry, ...childEntries] = group.entries;
           const isExpanded = expandedCategories.includes(group.category);
+          const latestUserActive =
+            typeof latestEntry.username === 'string'
+              ? users.find((u) => u.username === latestEntry.username)?.active ?? true
+              : true;
 
           return (
             <div
               key={group.category}
-              className="overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-white)]"
+              className="overflow-hidden rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)]"
             >
               <ActivityLogTreeItem
                 entry={latestEntry}
                 category={group.category}
                 isExpanded={isExpanded}
                 onToggle={() => toggleCategory(group.category)}
+                isUserActive={latestUserActive}
               />
               {isExpanded && childEntries.length > 0 ? (
                 <div className="px-4 pb-4">
                   <div className="flex flex-col gap-3">
-                    {childEntries.map((entry, index) => (
-                      <ActivityLogTreeChild
-                        key={entry.id}
-                        entry={entry}
-                        isLast={index === childEntries.length - 1}
-                      />
-                    ))}
+                    {childEntries.map((entry, index) => {
+                      const childUserActive =
+                        typeof entry.username === 'string'
+                          ? users.find((u) => u.username === entry.username)?.active ?? true
+                          : true;
+
+                      return (
+                        <ActivityLogTreeChild
+                          key={entry.id}
+                          entry={entry}
+                          isLast={index === childEntries.length - 1}
+                          isUserActive={childUserActive}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               ) : null}
@@ -815,10 +871,15 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           searchValue={searchQuery}
           sortDirection={sortDirection}
           selectedFilters={selectedFilters}
+          users={users}
+          selectedUsers={selectedUsers}
           isReadOnly={isReadOnly}
           hasDateFilter={dateRange.startDate !== null && dateRange.endDate !== null}
           onSearchChange={setSearchQuery}
-          onFilterApply={setSelectedFilters}
+          onFilterApply={(filters, usersSel) => {
+            setSelectedFilters(filters);
+            setSelectedUsers(usersSel ?? []);
+          }}
           onDateClick={handleDateClick}
           onSortChange={setSortDirection}
           onExport={handleExport}

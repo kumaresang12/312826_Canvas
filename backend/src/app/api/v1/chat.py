@@ -158,7 +158,10 @@ async def create_chat_session_handler(
             event_data={
                 "session_context": "project_linked_on_create"
                 if row.get("project_id")
-                else "created"
+                else "created",
+                "message": "Chat session created and linked to project."
+                if row.get("project_id")
+                else "Chat session created.",
             },
         )
 
@@ -280,6 +283,9 @@ async def update_chat_session_handler(
             event_data={
                 "session_context": "project_linked" if payload.project_id else "updated",
                 "changed_fields": changed_fields,
+                "message": "Chat session linked to project."
+                if payload.project_id
+                else "Chat session updated.",
             },
         )
 
