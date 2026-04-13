@@ -16,6 +16,7 @@ import {
   type AuditLogGroupedResponse,
   type AuditLogResponse,
 } from '../../api/session-api';
+import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import noActivityLogIcon from '../../icons/No_activity_log.svg';
 import ProjectActivityLogHeader, {
   type ActivityLogExportFormat,
@@ -609,6 +610,10 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const dateDialogAnchorRef = useRef<HTMLDivElement | null>(null);
 
+  const activityLogState = useCanvasSessionStore((s) => s.activityLogState);
+  const setActivityLogState = useCanvasSessionStore((s) => s.setActivityLogState);
+  
+
   const handleDateClick = (): void => {
     if (isReadOnly) return;
     setIsDateDialogOpen((currentValue) => !currentValue);
@@ -678,10 +683,52 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
 
   // When users are loaded and no users are selected yet, select all users by default
   useEffect(() => {
-    if (users.length > 0 && selectedUsers.length === 0) {
+    if (users.length === 0) return;
+
+    // If store has saved selectedUsers, prefer that
+    if (Array.isArray(activityLogState?.selectedUsers) && activityLogState.selectedUsers.length > 0) {
+      setSelectedUsers(activityLogState.selectedUsers);
+      return;
+    }
+
+    if (selectedUsers.length === 0) {
       setSelectedUsers(users.map((u) => u.username));
     }
-  }, [users, selectedUsers]);
+  }, [users, selectedUsers, activityLogState]);
+
+  // Hydrate local UI state from session store on mount (store is authoritative)
+  useEffect(() => {
+    if (!activityLogState) return;
+
+    if (typeof activityLogState.searchQuery === 'string') setSearchQuery(activityLogState.searchQuery);
+
+    if (Array.isArray(activityLogState.selectedFilters) && activityLogState.selectedFilters.length > 0) {
+      try {
+        setSelectedFilters(activityLogState.selectedFilters as ActivityLogFilterCategory[]);
+      } catch {}
+    }
+
+    if (Array.isArray(activityLogState.selectedUsers) && activityLogState.selectedUsers.length > 0) {
+      setSelectedUsers(activityLogState.selectedUsers);
+    }
+
+    if (activityLogState.dateRange) setDateRange(activityLogState.dateRange as ActivityLogDateRange);
+
+    if (activityLogState.sortDirection) setSortDirection(activityLogState.sortDirection);
+
+    if (Array.isArray(activityLogState.expandedCategories) && activityLogState.expandedCategories.length > 0) {
+      try {
+        setExpandedCategories(activityLogState.expandedCategories as ActivityLogFilterCategory[]);
+      } catch {}
+    }
+  }, []); // run once on mount
+
+  // Log activityLogState to browser console for quick inspection
+  useEffect(() => {
+    try {
+      console.log('activityLogState', activityLogState);
+    } catch {}
+  }, [activityLogState]);
 
   const sortedActivities = useMemo(
     () =>
@@ -732,11 +779,15 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     (dateRange.startDate !== null && dateRange.endDate !== null);
 
   const toggleCategory = (category: ActivityLogFilterCategory): void => {
-    setExpandedCategories((currentCategories) =>
-      currentCategories.includes(category)
+    setExpandedCategories((currentCategories) => {
+      const next = currentCategories.includes(category)
         ? currentCategories.filter((currentCategory) => currentCategory !== category)
-        : [...currentCategories, category]
-    );
+        : [...currentCategories, category];
+      try {
+        setActivityLogState({ expandedCategories: next });
+      } catch {}
+      return next;
+    });
   };
 
   const handleExport = async (format: ActivityLogExportFormat): Promise<void> => {
@@ -924,13 +975,26 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           selectedUsers={selectedUsers}
           isReadOnly={isReadOnly}
           hasDateFilter={dateRange.startDate !== null && dateRange.endDate !== null}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(v) => {
+            setSearchQuery(v);
+            try {
+              setActivityLogState({ searchQuery: v });
+            } catch {}
+          }}
           onFilterApply={(filters, usersSel) => {
             setSelectedFilters(filters);
             setSelectedUsers(usersSel ?? []);
+            try {
+              setActivityLogState({ selectedFilters: filters, selectedUsers: usersSel ?? [] });
+            } catch {}
           }}
           onDateClick={handleDateClick}
-          onSortChange={setSortDirection}
+          onSortChange={(d) => {
+            setSortDirection(d);
+            try {
+              setActivityLogState({ sortDirection: d });
+            } catch {}
+          }}
           onExport={handleExport}
           disableExport={visibleActivities.length === 0}
         />
@@ -938,10 +1002,16 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           isOpen={isDateDialogOpen && !isReadOnly}
           value={dateRange}
           anchorRef={dateDialogAnchorRef}
-          onApply={setDateRange}
+          onApply={(r) => {
+            setDateRange(r);
+            try {
+              setActivityLogState({ dateRange: r });
+            } catch {}
+          }}
           onClose={() => setIsDateDialogOpen(false)}
         />
       </div>
+
       {content}
     </div>
   );
