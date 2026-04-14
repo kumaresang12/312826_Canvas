@@ -5,10 +5,30 @@ import uuid
 from typing import Dict, Any
 
 import httpx
+from fastapi import HTTPException
+ 
+ 
+from sqlmodel import Session, select, desc
+from uuid import UUID
+
+from app.db.engine import engine
+from app.db.models import JourneyDraft
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _mask_headers_for_log(headers: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        if not isinstance(headers, dict):
+            return {}
+        masked = dict(headers)
+        if "Authorization" in masked:
+            masked["Authorization"] = "REDACTED"
+        return masked
+    except Exception:
+        return {"error": "failed to mask headers"}
 
 # Simple in-memory store for pending HITL requests. Keys are request_id -> metadata
 # This is intentionally simple for first pass; persistence across restarts is out-of-scope.
@@ -74,13 +94,18 @@ async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_acces
     """
     base = settings.ih_url.rstrip("/")
 
-    # Use a single configured path for forwarding. Default to the test-harness
-    # path so that environments that expect a single endpoint will work.
-    configured_path = getattr(settings, "ih_hitl_response_path", "/v1/hitl-tool-response")
+    # This service only supports forwarding to the execution-scoped endpoint
+    # `/v1/execute/{workflow_id}/hitl-tool-response`. Do not attempt to POST to
+    # a generic request-scoped endpoint.
 
     headers = {"Content-Type": "application/json"}
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
+    # Include tenant id header expected by Integration Hub
+    try:
+        headers["tenant-id"] = settings.ih_tenant_id
+    except Exception:
+        logger.debug("No ih_tenant_id available in settings for headers")
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         last_err = None
@@ -93,65 +118,71 @@ async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_acces
             workflow_id = pending_meta.get("workflow_id")
             pending_event = pending_meta.get("event")
 
-        # Determine the single target URL: prefer execution-scoped endpoint when available
-        if workflow_id:
-            url = f"{base}/v1/execute/{workflow_id}/hitl-tool-response"
-        else:
-            url = base + configured_path
-
-        async def try_send(target_url: str, payload_to_send: Dict[str, Any]) -> Dict[str, Any]:
-            nonlocal last_err
-            logger.info("HITL forward: probing IH URL=%s request_id=%s", target_url, request_id)
-            logger.info("HITL forward payload for request_id=%s: %s", request_id, payload_to_send)
-
-            # Probe via OPTIONS to determine allowed methods when possible
-            allow = None
-            try:
-                opts = await client.options(target_url, headers=headers)
-                allow = opts.headers.get('allow') or opts.headers.get('Allow')
-                logger.debug("OPTIONS allow header for %s: %s", target_url, allow)
-            except Exception as oe:
-                logger.debug("OPTIONS probe failed for %s: %s", target_url, oe)
-
-            methods_to_try = ['POST', 'PUT', 'PATCH']
-            if allow:
-                allowed = {m.strip().upper() for m in allow.split(',')}
-                methods_to_try = [m for m in methods_to_try if m in allowed]
-                if not methods_to_try:
-                    methods_to_try = ['POST', 'PUT', 'PATCH']
-
-            for method in methods_to_try:
-                try:
-                    logger.info("HITL forward: trying method=%s url=%s request_id=%s", method, target_url, request_id)
-                    if method == 'POST':
-                        resp = await client.post(target_url, json=payload_to_send, headers=headers)
-                    elif method == 'PUT':
-                        resp = await client.put(target_url, json=payload_to_send, headers=headers)
-                    else:
-                        resp = await client.patch(target_url, json=payload_to_send, headers=headers)
-
-                    logger.debug("HITL forward response status=%s headers=%s", resp.status_code, resp.headers)
-
-                    if resp.status_code == 405:
-                        logger.info("Method %s returned 405 for %s", method, target_url)
-                        last_err = httpx.HTTPStatusError(f"{method} {target_url} returned 405", request=resp.request, response=resp)
-                        continue
-
-                    resp.raise_for_status()
-                    try:
-                        return resp.json()
-                    except Exception:
-                        return {"status": "ok", "raw_response": resp.text}
-                except Exception as e:
-                    last_err = e
-                    try:
-                        if hasattr(e, 'response') and e.response is not None:
-                            logger.debug("HITL forward to %s failed status=%s body=%s", target_url, e.response.status_code, e.response.text)
-                    except Exception:
-                        logger.debug("HITL forward to %s failed with exception", target_url, exc_info=True)
-
-            # If we reach here, all attempted methods failed
+        # Helper: attempt to find a workflow id in common body fields
+        def _find_workflow_id_in_body(b: Dict[str, Any]) -> str | None:
+            if not isinstance(b, dict):
+                return None
+            candidates = ("workflow_id", "workflowId", "workflowId", "workbenchUId", "workflowId")
+            for k in candidates:
+                if k in b and b.get(k):
+                    return b.get(k)
+            # also try nested 'response' object
+            resp = b.get("response")
+            if isinstance(resp, dict):
+                for k in candidates:
+                    if k in resp and resp.get(k):
+                        return resp.get(k)
             return None
+
+        # Determine workflow_id: prefer pending metadata, else detect in body
+        if not workflow_id:
+            detected = _find_workflow_id_in_body(body)
+            if detected:
+                workflow_id = detected
+                logger.info("Detected workflow_id from payload: %s", workflow_id)
+
+        # If still missing, attempt to resolve from DB using pending event's journey/draft identifiers
+        if not workflow_id and pending_event and isinstance(pending_event, dict):
+            try:
+                # Try draft_id first
+                draft_id = pending_event.get("draft_id") or pending_event.get("draftId")
+                if draft_id:
+                    try:
+                        with Session(engine) as session:
+                            stmt = select(JourneyDraft).where(JourneyDraft.draft_id == UUID(str(draft_id)))
+                            draft = session.exec(stmt).first()
+                            if draft and getattr(draft, "workflow_id", None):
+                                workflow_id = str(draft.workflow_id)
+                                logger.info("Resolved workflow_id from draft_id: %s", workflow_id)
+                    except Exception:
+                        logger.debug("DB lookup by draft_id failed", exc_info=True)
+
+                # Try journey_id next
+                if not workflow_id:
+                    journey_id = pending_event.get("journey_id") or pending_event.get("journeyId")
+                    if journey_id:
+                        try:
+                            with Session(engine) as session:
+                                stmt = (
+                                    select(JourneyDraft)
+                                    .where(JourneyDraft.journey_id == UUID(str(journey_id)))
+                                    .order_by(desc(JourneyDraft.updated_at))
+                                )
+                                latest = session.exec(stmt).first()
+                                if latest and getattr(latest, "workflow_id", None):
+                                    workflow_id = str(latest.workflow_id)
+                                    logger.info("Resolved workflow_id from journey draft: %s", workflow_id)
+                        except Exception:
+                            logger.debug("DB lookup by journey_id failed", exc_info=True)
+            except Exception:
+                logger.debug("Failed to resolve workflow_id from pending_event via DB", exc_info=True)
+
+        if not workflow_id:
+            logger.error("No workflow_id available for HITL request %s — cannot forward to execution endpoint", request_id)
+            raise HTTPException(status_code=422, detail="Missing workflow_id — cannot forward HITL response to execution-scoped endpoint")
+
+        # Build execution-scoped URL now that workflow_id is known
+        url = f"{base}/v1/execute/{workflow_id}/hitl-tool-response"
 
         # Prepare a sensible payload to send to IH based on pending event metadata
         payload_for_exec = None
@@ -176,79 +207,284 @@ async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_acces
                 merged = dict(pending_event)
                 merged.pop("raw", None)
                 merged_response = dict(forwarded)
-                merged["response"] = merged_response
+                # Promote common MCP UI field names to top-level so IH tools
+                # receive expected arg names (e.g., 'payload'). If the
+                # transformed response contains a key that looks like a tool
+                # argument, merge it to the top-level; otherwise nest under
+                # 'response' to preserve original semantics.
+                promoted_keys = {"payload", "value", "workbenchUId", "workbenchUid", "workbench_uid"}
+                if isinstance(merged_response, dict) and any(k in merged_response for k in promoted_keys):
+                    try:
+                        merged.update(merged_response)
+                    except Exception:
+                        merged["response"] = merged_response
+                else:
+                    merged["response"] = merged_response
+
+                # Ensure step_id/tool_name are provided at top-level as fallbacks
+                try:
+                    step = pending_event.get("step") or {}
+                    step_id = (step.get("step_id") if isinstance(step, dict) else None) or pending_event.get("step_id") or pending_event.get("stepId")
+                    tool_name = pending_event.get("tool_name") or pending_event.get("toolName") or (step.get("tool_name") if isinstance(step, dict) else None)
+                    if step_id and "step_id" not in merged:
+                        merged["step_id"] = step_id
+                    if tool_name and "tool_name" not in merged:
+                        merged["tool_name"] = tool_name
+                except Exception:
+                    logger.debug("Failed to promote step/tool metadata into payload", exc_info=True)
+
                 payload_for_exec = merged
             else:
                 payload_for_exec = forwarded
         except Exception:
             payload_for_exec = body
 
-        # Try the chosen single path only
-        result = await try_send(url, payload_for_exec)
-        if result is not None:
-            return result
-
-        logger.error("Failed to forward HITL response to IH for request %s to url=%s; last error: %s", request_id, url, last_err)
-        raise last_err
-
-
-    async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
-        """Forward a HITL response directly to an execution-scoped IH endpoint.
-
-        This is used when the frontend posts a response that includes a resolved
-        `workflow_id` but no `request_id` (the test UI pattern).
-        """
-        base = settings.ih_url.rstrip("/")
-        url = f"{base}/v1/execute/{workflow_id}/hitl-tool-response"
-
-        headers = {"Content-Type": "application/json"}
-        if ih_access_token:
-            headers["Authorization"] = f"Bearer {ih_access_token}"
-
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            # Probe via OPTIONS when possible
+        # POST directly to the execution-scoped endpoint
+        try:
+            # Log URL, masked headers, and payload for diagnostics (mask Authorization)
             try:
-                opts = await client.options(url, headers=headers)
-                allow = opts.headers.get('allow') or opts.headers.get('Allow')
-                logger.debug("OPTIONS allow header for %s: %s", url, allow)
+                logger.info(
+                    "HITL forward: POST %s request_id=%s headers=%s payload=%s",
+                    url,
+                    request_id,
+                    json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
+                    json.dumps(payload_for_exec, ensure_ascii=False),
+                )
             except Exception:
-                allow = None
+                logger.debug("Failed to serialize HITL forward log fields", exc_info=True)
 
-            methods_to_try = ['POST', 'PUT', 'PATCH']
-            if allow:
-                allowed = {m.strip().upper() for m in allow.split(',')}
-                methods_to_try = [m for m in methods_to_try if m in allowed]
-                if not methods_to_try:
-                    methods_to_try = ['POST', 'PUT', 'PATCH']
+            resp = await client.post(url, json=payload_for_exec, headers=headers)
+            logger.debug("HITL forward response status=%s headers=%s", resp.status_code, resp.headers)
+            resp.raise_for_status()
+            try:
+                return resp.json()
+            except Exception:
+                return {"status": "ok", "raw_response": resp.text}
+        except Exception as e:
+            logger.exception("Failed to forward HITL response to IH for request %s to url=%s: %s", request_id, url, e)
+            raise
 
-            last_err = None
-            for method in methods_to_try:
+
+async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
+    """Forward a HITL response directly to an execution-scoped IH endpoint.
+
+    This is used when the frontend posts a response that includes a resolved
+    `workflow_id` but no `request_id` (the test UI pattern).
+    """
+    base = settings.ih_url.rstrip("/")
+    url = f"{base}/v1/execute/{workflow_id}/hitl-tool-response"
+
+    headers = {"Content-Type": "application/json"}
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+    # Include tenant id header expected by Integration Hub
+    try:
+        headers["tenant-id"] = settings.ih_tenant_id
+    except Exception:
+        logger.debug("No ih_tenant_id available in settings for headers")
+
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        try:
+            step_id = None
+            tool_name = None
+            if isinstance(body, dict):
+                step_id = body.get("step_id") or body.get("stepId")
+                tool_name = (
+                    body.get("tool_name")
+                    or body.get("toolName")
+                    or body.get("mcp_tool_name")
+                    or body.get("mcpToolName")
+                )
+
+            enriched_body = dict(body) if isinstance(body, dict) else {"value": body}
+
+            if (not step_id or not tool_name) and _PENDING:
+                for req_id, entry in list(_PENDING.items()):
+                    try:
+                        meta = entry.get("meta") if isinstance(entry, dict) else None
+                        if not meta:
+                            continue
+                        if meta.get("workflow_id") and str(meta.get("workflow_id")) == str(workflow_id):
+                            pending_event = meta.get("event")
+                            if isinstance(pending_event, dict):
+                                # Merge fields from pending_event into the payload
+                                merged = dict(pending_event)
+                                merged.pop("raw", None)
+                                merged_response = dict(enriched_body)
+                                promoted_keys = {"payload", "value", "workbenchUId", "workbenchUid", "workbench_uid"}
+                                if isinstance(merged_response, dict) and any(k in merged_response for k in promoted_keys):
+                                    try:
+                                        merged.update(merged_response)
+                                    except Exception:
+                                        merged["response"] = merged_response
+                                else:
+                                    merged["response"] = merged_response
+
+                                try:
+                                    step = pending_event.get("step") or {}
+                                    step_id = (step.get("step_id") if isinstance(step, dict) else None) or pending_event.get("step_id") or pending_event.get("stepId")
+                                    tool_name = pending_event.get("tool_name") or pending_event.get("toolName") or (step.get("tool_name") if isinstance(step, dict) else None)
+                                    if step_id and "step_id" not in merged:
+                                        merged["step_id"] = step_id
+                                    if tool_name and "tool_name" not in merged:
+                                        merged["tool_name"] = tool_name
+                                except Exception:
+                                    logger.debug("Failed to promote step/tool metadata into enriched_body", exc_info=True)
+
+                                enriched_body = merged
+                                logger.info("Enriched execution-forward payload from pending request %s for workflow=%s", req_id, workflow_id)
+                                break
+                    except Exception:
+                        logger.debug("Error while scanning pending entries for enrichment", exc_info=True)
+
+            # Build IH payload in the required shape
+            ih_body: Dict[str, Any] = {}
+
+            # step_id and tool_name (support snake_case and camelCase and nested step)
+            def _get_step_and_tool(src: Dict[str, Any]) -> tuple[str | None, str | None]:
+                s = None
+                t = None
+                if not isinstance(src, dict):
+                    return None, None
+                s = src.get("step_id") or src.get("stepId")
+                step_block = src.get("step")
+                if not s and isinstance(step_block, dict):
+                    s = step_block.get("step_id") or step_block.get("stepId")
+                t = src.get("tool_name") or src.get("toolName") or src.get("tool")
+                if not t and isinstance(step_block, dict):
+                    t = step_block.get("tool_name") or step_block.get("toolName")
+                return s, t
+
+            step_id_val, tool_name_val = _get_step_and_tool(enriched_body)
+            if step_id_val:
+                ih_body["step_id"] = step_id_val
+            if tool_name_val:
+                ih_body["tool_name"] = tool_name_val
+
+            # scenario: prefer provided, else default to missing_input
+            scenario = None
+            if isinstance(enriched_body, dict):
+                scenario = enriched_body.get("scenario") or enriched_body.get("scenarios")
+            ih_body["scenario"] = scenario or "missing_input"
+
+            # provided_inputs / selected_value extraction logic
+            provided_inputs: Dict[str, Any] = {}
+            selected_value = None
+
+            # If 'payload' exists and is a JSON string, try to parse it
+            payload_candidate = None
+            if isinstance(enriched_body, dict):
+                if "payload" in enriched_body:
+                    payload_candidate = enriched_body.get("payload")
+                elif "response" in enriched_body and isinstance(enriched_body.get("response"), dict):
+                    # response may carry the payload
+                    if "payload" in enriched_body["response"]:
+                        payload_candidate = enriched_body["response"].get("payload")
+                    elif "value" in enriched_body["response"]:
+                        payload_candidate = enriched_body["response"].get("value")
+                elif "value" in enriched_body:
+                    payload_candidate = enriched_body.get("value")
+
+            # parse stringified JSON payloads
+            parsed = None
+            if isinstance(payload_candidate, str):
                 try:
-                    logger.info("HITL exec-forward: trying method=%s url=%s", method, url)
-                    if method == 'POST':
-                        resp = await client.post(url, json=body, headers=headers)
-                    elif method == 'PUT':
-                        resp = await client.put(url, json=body, headers=headers)
-                    else:
-                        resp = await client.patch(url, json=body, headers=headers)
+                    parsed = json.loads(payload_candidate)
+                except Exception:
+                    # not JSON, treat as primitive selected value
+                    selected_value = payload_candidate
+            elif isinstance(payload_candidate, dict):
+                parsed = payload_candidate
 
-                    if resp.status_code == 405:
-                        last_err = httpx.HTTPStatusError(f"{method} {url} returned 405", request=resp.request, response=resp)
-                        logger.info("Method %s returned 405 for %s", method, url)
+            if isinstance(parsed, dict):
+                provided_inputs.update(parsed)
+                # detect common single-selection key
+                for k in ("workbenchUId", "workbenchUid", "workbench_uid", "id", "value"):
+                    if k in parsed and not selected_value:
+                        selected_value = parsed.get(k)
+                        break
+
+            # fallback: if enriched_body contains keys that look like provided inputs
+            if not provided_inputs and isinstance(enriched_body, dict):
+                for k in ("provided_inputs", "inputs", "form", "data"):
+                    cand = enriched_body.get(k)
+                    if isinstance(cand, dict):
+                        provided_inputs.update(cand)
+                        break
+
+            # also accept flat mappings in enriched_body
+            if not provided_inputs and isinstance(enriched_body, dict):
+                # avoid copying top-level control keys
+                for k, v in enriched_body.items():
+                    if k in {"step_id", "stepId", "tool_name", "toolName", "scenario", "response", "request_id", "workflow_id"}:
                         continue
+                    if isinstance(v, (str, int, float, bool, dict, list)):
+                        provided_inputs.setdefault(k, v)
 
-                    resp.raise_for_status()
-                    try:
-                        return resp.json()
-                    except Exception:
-                        return {"status": "ok", "raw_response": resp.text}
-                except Exception as e:
-                    last_err = e
-                    try:
-                        if hasattr(e, 'response') and e.response is not None:
-                            logger.debug("Exec-forward failed status=%s body=%s", e.response.status_code, e.response.text)
-                    except Exception:
-                        logger.debug("Exec-forward failed", exc_info=True)
+            # user message / decision / comment / file fields
+            user_message = None
+            decision = None
+            comment = None
+            file_content = None
+            file_name = None
+            content_type = None
+            if isinstance(enriched_body, dict):
+                user_message = enriched_body.get("user_message") or enriched_body.get("message") or (enriched_body.get("response") or {}).get("user_message")
+                decision = enriched_body.get("decision") or (enriched_body.get("response") or {}).get("decision")
+                comment = enriched_body.get("comment") or (enriched_body.get("response") or {}).get("comment")
+                file_content = enriched_body.get("file_content") or enriched_body.get("fileContent") or (enriched_body.get("response") or {}).get("file_content")
+                file_name = enriched_body.get("file_name") or enriched_body.get("fileName") or (enriched_body.get("response") or {}).get("file_name")
+                content_type = enriched_body.get("content_type") or enriched_body.get("contentType") or (enriched_body.get("response") or {}).get("content_type")
 
-            logger.error("Failed to forward HITL response to execution endpoint %s; last error: %s", url, last_err)
-            raise last_err
+            ih_body["provided_inputs"] = provided_inputs
+            if selected_value is not None:
+                ih_body["selected_value"] = selected_value
+            if user_message:
+                ih_body["user_message"] = user_message
+            if decision:
+                ih_body["decision"] = decision
+            if comment:
+                ih_body["comment"] = comment
+            if file_content:
+                ih_body["file_content"] = file_content
+            if file_name:
+                ih_body["file_name"] = file_name
+            if content_type:
+                ih_body["content_type"] = content_type
+
+            # Ensure common camelCase variants for IH compatibility
+            if isinstance(ih_body, dict):
+                if "step_id" in ih_body and "stepId" not in ih_body:
+                    ih_body["stepId"] = ih_body["step_id"]
+                if "tool_name" in ih_body and "toolName" not in ih_body:
+                    ih_body["toolName"] = ih_body["tool_name"]
+
+            # Log URL, masked headers, and payload for diagnostics (mask Authorization)
+            try:
+                logger.info(
+                    "HITL exec-forward: POST %s headers=%s payload=%s",
+                    url,
+                    json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
+                    json.dumps(ih_body, ensure_ascii=False),
+                )
+            except Exception:
+                logger.debug("Failed to serialize exec-forward log fields", exc_info=True)
+
+            resp = await client.post(url, json=ih_body, headers=headers)
+            logger.debug("Exec-forward response status=%s headers=%s", resp.status_code, resp.headers)
+            try:
+                resp.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                # Log response body for IH validation error diagnostics
+                try:
+                    logger.error("IH returned error body: %s", e.response.text if e.response is not None else "<no body>")
+                except Exception:
+                    logger.exception("Failed to read IH error response body")
+                raise
+            try:
+                return resp.json()
+            except Exception:
+                return {"status": "ok", "raw_response": resp.text}
+        except Exception as e:
+            logger.exception("Failed to forward HITL response to execution endpoint %s: %s", url, e)
+            raise

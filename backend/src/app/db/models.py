@@ -585,6 +585,10 @@ class JourneyDraft(SQLModel, table=True):
             server_default=text("'{}'::jsonb")
         )
     )    
+    workflow_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String, nullable=True),
+    )
     version: int = Field(
         default=1,
         sa_column_kwargs={"server_default": text("1")}

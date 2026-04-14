@@ -330,7 +330,10 @@ def _persist_journey_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id)
+        # Extract workflow id when available so it can be persisted alongside
+        # execution status on the draft record.
+        wid = _extract_workflow_id_from_state_or_event(state, event_data)
+        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id, workflow_id=wid)
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)

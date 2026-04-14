@@ -811,6 +811,7 @@ def update_journey_execution_status(
     chat_id: UUID,
     status: str,
     journey_id: UUID | None = None,
+    workflow_id: str | None = None,
 ) -> UUID | None:
     """Persist execution lifecycle status in the `journey` table."""
     if status not in _VALID_JOURNEY_EXECUTION_STATUSES:
@@ -842,6 +843,21 @@ def update_journey_execution_status(
             for link in session.exec(link_stmt).all():
                 link.last_activity_at = now
                 session.add(link)
+
+            # If a workflow_id was provided, persist it to the latest draft
+            if workflow_id:
+                draft_stmt = (
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == target_journey_id)
+                    .order_by(desc(JourneyDraft.updated_at))
+                )
+                latest_draft = session.exec(draft_stmt).first()
+                if latest_draft:
+                    try:
+                        latest_draft.workflow_id = workflow_id
+                        session.add(latest_draft)
+                    except Exception:
+                        logger.exception("Failed to attach workflow_id to journey draft %s", getattr(latest_draft, 'draft_id', None))
 
             session.commit()
             return target_journey_id

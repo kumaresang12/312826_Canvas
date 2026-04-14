@@ -341,6 +341,23 @@ _MCP_UI_TOOLRESULT_HITL_PROMPT = (
     "Do not add extra explanatory text, metadata, or markdown fences. Return only valid JSON.")
 
 
+# Focused prompt for missing_params: instruct LLM to build an inputForm where
+# each missing param becomes a field named exactly as the missing param.
+_MCP_UI_HITL_MISSING_PARAMS_PROMPT = (
+    "You are given two JSON objects: `tool_results` (array) and `hitl_request` (object) which includes a `missing_params` array.\n"
+    "Your task: produce a single valid JSON object for MCP UI that exactly matches the platform's `mcpUi` shape.\n"
+    "Requirements:\n"
+    "- Return only valid JSON object (no surrounding text).\n"
+    "- The returned object must be of the form {\"responseType\":\"ui\", \"uiKind\":\"inputForm\", \"request_id\": <value>, \"title\": <string>, \"description\": <string>, \"fields\": [ ... ] }.\n"
+    "- For each entry in `hitl_request.missing_params`, emit a field whose `name` equals the missing param `name`.\n"
+    "- If you can extract candidate options from `tool_results` (common keys: items, results, data, options, rows, workbenches), produce `select` fields where each option's `value` is a JSON-stringified object matching the expected schema (e.g., '{\"workbenchUId\":\"<guid>\"}').\n"
+    "- Field properties: `type` (text/select/multiselect), `label`, `name`, `required` (true/false), and optional `options` array for selects.\n"
+    "- Always include `request_id` (from hitl_request.request_id or hitl_request.requestId) at top-level of returned object.\n"
+    "- Do not invent new top-level keys. Keep the mcpUi minimal and functional.\n"
+    "If nothing sensible can be constructed, return {\"emit\":false}."
+)
+
+
 async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tuple[bool, str | None]:
     """Specialized transformer: send tool_result list + HITL request content to the LLM.
 
@@ -364,6 +381,43 @@ async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tup
         tool_results.append(b)
 
     payload = {"tool_results": tool_results, "hitl_request": hitl}
+    # If hitl_request indicates missing_params, synthesize a deterministic
+    # MCP UI that will return values matching the expected missing param
+    # names (so responses map directly back to IH tool arguments).
+    # If hitl_request indicates missing_params, try LLM-driven synthesis first
+    try:
+        if isinstance(hitl, dict) and isinstance(hitl.get("missing_params"), list):
+            client = LLMClient()
+            try:
+                raw = await client.complete(
+                    messages=[
+                        {"role": "system", "content": _MCP_UI_HITL_MISSING_PARAMS_PROMPT},
+                        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                    ],
+                    extra_body={"temperature": 0},
+                )
+            except Exception:
+                logger.exception("LLM synthesize mcp-ui failed")
+                raw = None
+
+            if raw:
+                emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
+                if emit and isinstance(ui_obj, dict):
+                    # ensure request_id and basic fields present
+                    if isinstance(hitl, dict):
+                        req = hitl.get("request_id") or hitl.get("requestId")
+                        if req:
+                            ui_obj["request_id"] = req
+                        if "title" not in ui_obj:
+                            ui_obj["title"] = hitl.get("stepName") or (hitl.get("step") or {}).get("name") or "Human input required"
+                        if "description" not in ui_obj:
+                            ui_obj["description"] = hitl.get("message") or "Please provide the missing values."
+                    try:
+                        return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
+                    except Exception:
+                        logger.exception("Failed to serialize LLM-produced mcpUi")
+    except Exception:
+        logger.debug("LLM attempt for missing_params failed; falling back to deterministic synth", exc_info=True)
 
     client = LLMClient()
     try:
@@ -381,12 +435,37 @@ async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tup
     emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
     if not emit or not ui_obj:
         return False, None
+
     try:
         # ensure request_id propagation if present
         if isinstance(hitl, dict) and isinstance(ui_obj, dict):
+            # request id
             req = hitl.get("request_id") or hitl.get("requestId")
             if req:
                 ui_obj["request_id"] = req
+
+            # step id: prefer embedded `step` object, fall back to top-level keys
+            step_id = None
+            step_obj = hitl.get("step") or hitl.get("step_id") or hitl.get("stepId")
+            if isinstance(step_obj, dict):
+                step_id = step_obj.get("step_id") or step_obj.get("stepId")
+            else:
+                step_id = step_obj if isinstance(step_obj, str) else None
+            if not step_id:
+                step_id = hitl.get("step_id") or hitl.get("stepId")
+            if step_id:
+                ui_obj["step_id"] = step_id
+
+            # tool name
+            tool_name = (
+                hitl.get("tool_name")
+                or hitl.get("toolName")
+                or hitl.get("tool")
+                or (hitl.get("step") or {}).get("tool_name")
+            )
+            if tool_name:
+                ui_obj["tool_name"] = tool_name
+
         return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
         logger.exception("MCP UI transform (tool_result+hitl) serialization failed")
