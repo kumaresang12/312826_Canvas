@@ -285,6 +285,9 @@
   margin: 0;
   overflow: hidden;
   min-height: 0;
+  background-color: var(--color-bg-subtle);
+  background-image: radial-gradient(circle, var(--color-border-default) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 .app-canvas__content-body {

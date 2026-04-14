@@ -26,7 +26,9 @@ import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
+import HierarchicalJourneyFlowView from './journey-flow/HierarchicalJourneyFlowView';
 import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
+import { useHierarchicalJourneyFlow } from '../hooks/useHierarchicalJourneyFlow';
 import Preview from './Preview';
 import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
@@ -192,6 +194,14 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
+
+  // Load hierarchical journey data (V3) - always enabled, replaces React Flow canvas
+  const { 
+    document: hierarchicalDocument, 
+    isLoading: isHierarchicalLoading 
+  } = useHierarchicalJourneyFlow({ 
+    useSampleData: true 
+  });
 
   // Check journey_status from session API to enable preview
   useEffect(() => {
@@ -1330,15 +1340,21 @@ const Canvas: React.FC<CanvasProps> = ({
                     }}
                   >
                     <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowDiagramReactFlowView
-                        enableAddPhase={false}
-                        journeyRunStarted={journeyRunStarted}
-                        isPreviewSelected={isPreviewSelected}
-                        onTogglePreview={handleTogglePreview}
-                        onShare={handleShare}
-                        onOpenProjectConfig={openProjectConfigurationForActiveChat}
-                        isReadOnly={isReadOnly}
-                      />
+                      {isHierarchicalLoading ? (
+                        <div className="flex items-center justify-center h-full">
+                          <EllipseLoader />
+                        </div>
+                      ) : hierarchicalDocument ? (
+                        <HierarchicalJourneyFlowView
+                          document={hierarchicalDocument}
+                          onStepClick={(step, subPhase, phase) => {
+                            console.log('Step clicked:', step.id, 'in subPhase:', subPhase.id, 'phase:', phase.id);
+                          }}
+                          onSubStepClick={(subStep, step) => {
+                            console.log('SubStep clicked:', subStep.id, 'in step:', step.id);
+                          }}
+                        />
+                      ) : null}
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (
                         <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
