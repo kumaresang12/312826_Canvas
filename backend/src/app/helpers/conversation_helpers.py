@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError
@@ -54,6 +55,7 @@ def log_conversation_message(
     mcp_ui: str | None = None,
     time_taken_ms: int | None = None,
     mode: str | None = None,
+    ask_mode: bool | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -69,6 +71,9 @@ def log_conversation_message(
                     message="User ID is required to log conversation history",
                     details=f"chat_id={chat_id}"
                 )
+
+            # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
+            resolved_mode = "ask" if ask_mode is True else mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
@@ -86,7 +91,7 @@ def log_conversation_message(
                 mcp_ui=mcp_ui,
                 time_taken_ms=time_taken_ms,
                 source=source,
-                mode=mode,
+                mode=resolved_mode,
                 created_at=datetime.now(timezone.utc),
             )
 
@@ -118,6 +123,35 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
                 logger.warning("Conversation message %s not found for system_event update", message_id)
     except Exception as e:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
+
+
+def backfill_ask_mode_for_chat(chat_id: str, tenant_id: str, user_id: str | None = None) -> int:
+    """Mark existing non-deleted messages in a chat as ask mode."""
+    try:
+        with Session(engine) as session:
+            stmt = (
+                update(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
+                .values(mode="ask")
+            )
+
+            if user_id is not None:
+                stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            result = session.exec(stmt)
+            session.commit()
+            return int(result.rowcount or 0)
+    except Exception as e:
+        logger.error(
+            "Failed to backfill ask mode for chat %s tenant %s: %s",
+            chat_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(message="Failed to backfill ask mode", details=str(e)) from e
 
 
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
