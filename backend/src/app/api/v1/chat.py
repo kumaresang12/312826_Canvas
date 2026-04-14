@@ -38,7 +38,6 @@ from app.services.chat_service import (
 )
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.audit_service import emit_audit_event
-from app.helpers.conversation_helpers import backfill_ask_mode_for_chat
 
 logger = logging.getLogger(__name__)
 
@@ -688,14 +687,7 @@ async def stream_chat_handler(
         
         # Extract project_id from chat session (can be None)
         project_id = chat_session.get("project_id")
-        
         ask_mode = bool(payload.ask_mode)
-        if ask_mode:
-            backfill_ask_mode_for_chat(
-                chat_id=str(chat_id),
-                tenant_id=tenant_id,
-                user_id=user_id,
-            )
 
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
