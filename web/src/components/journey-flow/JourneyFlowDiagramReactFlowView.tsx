@@ -14,8 +14,8 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuDownload, LuShare2, LuUsers, LuWorkflow } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
-import { LuDownload, LuShare2, LuUsers } from "react-icons/lu";
 
 import {
   useCreateJourneyVersion,
@@ -118,10 +118,28 @@ function DiagramFlowInner({
   isSaving?: boolean;
   isReadOnly?: boolean;
 }) {
+  const handleOpenBpmn = () => {
+    window.dispatchEvent(
+      new CustomEvent('open-bpmn-viewer', {
+        detail: { tabId: `bpmn-${Date.now()}` },
+      }),
+    );
+  };
+
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
       <div className="app-canvas__content-actions app-canvas__content-actions--with-toggle">
         <div className="app-canvas__content-actions-left">
+          <button
+            type="button"
+            className="app-canvas__bpmn-btn"
+            aria-label="Open BPMN Flowchart"
+            title="Open BPMN Flowchart in new tab"
+            onClick={handleOpenBpmn}
+          >
+            <LuWorkflow size={16} aria-hidden />
+            <span>BPMN</span>
+          </button>
           <button
             type="button"
             className="app-canvas__view-toggle"

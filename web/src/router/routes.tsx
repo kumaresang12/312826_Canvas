@@ -6,6 +6,7 @@ import Layout from '../components/Layout';
 import Loader from '../components/Loader';
 import SuccessToastExample from '../components/successToastExample';
 import AuthLogoutPage from '../pages/AuthLogoutPage';
+import BpmnViewerPage from '../pages/BpmnViewerPage';
 import CanvasPage from '../pages/CanvasPage';
 import CollectionsPage from '../pages/CollectionsPage';
 import DashboardPage from '../pages/DashboardPage';
@@ -49,6 +50,7 @@ export const ROUTE_PATHS = {
   PROJECTS: '/projects',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
+  BPMN_VIEWER: '/bpmn-viewer',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -140,5 +142,10 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  {
+    path: ROUTE_PATHS.BPMN_VIEWER,
+    element: <BpmnViewerPage />,
+    handle: { bypassLayout: true },
+  },
   { path: '*', element: <NotFoundPage /> },
 ];

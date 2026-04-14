@@ -10,6 +10,7 @@ import {
 } from '../llm-form-engine/streamMetadataDetector';
 import type { FormMetadata } from '../llm-form-engine/types';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useCanvasMcpStore } from '../stores/useCanvasMcpStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useRightPanelStore } from '../stores/rightPanelStore';
 import { useStepProgressStore } from '../stores/stepProgressStore';
@@ -37,6 +38,8 @@ import {
 import { type SessionSSECompleteContext, type SessionStreamingContext } from './sessionStreaming';
 import { createSessionUploadActions, type SessionUploadContext } from './sessionUpload';
 import { useSSE, type SSEMessage } from './useSSE';
+import { classifyMcpUiKind } from '../mcp/utils/mcpUiKindClassifier';
+import { parseMcpMessageContent } from '../mcp/hooks/useMcpParser';
 
 /**
  * Session state types
@@ -1524,26 +1527,48 @@ export const useSession = (
         return;
       }
 
-      // MCP-UI: append assistant message with dynamic form (from API stream)
+      // MCP-UI: append assistant message with dynamic form (from API stream).
+      // Classify the uiKind to route small components to chat and large ones to canvas.
       const sseType = (sseMessage as { type: string }).type;
       if (sseType === 'mcp-ui') {
         const mcpContent = (sseMessage as { content?: string }).content;
         if (mcpContent != null && mcpContent.trim() !== '') {
+          const trimmedContent = mcpContent.trim();
+          // Parse the uiKind so we can classify where to render this component.
+          const parsed = parseMcpMessageContent(trimmedContent);
+          const uiKind = parsed?.uiKind;
+          const renderTarget = classifyMcpUiKind(uiKind);
+
+          const messageId = `mcp-${Date.now()}`;
           const mcpMessage: ChatMessage = {
-            id: `mcp-${Date.now()}`,
+            id: messageId,
             role: 'assistant',
             type: 'MCP_UI',
-            content: mcpContent.trim(),
+            content: trimmedContent,
             timestamp: new Date(),
             isStreaming: false,
             isFinal: true,
+            // Tag the message so ChatPanel and Canvas know where to render it.
+            mcpRenderTarget: renderTarget,
           };
+
           setSession((prev) => {
             if (!prev) return prev;
             const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
             storeSessionData(updated.sessionId, updated);
             return updated;
           });
+
+          // For canvas-targeted components, store in the canvas MCP store so
+          // Canvas.tsx can render them in the canvas area keyed by chatSessionId.
+          if (renderTarget === 'canvas' && session) {
+            useCanvasMcpStore.getState().addEntry(session.sessionId, {
+              messageId,
+              content: trimmedContent,
+              uiKind,
+              receivedAt: Date.now(),
+            });
+          }
         }
         return;
       }

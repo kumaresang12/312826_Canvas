@@ -245,3 +245,1116 @@ $-mcp-letter-spacing-body: -0.14px;
   background: #1e1a44;
   color: #ffffff;
 }
+
+// ---------------------------------------------------------------------------
+// Card grid (wraps consecutive McpCard fields)
+// ---------------------------------------------------------------------------
+.mcp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spacing-md, 16px);
+  width: 100%;
+}
+
+// ---------------------------------------------------------------------------
+// Card (McpCard)
+// ---------------------------------------------------------------------------
+.mcp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 60%, transparent);
+  border-radius: 16px;
+  background: var(--color-bg-white, #fff);
+  padding: 20px;
+  overflow: hidden;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.15s ease;
+}
+
+.mcp-card--interactive {
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-border-default) 90%, #000);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  }
+}
+
+.mcp-card--selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+// Image
+.mcp-card__image-wrapper {
+  margin: -20px -20px 0;
+  overflow: hidden;
+  border-radius: 16px 16px 0 0;
+}
+
+.mcp-card__image {
+  display: block;
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+}
+
+// Header (icon + title)
+.mcp-card__header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm, 8px);
+}
+
+.mcp-card__icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-text-secondary, #667085);
+}
+
+.mcp-card__title {
+  font-family: var(--font-family-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-text-primary);
+}
+
+// Description
+.mcp-card__description {
+  margin: 0;
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: var(--font-weight-body-md, 400);
+  line-height: 1.55;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: color-mix(in srgb, var(--color-text-primary) 65%, transparent);
+}
+
+// Tags / chips
+.mcp-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mcp-card__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 70%, transparent);
+  background: var(--color-bg-default, #f9fafb);
+  font-family: var(--font-family-primary);
+  font-size: 12px;
+  font-weight: var(--font-weight-body-md, 400);
+  line-height: 1.5;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-text-secondary, #667085);
+  white-space: nowrap;
+}
+
+// Action buttons
+.mcp-card__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.mcp-card__action-btn {
+  flex: 1;
+  padding: 10px 20px;
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 80%, transparent);
+  border-radius: 12px;
+  background: transparent;
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+
+  &:hover {
+    background: #f2f3f5;
+    border-color: color-mix(in srgb, var(--color-border-default) 100%, #000);
+  }
+}
+
+.mcp-card__action-btn--primary {
+  background: #1e1a44;
+  border-color: #1e1a44;
+  color: #ffffff;
+
+  &:hover {
+    background: color-mix(in srgb, #1e1a44 88%, #000);
+    border-color: color-mix(in srgb, #1e1a44 88%, #000);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CheckboxAccordion (McpCheckboxAccordion)
+// ---------------------------------------------------------------------------
+.mcp-cba__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-10, 8px);
+}
+
+.mcp-cba__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+// Accordion panel (read-only, shown after Continue / IH response)
+.mcp-cba__accordion {
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 60%, transparent);
+  border-radius: 12px;
+  background: var(--color-bg-white, #fff);
+  overflow: hidden;
+}
+
+.mcp-cba__accordion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-border-default) 15%, transparent);
+  }
+
+  &--static {
+    cursor: default;
+
+    &:hover {
+      background: transparent;
+    }
+  }
+}
+
+.mcp-cba__accordion-title {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-text-primary);
+}
+
+.mcp-cba__chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-secondary, #667085);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.mcp-cba__chevron--open {
+  transform: rotate(180deg);
+}
+
+.mcp-cba__accordion-body {
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+// Nested group ("Value Levers", "Processes")
+.mcp-cba__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcp-cba__group-title {
+  font-family: var(--font-family-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #667085);
+}
+
+.mcp-cba__group-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-cba__group-item {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: var(--font-weight-body-md, 400);
+  line-height: 1.55;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: color-mix(in srgb, var(--color-text-primary) 78%, transparent);
+  padding: 2px 0;
+}
+
+// ---------------------------------------------------------------------------
+// Metrics Table (McpMetricsTable – Value Driver Metrics input form)
+// Uses a single grid on __scroll so header & body columns share one track.
+// ---------------------------------------------------------------------------
+$-mt-border: 1px solid var(--color-border-default, #e4e7ec);
+$-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
+
+.mcp-mt {
+  width: 100%;
+  border: $-mt-border;
+  border-radius: 10px;
+  overflow: hidden;           // clip rounded corners
+  background: var(--color-bg-white, #fff);
+  font-family: var(--font-family-primary);
+}
+
+// Toolbar with Upload Template button
+.mcp-mt__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  background: var(--color-bg-muted, #f9fafb);
+  border-bottom: $-mt-border;
+}
+
+.mcp-mt__upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-family: var(--font-family-primary);
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
+  transition: all 0.2s ease;
+
+  &:hover {
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.5);
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+// Scrollable wrapper — plain overflow container, can shrink to parent width
+.mcp-mt__scroll {
+  overflow-x: auto;
+  width: 100%;
+}
+
+// Inner grid — holds all cells via display:contents rows; has min-width
+// so it pushes beyond the scroll wrapper when the panel is narrow.
+.mcp-mt__grid {
+  display: grid;
+  grid-template-columns: $-mt-cols;
+  min-width: 720px;
+  width: 100%;
+}
+
+// Header and body rows use `display: contents` so their children
+// participate in the single parent grid — guaranteeing aligned columns.
+.mcp-mt__header {
+  display: contents;
+
+  // Apply header background to each th cell
+  > .mcp-mt__th {
+    background: var(--color-bg-muted, #f9fafb);
+  }
+}
+
+.mcp-mt__th {
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--color-text-primary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border-right: $-mt-border;
+  border-bottom: $-mt-border;
+
+  &:last-child {
+    border-right: none;
+  }
+}
+
+.mcp-mt__required {
+  color: var(--color-destructive, #d92d20);
+  margin-left: 1px;
+}
+
+.mcp-mt__info {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-secondary, #667085);
+  cursor: help;
+  margin-left: 2px;
+}
+
+// Data row — contents flow into the parent grid
+.mcp-mt__row {
+  display: contents;
+
+  // Bottom border on every cell in the row, except last row
+  &:last-child > .mcp-mt__td {
+    border-bottom: none;
+  }
+}
+
+.mcp-mt__td {
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-primary);
+  border-right: $-mt-border;
+  border-bottom: $-mt-border;
+  display: flex;
+  align-items: center;
+
+  &:last-child {
+    border-right: none;
+  }
+}
+
+.mcp-mt__td--metric {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-primary, #2563eb);
+  line-height: 1.45;
+}
+
+.mcp-mt__td--driver {
+  font-weight: 500;
+}
+
+.mcp-mt__td--state {
+  justify-content: center;
+}
+
+// Dropdown select
+.mcp-mt__select {
+  appearance: none;
+  background: var(--color-bg-white, #fff);
+  border: 1px solid var(--color-border-default, #e4e7ec);
+  border-radius: 6px;
+  padding: 6px 28px 6px 10px;
+  font-family: var(--font-family-primary);
+  font-size: 13px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  width: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' fill='none' stroke='%23667085' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px;
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--color-border-focus, #94a3b8);
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #2563eb);
+    outline-offset: 1px;
+  }
+}
+
+// Numeric input with range label
+.mcp-mt__numeric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.mcp-mt__numeric-input {
+  width: 64px;
+  height: 34px;
+  text-align: center;
+  border: 1px solid var(--color-border-default, #e4e7ec);
+  border-radius: 6px;
+  font-family: var(--font-family-primary);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  background: var(--color-bg-white, #fff);
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #2563eb);
+    outline-offset: 1px;
+  }
+}
+
+.mcp-mt__numeric-range {
+  font-size: 10px;
+  color: var(--color-text-secondary, #667085);
+  white-space: nowrap;
+  user-select: none;
+  letter-spacing: 0.02em;
+}
+
+// Read-only value label (replaces editable numeric input)
+.mcp-mt__value-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  padding: 8px 12px;
+  background: var(--color-bg-muted, #f9fafb);
+  border-radius: 6px;
+  border: 1px solid var(--color-border-default, #e4e7ec);
+}
+
+.mcp-mt__value-text {
+  font-family: var(--font-family-primary);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: 0.01em;
+}
+
+// Read-only text label (for unit and trend columns)
+.mcp-mt__text-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  background: var(--color-bg-muted, #f9fafb);
+  border-radius: 6px;
+  border: 1px solid var(--color-border-default, #e4e7ec);
+}
+
+.mcp-mt__text-value {
+  font-family: var(--font-family-primary);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+// ---------------------------------------------------------------------------
+// Carousel (McpCarousel – shadcn Carousel wrapper)
+// Each selected checkbox = its own slide / card in the carousel.
+// ---------------------------------------------------------------------------
+.mcp-carousel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.mcp-carousel__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-small, 12px);
+  font-weight: var(--font-weight-body-md, 500);
+  line-height: 1.4;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-mcp-label, var(--color-text-secondary, #667085));
+}
+
+.mcp-carousel__counter {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-secondary, #667085);
+  white-space: nowrap;
+}
+
+.mcp-carousel__wrapper {
+  width: 100%;
+  position: relative;
+}
+
+// Track – override shadcn defaults so items sit side-by-side with a gap
+.mcp-carousel__track {
+  display: flex;
+  margin-left: -12px;     // compensate left-padding on first slide
+}
+
+// Each slide: explicit flex-basis so embla treats them as separate snaps
+.mcp-carousel__slide {
+  min-width: 0;
+  flex-shrink: 0;
+  flex-grow: 0;
+  flex-basis: 85%;        // mobile: one card nearly fills viewport
+  padding-left: 12px;
+
+  @media (min-width: 640px) {
+    flex-basis: 75%;
+  }
+  @media (min-width: 768px) {
+    flex-basis: 60%;
+  }
+}
+
+// Prev / Next arrow overrides (position inside the chat-panel width)
+.mcp-carousel__prev,
+.mcp-carousel__next {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 70%, transparent);
+  background: var(--color-bg-white, #fff);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  z-index: 2;
+
+  &:hover:not(:disabled) {
+    background: #f2f3f5;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+}
+
+.mcp-carousel__prev {
+  left: -6px;
+}
+
+.mcp-carousel__next {
+  right: -6px;
+}
+
+// Slide card
+.mcp-carousel__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 60%, transparent);
+  border-radius: 16px;
+  background: var(--color-bg-white, #fff);
+  padding: 18px;
+  height: 100%;
+}
+
+.mcp-carousel__card-title {
+  font-family: var(--font-family-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-text-primary);
+}
+
+.mcp-carousel__card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mcp-carousel__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcp-carousel__group-title {
+  font-family: var(--font-family-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #667085);
+}
+
+.mcp-carousel__group-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-carousel__group-item {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: var(--font-weight-body-md, 400);
+  line-height: 1.55;
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: color-mix(in srgb, var(--color-text-primary) 78%, transparent);
+  padding: 2px 0;
+}
+
+// Dot indicators below the carousel
+.mcp-carousel__dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.mcp-carousel__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--color-border-default, #d0d5dd);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.2s ease, width 0.2s ease;
+
+  &:hover {
+    background: var(--color-text-secondary, #667085);
+  }
+}
+
+.mcp-carousel__dot--active {
+  width: 18px;
+  background: var(--color-brand-teal, var(--color-primary));
+}
+
+
+// ---------------------------------------------------------------------------
+// Dashboard MCP component
+// ---------------------------------------------------------------------------
+
+$-db-accent:      var(--color-primary, #6941c6);
+$-db-accent-tint: color-mix(in srgb, var(--color-primary, #6941c6) 10%, transparent);
+$-db-accent-text: var(--color-primary, #6941c6);
+$-db-text-primary:   var(--color-text-primary, #1c1c2e);
+$-db-text-secondary: var(--color-text-secondary, #6b7280);
+$-db-border:      var(--color-border-default, #e5e7eb);
+$-db-bg:          var(--color-bg-default, #ffffff);
+$-db-bg-subtle:   var(--color-bg-subtle, #f9fafb);
+$-db-radius:      var(--radius-md, 8px);
+$-db-radius-lg:   var(--radius-lg, 12px);
+$-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
+
+// ─── Root container ────────────────────────────────────────────────────────
+.mcp-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px 28px;
+  font-family: var(--font-family-primary);
+  background: $-db-bg;
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: $-db-text-primary;
+}
+
+// ─── Header ────────────────────────────────────────────────────────────────
+.mcp-dashboard__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mcp-dashboard__title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  margin: 0;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+// ─── Action bar ────────────────────────────────────────────────────────────
+.mcp-dashboard__action-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mcp-dashboard__btn {
+  font-family: var(--font-family-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 7px 16px;
+  border-radius: $-db-radius;
+  cursor: pointer;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:focus-visible {
+    outline: 2px solid $-db-accent;
+    outline-offset: 2px;
+  }
+}
+
+.mcp-dashboard__btn--primary {
+  background: $-db-accent;
+  color: #fff;
+  border: 1px solid $-db-accent;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.mcp-dashboard__btn--secondary {
+  background: $-db-bg;
+  color: $-db-text-primary;
+  border: 1px solid $-db-border;
+
+  &:hover {
+    border-color: $-db-accent;
+    color: $-db-accent-text;
+    background: $-db-accent-tint;
+  }
+}
+
+// ─── Filter bar ────────────────────────────────────────────────────────────
+.mcp-dashboard__filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-dashboard__filter-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: $-db-text-secondary;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.mcp-dashboard__filter-pill {
+  font-family: var(--font-family-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 5px 16px;
+  border-radius: 999px;
+  border: 1px solid $-db-border;
+  background: $-db-bg;
+  color: $-db-text-secondary;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    border-color: $-db-accent;
+    color: $-db-accent-text;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $-db-accent;
+    outline-offset: 2px;
+  }
+}
+
+// Active pill: light tinted background + primary text (NOT solid fill)
+.mcp-dashboard__filter-pill--active {
+  background: $-db-accent-tint;
+  color: $-db-accent-text;
+  border-color: $-db-accent;
+  font-weight: 600;
+
+  &:hover {
+    filter: brightness(0.96);
+  }
+}
+
+// ─── Two-column body: 2fr (main) | 1fr (summary) ── ────────────────────────
+.mcp-dashboard__body {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+  align-items: start;
+  min-height: 0;
+
+  @media (max-width: 860px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+// ─── Left column ────────────────────────────────────────────────────────────
+.mcp-dashboard__main {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+// Ambition block
+.mcp-dashboard__ambition {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mcp-dashboard__ambition-desc {
+  font-size: 0.875rem;
+  color: $-db-text-secondary;
+  line-height: 1.6;
+  margin: 0;
+}
+
+// Section wrapper (drivers / levers)
+.mcp-dashboard__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mcp-dashboard__section-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: $-db-text-primary;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+// ─── Value Drivers grid: horizontal row (1-3 cards) ─────────────────────────
+.mcp-dashboard__drivers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+// ─── Value Levers grid ───────────────────────────────────────────────────────
+.mcp-dashboard__levers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+}
+
+// ─── Shared card base ───────────────────────────────────────────────────────
+%dashboard-card-base {
+  background: $-db-bg;
+  border: 1px solid $-db-border;
+  border-left: 4px solid $-db-accent;
+  border-radius: $-db-radius-lg;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-sizing: border-box;
+  transition: box-shadow 0.15s ease;
+
+  &:hover {
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.1);
+  }
+}
+
+// ─── Value Driver card ───────────────────────────────────────────────────────
+.mcp-dashboard__driver-card {
+  @extend %dashboard-card-base;
+  gap: 8px;
+}
+
+.mcp-dashboard__driver-card-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: $-db-text-primary;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.mcp-dashboard__driver-card-desc {
+  font-size: 0.8125rem;
+  color: $-db-text-secondary;
+  margin: 0;
+  line-height: 1.5;
+  flex: 1; // pushes metrics to the bottom
+}
+
+.mcp-dashboard__driver-card-metrics {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid $-db-border;
+}
+
+.mcp-dashboard__driver-card-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-dashboard__driver-card-metric-separator {
+  color: $-db-text-secondary;
+  align-self: flex-end;
+  padding-bottom: 3px;
+  font-size: 0.875rem;
+}
+
+.mcp-dashboard__driver-card-metric-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: $-db-text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mcp-dashboard__driver-card-metric-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  line-height: 1.2;
+}
+
+.mcp-dashboard__driver-card-metric-unit {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: $-db-text-secondary;
+  margin-left: 2px;
+}
+
+// ─── Value Lever card ────────────────────────────────────────────────────────
+.mcp-dashboard__lever-card {
+  @extend %dashboard-card-base;
+  gap: 8px;
+}
+
+.mcp-dashboard__lever-card-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: $-db-text-primary;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.mcp-dashboard__lever-card-desc {
+  font-size: 0.8125rem;
+  color: $-db-text-secondary;
+  margin: 0;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.mcp-dashboard__lever-card-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid $-db-border;
+  flex-wrap: wrap;
+}
+
+.mcp-dashboard__lever-card-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-dashboard__lever-card-metric-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: $-db-text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mcp-dashboard__lever-card-metric-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  line-height: 1.2;
+}
+
+// Change indicator: inline colored text, no pill
+.mcp-dashboard__lever-card-change {
+  font-size: 0.875rem;
+  font-weight: 600;
+  align-self: flex-end;
+  padding-bottom: 2px;
+}
+
+.mcp-dashboard__lever-card-change--positive {
+  color: #16a34a;
+}
+
+.mcp-dashboard__lever-card-change--negative {
+  color: #dc2626;
+}
+
+// ─── Summary card (right column) ─────────────────────────────────────────────
+.mcp-dashboard__summary-card {
+  background: $-db-bg;
+  border: 1px solid $-db-border;
+  border-radius: $-db-radius-lg;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.mcp-dashboard__summary-card-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+// Soft background box for summary body text
+.mcp-dashboard__summary-card-body-wrap {
+  background: $-db-bg-subtle;
+  border: 1px solid $-db-border;
+  border-radius: $-db-radius;
+  padding: 14px 16px;
+}
+
+.mcp-dashboard__summary-card-body {
+  font-size: 0.875rem;
+  color: $-db-text-secondary;
+  line-height: 1.65;
+  margin: 0;
+}

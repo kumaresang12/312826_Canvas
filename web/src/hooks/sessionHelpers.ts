@@ -1,6 +1,7 @@
 import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
-import { isHydratedMcpAssistantPayload } from '../mcp/hooks/useMcpParser';
+import { isHydratedMcpAssistantPayload, parseMcpMessageContent } from '../mcp/hooks/useMcpParser';
+import { classifyMcpUiKind } from '../mcp/utils/mcpUiKindClassifier';
 
 import { normalizeDurationSeconds } from './duration';
 import type { ChatMessage, MessagePart } from './sessionTypes';
@@ -246,6 +247,7 @@ export function historyApiMessageToChatMessages(
     if (content.trim()) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));
     }
+    const parsed = parseMcpMessageContent(mcpExtra);
     out.push({
       id: `${apiMessage.message_id}-mcp`,
       role: 'assistant',
@@ -254,6 +256,7 @@ export function historyApiMessageToChatMessages(
       timestamp: new Date(apiMessage.created_at),
       isFinal: true,
       isStreaming: false,
+      mcpRenderTarget: classifyMcpUiKind(parsed?.uiKind),
     });
     return out;
   }
@@ -274,6 +277,7 @@ export function historyApiMessageToChatMessages(
         timestamp: new Date(apiMessage.created_at),
         isFinal: true,
         isStreaming: false,
+        mcpRenderTarget: classifyMcpUiKind(parseMcpMessageContent(trimmed)?.uiKind),
       },
     ];
   }

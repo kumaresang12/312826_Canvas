@@ -3,8 +3,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { McpFieldConfig } from "../hooks/useMcpParser";
 import { getMcpFieldKey } from "../utils/fieldKey";
 
-import { McpButton } from "./McpButton";
-import { McpFieldFallback } from "./McpFieldFallback";
+import { McpButton } from './McpButton';
+import { McpCard } from './McpCard';
+import type { McpCardAction } from './McpCard';
+import { McpCarousel } from './McpCarousel';
+import type { CarouselSlide } from './McpCarousel';
+import { McpFieldFallback } from './McpFieldFallback';
+import { McpMetricsTable } from './McpMetricsTable';
+import type { MetricsRow } from './McpMetricsTable';
 import { McpInput } from "./McpInput";
 import { McpMultiSelect } from "./McpMultiSelect";
 
@@ -20,6 +26,10 @@ export interface McpFormProps {
   onButtonInvoke?: (toolName?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
   onButtonRefresh?: (value: string) => void;
+  /** Called when a card action button is clicked (e.g. "View", "Dismiss") */
+  onCardAction?: (action: string, cardTitle: string, value?: string) => void;
+  /** Called when a button with action=view/continue is clicked; triggers MCP UI flow */
+  onButtonViewAction?: (label: string) => void;
   /** Inline field-level validation errors keyed by field label */
   fieldErrors?: Record<string, string>;
 }
@@ -31,6 +41,8 @@ type FieldRenderContext = {
   fieldErrors: Record<string, string>;
   onButtonInvoke?: (toolName?: string) => void;
   onButtonRefresh?: (value: string) => void;
+  onCardAction?: (action: string, cardTitle: string, value?: string) => void;
+  onButtonViewAction?: (label: string) => void;
 };
 
 /**
@@ -84,13 +96,52 @@ function getFieldRenderers(): Record<
               value: (field as { value?: string }).value,
             },
           ];
+      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} onRefresh={ctx.onButtonRefresh} onViewAction={ctx.onButtonViewAction} />;
+    },
+    card: (field, ctx, key) => {
+      const actions: McpCardAction[] = Array.isArray(field.actions)
+        ? (field.actions as McpCardAction[])
+        : [];
+      const tags: string[] = Array.isArray(field.tags) ? (field.tags as string[]) : [];
+      const cardTitle = field.label ?? field.name ?? '';
       return (
-        <McpButton
+        <McpCard
           key={key}
-          buttons={buttons}
-          formData={ctx.formData}
-          onInvokeTool={ctx.onButtonInvoke}
-          onRefresh={ctx.onButtonRefresh}
+          title={cardTitle}
+          description={field.description as string | undefined}
+          imageUrl={field.imageUrl as string | undefined}
+          imageAlt={field.imageAlt as string | undefined}
+          tags={tags}
+          actions={actions}
+          selected={Boolean(field.selected)}
+          onAction={(action, value) => ctx.onCardAction?.(action, cardTitle, value)}
+        />
+      );
+    },
+    carousel: (field, _ctx, key) => {
+      const slides: CarouselSlide[] = Array.isArray(field.carouselSlides)
+        ? (field.carouselSlides as CarouselSlide[])
+        : [];
+      return (
+        <McpCarousel
+          key={key}
+          label={field.label}
+          name={field.name}
+          slides={slides}
+        />
+      );
+    },
+    metricsTable: (field, ctx, key) => {
+      const rows: MetricsRow[] = Array.isArray(field.metricsRows)
+        ? (field.metricsRows as MetricsRow[])
+        : [];
+      return (
+        <McpMetricsTable
+          key={key}
+          label={field.label}
+          name={field.name}
+          rows={rows}
+          onChange={ctx.onChange}
         />
       );
     },
@@ -99,13 +150,7 @@ function getFieldRenderers(): Record<
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({
-  config,
-  onFormDataChange,
-  onButtonInvoke,
-  onButtonRefresh,
-  fieldErrors = {},
-}) => {
+export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh, onCardAction, onButtonViewAction, fieldErrors = {} }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -131,18 +176,41 @@ export const McpForm: React.FC<McpFormProps> = ({
     fieldErrors,
     onButtonInvoke,
     onButtonRefresh,
+    onCardAction,
+    onButtonViewAction,
   };
+
+  // Group consecutive card fields into grid segments; other fields render standalone.
+  const segments: Array<{ kind: 'card'; items: { field: McpFieldConfig; key: string }[] } | { kind: 'other'; node: React.ReactNode; key: string }> = [];
+
+  fields.forEach((field, index) => {
+    const key = field.name ?? field.label ?? `field-${index}`;
+    if (field.type === 'card') {
+      const last = segments[segments.length - 1];
+      if (last?.kind === 'card') {
+        last.items.push({ field, key });
+      } else {
+        segments.push({ kind: 'card', items: [{ field, key }] });
+      }
+    } else {
+      const renderer = field.type ? FIELD_RENDERERS[field.type] : undefined;
+      const node = renderer ? renderer(field, context, key) : <McpFieldFallback key={key} field={field} />;
+      segments.push({ kind: 'other', node, key });
+    }
+  });
+
+  const cardRenderer = FIELD_RENDERERS['card'];
 
   return (
     <>
-      {fields.map((field, index) => {
-        const fieldKey = getFieldKey(field);
-        const key = fieldKey || `field-${index}`;
-        const renderer = field.type ? FIELD_RENDERERS[field.type] : undefined;
-        if (renderer) {
-          return renderer(field, context, key);
-        }
-        return <McpFieldFallback key={key} field={field} />;
+      {segments.map((seg, i) => {
+        if (seg.kind === 'other') return <React.Fragment key={seg.key}>{seg.node}</React.Fragment>;
+        // Wrap consecutive cards in a responsive grid
+        return (
+          <div key={`card-grid-${i}`} className="mcp-card-grid">
+            {seg.items.map(({ field, key }) => cardRenderer(field, context, key))}
+          </div>
+        );
       })}
     </>
   );

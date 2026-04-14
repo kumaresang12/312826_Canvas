@@ -1,0 +1,68 @@
+/* ============================= */
+/* BPMN Diagram Viewer           */
+/* ============================= */
+
+.bpmn-viewer {
+  width: 100%;
+  height: 100%;
+}
+
+.bpmn-viewer--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  color: var(--color-text-secondary, #6b7280);
+  text-align: center;
+}
+
+/* ============================= */
+/* BPMN as a Canvas tab          */
+/* ============================= */
+
+.bpmn-canvas-tab {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-canvas, #fff);
+}
+
+/* ============================= */
+/* Full-page BPMN Viewer (route) */
+/* ============================= */
+
+.bpmn-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: #fff;
+}
+
+.bpmn-page__viewer {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bpmn-page--error,
+.bpmn-page--loading {
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--color-text-secondary, #6b7280);
+  text-align: center;
+}
+
+.bpmn-page__error-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-danger, #dc2626);
+}
+
+.bpmn-page__error-detail {
+  font-size: 14px;
+  color: var(--color-text-secondary, #6b7280);
+}

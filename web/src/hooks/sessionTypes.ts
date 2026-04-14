@@ -75,6 +75,13 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+  /**
+   * Routing target for MCP_UI messages:
+   * - 'chat'   → small component (button, inputForm, multiselect…) rendered inside chat panel
+   * - 'canvas' → large component (table, dashboard, graph…) rendered in the canvas area
+   * Defaults to 'chat' when absent for backward compatibility.
+   */
+  mcpRenderTarget?: 'chat' | 'canvas';
 }
 
 export interface SendMessageOptions {

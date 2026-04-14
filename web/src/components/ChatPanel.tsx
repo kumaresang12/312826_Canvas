@@ -1289,6 +1289,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // MCP UI message (dynamic form from backend)
     if (message.type === "MCP_UI") {
+      // Canvas-routed MCP components (table, dashboard, graph, diagram…) are NOT rendered
+      // here. They are rendered inside CanvasMcpPanel in the canvas area instead.
+      // Only small/interactive chat components (button, inputForm, multiselect…) render in chat.
+      if (message.mcpRenderTarget === "canvas") {
+        return null;
+      }
       return (
         <div
           key={message.id}

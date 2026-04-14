@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 export interface McpButtonConfig {
   label?: string;
   action?: string;
+  description?: string;
   "tool-name"?: string;
   [key: string]: unknown;
 }
@@ -13,15 +14,23 @@ export interface McpButtonProps {
   onInvokeTool?: (toolName?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; receives the button value */
   onRefresh?: (value: string) => void;
+  /** Called when a button with action=view/continue is clicked; triggers MCP UI flow */
+  onViewAction?: (label: string) => void;
 }
 
-export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool, onRefresh }) => {
+export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool, onRefresh, onViewAction }) => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const handleClick = (index: number, btn: McpButtonConfig) => {
     setSelectedIndex(index);
     if (btn.action === 'invokeTool') {
       onInvokeTool?.(btn["tool-name"]);
+      return;
+    }
+    if (btn.action === 'view' || btn.action === 'continue') {
+      // Trigger MCP UI flow (show checkbox, carousel, etc.)
+      const label = (btn.label ?? 'Strategy Blueprint') as string;
+      onViewAction?.(label);
       return;
     }
     if (btn.action === 'refresh') {
@@ -34,15 +43,18 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
   };
 
   return (
-    <div className="mcp-button-group">
+    <div className="button-group">
       {buttons.map((btn, i) => (
         <button
           key={i}
           type="button"
-          className={`mcp-button-group__option${selectedIndex === i ? ' mcp-button-group__option--active' : ''}`}
+          className={`button-group__option ${selectedIndex === i ? 'active' : ''}`}
           onClick={() => handleClick(i, btn)}
         >
-          {btn.label ?? 'Submit'}
+          <div className="button-group__title">{btn.label ?? 'Submit'}</div>
+          {btn.description && (
+            <div className="button-group__desc">{btn.description}</div>
+          )}
         </button>
       ))}
     </div>

@@ -833,6 +833,47 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     };
   }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
 
+  // Dev-only: expose __injectMcpUI on window so MCP card mockups can be triggered from the browser console.
+  // Usage: window.__injectMcpUI(jsonString)  OR  window.__injectMcpUI(object)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const inject = (payload: unknown) => {
+      if (!processSSEMessage) {
+        console.warn('[__injectMcpUI] No active session – open a chat tab first.');
+        return;
+      }
+      let content: string;
+      if (typeof payload === 'string') {
+        content = payload;
+      } else if (payload && typeof payload === 'object') {
+        content = JSON.stringify(payload);
+      } else {
+        console.warn('[__injectMcpUI] Pass a JSON string or object.');
+        return;
+      }
+      processSSEMessage({ type: 'mcp-ui', content } as import('../hooks/useSSE').SSEMessage);
+      console.info('[__injectMcpUI] Injected MCP UI message.');
+    };
+    (window as unknown as Record<string, unknown>).__injectMcpUI = inject;
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__injectMcpUI;
+    };
+  }, [processSSEMessage]);
+
+  // Listen for mcp-card-action custom events (fired by McpRenderer on card View/Dismiss)
+  // and forward them to processSSEMessage so a follow-up MCP_UI message appears in chat.
+  useEffect(() => {
+    if (!processSSEMessage) return;
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { type: string; content: string } | undefined;
+      if (detail?.type === 'mcp-ui' && detail.content) {
+        processSSEMessage(detail as import('../hooks/useSSE').SSEMessage);
+      }
+    };
+    window.addEventListener('mcp-card-action', handler);
+    return () => window.removeEventListener('mcp-card-action', handler);
+  }, [processSSEMessage]);
+
   // Initialize session on mount if no session exists
   // Only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
   useEffect(() => {
