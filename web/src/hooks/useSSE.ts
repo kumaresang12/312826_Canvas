@@ -134,7 +134,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           body: JSON.stringify({
             message: userMessage,
             model: model || 'sonnet-4-5',
-            ...(options?.chatMode === 'ask' && { chatMode: 'ask' }),
+            ...(options?.chatMode === 'ask' && { ask_mode: true }),
             ...(options?.shareProjectContext === true && { share_project_context: true }),
           }),
           signal: controller.signal,
