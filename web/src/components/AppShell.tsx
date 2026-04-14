@@ -88,6 +88,7 @@ type SessionWorkerActions = Pick<
   | "appendPPTArtifactMessage"
   | "addUserMessageOnly"
   | "addAssistantMessageOnly"
+  | "addFileMessage"
 >;
 
 const SessionWorker: React.FC<{
@@ -125,6 +126,7 @@ const SessionWorker: React.FC<{
       appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
       addUserMessageOnly: worker.addUserMessageOnly,
       addAssistantMessageOnly: worker.addAssistantMessageOnly,
+      addFileMessage: worker.addFileMessage,
     };
 
     onUpdate(chatId, data, actions);
@@ -150,6 +152,7 @@ const SessionWorker: React.FC<{
     worker.appendPPTArtifactMessage,
     worker.addUserMessageOnly,
     worker.addAssistantMessageOnly,
+    worker.addFileMessage,
   ]);
 
   return null;
@@ -546,6 +549,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     activeWorkerActions?.appendPPTArtifactMessage;
   const addUserMessageOnly = activeWorkerActions?.addUserMessageOnly;
   const addAssistantMessageOnly = activeWorkerActions?.addAssistantMessageOnly;
+  const addFileMessage = activeWorkerActions?.addFileMessage;
   const { loadStrategyFlowFromChat, setDocumentFreeze } =
     useStrategyFlowChannel();
 
@@ -1184,6 +1188,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
+                      onAddFileMessage: addFileMessage,
                       initialModel,
                       isReadOnly,
                     }}

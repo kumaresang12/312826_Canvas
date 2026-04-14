@@ -30,6 +30,7 @@ import { McpMetricsTable } from '../mcp/components/McpMetricsTable';
 import { McpForm } from '../mcp/components/McpForm';
 import { ValueDriversFlow, type ValueDriversData } from '../mcp/components/ValueDriversFlow';
 import CanvasMcpPanel from '../mcp/components/CanvasMcpPanel';
+import { resolveCanvasComponent } from '../mcp/utils/mcpComponentRegistry';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -85,6 +86,9 @@ type DocTab = {
   metricsTableData?: unknown;
   isMcpForm?: boolean;
   mcpFormData?: unknown;
+  /** MCP canvas component routed here from an AI stream response */
+  isMcpCanvas?: boolean;
+  mcpCanvasData?: { uiKind: string; data: unknown; };
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -1239,6 +1243,51 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenMcpCanvas = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        tabId: string;
+        uiKind: string;
+        data: unknown;
+        title?: string;
+        tabMode?: 'new' | 'reuse' | 'auto';
+      }>;
+      const { tabId, uiKind, data, title, tabMode } = customEvent.detail;
+
+      // Resolve effective tab mode: dashboard/table/metricsTable default to reuse, others to new
+      const reuseKinds = ['dashboard', 'table', 'metricsTable'];
+      const effectiveMode =
+        tabMode === 'new' ? 'new' : tabMode === 'reuse' || reuseKinds.includes(uiKind) ? 'reuse' : 'new';
+
+      if (effectiveMode === 'reuse') {
+        // Find existing tab for this uiKind and update its data in-place
+        const existingTab = docTabsRef.current.find(
+          (tab) => tab.isMcpCanvas && tab.mcpCanvasData?.uiKind === uiKind
+        );
+        if (existingTab) {
+          setDocTabs((prev) =>
+            prev.map((tab) =>
+              tab.id === existingTab.id
+                ? { ...tab, mcpCanvasData: { uiKind, data }, title: title ?? tab.title }
+                : tab
+            )
+          );
+          setActiveDocTabId(existingTab.id);
+          return;
+        }
+      }
+      // Create new MCP canvas tab
+      setDocTabs((prev) => [
+        ...prev,
+        {
+          id: tabId,
+          title: title ?? uiKind.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()),
+          isMcpCanvas: true,
+          mcpCanvasData: { uiKind, data },
+        },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-collections', handleOpenCollections);
     window.addEventListener('open-projects', handleOpenProjects);
@@ -1248,6 +1297,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
     window.addEventListener('open-metrics-table', handleOpenMetricsTable);
     window.addEventListener('open-mcp-form', handleOpenMcpForm);
+    window.addEventListener('open-mcp-canvas', handleOpenMcpCanvas);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-collections', handleOpenCollections);
@@ -1258,14 +1308,15 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
       window.removeEventListener('open-metrics-table', handleOpenMetricsTable);
       window.removeEventListener('open-mcp-form', handleOpenMcpForm);
+      window.removeEventListener('open-mcp-canvas', handleOpenMcpCanvas);
     };
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
 
   useEffect(() => {
-    // Metrics table, BPMN, and MCP form tabs should keep the chat panel visible (treat as journey tab)
-    const isJourneyTab = !!activeTab?.chatSessionId || activeTab?.isMetricsTable === true || activeTab?.isBpmn === true || activeTab?.isMcpForm === true;
+    // Metrics table, BPMN, MCP form, and MCP canvas tabs should keep the chat panel visible (treat as journey tab)
+    const isJourneyTab = !!activeTab?.chatSessionId || activeTab?.isMetricsTable === true || activeTab?.isBpmn === true || activeTab?.isMcpForm === true || activeTab?.isMcpCanvas === true;
     onActiveTabChange?.(isJourneyTab);
   }, [activeDocTabId, docTabs, onActiveTabChange, activeTab?.chatSessionId, activeTab?.isMetricsTable, activeTab?.isBpmn, activeTab?.isMcpForm]);
 
@@ -1278,6 +1329,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isBpmnActive = activeTab?.isBpmn === true;
   const isMetricsTableActive = activeTab?.isMetricsTable === true;
   const isMcpFormActive = activeTab?.isMcpForm === true;
+  const isMcpCanvasActive = activeTab?.isMcpCanvas === true;
 
   return (
     <>
@@ -1440,7 +1492,32 @@ const Canvas: React.FC<CanvasProps> = ({
                 title={activeTab?.title}
               />
             </div>
-          ) : (
+          ) : isMcpCanvasActive ? (() => {
+            const mcpData = activeTab?.mcpCanvasData;
+            const ActiveMcpComponent = mcpData ? resolveCanvasComponent(mcpData.uiKind) : null;
+            return (
+              <div
+                className="w-full overflow-auto bg-bg-default p-6"
+                style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+              >
+                {ActiveMcpComponent && mcpData ? (
+                  <ActiveMcpComponent
+                    uiKind={mcpData.uiKind}
+                    data={mcpData.data}
+                    onConfirmSubmit={async (responseText: string) => {
+                      if (responseText.trim()) {
+                        window.dispatchEvent(
+                          new CustomEvent('canvas-mcp-submit', {
+                            detail: { responseText, chatSessionId: activeChatSessionId },
+                          })
+                        );
+                      }
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          })() : (
             <>
               {error ? (
                 <div className="app-canvas__content-body app-canvas__content-body--error">
@@ -1648,25 +1725,8 @@ const Canvas: React.FC<CanvasProps> = ({
                       />
                     </div>
                   )}
-                  {/* Canvas MCP panel — renders large MCP UI components (table, dashboard, graph…)
-                      routed here from the stream instead of the chat panel. Overlays the canvas
-                      area and is dismissible. Only visible when the store has entries for the
-                      active chat session. */}
-                  {activeChatSessionId && (
-                    <CanvasMcpPanel
-                      chatSessionId={activeChatSessionId}
-                      onConfirmSubmit={async (responseText) => {
-                        // Re-use the same send-message path as chat: fire and forget
-                        if (responseText.trim()) {
-                          window.dispatchEvent(
-                            new CustomEvent('canvas-mcp-submit', {
-                              detail: { responseText, chatSessionId: activeChatSessionId },
-                            })
-                          );
-                        }
-                      }}
-                    />
-                  )}
+                  {/* Canvas MCP panel overlay removed — MCP canvas components now open as doc tabs.
+                      The CanvasMcpPanel import is kept for any legacy fallback needs. */}
                 </div>
               )}
             </>

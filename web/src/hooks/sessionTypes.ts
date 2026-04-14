@@ -50,10 +50,14 @@ export interface ChatMessage {
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
   /** Artifact or MCP UI message */
-  type?: 'artifact' | 'MCP_UI';
+  type?: 'artifact' | 'MCP_UI' | 'file';
   artifactType?: 'ppt';
   url?: string;
   fileName?: string;
+  /** For type='file': base64-encoded file content to download directly in the browser */
+  base64Data?: string;
+  /** For type='file': MIME type used when creating the download Blob */
+  mimeType?: string;
   /** For PPT artifact messages from history: MinIO bucket name for on-demand presigned URL */
   minioBucketName?: string;
   /** For PPT artifact messages from history: document path in bucket for on-demand presigned URL */
@@ -114,4 +118,6 @@ export interface UseSessionReturn {
   addUserMessageOnly: (content: string) => void;
   /** Add an assistant message to chat without calling stream (e.g. system/agent notifications) */
   addAssistantMessageOnly: (content: string) => void;
+  /** Add a file-download message to chat (e.g. injected via mcp-file-download event) */
+  addFileMessage: (payload: { fileName?: string; mimeType?: string; base64Data: string }) => void;
 }

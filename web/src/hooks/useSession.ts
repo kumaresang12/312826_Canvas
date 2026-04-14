@@ -10,7 +10,6 @@ import {
 } from '../llm-form-engine/streamMetadataDetector';
 import type { FormMetadata } from '../llm-form-engine/types';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
-import { useCanvasMcpStore } from '../stores/useCanvasMcpStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useRightPanelStore } from '../stores/rightPanelStore';
 import { useStepProgressStore } from '../stores/stepProgressStore';
@@ -40,6 +39,7 @@ import { createSessionUploadActions, type SessionUploadContext } from './session
 import { useSSE, type SSEMessage } from './useSSE';
 import { classifyMcpUiKind } from '../mcp/utils/mcpUiKindClassifier';
 import { parseMcpMessageContent } from '../mcp/hooks/useMcpParser';
+import { handleCanvasPayload } from '../mcp/utils/canvasOrchestrator';
 
 /**
  * Session state types
@@ -115,6 +115,8 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+  /** Routing target for MCP_UI messages: 'chat' renders inline, 'canvas' renders in canvas area */
+  mcpRenderTarget?: 'chat' | 'canvas';
 }
 
 export interface SendMessageOptions {
@@ -151,6 +153,8 @@ interface UseSessionReturn {
   addUserMessageOnly: (content: string) => void;
   /** Add an assistant message to chat without calling stream (e.g. system/agent notifications) */
   addAssistantMessageOnly: (content: string) => void;
+  /** Add a file-download message to chat (e.g. injected via mcp-file-download event) */
+  addFileMessage: (payload: { fileName?: string; mimeType?: string; base64Data: string }) => void;
 }
 
 /**
@@ -1559,14 +1563,15 @@ export const useSession = (
             return updated;
           });
 
-          // For canvas-targeted components, store in the canvas MCP store so
-          // Canvas.tsx can render them in the canvas area keyed by chatSessionId.
+          // For canvas-targeted components, route through the orchestrator so
+          // Canvas.tsx renders them in the tabbed canvas area.
           if (renderTarget === 'canvas' && session) {
-            useCanvasMcpStore.getState().addEntry(session.sessionId, {
-              messageId,
-              content: trimmedContent,
-              uiKind,
-              receivedAt: Date.now(),
+            const parsedData = parsed?.data ?? parsed ?? {};
+            handleCanvasPayload(session.sessionId, {
+              uiKind: uiKind ?? 'unknown',
+              id: messageId,
+              title: parsed?.title as string | undefined,
+              data: parsedData,
             });
           }
         }
@@ -2042,6 +2047,30 @@ export const useSession = (
     });
   }, []);
 
+  const addFileMessage = useCallback(
+    (payload: { fileName?: string; mimeType?: string; base64Data: string }) => {
+      const fileMessage: ChatMessage = {
+        id: `file-${Date.now()}`,
+        role: 'assistant',
+        content: '',
+        type: 'file',
+        fileName: payload.fileName ?? `download-${Date.now()}.bin`,
+        mimeType: payload.mimeType ?? 'application/octet-stream',
+        base64Data: payload.base64Data,
+        timestamp: new Date(),
+        isFinal: true,
+        isStreaming: false,
+      };
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, messages: [...prev.messages, fileMessage] };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    },
+    [],
+  );
+
   // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
   const previousSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -2383,5 +2412,6 @@ export const useSession = (
     appendPPTArtifactMessage,
     addUserMessageOnly,
     addAssistantMessageOnly,
+    addFileMessage,
   };
 };

@@ -1852,3 +1852,133 @@
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
+
+// ---------------------------------------------------------------------------
+// File-download chat bubble
+// ---------------------------------------------------------------------------
+
+.file-download-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 320px;
+  min-height: 52px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-default, #e2e8f0);
+  background: var(--color-bg-muted, #f8fafc);
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+}
+
+.file-download-message__icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}
+
+.file-download-message__info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-download-message__name {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary, sans-serif);
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: 400;
+  line-height: 150%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-download-message__type {
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 150%;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.file-download-message__btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-default, #e2e8f0);
+  background: var(--color-bg-default, #fff);
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  font-family: var(--font-family-primary, sans-serif);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-hover, #f1f5f9);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-strong, #cbd5e1);
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-accent-primary, #5b6af9);
+    outline-offset: 2px;
+  }
+
+  &--done {
+    color: var(--color-success, #16a34a);
+    border-color: transparent;
+    background: transparent;
+    cursor: default;
+  }
+
+  &--error,
+  &--disabled {
+    color: var(--color-error, #dc2626);
+    border-color: transparent;
+    background: transparent;
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+
+  &--loading {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+}
+
+.file-download-message__btn-label {
+  line-height: 1;
+}
+
+.file-download-message__spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(0, 0, 0, 0.1);
+  border-top-color: var(--color-text-secondary, #64748b);
+  border-radius: 50%;
+  animation: file-dl-spin 0.7s linear infinite;
+}
+
+@keyframes file-dl-spin {
+  to { transform: rotate(360deg); }
+}
+
+.file-download-message__warning {
+  width: 100%;
+  font-size: 11px;
+  color: var(--color-error, #dc2626);
+  margin: 4px 0 0;
+  padding: 0 12px;
+}
