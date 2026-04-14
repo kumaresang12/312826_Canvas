@@ -2,6 +2,7 @@ import { IconButton, Typography } from "@reinvention-ai/canvas-core";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FC,
   type KeyboardEvent,
@@ -114,20 +115,32 @@ const DEFAULT_TOOL_LABEL = "Genwizard";
 
 // Shared in-flight cache to avoid duplicate network calls for the same agent id.
 const agentDetailsInFlight = new Map<string, Promise<AgentDetailsResponse>>();
+const agentDetailsResolved = new Map<string, AgentDetailsResponse>();
 
 const fetchAgentDetailsOnce = (
   agentId: string,
   fetcher: (id: string) => Promise<AgentDetailsResponse>,
 ): Promise<AgentDetailsResponse> => {
   const normalizedId = agentId.trim();
+  const cachedDetails = agentDetailsResolved.get(normalizedId);
+
+  if (cachedDetails) {
+    return Promise.resolve(cachedDetails);
+  }
+
   const existingRequest = agentDetailsInFlight.get(normalizedId);
   if (existingRequest) {
     return existingRequest;
   }
 
-  const request = fetcher(normalizedId).finally(() => {
-    agentDetailsInFlight.delete(normalizedId);
-  });
+  const request = fetcher(normalizedId)
+    .then((details) => {
+      agentDetailsResolved.set(normalizedId, details);
+      return details;
+    })
+    .finally(() => {
+      agentDetailsInFlight.delete(normalizedId);
+    });
 
   agentDetailsInFlight.set(normalizedId, request);
   return request;
@@ -217,32 +230,30 @@ const getPricingDisplay = (value: unknown): string | undefined => {
   const record = getObject(value);
   if (!record) return undefined;
 
-  // Prefer explicit pricePerRun if provided under roiAndValue or pricing
-  try {
-    // const roi = getObject(record.roiAndValue);
-    const roiPricing = getObject(record?.pricing);
-    const roiPricePerRun = roiPricing?.pricePerRun;
-    if (typeof roiPricePerRun === "number") return String(roiPricePerRun);
-    if (typeof roiPricePerRun === "string" && roiPricePerRun.trim())
-      return roiPricePerRun.trim();
+  const pricingObj = getObject(record.pricing) ?? record;
+  const currency = getString(pricingObj.currency) ?? "USD";
 
-    const pricingObj = getObject(record.pricing) ?? roiPricing;
-    const pricePerRun = pricingObj?.pricePerRun;
-    if (typeof pricePerRun === "number") return String(pricePerRun);
-    if (typeof pricePerRun === "string" && pricePerRun.trim())
-      return pricePerRun.trim();
-  } catch {
-    // fall through to legacy parsing
-    const ratePerRequest =
-      typeof record.ratePerRequest === "number"
-        ? record.ratePerRequest
-        : getString(record.ratePerRequest)
-          ? Number(record.ratePerRequest as unknown as number)
-          : undefined;
+  const pricePerRun = pricingObj.pricePerRun;
+  if (typeof pricePerRun === "number" && Number.isFinite(pricePerRun)) {
+    return String(pricePerRun);
+  }
+  if (typeof pricePerRun === "string" && pricePerRun.trim()) {
+    return pricePerRun.trim();
+  }
 
-    if (typeof ratePerRequest === "number" && Number.isFinite(ratePerRequest)) {
-      return `${record.currency ?? "USD"} ${ratePerRequest}`;
-    }
+  const ratePerRequestRaw =
+    typeof pricingObj.ratePerRequest === "number"
+      ? pricingObj.ratePerRequest
+      : typeof pricingObj.ratePerRequest === "string" &&
+          pricingObj.ratePerRequest.trim()
+        ? Number(pricingObj.ratePerRequest)
+        : undefined;
+
+  if (
+    typeof ratePerRequestRaw === "number" &&
+    Number.isFinite(ratePerRequestRaw)
+  ) {
+    return `${currency} ${ratePerRequestRaw}`;
   }
 
   return undefined;
@@ -500,7 +511,9 @@ const toAgentMatchPayloadFromDetails = (
     marketplaceCapabilities: capabilities,
     marketplaceIntegration: integrations,
     marketplaceUseCases: useCases,
-    marketplaceRoiAndValue: getObject(details.marketplace_info?.roiAndValue),
+    marketplaceRoiAndValue:
+      getObject(details.marketplace_info?.roiAndValue) ??
+      getObject(details["pricing"]),
   };
 };
 
@@ -568,7 +581,9 @@ const buildAgentViewModelFromMatchPayload = (
       capabilities.length > 0
         ? capabilities
         : ["Market Analysis", "Trend Detection"],
-    price: getPricingDisplay(payload.marketplaceRoiAndValue) ?? "FREE",
+    price:
+      getPricingDisplay(card?.pricing ?? payload.marketplaceRoiAndValue) ??
+      "FREE",
     useCases:
       marketplaceUseCases.length > 0
         ? marketplaceUseCases
@@ -858,7 +873,7 @@ const AgentCard: FC<{
                     as="span"
                     className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
-                    Per Run
+                    Per Request
                   </Typography>
                 </div>
                 <div className="flex items-center gap-spacing-sm flex-shrink-0">
@@ -1060,8 +1075,18 @@ const AgentDetailsHeader: FC<{
 const AgentSummaryCard: FC<{
   model: AgentViewModel;
   onMapAgent?: () => void;
+  onRemoveMapping?: () => void;
+  isMapped?: boolean;
+  isPending?: boolean;
   toolName?: string;
-}> = ({ model, onMapAgent, toolName = DEFAULT_TOOL_LABEL }) => (
+}> = ({
+  model,
+  onMapAgent,
+  onRemoveMapping,
+  isMapped = false,
+  isPending = false,
+  toolName = DEFAULT_TOOL_LABEL,
+}) => (
   <div className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between sm:gap-spacing-md">
       <div className="flex items-start gap-spacing-sm">
@@ -1106,7 +1131,28 @@ const AgentSummaryCard: FC<{
             Per Request
           </Typography>
         </div>
-        {onMapAgent && (
+        {(isMapped || isPending) && onRemoveMapping ? (
+          <div className="ml-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemoveMapping();
+              }}
+              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+            >
+              <img
+                src={linkBrokenIcon}
+                alt=""
+                width="14"
+                height="14"
+                className="mr-2"
+                aria-hidden="true"
+              />
+              Remove Mapping
+            </button>
+          </div>
+        ) : onMapAgent ? (
           <div className="ml-2">
             <button
               type="button"
@@ -1124,10 +1170,10 @@ const AgentSummaryCard: FC<{
                 className="mr-2"
                 aria-hidden="true"
               />
-              Use This Agent
+              Map Agent
             </button>
           </div>
-        )}
+        ) : null}
         <div />
       </div>
     </div>
@@ -1304,6 +1350,9 @@ const AgentDetails: FC<{
   onClose: () => void;
   onTabChange: (tab: AgentTab) => void;
   onUse?: () => void;
+  onRemoveMapping?: () => void;
+  isMapped?: boolean;
+  isPending?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
   toolName?: string;
@@ -1313,6 +1362,9 @@ const AgentDetails: FC<{
   onClose,
   onTabChange,
   onUse,
+  onRemoveMapping,
+  isMapped = false,
+  isPending = false,
   headerTitle,
   headerSubtitle,
   toolName,
@@ -1324,7 +1376,14 @@ const AgentDetails: FC<{
       subtitle={headerSubtitle}
     />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
-      <AgentSummaryCard model={model} onMapAgent={onUse} toolName={toolName} />
+      <AgentSummaryCard
+        model={model}
+        onMapAgent={onUse}
+        onRemoveMapping={onRemoveMapping}
+        isMapped={isMapped}
+        isPending={isPending}
+        toolName={toolName}
+      />
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
         {activeTab === "profile" ? (
@@ -1393,6 +1452,7 @@ const StepAgent: FC<StepAgentProps> = ({
   committedAgent,
 }) => {
   const getAgentById = useGetAgentById();
+  const getAgentByIdRef = useRef(getAgentById);
   const agent = step?.agent;
   const stepStatus =
     typeof step?.status === "string" ? step.status.trim().toLowerCase() : "";
@@ -1440,6 +1500,10 @@ const StepAgent: FC<StepAgentProps> = ({
   );
 
   useEffect(() => {
+    getAgentByIdRef.current = getAgentById;
+  }, [getAgentById]);
+
+  useEffect(() => {
     let cancelled = false;
 
     if (!stepAgentId) {
@@ -1453,7 +1517,7 @@ const StepAgent: FC<StepAgentProps> = ({
     setIsPrimaryAgentLoading(true);
     setModelFromAgentId(null);
 
-    fetchAgentDetailsOnce(stepAgentId, getAgentById)
+    fetchAgentDetailsOnce(stepAgentId, getAgentByIdRef.current)
       .then((details) => {
         if (cancelled) return;
         const payload = toAgentMatchPayloadFromDetails(details);
@@ -1475,7 +1539,7 @@ const StepAgent: FC<StepAgentProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [getAgentById, stepAgentId]);
+  }, [stepAgentId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1518,7 +1582,10 @@ const StepAgent: FC<StepAgentProps> = ({
     Promise.all(
       uniqueSecondaryWithIds.map(async ({ agentId, score }) => {
         try {
-          const details = await fetchAgentDetailsOnce(agentId, getAgentById);
+          const details = await fetchAgentDetailsOnce(
+            agentId,
+            getAgentByIdRef.current,
+          );
           const payload = toAgentMatchPayloadFromDetails(details);
           return buildAgentViewModelFromMatchPayload(payload, score);
         } catch (error) {
@@ -1542,7 +1609,7 @@ const StepAgent: FC<StepAgentProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [getAgentById, parsedAgentMatches, stepAgentId]);
+  }, [parsedAgentMatches, stepAgentId]);
 
   const modelsFromMatches = useMemo(() => {
     const models: AgentViewModel[] = [];
@@ -1639,10 +1706,13 @@ const StepAgent: FC<StepAgentProps> = ({
 
   if (isDetailOpen) {
     const isModelMapped = Boolean(
-      committed && committed.name === (selectedSimilarAgent ?? model).name,
+      committed &&
+      (!selectedSimilarAgent || committed.name === selectedSimilarAgent.name),
     );
     const isModelPending = Boolean(
-      isPending && pendingAgent?.name === (selectedSimilarAgent ?? model).name,
+      isPending &&
+      (!selectedSimilarAgent ||
+        pendingAgent?.name === selectedSimilarAgent.name),
     );
 
     return (
@@ -1655,6 +1725,17 @@ const StepAgent: FC<StepAgentProps> = ({
           setSelectedSimilarAgent(null);
         }}
         onTabChange={setActiveTab}
+        isMapped={isModelMapped}
+        isPending={isModelPending}
+        onRemoveMapping={
+          isModelMapped || isModelPending
+            ? () => {
+                if (onSelectPendingAgent) onSelectPendingAgent(null);
+                setIsDetailOpen(false);
+                setSelectedSimilarAgent(null);
+              }
+            : undefined
+        }
         onUse={
           isModelMapped || isModelPending
             ? undefined
