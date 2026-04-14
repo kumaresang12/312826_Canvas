@@ -17,6 +17,13 @@ import {
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import {
+  buildPublishedCodeTree,
+  normalizePublishedCodePath,
+  type PublishedCodeFileContentResponse,
+  type PublishedCodeTreeFileRecord,
+  type PublishedCodeTreeResponse,
+} from "../utils/publishedCodeExplorer";
 
 // Get API base URL from runtime config (supports environment-specific deployment)
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
@@ -45,6 +52,73 @@ export function stringifyApiErrorDetail(detail: unknown): string {
   } catch {
     return String(detail);
   }
+}
+
+// ============================================================================
+// PUBLISHED CODE API
+// ============================================================================
+
+export async function fetchPublishedCodeTree(folderPath: string) {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const params = new URLSearchParams();
+  params.set("folder_path", normalizePublishedCodePath(folderPath));
+
+  const response = await fetch(`${API_BASE_URL}/v1/files/tree?${params.toString()}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data = (await response.json()) as PublishedCodeTreeResponse;
+  return buildPublishedCodeTree(data.files ?? ([] as PublishedCodeTreeFileRecord[]));
+}
+
+export async function fetchPublishedCodeFileContent(filePath: string): Promise<PublishedCodeFileContentResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const params = new URLSearchParams();
+  params.set("file_path", normalizePublishedCodePath(filePath));
+
+  const response = await fetch(`${API_BASE_URL}/v1/files/content?${params.toString()}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as PublishedCodeFileContentResponse;
 }
 
 // ============================================================================

@@ -129,6 +129,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const [isMonacoExplorerOpenByChatSessionId, setIsMonacoExplorerOpenByChatSessionId] = useState<
     Record<string, boolean>
   >({});
+  const [monacoExplorerSourceByChatSessionId, setMonacoExplorerSourceByChatSessionId] = useState<
+    Record<string, 'local' | 'published'>
+  >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
@@ -199,6 +202,11 @@ const Canvas: React.FC<CanvasProps> = ({
   const isMonacoExplorerOpen = activeChatSessionId
     ? isMonacoExplorerOpenByChatSessionId[activeChatSessionId] === true
     : false;
+  const monacoExplorerSource = activeChatSessionId
+    ? monacoExplorerSourceByChatSessionId[activeChatSessionId] ?? 'local'
+    : 'local';
+  const publishedFolderPath = sessionJourneyId ? `source-code/${sessionJourneyId}` : undefined;
+  const canOpenPublishedCode = Boolean(sessionJourneyId);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -262,6 +270,30 @@ const Canvas: React.FC<CanvasProps> = ({
     setIsMonacoExplorerOpenByChatSessionId((prev) => ({
       ...prev,
       [activeChatSessionId]: !prev[activeChatSessionId],
+    }));
+  }, [activeChatSessionId]);
+
+  const openPublishedCodeExplorer = useCallback(() => {
+    if (!activeChatSessionId || !sessionJourneyId) return;
+    setMonacoExplorerSourceByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: 'published',
+    }));
+    setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: true,
+    }));
+  }, [activeChatSessionId, sessionJourneyId]);
+
+  const openLocalMonacoExplorer = useCallback(() => {
+    if (!activeChatSessionId) return;
+    setMonacoExplorerSourceByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: 'local',
+    }));
+    setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: true,
     }));
   }, [activeChatSessionId]);
 
@@ -1281,11 +1313,21 @@ const Canvas: React.FC<CanvasProps> = ({
             <button
               type="button"
               className="app-canvas__doc-tab-new"
-              aria-label="Open Monaco explorer"
-              title={isMonacoExplorerOpen ? 'Close Monaco explorer' : 'Open Monaco explorer'}
-              onClick={toggleMonacoExplorer}
+              aria-label="Open local Monaco explorer"
+              title="Open local folder explorer"
+              onClick={openLocalMonacoExplorer}
             >
               <MdFolderOpen aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="app-canvas__doc-tab-new"
+              aria-label="Load published code"
+              title={canOpenPublishedCode ? 'Load published code' : 'Load published code (requires journey id)'}
+              onClick={openPublishedCodeExplorer}
+              disabled={!canOpenPublishedCode}
+            >
+              <MdDescription aria-hidden />
             </button>
           </div>
         </div>
@@ -1350,9 +1392,12 @@ const Canvas: React.FC<CanvasProps> = ({
                   {isMonacoExplorerOpen && activeChatSessionId ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                       <MonacoExplorer
-                        key={activeChatSessionId}
+                        key={`${activeChatSessionId}:${monacoExplorerSource}`}
                         showStats={false}
                         className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                        source={monacoExplorerSource}
+                        publishedFolderPath={publishedFolderPath}
+                        sessionKey={activeChatSessionId}
                         onClose={toggleMonacoExplorer}
                       />
                     </div>
