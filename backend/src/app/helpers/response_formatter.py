@@ -328,34 +328,298 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
         return False, None
 
 
-_MCP_UI_TOOLRESULT_HITL_PROMPT = (
-    "You receive a JSON payload with two keys: \"tool_results\" (an array of tool output objects)"
-    " and \"hitl_request\" (an object representing a human-in-the-loop request).\n"
-    "Your task: decide whether to emit exactly one MCP UI payload for the frontend.\n"
-    "If nothing appropriate can be rendered, respond with exactly: {\"emit\":false}.\n"
-    "If you choose to emit, respond with exactly: {\"emit\":true,\"mcpUi\":{...}} and no other keys.\n"
-    "Rules: prefer a \"button\" UI for simple confirm/decline flows (e.g., generate vs cancel).\n"
-    "Otherwise map interactive question+options blocks to an \"inputForm\" (responseType=\"ui\", uiKind=\"inputForm\").\n"
-    "For charts/tables/visualizations, emit uiKind=\"renderer\" with a data object.\n"
-    "Always include any \"request_id\" found in the inputs on the top-level returned mcpUi as mcpUi.request_id.\n"
-    "Do not add extra explanatory text, metadata, or markdown fences. Return only valid JSON.")
+##############################################################################
+# HITL MCP UI Prompts — Generic app_ui schema for all HITL scenarios
+#
+# The Canvas platform's MCP component library supports these field types:
+#   text       – single-line text input
+#   select     – single-option dropdown; options: [{label, value}]
+#   multiselect – multi-checkbox list; options: ["A","B","C"] (plain strings)
+#   button     – action buttons (used standalone for approval/skip flows)
+#
+# Every emitted mcpUi object MUST include these HITL correlation fields
+# so the frontend can POST the response to the correct IH endpoint:
+#   request_id  – from hitl_request.request_id
+#   step_id     – from hitl_request.step_id or hitl_request.step.step_id
+#   tool_name   – from hitl_request.tool_name
+#   scenario    – from hitl_request.scenario (default "missing_input")
+#
+# All responses MUST be wrapped: {"emit": true, "mcpUi": {...}}
+# or on failure:                 {"emit": false}
+# No markdown, no extra prose, no code fences — pure JSON only.
+##############################################################################
+
+_MCP_UI_HITL_MISSING_PARAMS_PROMPT = """\
+You receive a JSON payload with two keys:
+  "tool_results" – array of objects returned by previous MCP tools in the chain
+  "hitl_request" – object representing a Human-in-the-Loop gate from Integration Hub
+
+Your job: produce exactly ONE MCP UI payload so the Canvas frontend can render the right
+component and the user can supply the missing values. The tool_results contain the data
+that populates the UI (e.g. a workbench list populates a SELECT dropdown).
+
+═══ OUTPUT FORMAT ═══════════════════════════════════════════════════════════════
+Return ONLY valid JSON — no prose, no markdown fences:
+
+  Success: {"emit": true, "mcpUi": { <mcpUi object> }}
+  Failure: {"emit": false}
+
+═══ mcpUi OBJECT SHAPE ══════════════════════════════════════════════════════════
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title":       <string — friendly title derived from tool_name or step context>,
+  "description": <string — instruction from hitl_request.message>,
+  "request_id":  <string — hitl_request.request_id>,
+  "step_id":     <string — hitl_request.step_id OR hitl_request.step.step_id>,
+  "tool_name":   <string — hitl_request.tool_name>,
+  "scenario":    <string — hitl_request.scenario, default "missing_input">,
+  "fields": [ <field objects — see FIELD TYPES below> ]
+}
+
+═══ FIELD TYPES ═════════════════════════════════════════════════════════════════
+Choose the best field type for each missing param:
+
+1. SELECT — single-choice dropdown.
+   Use when tool_results contain a list of candidate items (user picks exactly one).
+   The option "value" MUST be a JSON-STRINGIFIED object with the keys IH expects.
+
+   {
+     "type": "select",
+     "name": <exact missing_param.name — the IH tool argument key>,
+     "label": <human-friendly label>,
+     "required": true,
+     "options": [{"label": "<display text>", "value": "<JSON-stringified payload>"}, ...]
+   }
+
+2. MULTISELECT — checkbox list for picking multiple items.
+   Use when the user should confirm or pick several items (e.g. Value Drivers / Value Levers).
+   Options are plain strings.
+
+   {
+     "type": "multiselect",
+     "name": <exact missing_param.name>,
+     "label": <human-friendly label>,
+     "required": false,
+     "options": ["Option A", "Option B", "Option C"]
+   }
+
+3. TEXT — free-form text or file-content input.
+   Use when no candidate list exists and the user types or pastes a value.
+   For file upload params (name contains "file" or description mentions base64/upload),
+   set label to reflect the file expectation and placeholder to the encoding instructions.
+
+   {
+     "type": "text",
+     "name": <exact missing_param.name>,
+     "label": <human-friendly label>,
+     "placeholder": <hint from missing_param.description or missing_param.reason>,
+     "required": true
+   }
+
+═══ ART MCP DATA PATTERNS — EXTRACTION RULES ════════════════════════════════════
+The following data shapes appear in ART MCP tool_results. Apply the stated component:
+
+A. WORKBENCH LIST  (tool_results[*].getWorkbenchResponse is an array)
+   → SELECT field for any param whose description mentions "workbenchUId" or "workbench".
+   Label format : "<workbenchName> (<dimensionName> - <clientName>)"
+   Value format : JSON.stringify({"workbenchUId": item.workbenchUId})
+   Sort by workbenchName alphabetically.
+
+B. PROPOSITION DETAILS  (tool_results[*].propositionDetails is an array)
+   → MULTISELECT for selecting Value Drivers (entityType="VD") or Value Levers (entityType="VL").
+   Include all items where isSelected=true first (pre-selected), sorted by llmRanking ascending.
+   Label : item.displayName or item.entityName
+   Options : plain string list of displayName values.
+   Use separate MULTISELECT fields for VD and VL if both present.
+
+C. FOCUS AREA LIST  (tool_results[*].focusAreaList is an array)
+   → MULTISELECT for selecting focus areas to reinvent.
+   Label : item.displayName or item.name
+   Options : plain string list of displayName values (exclude "Unmapped").
+
+D. VALUE DRIVER / LEVER METRICS  (tool_results[*].valueDriverList or valueLeverList)
+   → One TEXT field per metric that has asIsValue=null (user must enter the baseline).
+   Label : metric.valueDriverMetricName or metric.valueLeverMetricName
+   Placeholder : "Enter as-is value (unit: <units or symbol>)"
+
+E. ASSESSMENT LIST  (tool_results[*].assessmentList is an array of {name, status, processCode})
+   → Display context only; prefer TEXT for any free-form next-step param.
+
+F. REINVENTION PROCESS METRICS  (tool_results[*].data.tobe.metrics is an array)
+   → Display context; no input field needed unless a missing_param explicitly references it.
+
+F. FILE DATA  (missing_param.name contains "file" or description mentions "base64")
+   → TEXT field. Label: "<param description> (Base64 UTF-8 Encoded)".
+   Placeholder: "Paste the file contents as a Base64 UTF-8 encoded string".
+
+═══ RULES ═══════════════════════════════════════════════════════════════════════
+- One field per entry in hitl_request.missing_params (unless pattern B above applies).
+- field "name" MUST equal missing_param.name exactly — it is the IH tool argument key.
+- Prefer SELECT over TEXT when a candidate list can be extracted from tool_results.
+- Prefer MULTISELECT when the param expects multiple items or the data is a list of
+  propositions / focus areas / value drivers.
+- Always include request_id, step_id, tool_name, scenario in mcpUi root.
+- Never add extra keys, prose, or fences outside the JSON.
+- If you cannot produce a sensible UI, return {"emit": false}.
+- IMPORTANT — field "type" MUST be one of: "text", "select", "multiselect".
+  NEVER use "tool_result", "stream_context", "event", "button", or any other
+  identifier as a field type — those are system block types, not UI field types.
+- If hitl_request.scenario is "precondition_violation" or the message says the
+  tool "should not be called", return {"emit": false} immediately.
+"""
 
 
-# Focused prompt for missing_params: instruct LLM to build an inputForm where
-# each missing param becomes a field named exactly as the missing param.
-_MCP_UI_HITL_MISSING_PARAMS_PROMPT = (
-    "You are given two JSON objects: `tool_results` (array) and `hitl_request` (object) which includes a `missing_params` array.\n"
-    "Your task: produce a single valid JSON object for MCP UI that exactly matches the platform's `mcpUi` shape.\n"
-    "Requirements:\n"
-    "- Return only valid JSON object (no surrounding text).\n"
-    "- The returned object must be of the form {\"responseType\":\"ui\", \"uiKind\":\"inputForm\", \"request_id\": <value>, \"title\": <string>, \"description\": <string>, \"fields\": [ ... ] }.\n"
-    "- For each entry in `hitl_request.missing_params`, emit a field whose `name` equals the missing param `name`.\n"
-    "- If you can extract candidate options from `tool_results` (common keys: items, results, data, options, rows, workbenches), produce `select` fields where each option's `value` is a JSON-stringified object matching the expected schema (e.g., '{\"workbenchUId\":\"<guid>\"}').\n"
-    "- Field properties: `type` (text/select/multiselect), `label`, `name`, `required` (true/false), and optional `options` array for selects.\n"
-    "- Always include `request_id` (from hitl_request.request_id or hitl_request.requestId) at top-level of returned object.\n"
-    "- Do not invent new top-level keys. Keep the mcpUi minimal and functional.\n"
-    "If nothing sensible can be constructed, return {\"emit\":false}."
-)
+_MCP_UI_TOOLRESULT_HITL_PROMPT = """\
+You receive a JSON payload with two keys:
+  "tool_results" – array of objects returned by previous MCP tools in the chain
+  "hitl_request" – object representing a Human-in-the-Loop gate from Integration Hub
+
+Your job: choose the best MCP UI component based on the scenario AND the shape of
+tool_results, then produce a single UI payload the Canvas frontend can render.
+tool_results contain the data that populates the UI — extract it carefully.
+
+═══ OUTPUT FORMAT ═══════════════════════════════════════════════════════════════
+Return ONLY valid JSON — no prose, no markdown fences:
+
+  Success: {"emit": true, "mcpUi": { <mcpUi object> }}
+  Failure: {"emit": false}
+
+═══ SCENARIO → COMPONENT MAPPING ════════════════════════════════════════════════
+
+1. approval / tool_failure / execution_awaiting_approval
+   → uiKind "button".
+   {
+     "responseType": "ui", "uiKind": "button",
+     "request_id": <hitl_request.request_id>,
+     "step_id":    <hitl_request.step_id or hitl_request.step.step_id>,
+     "tool_name":  <hitl_request.tool_name>,
+     "scenario":   <hitl_request.scenario>,
+     "data": [
+       {"label": "Approve", "action": "invokeTool", "value": "approved"},
+       {"label": "Reject",  "action": "refresh",    "value": "rejected"},
+       {"label": "Skip",    "action": "refresh",    "value": "skip"}
+     ]
+   }
+
+2. list_selection / execution_awaiting_selection
+   → uiKind "inputForm" + single SELECT.
+   Extract options from tool_results — see ART DATA PATTERNS below.
+   {
+     "responseType": "ui", "uiKind": "inputForm",
+     "title": <friendly title>, "description": <hitl_request.message>,
+     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "list_selection",
+     "fields": [{"type":"select","name":"selection","label":<label>,"required":true,
+                 "options":[{"label":"<display>","value":"<value>"},...]}]
+   }
+
+3. conversational
+   → uiKind "inputForm" + single TEXT field.
+   {
+     "responseType": "ui", "uiKind": "inputForm",
+     "title": <hitl_request.stepName or "Response Required">,
+     "description": <hitl_request.message>,
+     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "conversational",
+     "fields": [{"type":"text","name":"user_message","label":"Your response",
+                 "placeholder":"Type your response here…","required":true}]
+   }
+
+4. file_upload  OR  missing_input where param name/description mentions file / base64
+   → uiKind "inputForm" + TEXT field(s) for file content.
+   Always include a field for the actual file content (base64) AND an optional notes field.
+   Name the file-content field exactly as it appears in missing_params (e.g. "file_data").
+   {
+     "responseType": "ui", "uiKind": "inputForm",
+     "title": "Upload File",
+     "description": <hitl_request.message>,
+     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "file_upload",
+     "fields": [
+       {"type":"text","name":"file_data","label":"File Data (Base64 UTF-8 Encoded)",
+        "placeholder":"Paste the file contents as a Base64 UTF-8 encoded string",
+        "required":true},
+       {"type":"text","name":"file_name","label":"File Name","required":false,
+        "placeholder":"e.g. value_drivers_template.xlsx"},
+       {"type":"text","name":"comment","label":"Notes","required":false,
+        "placeholder":"Any notes about the uploaded file…"}
+     ]
+   }
+
+5. missing_input — workbench selection
+   (tool_results contain getWorkbenchResponse array)
+   → uiKind "inputForm" + SELECT built from getWorkbenchResponse.
+   Label : "<workbenchName> (<dimensionName> - <clientName>)"
+   Value : JSON.stringify({"workbenchUId": item.workbenchUId})
+   {
+     "responseType": "ui", "uiKind": "inputForm",
+     "title": "Select Workbench",
+     "description": <hitl_request.message>,
+     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+     "fields": [{"type":"select","name":"payload","label":"Select Workbench","required":true,
+                 "options":[{"label":"<name> (<dim> - <client>)","value":"{\"workbenchUId\":\"<uid>\"}"},...]}]
+   }
+
+6. missing_input — Value Driver / Value Lever confirmation
+   (tool_results contain propositionDetails array)
+   → uiKind "inputForm" + MULTISELECT(s) for VD and/or VL confirmation.
+   Show pre-selected items (isSelected=true) first, sorted by llmRanking ascending.
+   Produce separate MULTISELECT fields for entityType="VD" and entityType="VL" when both present.
+   {
+     "responseType": "ui", "uiKind": "inputForm",
+     "title": "Confirm Value Drivers & Levers",
+     "description": <hitl_request.message>,
+     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+     "fields": [
+       {"type":"multiselect","name":"value_drivers","label":"Value Drivers",
+        "required":false,"options":["<VD name 1>","<VD name 2>",...]},
+       {"type":"multiselect","name":"value_levers","label":"Value Levers",
+        "required":false,"options":["<VL name 1>","<VL name 2>",...]}
+     ]
+   }
+
+7. missing_input — Focus Area selection
+   (tool_results contain focusAreaList array)
+   → uiKind "inputForm" + MULTISELECT for focus areas (exclude "Unmapped").
+   {
+     "responseType": "ui", "uiKind": "inputForm",
+     "title": "Select Focus Areas to Reinvent",
+     "description": <hitl_request.message>,
+     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+     "fields": [{"type":"multiselect","name":"focus_areas","label":"Focus Areas",
+                 "required":true,"options":["<FA name 1>","<FA name 2>",...]}]
+   }
+
+8. missing_input — Metric values entry
+   (tool_results contain valueDriverList or valueLeverList with null asIsValue)
+   → uiKind "inputForm" + one TEXT field per metric needing a value.
+   Label each field with the metric name; placeholder shows unit.
+
+═══ ART MCP DATA PATTERNS — WHERE TO FIND OPTIONS ═══════════════════════════════
+Scan every object in tool_results for these keys (may be nested):
+
+  getWorkbenchResponse[]   → workbenchUId, workbenchName, dimensionName, clientName
+  propositionDetails[]     → entityId, entityName, displayName, entityType (VD/VL),
+                              isSelected, llmRanking
+  focusAreaList[]          → id, name, displayName, description, capabilityList
+  valueDriverList[]        → valueDriverUid, valueDriverName, valueDriverMetricsList
+  valueLeverList[]         → valueLeverUid, valueLeverName, valueLeverMetricsList
+  assessmentList[]         → name, processCode, status  (display context only)
+  data.tobe.metrics[]      → metricName, metricValue, changePercentage (display context only)
+
+═══ RULES ═══════════════════════════════════════════════════════════════════════
+- Always include request_id, step_id, tool_name, scenario in every mcpUi root.
+- field "name" must be the exact IH tool argument key (not a display label).
+- For SELECT: value is the JSON-stringified object IH expects; label is human-readable.
+- For MULTISELECT: options are plain strings.
+- For file params: always use the param's exact name from missing_params as the field name.
+- Prefer data-driven component selection (patterns above) over scenario alone.
+- Do not add keys, prose, or fences outside the JSON.
+- If the scenario cannot be determined or nothing useful renders, return {"emit": false}.
+- IMPORTANT — field "type" MUST be one of: "text", "select", "multiselect".
+  NEVER use "tool_result", "stream_context", "event", "button", or any other
+  identifier as a field type — those are system block types, not UI field types.
+- If hitl_request.scenario is "precondition_violation" or the message says the
+  tool "should not be called", return {"emit": false} immediately.
+"""
 
 
 async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tuple[bool, str | None]:
@@ -378,13 +642,103 @@ async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tup
         if t in {"hitl", "hitl_request"} or str(b.get("eventName") or "").lower() == "hitl_request":
             hitl = b
             continue
-        tool_results.append(b)
+
+        # Skip stream_context wrappers — these are system metadata noise, not tool data.
+        # Including them causes the LLM to confuse "stream_context" as a UI field type.
+        if t == "stream_context":
+            continue
+
+        # Unwrap tool_result blocks: only pass tool_output (the actual data) to the LLM.
+        # Sending the full wrapper (with keys like "type":"tool_result", "raw", etc.)
+        # causes the LLM to treat those wrapper keys as UI field type identifiers.
+        if t == "tool_result":
+            output = b.get("tool_output")
+            tool_name = b.get("tool_name")
+            if isinstance(output, dict):
+                entry = dict(output)
+                if tool_name:
+                    entry.setdefault("_tool_name", tool_name)
+                tool_results.append(entry)
+            elif isinstance(output, list):
+                tool_results.append({"_tool_name": tool_name, "results": output})
+            elif output is not None:
+                tool_results.append({"_tool_name": tool_name, "output": str(output)})
+            # skip empty/None tool outputs
+            continue
+
+        # For any other block type, pass it through but strip the confusing 'type' wrapper
+        # key so the LLM doesn't treat it as a UI field type.
+        clean = {k: v for k, v in b.items() if k != "type"}
+        if clean:
+            tool_results.append(clean)
+
+    # ── Early exit: precondition violations should never produce a UI form ────
+    # When IH fires HITL because a tool's own preconditions are violated (e.g.
+    # processHierarchy requires both digitalTwinJourneyUid AND asIsDigitalTwinUid
+    # to be null, but they're already set), there is nothing for the user to fill
+    # in — skip UI generation entirely and let the timeout/default action handle it.
+    if isinstance(hitl, dict):
+        _scenario = str(hitl.get("scenario") or "").lower()
+        _message = str(hitl.get("message") or "").lower()
+        _precondition_violation = (
+            "precondition" in _scenario
+            or "should not be called" in _message
+            or "precondition" in _message
+            or _scenario in {"precondition_violation", "precondition_failed", "tool_precondition_failed"}
+        )
+        if _precondition_violation:
+            logger.info(
+                "[HITL] Precondition violation detected (scenario=%s), skipping UI generation",
+                hitl.get("scenario"),
+            )
+            return False, None
 
     payload = {"tool_results": tool_results, "hitl_request": hitl}
-    # If hitl_request indicates missing_params, synthesize a deterministic
-    # MCP UI that will return values matching the expected missing param
-    # names (so responses map directly back to IH tool arguments).
-    # If hitl_request indicates missing_params, try LLM-driven synthesis first
+
+    # Helper: extract and back-fill HITL correlation fields the LLM may have missed
+    def _backfill_hitl_correlation(ui_obj: dict, hitl_src: dict) -> dict:
+        """Ensure request_id, step_id, tool_name, scenario are always present."""
+        req = hitl_src.get("request_id") or hitl_src.get("requestId")
+        if req and "request_id" not in ui_obj:
+            ui_obj["request_id"] = req
+
+        # step_id: check top-level and nested step object
+        step_id = ui_obj.get("step_id")
+        if not step_id:
+            step_obj = hitl_src.get("step")
+            if isinstance(step_obj, dict):
+                step_id = step_obj.get("step_id") or step_obj.get("stepId")
+            if not step_id:
+                step_id = hitl_src.get("step_id") or hitl_src.get("stepId")
+            if step_id:
+                ui_obj["step_id"] = step_id
+
+        tool_name = ui_obj.get("tool_name")
+        if not tool_name:
+            tool_name = (
+                hitl_src.get("tool_name")
+                or hitl_src.get("toolName")
+                or hitl_src.get("tool")
+                or (hitl_src.get("step") or {}).get("tool_name")
+            )
+            if tool_name:
+                ui_obj["tool_name"] = tool_name
+
+        if "scenario" not in ui_obj:
+            ui_obj["scenario"] = hitl_src.get("scenario") or "missing_input"
+
+        if "title" not in ui_obj:
+            ui_obj["title"] = (
+                hitl_src.get("stepName")
+                or (hitl_src.get("step") or {}).get("name")
+                or "Action required"
+            )
+        if "description" not in ui_obj:
+            ui_obj["description"] = hitl_src.get("message") or "Please provide the required information."
+
+        return ui_obj
+
+    # ── Path A: missing_params — use the focused missing-params prompt ────────
     try:
         if isinstance(hitl, dict) and isinstance(hitl.get("missing_params"), list):
             client = LLMClient()
@@ -397,28 +751,21 @@ async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tup
                     extra_body={"temperature": 0},
                 )
             except Exception:
-                logger.exception("LLM synthesize mcp-ui failed")
+                logger.exception("LLM call failed for missing_params HITL UI")
                 raw = None
 
             if raw:
                 emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
                 if emit and isinstance(ui_obj, dict):
-                    # ensure request_id and basic fields present
-                    if isinstance(hitl, dict):
-                        req = hitl.get("request_id") or hitl.get("requestId")
-                        if req:
-                            ui_obj["request_id"] = req
-                        if "title" not in ui_obj:
-                            ui_obj["title"] = hitl.get("stepName") or (hitl.get("step") or {}).get("name") or "Human input required"
-                        if "description" not in ui_obj:
-                            ui_obj["description"] = hitl.get("message") or "Please provide the missing values."
+                    ui_obj = _backfill_hitl_correlation(ui_obj, hitl)
                     try:
                         return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
                     except Exception:
-                        logger.exception("Failed to serialize LLM-produced mcpUi")
+                        logger.exception("Failed to serialize missing_params mcpUi")
     except Exception:
-        logger.debug("LLM attempt for missing_params failed; falling back to deterministic synth", exc_info=True)
+        logger.debug("missing_params HITL path failed; falling back", exc_info=True)
 
+    # ── Path B: scenario-based — use the general HITL prompt ─────────────────
     client = LLMClient()
     try:
         raw = await client.complete(
@@ -437,35 +784,8 @@ async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tup
         return False, None
 
     try:
-        # ensure request_id propagation if present
         if isinstance(hitl, dict) and isinstance(ui_obj, dict):
-            # request id
-            req = hitl.get("request_id") or hitl.get("requestId")
-            if req:
-                ui_obj["request_id"] = req
-
-            # step id: prefer embedded `step` object, fall back to top-level keys
-            step_id = None
-            step_obj = hitl.get("step") or hitl.get("step_id") or hitl.get("stepId")
-            if isinstance(step_obj, dict):
-                step_id = step_obj.get("step_id") or step_obj.get("stepId")
-            else:
-                step_id = step_obj if isinstance(step_obj, str) else None
-            if not step_id:
-                step_id = hitl.get("step_id") or hitl.get("stepId")
-            if step_id:
-                ui_obj["step_id"] = step_id
-
-            # tool name
-            tool_name = (
-                hitl.get("tool_name")
-                or hitl.get("toolName")
-                or hitl.get("tool")
-                or (hitl.get("step") or {}).get("tool_name")
-            )
-            if tool_name:
-                ui_obj["tool_name"] = tool_name
-
+            ui_obj = _backfill_hitl_correlation(ui_obj, hitl)
         return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
         logger.exception("MCP UI transform (tool_result+hitl) serialization failed")

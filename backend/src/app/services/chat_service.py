@@ -47,6 +47,7 @@ from app.helpers.response_formatter import (
 from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
+from app.services import hitl_service
 from app.utils.keycloak import exchange_token_for_access
 from fastapi import APIRouter, HTTPException, Request
 import httpx
@@ -541,8 +542,14 @@ async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
                         if isinstance(b, dict) and b.get("request_id"):
                             req_id = b.get("request_id")
                             break
-                    if req_id and isinstance(ui_obj, dict):
-                        ui_obj["request_id"] = req_id
+                    if isinstance(ui_obj, dict):
+                        if req_id:
+                            ui_obj["request_id"] = req_id
+                        # Inject workflow_id so the frontend can include it in HITL
+                        # submissions, bypassing the in-memory _PENDING store.
+                        exec_wf_id = stream_state.get("execution_workflow_id")
+                        if exec_wf_id:
+                            ui_obj["workflow_id"] = str(exec_wf_id)
                         # Also inject request_id into common button/select payload locations
                         try:
                             # top-level data array (buttons) - array/object
@@ -1834,6 +1841,7 @@ async def stream_and_log_chat_completion(
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
+        "execution_workflow_id": None,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1950,6 +1958,58 @@ async def stream_and_log_chat_completion(
 
                                 except Exception:
                                     logger.exception("Pre-handler reasoning_content processing failed")
+
+                                try:
+                                    _rn_lower = str(resolved_event_name or "").strip().lower()
+                                    if _rn_lower in {"journey_run_started", "agent_activity"} and isinstance(event_data, dict):
+                                        _wf_id = (
+                                            event_data.get("workflow_id")
+                                            or (event_data.get("metadata") or {}).get("workflow_id")
+                                            or (event_data.get("data") or {}).get("workflow_id")
+                                        )
+                                        if _wf_id:
+                                            # journey_run_started carries the real Temporal execution ID
+                                            # (e.g. "journey-ihtenant1-exec-XXXX"). agent_activity fires
+                                            # first with the planning/session ID (e.g. "wf-XXXX") which
+                                            # Temporal does NOT recognise as a workflow handle. Always
+                                            # override with journey_run_started; only use agent_activity
+                                            # as a fallback when nothing has been set yet.
+                                            is_journey_run = _rn_lower == "journey_run_started"
+                                            if is_journey_run or not _stream_state.get("execution_workflow_id"):
+                                                _stream_state["execution_workflow_id"] = str(_wf_id)
+                                                logger.info(
+                                                    "[HITL] Captured execution_workflow_id=%s from %s event",
+                                                    _wf_id, _rn_lower,
+                                                )
+                                                try:
+                                                    hitl_service.attach_workflow_id_to_pending(str(_wf_id))
+                                                except Exception:
+                                                    logger.debug("Failed to attach workflow_id to pending HITL requests", exc_info=True)
+                                except Exception:
+                                    logger.debug("Failed to capture execution_workflow_id from event", exc_info=True)
+
+                                try:
+                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "hitl_request" and isinstance(event_data, dict):
+                                        _req_id = event_data.get("request_id") or (event_data.get("metadata") or {}).get("request_id")
+                                        if _req_id:
+                                            _pending_meta: dict = {
+                                                "workflow_id": _stream_state.get("execution_workflow_id"),
+                                                "step_id": event_data.get("step_id") or (event_data.get("step") or {}).get("step_id"),
+                                                "tool_name": event_data.get("tool_name"),
+                                                "scenario": event_data.get("scenario", "missing_input"),
+                                                "event": event_data,
+                                                "chat_id": chat_id,
+                                            }
+                                            hitl_service.register_request(str(_req_id), _pending_meta)
+                                            logger.info(
+                                                "[HITL] Registered request_id=%s workflow_id=%s step_id=%s tool=%s",
+                                                _req_id,
+                                                _pending_meta.get("workflow_id"),
+                                                _pending_meta.get("step_id"),
+                                                _pending_meta.get("tool_name"),
+                                            )
+                                except Exception:
+                                    logger.exception("Failed to register HITL request from stream event")
 
                                 # Special-case: handle journey_source events — stash for ordering and emit SSE
                                 try:
