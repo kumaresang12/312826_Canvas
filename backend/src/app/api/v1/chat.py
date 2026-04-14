@@ -527,7 +527,7 @@ async def get_archived_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
-                mode=msg.get("mode"),
+                ask_mode=msg.get("mode") == "ask",
             )
             for msg in messages_data
         ]
@@ -687,7 +687,8 @@ async def stream_chat_handler(
         
         # Extract project_id from chat session (can be None)
         project_id = chat_session.get("project_id")
-        
+        ask_mode = bool(payload.ask_mode)
+
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -714,7 +715,7 @@ async def stream_chat_handler(
             raw_message=payload.message,
             role="User",
             message_type="chat_message",
-            mode=payload.mode,
+            ask_mode=ask_mode,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -723,7 +724,7 @@ async def stream_chat_handler(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
-                mode=payload.mode if payload is not None else None,
+                ask_mode=ask_mode,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
@@ -823,7 +824,7 @@ async def get_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
-                mode=msg.get("mode"),
+                ask_mode=msg.get("mode") == "ask",
             )
             for msg in messages_data
         ]
