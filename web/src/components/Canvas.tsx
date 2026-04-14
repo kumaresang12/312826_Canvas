@@ -1,6 +1,6 @@
 import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
+import { MdAdd, MdClose, MdDescription, MdFolderOpen } from 'react-icons/md';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
@@ -26,6 +26,7 @@ import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
+import MonacoExplorer from './MonacoExplorer';
 import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
 import Preview from './Preview';
 import PreviewMarkdown from './PreviewMarkdown';
@@ -125,6 +126,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
+  const [isMonacoExplorerOpenByChatSessionId, setIsMonacoExplorerOpenByChatSessionId] = useState<
+    Record<string, boolean>
+  >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
@@ -192,6 +196,9 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
+  const isMonacoExplorerOpen = activeChatSessionId
+    ? isMonacoExplorerOpenByChatSessionId[activeChatSessionId] === true
+    : false;
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -249,6 +256,14 @@ const Canvas: React.FC<CanvasProps> = ({
   const handlePanelPointerUp = useCallback(() => {
     dragStartRef.current = null;
   }, []);
+
+  const toggleMonacoExplorer = useCallback(() => {
+    if (!activeChatSessionId) return;
+    setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: !prev[activeChatSessionId],
+    }));
+  }, [activeChatSessionId]);
 
   useEffect(() => {
     document.addEventListener('pointermove', handlePanelPointerMove);
@@ -1262,6 +1277,17 @@ const Canvas: React.FC<CanvasProps> = ({
               </button>
             </div>
           </div>
+          <div className="app-canvas__topbar-right flex items-center gap-spacing-8 pr-spacing-16">
+            <button
+              type="button"
+              className="app-canvas__doc-tab-new"
+              aria-label="Open Monaco explorer"
+              title={isMonacoExplorerOpen ? 'Close Monaco explorer' : 'Open Monaco explorer'}
+              onClick={toggleMonacoExplorer}
+            >
+              <MdFolderOpen aria-hidden />
+            </button>
+          </div>
         </div>
 
         {/* Main content area */}
@@ -1321,180 +1347,191 @@ const Canvas: React.FC<CanvasProps> = ({
                 </div>
               ) : (
                 <div className="app-canvas__content-body">
-                  <div
-                    className="app-canvas__flow-and-detail"
-                    style={{
-                      display:
-                        viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
-                          ? 'flex'
-                          : 'none',
-                    }}
-                  >
-                    <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowDiagramReactFlowView
-                        enableAddPhase={false}
-                        journeyRunStarted={journeyRunStarted}
-                        isPreviewSelected={isPreviewSelected}
-                        onTogglePreview={handleTogglePreview}
-                        onShare={handleShare}
-                        onOpenProjectConfig={openProjectConfigurationForActiveChat}
-                        isReadOnly={isReadOnly}
+                  {isMonacoExplorerOpen && activeChatSessionId ? (
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                      <MonacoExplorer
+                        key={activeChatSessionId}
+                        showStats={false}
+                        className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                        onClose={toggleMonacoExplorer}
                       />
-                      {/* Project Configuration Panel */}
-                      {showProjectConfiguration && (
-                        <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
-                          {(() => {
-                            const requestedProjectIdFromLocation =
-                              locationState?.projectId ?? locationState?.project_id;
-                            const isForcedCreateFromNavigation =
-                              locationState?.openProjectConfiguration === true &&
-                              (locationState?.projectConfigMode ?? 'save') === 'save' &&
-                              !requestedProjectIdFromLocation;
-                            const resolvedProjectId = isForcedCreateFromNavigation
-                              ? undefined
-                              : (effectiveProjectId ?? requestedProjectIdFromLocation ?? undefined);
-                            const shouldShowDetailsPanel =
-                              projectConfigurationMode === 'view' && Boolean(resolvedProjectId);
+                    </div>
+                  ) : (
+                    <div
+                      className="app-canvas__flow-and-detail"
+                      style={{
+                        display:
+                          viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
+                            ? 'flex'
+                            : 'none',
+                      }}
+                    >
+                      <div className="app-canvas__journey-flow-wrapper">
+                        <JourneyFlowDiagramReactFlowView
+                          enableAddPhase={false}
+                          journeyRunStarted={journeyRunStarted}
+                          isPreviewSelected={isPreviewSelected}
+                          onTogglePreview={handleTogglePreview}
+                          onShare={handleShare}
+                          onOpenProjectConfig={openProjectConfigurationForActiveChat}
+                          isReadOnly={isReadOnly}
+                        />
+                        {/* Project Configuration Panel */}
+                        {showProjectConfiguration && (
+                          <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
+                            {(() => {
+                              const requestedProjectIdFromLocation =
+                                locationState?.projectId ?? locationState?.project_id;
+                              const isForcedCreateFromNavigation =
+                                locationState?.openProjectConfiguration === true &&
+                                (locationState?.projectConfigMode ?? 'save') === 'save' &&
+                                !requestedProjectIdFromLocation;
+                              const resolvedProjectId = isForcedCreateFromNavigation
+                                ? undefined
+                                : (effectiveProjectId ?? requestedProjectIdFromLocation ?? undefined);
+                              const shouldShowDetailsPanel =
+                                projectConfigurationMode === 'view' && Boolean(resolvedProjectId);
 
-                            if (!shouldShowDetailsPanel) {
+                              if (!shouldShowDetailsPanel) {
+                                return (
+                                  <ProjectConfigurationTabs
+                                    chatSessionId={activeChatSessionId}
+                                    onSave={handleProjectSave}
+                                    onClose={handleProjectClose}
+                                    existingProjectId={resolvedProjectId}
+                                    onProjectSaveLoadingChange={(loading, mode) => {
+                                      if (loading && mode) {
+                                        setCanvasProjectSaveOverlay({ mode });
+                                      } else if (!loading) {
+                                        setCanvasProjectSaveOverlay(null);
+                                      }
+                                    }}
+                                  />
+                                );
+                              }
+
                               return (
-                                <ProjectConfigurationTabs
-                                  chatSessionId={activeChatSessionId}
-                                  onSave={handleProjectSave}
+                                <ProjectDetailsPanel
+                                  projectId={resolvedProjectId}
                                   onClose={handleProjectClose}
-                                  existingProjectId={resolvedProjectId}
-                                  onProjectSaveLoadingChange={(loading, mode) => {
-                                    if (loading && mode) {
-                                      setCanvasProjectSaveOverlay({ mode });
-                                    } else if (!loading) {
-                                      setCanvasProjectSaveOverlay(null);
-                                    }
-                                  }}
+                                  isReadOnly={isReadOnly}
+                                  onEdit={() => openProjectConfigurationForActiveChat('save')}
                                 />
                               );
-                            }
-
-                            return (
-                              <ProjectDetailsPanel
-                                projectId={resolvedProjectId}
-                                onClose={handleProjectClose}
-                                isReadOnly={isReadOnly}
-                                onEdit={() => openProjectConfigurationForActiveChat('save')}
-                              />
-                            );
-                          })()}
-                        </div>
-                      )}
-                      {journeyDocument !== null && (
-                        <>
-                          {/* Preview mode: only content panel (no step configuration) */}
-                          {contentPanelOnly && (
-                            <div
-                              className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                              style={{
-                                height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
-                                minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
-                                maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
-                              }}
-                            >
-                              <div
-                                role="separator"
-                                aria-label="Resize content panel"
-                                tabIndex={0}
-                                onPointerDown={handleContentPanelDrag}
-                                className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
-                              />
-                              <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
-                                <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                                  <div className="flex items-center gap-spacing-8">
-                                    <MdDescription
-                                      className="w-size-20 h-size-20 shrink-0 text-[var(--color-text-secondary)]"
-                                      aria-hidden
-                                    />
-                                    <Typography
-                                      variant="body-md"
-                                      as="h3"
-                                      className="text-base font-bold text-[var(--color-text-primary)]"
-                                    >
-                                      Content
-                                    </Typography>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setPreviewPanelForActiveChat(false)}
-                                    aria-label="Close content panel"
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
-                                  >
-                                    <MdClose className="w-5 h-5" aria-hidden />
-                                  </button>
-                                </div>
-                                <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
-                                  <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
-                                    <PreviewMarkdown chatSessionId={activeChatSessionId} />
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {/* Journey mode: only step configuration panel when a step is selected */}
-                          {!contentPanelOnly &&
-                            activeChatSessionId &&
-                            activeStepIdForCurrentChat && (
+                            })()}
+                          </div>
+                        )}
+                        {journeyDocument !== null && (
+                          <>
+                            {/* Preview mode: only content panel (no step configuration) */}
+                            {contentPanelOnly && (
                               <div
                                 className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                                 style={{
-                                  height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
-                                  minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
-                                  maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                  height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
+                                  minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
+                                  maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
                                 }}
                               >
                                 <div
                                   role="separator"
-                                  aria-label="Resize step configuration panel"
+                                  aria-label="Resize content panel"
                                   tabIndex={0}
-                                  onPointerDown={handleBottomPanelDrag}
-                                  className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  onPointerDown={handleContentPanelDrag}
+                                  className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
                                 />
-                                <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                  <StepsList
-                                    collapsed={false}
-                                    selectedStepId={activeStepIdForCurrentChat}
-                                    chatSessionId={activeChatSessionId}
-                                  />
+                                <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
+                                  <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+                                    <div className="flex items-center gap-spacing-8">
+                                      <MdDescription
+                                        className="w-size-20 h-size-20 shrink-0 text-[var(--color-text-secondary)]"
+                                        aria-hidden
+                                      />
+                                      <Typography
+                                        variant="body-md"
+                                        as="h3"
+                                        className="text-base font-bold text-[var(--color-text-primary)]"
+                                      >
+                                        Content
+                                      </Typography>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewPanelForActiveChat(false)}
+                                      aria-label="Close content panel"
+                                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
+                                    >
+                                      <MdClose className="w-5 h-5" aria-hidden />
+                                    </button>
+                                  </div>
+                                  <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
+                                    <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
+                                      <PreviewMarkdown chatSessionId={activeChatSessionId} />
+                                    </div>
+                                  </div>
                                 </div>
                               </div>
                             )}
-                        </>
+                            {/* Journey mode: only step configuration panel when a step is selected */}
+                            {!contentPanelOnly &&
+                              activeChatSessionId &&
+                              activeStepIdForCurrentChat && (
+                                <div
+                                  className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                  style={{
+                                    height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                    minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                    maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                  }}
+                                >
+                                  <div
+                                    role="separator"
+                                    aria-label="Resize step configuration panel"
+                                    tabIndex={0}
+                                    onPointerDown={handleBottomPanelDrag}
+                                    className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  />
+                                  <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                    <StepsList
+                                      collapsed={false}
+                                      selectedStepId={activeStepIdForCurrentChat}
+                                      chatSessionId={activeChatSessionId}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                          </>
+                        )}
+                      </div>
+                      {(isLoading || canvasProjectSaveOverlay) && (
+                        <div
+                          className="app-canvas__content-loading-overlay"
+                          aria-busy="true"
+                          aria-label={
+                            canvasProjectSaveOverlay
+                              ? canvasProjectSaveOverlay.mode === 'edit'
+                                ? 'Saving project details'
+                                : 'Creating project'
+                              : 'Loading session'
+                          }
+                        >
+                          <div className="flex flex-col items-center gap-4">
+                            <EllipseLoader size={102} speed={2} />
+                            {canvasProjectSaveOverlay && (
+                              <Typography
+                                variant="body-lg"
+                                className="text-[color:var(--color-text-primary)]"
+                              >
+                                {canvasProjectSaveOverlay.mode === 'edit'
+                                  ? 'Saving project details...'
+                                  : 'Creating project...'}
+                              </Typography>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
-                    {(isLoading || canvasProjectSaveOverlay) && (
-                      <div
-                        className="app-canvas__content-loading-overlay"
-                        aria-busy="true"
-                        aria-label={
-                          canvasProjectSaveOverlay
-                            ? canvasProjectSaveOverlay.mode === 'edit'
-                              ? 'Saving project details'
-                              : 'Creating project'
-                            : 'Loading session'
-                        }
-                      >
-                        <div className="flex flex-col items-center gap-4">
-                          <EllipseLoader size={102} speed={2} />
-                          {canvasProjectSaveOverlay && (
-                            <Typography
-                              variant="body-lg"
-                              className="text-[color:var(--color-text-primary)]"
-                            >
-                              {canvasProjectSaveOverlay.mode === 'edit'
-                                ? 'Saving project details...'
-                                : 'Creating project...'}
-                            </Typography>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  )}
                   {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
                   <div
                     className="app-canvas__preview"
