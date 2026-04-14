@@ -250,6 +250,75 @@ def get_journey_for_user(
         ) from e
 
 
+def validate_journey_access_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Validate that a tenant/user has access to the given journey.
+
+    Raises:
+        NotFoundError: If the journey does not exist or access is not allowed
+        DatabaseError: If validation fails unexpectedly
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+            )
+            journey_link = session.exec(link_statement).first()
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_session = session.exec(chat_statement).first()
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            journey_statement = (
+                select(Journey.journey_id)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            )
+            journey_exists = session.exec(journey_statement).first()
+            if not journey_exists:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error validating journey access %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to validate journey access", details=str(e)
+        ) from e
+
+
 def get_journey_draft_for_user(
     journey_id: str,
     tenant_id: str,
