@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Tuple, cast
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
-from app.services.hitl_service import register_request
+from app.services.hitl_service import register_request, attach_workflow_id_to_pending
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +140,42 @@ def _extract_journey_id_from_state_or_event(state: Dict, event_data: Dict[str, A
             return UUID(str(candidate))
         except Exception:
             continue
+    return None
+
+
+def _extract_workflow_id_from_state_or_event(state: Dict, event_data: Dict[str, Any]) -> str | None:
+    """Resolve a workflow/execution id from the streaming state or the event payload.
+
+    Order of precedence:
+      1. state['workflow_id'] (previously captured)
+      2. top-level event fields: workflow_id or data.workflow_id
+      3. common alternate fields in either data or top-level (executionId, execution_id, workflowRunId, run_id, job_id, workflow_execution_id)
+    Returns the id as a string or None when not found.
+    """
+    try:
+        # Prefer state-captured value
+        v = state.get("workflow_id")
+        if v:
+            return str(v)
+
+        if not isinstance(event_data, dict):
+            return None
+
+        # Direct/common locations
+        v = event_data.get("workflow_id") or (event_data.get("data") or {}).get("workflow_id")
+        if v:
+            return str(v)
+
+        # Fallback candidates
+        data_candidate = event_data.get("data") if isinstance(event_data.get("data"), dict) else event_data
+        for k in ("executionId", "execution_id", "workflowRunId", "run_id", "job_id", "workflow_execution_id", "workflow_id"):
+            try:
+                if isinstance(data_candidate, dict) and data_candidate.get(k):
+                    return str(data_candidate.get(k))
+            except Exception:
+                continue
+    except Exception:
+        logger.debug("_extract_workflow_id_from_state_or_event: error resolving workflow id", exc_info=True)
     return None
 
 
@@ -422,6 +458,15 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     except Exception:
         logger.exception("handle_journey_run_started: building metadata")
         metadata = {"event": "journey_run_started", "message": "Journey run has started"}
+    # Capture workflow/execution id into state for later correlation with HITL requests
+    try:
+        wid = _extract_workflow_id_from_state_or_event(state, event_data)
+        if wid:
+            state["workflow_id"] = wid
+            metadata["workflow_id"] = wid
+            logger.debug("handle_journey_run_started: captured workflow_id=%s", wid)
+    except Exception:
+        logger.debug("handle_journey_run_started: failed to capture workflow_id", exc_info=True)
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
 
@@ -682,6 +727,15 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     except Exception:
         logger.exception("handle_journey_run_completed: building metadata")
         metadata = {"event": "journey_run_completed", "message": "Journey run has completed"}
+    # Capture workflow id into state for correlation if present
+    try:
+        wid = _extract_workflow_id_from_state_or_event(state, event_data)
+        if wid:
+            state["workflow_id"] = wid
+            metadata["workflow_id"] = wid
+            logger.debug("handle_journey_run_completed: captured workflow_id=%s", wid)
+    except Exception:
+        logger.debug("handle_journey_run_completed: failed to capture workflow_id", exc_info=True)
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_completed")
@@ -741,6 +795,15 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     except Exception:
         logger.exception("handle_journey_run_failed: building metadata")
         metadata = {"event": "journey_run_failed", "message": "Journey run has failed"}
+    # Capture workflow id into state for correlation if present
+    try:
+        wid = _extract_workflow_id_from_state_or_event(state, event_data)
+        if wid:
+            state["workflow_id"] = wid
+            metadata["workflow_id"] = wid
+            logger.debug("handle_journey_run_failed: captured workflow_id=%s", wid)
+    except Exception:
+        logger.debug("handle_journey_run_failed: failed to capture workflow_id", exc_info=True)
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_failed")
@@ -1694,6 +1757,24 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             # Regular chat content - yield to frontend
             _append_chat_response_content(state, content)
             events.append(_make_sse({"type": "content", "content": content}))
+            # Scan for HTML comment style workflow id (e.g. <!-- workflow_id: `wf-...` -->)
+            try:
+                if isinstance(content, str):
+                    m = re.search(r"<!--\s*workflow_id\s*:\s*`([^`]+)`\s*-->", content)
+                    if m:
+                        wid = m.group(1)
+                        # persist into state and attach to pending requests
+                        try:
+                            state["workflow_id"] = wid
+                        except Exception:
+                            logger.debug("Failed to persist workflow_id to state", exc_info=True)
+                        try:
+                            attached = attach_workflow_id_to_pending(wid)
+                            logger.info("Detected workflow_id comment and attached to %d pending requests: %s", attached, wid)
+                        except Exception:
+                            logger.debug("Failed to attach workflow_id to pending requests", exc_info=True)
+            except Exception:
+                logger.debug("Workflow id scan failed for content chunk", exc_info=True)
 
     # Track model if present
     if "model" in event_data and not state.get("model_used"):
@@ -1716,9 +1797,14 @@ def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) 
         # Emit the original IH event payload unmodified (preserve metadata as-is)
         try:
             # Register for correlation (store original event under generated request id)
-            workflow_id = None
-            if isinstance(event_data, dict):
-                workflow_id = event_data.get("workflow_id") or (event_data.get("data") or {}).get("workflow_id")
+            # Resolve workflow id from prior state or the incoming event payload
+            workflow_id = _extract_workflow_id_from_state_or_event(state, event_data)
+            if workflow_id:
+                try:
+                    # Persist into state for subsequent events
+                    state["workflow_id"] = workflow_id
+                except Exception:
+                    logger.debug("handle_hitl_request: failed to persist workflow_id to state", exc_info=True)
             try:
                 register_request(req_id, {"workflow_id": workflow_id, "event": event_data})
             except Exception:
