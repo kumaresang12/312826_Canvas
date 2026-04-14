@@ -527,6 +527,7 @@ async def get_archived_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                mode=msg.get("mode"),
             )
             for msg in messages_data
         ]
@@ -713,6 +714,7 @@ async def stream_chat_handler(
             raw_message=payload.message,
             role="User",
             message_type="chat_message",
+            mode=payload.mode,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -721,6 +723,7 @@ async def stream_chat_handler(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
+                mode=payload.mode if payload is not None else None,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
@@ -820,6 +823,7 @@ async def get_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                mode=msg.get("mode"),
             )
             for msg in messages_data
         ]

@@ -1538,6 +1538,7 @@ async def stream_and_log_chat_completion(
     user_message_id: str | None = None,
     draft_update_context: dict | None = None,
     model: str | None = None,
+    mode: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1558,6 +1559,7 @@ async def stream_and_log_chat_completion(
         minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
         document_path: Optional path to the document within the MinIO bucket.
         user_message_id: Optional message_id of the user's message to update with IH payload
+        mode: Optional chat mode (e.g., "ask" for Ask mode)
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -1643,6 +1645,9 @@ async def stream_and_log_chat_completion(
 
     if documents:
         payload["documents"] = documents
+
+    if mode:
+        payload["chatMode"] = mode
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -1975,6 +1980,7 @@ async def stream_and_log_chat_completion(
                                                 mcp_ui_content=_stream_state.get("mcp_ui_content"),
                                                 time_taken_ms=_elapsed_ms,
                                                 pending_chain_events=_stream_state.get("pending_chain_events"),
+                                                mode=mode,
                                             )
 
                                             if journey_id:
@@ -2125,6 +2131,7 @@ async def stream_and_log_chat_completion(
                         mcp_ui_content=_stream_state.get("mcp_ui_content"),
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
+                        mode=mode,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2376,6 +2383,7 @@ async def handleIHResponse(
     mcp_ui_content: str | None = None,
     time_taken_ms: int | None = None,
     pending_chain_events: list | None = None,
+    mode: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2394,6 +2402,7 @@ async def handleIHResponse(
         formattedChatResponse: Optional formatted assistant content for FE/history display
         rawChatResponse: Optional raw assistant content for backend context replay
         mcp_ui_content: Serialized MCP UI JSON (same string as SSE mcp-ui ``content``) to store on the assistant chat_message row
+        mode: Optional chat mode (e.g., "ask" for Ask mode)
 
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
@@ -2418,6 +2427,7 @@ async def handleIHResponse(
                 token_count=token_count,
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
+                mode=mode,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -2504,6 +2514,7 @@ async def handleIHResponse(
                     document_path=document_path,
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
+                    mode=mode,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:

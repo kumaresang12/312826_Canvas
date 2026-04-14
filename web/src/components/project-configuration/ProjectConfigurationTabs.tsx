@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdCheck } from 'react-icons/md';
 
 import {
+  fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
   useGetAgentSelectionPolicies,
@@ -22,6 +23,7 @@ import {
 } from '../../api/session-api';
 import { useAuth } from '../../auth/hooks/useAuth';
 import type { User } from '../../auth/types';
+import DuplicateProjectNameDialog from '../../components/DuplicateProjectNameDialog';
 import { useProjects } from '../../contexts/ProjectsContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
@@ -186,6 +188,23 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
   return items;
 }
 
+function normalizeNameForComparison(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function buildUniqueProjectName(baseName: string, takenNames: string[]): string {
+  const base = baseName.trim();
+  const taken = new Set(takenNames.map(normalizeNameForComparison));
+  if (!taken.has(normalizeNameForComparison(base))) return base;
+  let idx = 1;
+  let candidate = `${base}_${idx}`;
+  while (taken.has(normalizeNameForComparison(candidate))) {
+    idx += 1;
+    candidate = `${base}_${idx}`;
+  }
+  return candidate;
+}
+
 /** Minimum canvas overlay duration on project update (edit mode) so the spinner is visible. */
 const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
 
@@ -339,6 +358,20 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+
+  // --- Duplicate name modal state ---
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [duplicateEnteredName, setDuplicateEnteredName] = useState('');
+  const [duplicateSuggestedName, setDuplicateSuggestedName] = useState('');
+  const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(null);
+  const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>([]);
+
+  // Fetch archived project names once so duplicate checks include archived projects
+  useEffect(() => {
+    fetchGetArchiveProjects()
+      .then((items) => setArchivedProjectNames(items.map((p) => p.project_name)))
+      .catch(() => { /* best-effort */ });
+  }, []);
 
   // Clear fetch guard when not bound to an existing project (create flow)
   useEffect(() => {
@@ -513,10 +546,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   }, [user, existingProjectId, loadingProject]);
 
   const validate = (): boolean => {
-    // In edit mode, skip duplicate-name check for the current project's own name
-    const existingProjectNames = isEditMode
-      ? projects.filter((p) => p.project_id !== editProjectId).map((p) => p.project_name)
-      : projects.map((p) => p.project_name);
+    // Duplicate detection is handled in handleSaveClick (modal + auto-suffix),
+    // so validation here checks only field format/rules.
+    const existingProjectNames: string[] = [];
     const errors = validateProjectGeneral(
       { projectName, description, startDate, endDate },
       existingProjectNames
@@ -563,6 +595,33 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
 
+    // --- Duplicate name check (create + edit, includes archived projects) ---
+    let finalProjectName = formData.projectName;
+    {
+      const activeTakenNames = projects
+        .filter((p) => !(isEditMode && p.project_id === editProjectId))
+        .map((p) => p.project_name);
+      const allTakenNames = [...activeTakenNames, ...archivedProjectNames];
+      const isDuplicate = allTakenNames.some(
+        (n) => normalizeNameForComparison(n) === normalizeNameForComparison(finalProjectName)
+      );
+      if (isDuplicate) {
+        const suggested = buildUniqueProjectName(finalProjectName, allTakenNames);
+        setDuplicateEnteredName(finalProjectName);
+        setDuplicateSuggestedName(suggested);
+        setShowDuplicateModal(true);
+        const shouldProceed = await new Promise<boolean>((resolve) => {
+          duplicateNameResolveRef.current = resolve;
+        });
+        duplicateNameResolveRef.current = null;
+        if (!shouldProceed) {
+          setActiveTab('general');
+          return;
+        }
+        finalProjectName = suggested;
+      }
+    }
+
     let endCanvasSaveLoading = false;
     let enforceMinLoadingForEdit = false;
     let saveStartedAt = 0;
@@ -588,7 +647,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           : [];
 
         await updateProject(editProjectId, {
-          project_name: formData.projectName,
+          project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
           industry: industryArray.length > 0 ? industryArray : null,
@@ -609,7 +668,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         const previousProjectName =
           projects.find((project) => project.project_id === editProjectId)?.project_name?.trim() ??
           '';
-        const nextProjectName = formData.projectName.trim();
+        const nextProjectName = finalProjectName.trim();
         if (nextProjectName && nextProjectName !== previousProjectName) {
           markProjectUpdated({
             projectId: editProjectId,
@@ -645,7 +704,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           : [];
 
         const res = await createProjectCreate({
-          project_name: formData.projectName,
+          project_name: finalProjectName,
           project_type: formData.projectType ?? '',
           chat_session_id: resolvedChatSessionId,
           client: formData.client,
@@ -666,7 +725,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           files: contextData.attachments ?? [],
         });
 
-        addProject(formData.projectName, res.project_id);
+        addProject(finalProjectName, res.project_id);
 
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
@@ -710,7 +769,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           if (contextsPayload.length === 0 && attachments.length > 0) {
             const indices = attachments.map((_, i) => i);
             contextsPayload.push({
-              name: formData.projectName || 'Project context',
+              name: finalProjectName || 'Project context',
               desc: formData.description || '',
               files: indices.join(','),
             });
@@ -776,6 +835,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     );
     resetActivityLogState();
   };
+
+  const focusProjectNameInput = useCallback(() => {
+    // Input is rendered in the General tab and identified by id in ProjectGeneral.
+    requestAnimationFrame(() => {
+      const input = document.getElementById('project-name') as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }, []);
 
   // Custom scroll indicator (same as StepsList)
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -865,6 +933,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       document.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [handlePointerMove, handlePointerUp]);
+
+  const duplicateContinueActionLabel = isEditMode ? 'save the project as' : 'create the project as';
 
   return (
     <div
@@ -1055,6 +1125,23 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           />
         </div>
       </div>
+
+      <DuplicateProjectNameDialog
+        isOpen={showDuplicateModal}
+        enteredName={duplicateEnteredName}
+        suggestedName={duplicateSuggestedName}
+        continueLabelPrefix={duplicateContinueActionLabel}
+        onEditName={() => {
+          duplicateNameResolveRef.current?.(false);
+          setShowDuplicateModal(false);
+          setActiveTab('general');
+          focusProjectNameInput();
+        }}
+        onContinue={() => {
+          duplicateNameResolveRef.current?.(true);
+          setShowDuplicateModal(false);
+        }}
+      />
 
       {/* Loading Overlay */}
       {isSaving && (
