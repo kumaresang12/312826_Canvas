@@ -336,7 +336,7 @@ interface ChatPanelProps {
   onSendMessage?: (
     content: string,
     model?: string,
-    options?: { mode?: 'ask' },
+    options?: { chatMode?: 'ask' },
   ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
@@ -350,7 +350,7 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
-    options?: { mode?: 'ask' },
+    options?: { chatMode?: 'ask' },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
@@ -905,7 +905,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
   const streamOptions =
     selectedAgent === "Ask"
-      ? ({ mode: "ask" } as const)
+      ? ({ chatMode: "ask" } as const)
       : undefined;
 
   const handleSend = async () => {
