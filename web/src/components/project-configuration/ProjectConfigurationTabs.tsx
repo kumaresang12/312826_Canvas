@@ -308,6 +308,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const resetActivityLogState = useCanvasSessionStore((s) => s.resetActivityLogState);
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   // --- Edit mode state ---
@@ -758,7 +759,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         onProjectSaveLoadingChange?.(false);
       }
     }
-
+    resetActivityLogState();
     console.info(JSON.stringify(formData, null, 2));
   };
 
@@ -773,6 +774,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         },
       })
     );
+    resetActivityLogState();
   };
 
   // Custom scroll indicator (same as StepsList)

@@ -127,7 +127,6 @@ const CATEGORY_LABEL_BY_KEY: Record<string, ActivityLogFilterCategory> = {
   context: 'Context',
   policies: 'Policies',
   'team-members': 'Team Members',
-  'chat-sessions': 'Chat History',
   'chat-sessions': 'Chat Sessions',
   team_members: 'Team Members',
   teammembers: 'Team Members',
@@ -705,7 +704,9 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     if (Array.isArray(activityLogState.selectedFilters) && activityLogState.selectedFilters.length > 0) {
       try {
         setSelectedFilters(activityLogState.selectedFilters as ActivityLogFilterCategory[]);
-      } catch {}
+      } catch (err) {
+        void err;
+      }
     }
 
     if (Array.isArray(activityLogState.selectedUsers) && activityLogState.selectedUsers.length > 0) {
@@ -719,7 +720,9 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     if (Array.isArray(activityLogState.expandedCategories) && activityLogState.expandedCategories.length > 0) {
       try {
         setExpandedCategories(activityLogState.expandedCategories as ActivityLogFilterCategory[]);
-      } catch {}
+      } catch (err) {
+        void err;
+      }
     }
   }, []); // run once on mount
 
@@ -727,7 +730,9 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   useEffect(() => {
     try {
       console.log('activityLogState', activityLogState);
-    } catch {}
+    } catch (err) {
+      void err;
+    }
   }, [activityLogState]);
 
   const sortedActivities = useMemo(
@@ -785,7 +790,9 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
         : [...currentCategories, category];
       try {
         setActivityLogState({ expandedCategories: next });
-      } catch {}
+      } catch (err) {
+        void err;
+      }
       return next;
     });
   };
@@ -979,21 +986,27 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
             setSearchQuery(v);
             try {
               setActivityLogState({ searchQuery: v });
-            } catch {}
+            } catch (err) {
+              void err;
+            }
           }}
           onFilterApply={(filters, usersSel) => {
             setSelectedFilters(filters);
             setSelectedUsers(usersSel ?? []);
             try {
               setActivityLogState({ selectedFilters: filters, selectedUsers: usersSel ?? [] });
-            } catch {}
+            } catch (err) {
+              void err;
+            }
           }}
           onDateClick={handleDateClick}
           onSortChange={(d) => {
             setSortDirection(d);
             try {
               setActivityLogState({ sortDirection: d });
-            } catch {}
+            } catch (err) {
+              void err;
+            }
           }}
           onExport={handleExport}
           disableExport={visibleActivities.length === 0}
@@ -1006,7 +1019,9 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
             setDateRange(r);
             try {
               setActivityLogState({ dateRange: r });
-            } catch {}
+            } catch (err) {
+              void err;
+            }
           }}
           onClose={() => setIsDateDialogOpen(false)}
         />
