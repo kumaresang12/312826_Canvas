@@ -61,7 +61,13 @@ export const APP_UI_SCHEMA = {
       type: "object",
       required: ["type"],
       properties: {
-        type: { type: "string", enum: ["text", "multiselect"] },
+        type: {
+          type: "string",
+          enum: [
+            "text", "multiselect", "button", "card", "select",
+            "carousel", "checkboxAccordion", "metricsTable",
+          ],
+        },
         label: { type: "string", minLength: 1, pattern: "\\S" },
         name: { type: "string", minLength: 1, pattern: "\\S" },
         placeholder: { type: "string" },
@@ -104,7 +110,10 @@ export const APP_UI_SCHEMA = {
       required: ["label", "action"],
       properties: {
         label: { type: "string", minLength: 1 },
-        action: { type: "string", enum: ["invokeTool", "refresh"] },
+        action: {
+          type: "string",
+          enum: ["invokeTool", "refresh", "view", "continue", "select", "download", "generatePpt"],
+        },
         value: { type: "string" },
         Value: { type: "string" },
         "tool-name": { type: "string" },

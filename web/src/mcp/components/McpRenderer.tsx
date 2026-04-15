@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 
-import { API_BASE_URL } from "../../api/session-api";
+import { API_BASE_URL, postHitlResponse } from "../../api/session-api";
 import { getAccessToken } from "../../auth/authUtils";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
 import {
@@ -107,26 +107,6 @@ function serializeFormDataToResponse(
   return lines.join("\n");
 }
 
-/**
- * Build the structured JSON payload to send to the stream API.
- * Regular fields are key/value, metrics-table fields are parsed back into objects.
- */
-function buildStructuredPayload(
-  formData: Record<string, unknown>,
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {};
-  Object.entries(formData).forEach(([label, value]) => {
-    if (value === undefined || value === null) return;
-    if (typeof value === "string") {
-      const rows = tryParseMetricsRows(value);
-      payload[label] = rows ?? value;
-    } else {
-      payload[label] = value;
-    }
-  });
-  return payload;
-}
-
 /** Check if form has any non-empty values */
 function hasFormValues(formData: Record<string, unknown>): boolean {
   return Object.values(formData).some((value) => {
@@ -166,17 +146,10 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     }
 
     const readableText = serializeFormDataToResponse(formDataRef.current);
-    const structuredPayload = buildStructuredPayload(formDataRef.current);
 
-    // 1. Show a readable user message bubble in the chat panel
-    if (onAddUserMessageOnly && readableText.trim()) {
-      onAddUserMessageOnly(readableText);
-    }
-
-    // 2. Send structured JSON to the stream API so IH gets the full object
-    if (onConfirmSubmit) {
-      const streamContent = JSON.stringify(structuredPayload);
-      void Promise.resolve(onConfirmSubmit(streamContent));
+    // Send the readable text to the stream — it becomes the user bubble AND is forwarded to IH.
+    if (onConfirmSubmit && readableText.trim()) {
+      void Promise.resolve(onConfirmSubmit(readableText));
     }
 
     // Dev mock: if the submitted form contains value-driver selections,
@@ -407,10 +380,44 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     ],
   );
 
+  /** "select" action on a workbench card — POST to /v1/hitl/response with HITL correlation fields. */
+  const handleCardSelect = useCallback(
+    async (cardTitle: string, value?: string) => {
+      if (!parsed) return;
+
+      onAddUserMessageOnly?.(cardTitle);
+      emitAssistantThinkingStart(chatSessionId ?? '');
+
+      const p = parsed as Record<string, unknown>;
+      let parsedPayload: unknown = value;
+      if (typeof value === 'string') {
+        try { parsedPayload = JSON.parse(value); } catch { /* keep as string */ }
+      }
+      try {
+        await postHitlResponse({
+          workflow_id: p.workflow_id as string | undefined,
+          request_id:  p.request_id  as string | undefined,
+          step_id:     p.step_id     as string | undefined,
+          tool_name:   p.tool_name   as string | undefined,
+          scenario:    (p.scenario   as string | undefined) ?? 'missing_input',
+          payload:     parsedPayload,
+        });
+      } catch (err) {
+        console.error('[McpRenderer] HITL response POST error:', err);
+        emitAssistantThinkingStop(chatSessionId ?? '');
+      }
+    },
+    [parsed, chatSessionId, onAddUserMessageOnly],
+  );
+
   /** Handle card action clicks. "view" injects a follow-up MCP_UI with value drivers checkbox list.
    *  "dismiss" sends a chat message like the "No, Thanks" flow. */
   const handleCardAction = useCallback(
-    (action: string, cardTitle: string, _value?: string) => {
+    (action: string, cardTitle: string, value?: string) => {
+      if (action === 'select') {
+        void handleCardSelect(cardTitle, value);
+        return;
+      }
       if (action === "view") {
         // Step 1: show a plain multiselect checkbox list of value drivers.
         // After the user selects items and clicks Continue, the form data
@@ -447,7 +454,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         void postCustomMessage(messageText, { addToChat: true });
       }
     },
-    [postCustomMessage],
+    [postCustomMessage, handleCardSelect],
   );
 
   /** Handle button view/continue action – triggers MCP UI flow (opens Value Drivers flow chart in new canvas tab) */
