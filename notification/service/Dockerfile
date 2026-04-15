@@ -2,21 +2,30 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Increase pip timeout globally for slow/proxied networks
+ENV PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=5
+
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy source, project metadata, and Alembic config
-COPY pyproject.toml .
-COPY alembic.ini .
-COPY app/ app/
-COPY entrypoint.sh /entrypoint.sh
+# Install local notification library from workspace (not on PyPI)
+COPY lib/ /tmp/reinvention-notifications/
+RUN sh -c 'for i in 1 2 3; do pip install --no-cache-dir /tmp/reinvention-notifications/ && exit 0; echo "Retrying local lib install ($i/3)"; sleep 5; done; exit 1'
+
+# Copy remaining service files
+COPY service/pyproject.toml .
+COPY service/alembic.ini .
+COPY service/app/ app/
+COPY service/entrypoint.sh /entrypoint.sh
 
 # Fix line endings and permissions
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
-RUN pip install --no-cache-dir -e .
+# Install the service itself (no network calls needed — deps already installed above)
+RUN sh -c 'for i in 1 2 3; do pip install --no-cache-dir -e . && exit 0; echo "Retrying service install ($i/3)"; sleep 5; done; exit 1'
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \

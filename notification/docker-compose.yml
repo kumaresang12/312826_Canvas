@@ -66,8 +66,8 @@ services:
   # In production, this would be deployed separately
   notification-service:
     build:
-      context: ./service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: service/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy

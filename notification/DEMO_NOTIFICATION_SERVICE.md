@@ -5,6 +5,48 @@ This guide helps you demo the end-to-end notification flow:
 - consume it in the notification service
 - view it through REST APIs (and optional WebSocket)
 
+## Handoff Quick Start (recommended)
+
+Use this flow when sharing the repo so a new developer can run everything with Docker and then publish from backend.
+
+### 1. Start Notification Stack
+
+```bash
+cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification
+docker compose up -d --build
+```
+
+### 2. Verify Service Health
+
+```bash
+curl -s http://localhost:8001/health
+```
+
+Expected response:
+
+```json
+{"status":"healthy"}
+```
+
+### 3. Publish from Backend
+
+```bash
+cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ../notification/lib
+python3 scripts/trigger_notification.py
+```
+
+### 4. Verify Notification Persisted
+
+```bash
+curl -s "http://localhost:8001/api/v1/notifications/unread-count?X-User-ID=user-042"
+curl -s "http://localhost:8001/api/v1/notifications?X-User-ID=user-042"
+```
+
+If unread count is above 0, end-to-end flow is working.
+
 ## Quick Start (WSL, by terminal)
 
 Use these four terminals in parallel during your demo.
@@ -13,7 +55,7 @@ Use these four terminals in parallel during your demo.
 
 ```bash
 cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification
-docker compose up -d zookeeper kafka postgres redis
+docker compose up -d kafka postgres redis
 ```
 
 ### Terminal 2: Notification Service
@@ -28,7 +70,7 @@ pip install -e ../lib
 export NOTIF_PORT="8001"
 export NOTIF_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5433/notifications"
 export NOTIF_REDIS_URL="redis://localhost:6379/0"
-export NOTIF_KAFKA_BROKERS='["localhost:9092"]'
+export NOTIF_KAFKA_BROKERS='["localhost:29092"]'
 
 python - <<'PY'
 import asyncio
@@ -54,7 +96,7 @@ cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/lib
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .
-export REINVENTION_NOTIF_KAFKA_BROKERS='["localhost:9092"]'
+export REINVENTION_NOTIF_KAFKA_BROKERS='["localhost:29092"]'
 python example_publisher.py
 ```
 
@@ -105,7 +147,7 @@ From the repository root:
 
 ```bash
 cd notification
-docker compose up -d zookeeper kafka postgres redis
+docker compose up -d kafka postgres redis
 ```
 
 Expected ports:
@@ -131,7 +173,7 @@ Set env vars for local demo:
 export NOTIF_PORT="8001"
 export NOTIF_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5433/notifications"
 export NOTIF_REDIS_URL="redis://localhost:6379/0"
-export NOTIF_KAFKA_BROKERS='["localhost:9092"]'
+export NOTIF_KAFKA_BROKERS='["localhost:29092"]'
 ```
 
 Create DB tables (one-time for demo):
@@ -177,7 +219,7 @@ cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/lib
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .
-export REINVENTION_NOTIF_KAFKA_BROKERS='["localhost:9092"]'
+export REINVENTION_NOTIF_KAFKA_BROKERS='["localhost:29092"]'
 python example_publisher.py
 ```
 

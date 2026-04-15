@@ -27,7 +27,7 @@ class KafkaConsumerWorker:
     async def start(self) -> None:
         """Start the Kafka consumer worker."""
         try:
-            from reinvention_notifications import NotificationConsumer
+            from reinvention_notifications import NotificationConfig, NotificationConsumer
         except Exception as exc:
             logger.warning(
                 "reinvention_notifications library unavailable; Kafka consumer worker disabled: %s",
@@ -38,6 +38,11 @@ class KafkaConsumerWorker:
         self.running = True
         self.consumer = NotificationConsumer(
             topics=[settings.kafka_topic],
+            config=NotificationConfig(
+                kafka_brokers=settings.kafka_brokers,
+                kafka_topic=settings.kafka_topic,
+                consumer_group_id=settings.kafka_consumer_group,
+            ),
         )
         await self.consumer.start()
         logger.info("KafkaConsumerWorker started")
