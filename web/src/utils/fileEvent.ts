@@ -6,6 +6,11 @@
  * Event name : 'mcp-file-download'
  * detail     : FileDownloadEventDetail
  *
+ * USAGE (from API response — preferred)
+ * ──────────────────────────────────────
+ *   import { dispatchFileDownloadFromResponse } from '../utils/fileEvent';
+ *   dispatchFileDownloadFromResponse(apiResponse); // { fileName, contentType, data }
+ *
  * USAGE (from console / external trigger)
  * ──────────────────────────────────────
  *   window.__triggerFileDownload({
@@ -14,11 +19,13 @@
  *     base64Data: '<base64 string>',
  *   })
  *
- * USAGE (programmatic — e.g. after stream ends)
+ * USAGE (low-level programmatic)
  * ──────────────────────────────────────────────
  *   import { dispatchFileDownloadEvent } from '../utils/fileEvent';
  *   dispatchFileDownloadEvent({ fileName, mimeType, base64Data });
  */
+
+import type { FileDownloadResponse } from './fileDownload';
 
 /** Payload carried by the 'mcp-file-download' window event. */
 export interface FileDownloadEventDetail {
@@ -35,6 +42,22 @@ const EVENT_NAME = 'mcp-file-download' as const;
 /** Dispatch a file-download event that the ChatPanel listener handles. */
 export function dispatchFileDownloadEvent(detail: FileDownloadEventDetail): void {
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail }));
+}
+
+/**
+ * Dispatch a file-download event directly from an API response object
+ * (shape: `{ fileName, contentType, data }`).
+ *
+ * This is the preferred entry-point when using the backend API response —
+ * it maps `contentType → mimeType` and `data → base64Data` so callers
+ * never need to do it manually.
+ */
+export function dispatchFileDownloadFromResponse(response: FileDownloadResponse): void {
+  dispatchFileDownloadEvent({
+    fileName: response.fileName,
+    mimeType: response.contentType,
+    base64Data: response.data,
+  });
 }
 
 // ---------------------------------------------------------------------------
