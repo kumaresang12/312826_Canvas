@@ -1,0 +1,89 @@
+"""Database initialization and migration utilities."""
+
+import logging
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import engine_from_config, pool, text
+
+from ..config import settings
+
+logger = logging.getLogger(__name__)
+
+
+def _with_connect_timeout(database_url: str, timeout_seconds: int = 5) -> str:
+    """Ensure DB URL includes connect timeout to avoid hanging startup."""
+    if "connect_timeout=" in database_url:
+        return database_url
+    separator = "&" if "?" in database_url else "?"
+    return f"{database_url}{separator}connect_timeout={timeout_seconds}"
+
+
+def get_alembic_config() -> Config:
+    """Get Alembic configuration."""
+    # Get the path to the notification service directory
+    service_root = Path(__file__).parent.parent.parent
+    alembic_ini = service_root / "alembic.ini"
+
+    if not alembic_ini.exists():
+        raise FileNotFoundError(f"Alembic config not found at {alembic_ini}")
+
+    config = Config(str(alembic_ini))
+    # Use a sync driver for Alembic migrations while app runtime remains asyncpg.
+    # Example:
+    #   postgresql+asyncpg://... -> postgresql+psycopg://...
+    sync_url = settings.database_url.replace("+asyncpg", "+psycopg")
+    sync_url = _with_connect_timeout(sync_url)
+    config.set_main_option("sqlalchemy.url", sync_url)
+    return config
+
+
+def get_current_alembic_version() -> str | None:
+    """Get current Alembic version from database."""
+    config = get_alembic_config()
+    url = config.get_main_option("sqlalchemy.url")
+    
+    engine = engine_from_config(
+        {"sqlalchemy.url": url},
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    
+    try:
+        with engine.connect() as conn:
+            result = conn.execute(text("SELECT version_num FROM alembic_version ORDER BY version_num DESC LIMIT 1"))
+            row = result.fetchone()
+            return row[0] if row else None
+    except Exception:
+        return None
+    finally:
+        engine.dispose()
+
+
+def init_db() -> None:
+    """
+    Initialize the database by running Alembic migrations.
+    This is a synchronous function meant to run in a thread pool via asyncio.to_thread().
+    """
+    logger.info("Initializing database with Alembic migrations...")
+
+    try:
+        current_version = get_current_alembic_version()
+        if current_version:
+            logger.info("Database already initialized at version %s", current_version)
+            return
+        
+        config = get_alembic_config()
+        # Run Alembic upgrade to apply all pending migrations
+        logger.info("Running Alembic upgrade head...")
+        command.upgrade(config, "head")
+        logger.info("Database migrations completed successfully")
+    except Exception as exc:
+        logger.error("Failed to run database migrations: %s", exc, exc_info=True)
+        raise
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    init_db()

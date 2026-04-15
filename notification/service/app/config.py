@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     # Kafka
-    kafka_brokers: list[str] = ["localhost:9092"]
+    kafka_brokers: list[str] = ["localhost:29092"]
     kafka_topic: str = "notifications"
     kafka_consumer_group: str = "notification-service"
 

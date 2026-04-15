@@ -25,7 +25,7 @@ async def list_notifications(
     db: AsyncSession = Depends(get_db),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    sort: str = Query("newest", regex="(newest|oldest)"),
+    sort: str = Query("newest", pattern="(newest|oldest)"),
     priority: Optional[list[str]] = Query(None),
     org_id: Optional[list[str]] = Query(None),
     status: Optional[list[str]] = Query(None),
@@ -53,6 +53,30 @@ async def list_notifications(
         page_size=page_size,
         has_more=(page * page_size) < total,
     )
+
+
+@router.get("/unread-count", response_model=UnreadCountSchema)
+async def get_unread_count(
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Query("user-042", alias="X-User-ID"),
+) -> UnreadCountSchema:
+    """Get unread notification count for the authenticated user."""
+    service = NotificationService(db)
+    count = await service.get_unread_count(user_id)
+
+    return UnreadCountSchema(count=count)
+
+
+@router.post("/mark-all-read")
+async def mark_all_read(
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Query("user-042", alias="X-User-ID"),
+) -> dict:
+    """Mark all notifications as read for the authenticated user."""
+    service = NotificationService(db)
+    count = await service.mark_all_read(user_id)
+
+    return {"count": count}
 
 
 @router.get("/{notification_id}", response_model=NotificationDetailSchema)
@@ -98,30 +122,6 @@ async def mark_as_unread(
         raise HTTPException(status_code=404, detail="Notification not found")
 
     return NotificationDetailSchema.model_validate(notification)
-
-
-@router.post("/mark-all-read")
-async def mark_all_read(
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Query("user-042", alias="X-User-ID"),
-) -> dict:
-    """Mark all notifications as read for the authenticated user."""
-    service = NotificationService(db)
-    count = await service.mark_all_read(user_id)
-
-    return {"count": count}
-
-
-@router.get("/unread-count", response_model=UnreadCountSchema)
-async def get_unread_count(
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Query("user-042", alias="X-User-ID"),
-) -> UnreadCountSchema:
-    """Get unread notification count for the authenticated user."""
-    service = NotificationService(db)
-    count = await service.get_unread_count(user_id)
-
-    return UnreadCountSchema(count=count)
 
 
 @router.delete("/{notification_id}")

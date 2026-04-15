@@ -39,7 +39,7 @@ FastAPI service for managing notifications. Consumes notifications from Kafka, p
 
 ## Kafka Usage & Configuration
 
-Kafka is used for event streaming. By default, the service expects Kafka at `kafka:9092` (the service name in Docker Compose). If running outside Docker, use `localhost:9092`.
+Kafka is used for event streaming. By default, the service expects Kafka at `kafka:9092` (the service name in Docker Compose). If running outside Docker, use `localhost:29092`.
 
 Override the broker address in your `.env` or environment variables:
 
@@ -58,7 +58,7 @@ docker-compose up -d
 ```
 
 This starts:
-- Kafka + Zookeeper
+- Kafka (KRaft mode, no Zookeeper)
 - PostgreSQL (host port 5433)
 - Redis
 - Notification Service (on port 8001 for local dev)
@@ -69,13 +69,9 @@ This starts:
 pip install -e ".[dev]"
 ```
 
-### 3. Run Database Migrations
+### 3. Start the Service
 
-```bash
-alembic upgrade head
-```
-
-### 4. Start the Service
+**Database migrations run automatically on app startup.** No manual migration step required!
 
 **Local Development (with port override to avoid conflict with backend on 8000):**
 ```bash
@@ -90,6 +86,36 @@ uvicorn app.main:app --reload
 The service will be available at the configured port (default: `http://localhost:8000` for production, `http://localhost:8001` for local dev).
 
 **Note:** In local development, the notification service uses port **8001** to avoid conflicts with the backend service on port **8000**. In production, each service runs in separate containers and can both use port **8000** on their respective hosts.
+
+### Database Migrations
+
+#### Automatic Initialization (Recommended)
+
+Database migrations run **automatically on application startup**. The app executes `alembic upgrade head` during the startup phase, ensuring all tables are created/updated before processing requests.
+
+#### Manual Migration Commands
+
+If you need to run migrations manually:
+
+```bash
+# Upgrade to the latest migration
+alembic upgrade head
+
+# Create a new migration (after changing models)
+alembic revision --autogenerate -m "Description of changes"
+
+# Downgrade to previous migration
+alembic downgrade -1
+```
+
+#### Migration Files
+
+Migration files are stored in `app/db/migrations/versions/`. Each migration includes:
+- **upgrade()**: Creates/modifies tables, indexes, and constraints
+- **downgrade()**: Reverts changes from upgrade()
+
+Current migrations:
+- `001_initial_schema.py`: Creates notifications, notification_key_details, and notification_attachments tables with indexes
 
 ## API Documentation
 
