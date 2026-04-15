@@ -405,6 +405,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       model?: string;
     } | null
   )?.model;
+  const initialAskMode = (
+    location.state as {
+      askMode?: boolean | null;
+    } | null
+  )?.askMode;
   const isReadOnly = (
     location.state as {
       isReadOnly?: boolean;
@@ -535,7 +540,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const historyAgentValue =
     typeof session?.metadata?.historyAgentValue === "string"
       ? session.metadata.historyAgentValue
-      : undefined;
+      : initialAskMode === true
+        ? "Ask"
+        : initialAskMode === false
+          ? "Agent"
+          : undefined;
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
