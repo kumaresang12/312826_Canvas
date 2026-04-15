@@ -87,7 +87,9 @@ $-mcp-letter-spacing-body: -0.14px;
   padding: var(--spacing-sm) var(--spacing-lg);
   border-radius: var(--radius-md);
   text-align: center;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 
   &:hover {
     border-color: var(--color-primary);
@@ -155,12 +157,13 @@ $-mcp-letter-spacing-body: -0.14px;
   &:focus {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--color-primary) 20%, transparent);
   }
 
   &::placeholder {
     font-family: var(--font-family-primary);
-    font-size:var(--font-size-chat-regular);
+    font-size: var(--font-size-chat-regular);
     font-weight: var(--font-weight-body-md);
     line-height: var(--font-line-height-body-md-chat);
     letter-spacing: $-mcp-letter-spacing-body;
@@ -193,12 +196,11 @@ $-mcp-letter-spacing-body: -0.14px;
   gap: var(--spacing-10);
   cursor: pointer;
   user-select: none;
-  
 }
 
 .mcp-field__option-text {
   font-family: var(--font-family-primary);
-  font-size:var(--font-size-chat-regular);
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-sm);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -263,7 +265,8 @@ $-mcp-letter-spacing-body: -0.14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 60%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-border-default) 60%, transparent);
   border-radius: 16px;
   background: var(--color-bg-white, #fff);
   padding: 20px;
@@ -280,20 +283,23 @@ $-mcp-letter-spacing-body: -0.14px;
 
   &:hover {
     border-color: color-mix(in srgb, var(--color-border-default) 90%, #000);
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+    box-shadow: 0 2px 10px
+      color-mix(in srgb, var(--color-text-primary) 6%, transparent);
     transform: translateY(-1px);
   }
 
   &:focus-visible {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--color-primary) 20%, transparent);
   }
 }
 
 .mcp-card--selected {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 16%, transparent);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--color-primary) 16%, transparent);
 }
 
 // Image
@@ -360,7 +366,8 @@ $-mcp-letter-spacing-body: -0.14px;
   align-items: center;
   padding: 3px 12px;
   border-radius: 9999px;
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 70%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-border-default) 70%, transparent);
   background: var(--color-bg-default, #f9fafb);
   font-family: var(--font-family-primary);
   font-size: 12px;
@@ -381,7 +388,8 @@ $-mcp-letter-spacing-body: -0.14px;
 .mcp-card__action-btn {
   flex: 1;
   padding: 10px 20px;
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 80%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-border-default) 80%, transparent);
   border-radius: 12px;
   background: transparent;
   font-family: var(--font-family-primary);
@@ -429,7 +437,8 @@ $-mcp-letter-spacing-body: -0.14px;
 
 // Accordion panel (read-only, shown after Continue / IH response)
 .mcp-cba__accordion {
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 60%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-border-default) 60%, transparent);
   border-radius: 12px;
   background: var(--color-bg-white, #fff);
   overflow: hidden;
@@ -447,7 +456,11 @@ $-mcp-letter-spacing-body: -0.14px;
   transition: background 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--color-border-default) 15%, transparent);
+    background: color-mix(
+      in srgb,
+      var(--color-border-default) 15%,
+      transparent
+    );
   }
 
   &--static {
@@ -524,6 +537,163 @@ $-mcp-letter-spacing-body: -0.14px;
 }
 
 // ---------------------------------------------------------------------------
+// Generic tabbed table (McpTab)
+// ---------------------------------------------------------------------------
+$-tab-border: 1px solid var(--color-border-default, #e4e7ec);
+
+.mcp-tab {
+  width: 100%;
+  border: $-tab-border;
+  border-radius: 12px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-bg-muted, #f9fafb) 72%, #fff 28%) 0%,
+      #fff 88px
+    ),
+    var(--color-bg-white, #fff);
+  overflow: hidden;
+}
+
+.mcp-tab--empty {
+  padding: 20px;
+  font-family: var(--font-family-primary);
+  font-size: 14px;
+  color: var(--color-text-secondary, #667085);
+}
+
+.mcp-tab__list {
+  display: flex;
+  gap: 10px;
+  padding: 16px;
+  border-bottom: $-tab-border;
+  background: transparent;
+  overflow-x: auto;
+}
+
+.mcp-tab__trigger {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--color-bg-default, #fff) 70%,
+    transparent
+  );
+  color: var(--color-text-secondary, #667085);
+  font-family: var(--font-family-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    border-color: color-mix(
+      in srgb,
+      var(--color-primary, #2563eb) 24%,
+      var(--color-border-default, #e4e7ec)
+    );
+    color: var(--color-text-primary, #101828);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary, #2563eb);
+    outline-offset: 2px;
+  }
+}
+
+.mcp-tab__trigger--active {
+  background: color-mix(in srgb, var(--color-primary, #2563eb) 14%, #fff);
+  border-color: color-mix(
+    in srgb,
+    var(--color-primary, #2563eb) 30%,
+    transparent
+  );
+  color: var(--color-primary, #2563eb);
+}
+
+.mcp-tab__panel {
+  padding: 0;
+}
+
+.mcp-tab__scroll {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.mcp-tab__grid {
+  display: grid;
+  min-width: 100%;
+}
+
+.mcp-tab__header {
+  display: contents;
+
+  > .mcp-tab__th {
+    background: color-mix(in srgb, var(--color-bg-muted, #f9fafb) 80%, #fff);
+  }
+}
+
+.mcp-tab__row {
+  display: contents;
+
+  &:last-child > .mcp-tab__td {
+    border-bottom: none;
+  }
+}
+
+.mcp-tab__th,
+.mcp-tab__td {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-right: $-tab-border;
+  border-bottom: $-tab-border;
+  font-family: var(--font-family-primary);
+  text-align: left;
+
+  &:last-child {
+    border-right: none;
+  }
+}
+
+.mcp-tab__th {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #667085);
+}
+
+.mcp-tab__td {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-text-primary, #101828);
+  background: color-mix(
+    in srgb,
+    var(--color-bg-white, #fff) 88%,
+    var(--color-bg-muted, #f9fafb)
+  );
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mcp-tab__empty-state {
+  grid-column: 1 / -1;
+  padding: 24px 16px;
+  font-family: var(--font-family-primary);
+  font-size: 14px;
+  color: var(--color-text-secondary, #667085);
+}
+
+// ---------------------------------------------------------------------------
 // Metrics Table (McpMetricsTable – Value Driver Metrics input form)
 // Uses a single grid on __scroll so header & body columns share one track.
 // ---------------------------------------------------------------------------
@@ -534,7 +704,7 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   width: 100%;
   border: $-mt-border;
   border-radius: 10px;
-  overflow: hidden;           // clip rounded corners
+  overflow: hidden; // clip rounded corners
   background: var(--color-bg-white, #fff);
   font-family: var(--font-family-primary);
 }
@@ -814,7 +984,7 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
 // Track – override shadcn defaults so items sit side-by-side with a gap
 .mcp-carousel__track {
   display: flex;
-  margin-left: -12px;     // compensate left-padding on first slide
+  margin-left: -12px; // compensate left-padding on first slide
 }
 
 // Each slide: explicit flex-basis so embla treats them as separate snaps
@@ -822,7 +992,7 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   min-width: 0;
   flex-shrink: 0;
   flex-grow: 0;
-  flex-basis: 85%;        // mobile: one card nearly fills viewport
+  flex-basis: 85%; // mobile: one card nearly fills viewport
   padding-left: 12px;
 
   @media (min-width: 640px) {
@@ -842,7 +1012,8 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   width: 28px;
   height: 28px;
   border-radius: 9999px;
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 70%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-border-default) 70%, transparent);
   background: var(--color-bg-white, #fff);
   color: var(--color-text-primary);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
@@ -871,7 +1042,8 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-border-default) 60%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-border-default) 60%, transparent);
   border-radius: 16px;
   background: var(--color-bg-white, #fff);
   padding: 18px;
@@ -944,7 +1116,9 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   background: var(--color-border-default, #d0d5dd);
   cursor: pointer;
   padding: 0;
-  transition: background 0.2s ease, width 0.2s ease;
+  transition:
+    background 0.2s ease,
+    width 0.2s ease;
 
   &:hover {
     background: var(--color-text-secondary, #667085);
@@ -956,22 +1130,27 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   background: var(--color-brand-teal, var(--color-primary));
 }
 
-
 // ---------------------------------------------------------------------------
 // Dashboard MCP component
 // ---------------------------------------------------------------------------
 
-$-db-accent:      var(--color-primary, #6941c6);
-$-db-accent-tint: color-mix(in srgb, var(--color-primary, #6941c6) 10%, transparent);
+$-db-accent: var(--color-primary, #6941c6);
+$-db-accent-tint: color-mix(
+  in srgb,
+  var(--color-primary, #6941c6) 10%,
+  transparent
+);
 $-db-accent-text: var(--color-primary, #6941c6);
-$-db-text-primary:   var(--color-text-primary, #1c1c2e);
+$-db-text-primary: var(--color-text-primary, #1c1c2e);
 $-db-text-secondary: var(--color-text-secondary, #6b7280);
-$-db-border:      var(--color-border-default, #e5e7eb);
-$-db-bg:          var(--color-bg-default, #ffffff);
-$-db-bg-subtle:   var(--color-bg-subtle, #f9fafb);
-$-db-radius:      var(--radius-md, 8px);
-$-db-radius-lg:   var(--radius-lg, 12px);
-$-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
+$-db-border: var(--color-border-default, #e5e7eb);
+$-db-bg: var(--color-bg-default, #ffffff);
+$-db-bg-subtle: var(--color-bg-subtle, #f9fafb);
+$-db-radius: var(--radius-md, 8px);
+$-db-radius-lg: var(--radius-lg, 12px);
+$-db-shadow:
+  0 1px 4px rgba(0, 0, 0, 0.07),
+  0 0 0 1px $-db-border;
 
 // ─── Root container ────────────────────────────────────────────────────────
 .mcp-dashboard {
@@ -1007,7 +1186,6 @@ $-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
 
 // ─── Action bar ────────────────────────────────────────────────────────────
 
-
 .mcp-dashboard__btn {
   font-family: var(--font-family-primary);
   font-size: 0.8125rem;
@@ -1017,7 +1195,10 @@ $-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
   cursor: pointer;
   line-height: 1.4;
   white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
     box-shadow 0.15s ease;
 
   &:focus-visible {
@@ -1048,6 +1229,58 @@ $-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
   }
 }
 
+// ─── Filter bar ────────────────────────────────────────────────────────────
+.mcp-dashboard__filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-dashboard__filter-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: $-db-text-secondary;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.mcp-dashboard__filter-pill {
+  font-family: var(--font-family-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 5px 16px;
+  border-radius: 999px;
+  border: 1px solid $-db-border;
+  background: $-db-bg;
+  color: $-db-text-secondary;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+
+  &:hover {
+    border-color: $-db-accent;
+    color: $-db-accent-text;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $-db-accent;
+    outline-offset: 2px;
+  }
+}
+
+// Active pill: light tinted background + primary text (NOT solid fill)
+.mcp-dashboard__filter-pill--active {
+  background: $-db-accent-tint;
+  color: $-db-accent-text;
+  border-color: $-db-accent;
+  font-weight: 600;
+
+  &:hover {
+    filter: brightness(0.96);
+  }
+}
 
 // ─── Two-column body: 2fr (main) | 1fr (summary) ── ────────────────────────
 .mcp-dashboard__body {

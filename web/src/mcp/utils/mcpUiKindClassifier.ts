@@ -11,24 +11,24 @@
  *   valueDriversFlow — data-rich, visualization-heavy, need more screen real estate
  */
 
-export type McpRenderTarget = 'chat' | 'canvas';
+export type McpRenderTarget = "chat" | "canvas";
 
 /**
  * uiKind values that should render inside the chat panel.
  * These are small, interactive or conversational components.
  */
 const CHAT_UI_KINDS = new Set<string>([
-  'button',
-  'inputForm',
-  'text',
-  'multiselect',
-  'dropdown',
-  'checkbox',
-  'checkboxAccordion',
-  'card',
-  'form',
-  'select',
-  'radio',
+  "button",
+  "inputForm",
+  "text",
+  "multiselect",
+  "dropdown",
+  "checkbox",
+  "checkboxAccordion",
+  "card",
+  "form",
+  "select",
+  "radio",
 ]);
 
 /**
@@ -66,15 +66,15 @@ const CANVAS_UI_KINDS = new Set<string>([
  * @returns 'chat' | 'canvas'
  */
 export function classifyMcpUiKind(uiKind: string | undefined): McpRenderTarget {
-  if (!uiKind) return 'chat';
-  if (CANVAS_UI_KINDS.has(uiKind)) return 'canvas';
+  if (!uiKind) return "chat";
+  if (CANVAS_UI_KINDS.has(uiKind)) return "canvas";
   // Explicit chat list checked second so new canvas additions take priority
-  if (CHAT_UI_KINDS.has(uiKind)) return 'chat';
+  if (CHAT_UI_KINDS.has(uiKind)) return "chat";
   // Unknown kinds default to chat (fail-safe: always visible rather than silently hidden)
-  return 'chat';
+  return "chat";
 }
 
 /** Returns true when the given uiKind should be rendered in the canvas area, not chat. */
 export function isCanvasUiKind(uiKind: string | undefined): boolean {
-  return classifyMcpUiKind(uiKind) === 'canvas';
+  return classifyMcpUiKind(uiKind) === "canvas";
 }

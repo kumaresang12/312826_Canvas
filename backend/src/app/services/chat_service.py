@@ -2038,30 +2038,24 @@ async def stream_and_log_chat_completion(
 
                                 try:
                                     _rn_lower = str(resolved_event_name or "").strip().lower()
-                                    if _rn_lower in {"journey_run_started", "agent_activity"} and isinstance(event_data, dict):
+                                    if _rn_lower == "agent_activity" and isinstance(event_data, dict):
                                         _wf_id = (
                                             event_data.get("workflow_id")
                                             or (event_data.get("metadata") or {}).get("workflow_id")
                                             or (event_data.get("data") or {}).get("workflow_id")
                                         )
                                         if _wf_id:
-                                            # journey_run_started carries the real Temporal execution ID
-                                            # (e.g. "journey-ihtenant1-exec-XXXX"). agent_activity fires
-                                            # first with the planning/session ID (e.g. "wf-XXXX") which
-                                            # Temporal does NOT recognise as a workflow handle. Always
-                                            # override with journey_run_started; only use agent_activity
-                                            # as a fallback when nothing has been set yet.
-                                            is_journey_run = _rn_lower == "journey_run_started"
-                                            if is_journey_run or not _stream_state.get("execution_workflow_id"):
-                                                _stream_state["execution_workflow_id"] = str(_wf_id)
-                                                logger.info(
-                                                    "[HITL] Captured execution_workflow_id=%s from %s event",
-                                                    _wf_id, _rn_lower,
-                                                )
-                                                try:
-                                                    hitl_service.attach_workflow_id_to_pending(str(_wf_id))
-                                                except Exception:
-                                                    logger.debug("Failed to attach workflow_id to pending HITL requests", exc_info=True)
+                                            # agent_activity carries the journey_id (e.g. "j-xxxx") which
+                                            # is the correct ID for /v1/journeys/{id}/input on IH.
+                                            _stream_state["execution_workflow_id"] = str(_wf_id)
+                                            logger.info(
+                                                "[HITL] Captured execution_workflow_id=%s from %s event",
+                                                _wf_id, _rn_lower,
+                                            )
+                                            try:
+                                                hitl_service.attach_workflow_id_to_pending(str(_wf_id))
+                                            except Exception:
+                                                logger.debug("Failed to attach workflow_id to pending HITL requests", exc_info=True)
                                 except Exception:
                                     logger.debug("Failed to capture execution_workflow_id from event", exc_info=True)
 

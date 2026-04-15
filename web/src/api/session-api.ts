@@ -3865,3 +3865,45 @@ export function useGetAuditLog() {
     [user],
   );
 }
+
+export interface HitlResponsePayload {
+  workflow_id?: string;
+  request_id?: string;
+  step_id?: string;
+  tool_name?: string;
+  scenario?: string;
+  /** The selected / confirmed value forwarded to Integration Hub (e.g. JSON-stringified workbenchUId). */
+  payload?: unknown;
+  [key: string]: unknown;
+}
+
+/**
+ * POST /v1/hitl/response
+ *
+ * Sends the user's HITL response to the BFF which forwards it to Integration Hub.
+ * Throws on non-2xx responses.
+ */
+export async function postHitlResponse(body: HitlResponsePayload): Promise<void> {
+  const token = getAccessToken();
+  if (!token) throw new Error('Not authenticated');
+
+  const res = await fetch(`${API_BASE_URL}/v1/hitl/response`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    let errorMessage = `HITL response failed: HTTP ${res.status}`;
+    try {
+      const err = await res.json() as { detail?: string; message?: string };
+      errorMessage = err.detail ?? err.message ?? errorMessage;
+    } catch {
+      errorMessage = res.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+}

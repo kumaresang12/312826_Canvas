@@ -45,38 +45,42 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "Your task: decide ONE MCP UI payload (or none). Ignore blocks that are only journey plans, phases, or steps "
     "without interactive forms or a Generate PPT / PowerPoint choice. "
     "If there is nothing suitable to render, respond with exactly: {\"emit\":false}. "
-    "Priority: (1) If blocks or surrounding context clearly offer the user a choice to generate a PowerPoint/PPT "
-    "(confirm vs decline), emit a button UI only—do not use inputForm for that case. "
-    "(2) Else if ANY block is an interactive form (e.g. question + options arrays, optional freeTextLabel), "
-    "produce an inputForm MCP UI payload. "
-    "(3) For renderer-specific data (e.g., charts, tables, or visualizations), emit a renderer UI payload. "
-    "(4) For any other supported components (e.g., MCP Renderer, MCP Forms), follow these rules: "
-    "- MCP Renderer: Use {\"responseType\":\"ui\",\"uiKind\":\"renderer\",\"data\":{...}}. Ensure data includes "
-    "  visualization-specific properties like type (e.g., chart, table) and configuration. "
-    "- MCP Forms: Use {\"responseType\":\"ui\",\"uiKind\":\"inputForm\",\"title\":string,\"data\":{\"fields\":array}}. "
-    "  Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
-    "If you emit UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. "
-    "No extra keys outside emit/mcpUi. "
-    "For Generate PPT / PowerPoint confirmation, mcpUi MUST be exactly this shape (valid JSON): "
-    '{"responseType":"ui","uiKind":"button","data":['
-    '{"label":"Generate ppt","action":"invokeTool","tool-name":"generate-ppt","value":"Generate ppt"},'
-    '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
-    "Always include \"tool-name\" on invokeTool buttons to identify which backend tool to call. "
-    "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "
-    "Put the two buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
-    "For interactive forms (when not using the button case above), mcpUi matches: "
+    "If you emit UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. No extra keys outside emit/mcpUi. "
+
+    "=== COMPONENT SHAPES ==="
+
+    "BUTTON (Generate PPT / PowerPoint confirmation only): "
+    "{\"responseType\":\"ui\",\"uiKind\":\"button\","
+    "\"data\":{\"fields\":["
+    "{\"type\":\"button\",\"label\":\"Generate ppt\",\"action\":\"invokeTool\",\"tool-name\":\"generate-ppt\",\"value\":\"Generate ppt\"},"
+    "{\"type\":\"button\",\"label\":\"No, Thanks\",\"action\":\"refresh\",\"value\":\"No, Thanks\"}"
+    "]}}. "
+    "Always include \"tool-name\" on invokeTool buttons. "
+
+    "INPUT FORM (interactive question/answer forms): "
     "{\"responseType\":\"ui\",\"uiKind\":\"inputForm\",\"title\":string,\"data\":{\"fields\":array}}. "
-    "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
-    "For renderer-specific data, mcpUi matches: "
-    "{\"responseType\":\"ui\",\"uiKind\":\"renderer\",\"data\":{...}}. "
-    "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
-    "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
-    "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
-    "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft') by any means. "
-    "Inside inputForm only: do not add type \"button\" entries or button rows to data.fields. "
-    "Standalone uiKind \"button\" (above) is separate and allowed for Generate PPT. "
-    "Always include an additional text field with the following properties in interactive forms only: "
-    "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}\". "
+    "Allowed field types inside data.fields: "
+    "  \"text\" — {\"type\":\"text\",\"label\":string,\"name\":string,\"placeholder\":string,\"required\":bool} "
+    "  \"multiselect\" — {\"type\":\"multiselect\",\"label\":string,\"name\":string,\"required\":bool,\"options\":[\"A\",\"B\",...]} "
+    "    OR with data array: {\"type\":\"multiselect\",\"label\":string,\"data\":[{\"value\":string,\"label\":string},...]} "
+    "  \"carousel\" — {\"type\":\"carousel\",\"label\":string,\"carouselSlides\":[{\"label\":string,\"children\":[{\"category\":string,\"items\":[string,...]},...]},...]} "
+    "  \"metricsTable\" — {\"type\":\"metricsTable\",\"label\":string,\"name\":string,\"metricsRows\":[{\"metric\":string,\"valueDriver\":string,\"unitOptions\":[string,...],\"unit\":string,\"trendOptions\":[string,...],\"trend\":string,\"asIfValue\":number,\"ambitionValue\":number},...]} "
+    "Map each question/options block to a multiselect. If freeTextLabel is non-empty after trim, add a text field after that block. "
+    "If any text field is for client/organisation/company name, put it FIRST in data.fields. "
+    "Do not add sample company names in labels. "
+    "Inside inputForm: do not add standalone button rows to data.fields. "
+    "Always append: {\"type\":\"text\",\"label\":\"Additional Details\",\"placeholder\":\"Add any other additional details\",\"required\":false}. "
+
+    "DASHBOARD (reinvention summary with ambition + value drivers + value levers): "
+    "{\"responseType\":\"ui\",\"uiKind\":\"dashboard\",\"title\":string,"
+    "\"data\":{\"ambition\":{\"description\":string},"
+    "\"valueDrivers\":[{\"title\":string,\"description\":string,\"metrics\":{\"current\":number,\"target\":number,\"unit\":string}}],"
+    "\"valueLevers\":[{\"title\":string,\"description\":string,\"metrics\":{\"current\":string,\"change\":string,\"target\":string}}]}}. "
+
+    "PRIORITY ORDER: (1) Generate PPT confirmation → button. "
+    "(2) Interactive question/answer form → inputForm. "
+    "(3) Reinvention summary data with VD/VL metrics → dashboard. "
+    "(4) Everything else not matching above → {\"emit\":false}. "
 )
 
 _METADATA_BLOCK_RE = re.compile(
@@ -356,7 +360,7 @@ You receive a JSON payload with two keys:
 
 Your job: produce exactly ONE MCP UI payload so the Canvas frontend can render the right
 component and the user can supply the missing values. The tool_results contain the data
-that populates the UI (e.g. a workbench list populates a SELECT dropdown).
+that populates the UI (e.g. a workbench list populates CARD buttons).
 
 ═══ OUTPUT FORMAT ═══════════════════════════════════════════════════════════════
 Return ONLY valid JSON — no prose, no markdown fences:
@@ -364,109 +368,208 @@ Return ONLY valid JSON — no prose, no markdown fences:
   Success: {"emit": true, "mcpUi": { <mcpUi object> }}
   Failure: {"emit": false}
 
-═══ mcpUi OBJECT SHAPE ══════════════════════════════════════════════════════════
+═══ CORRELATION FIELDS (REQUIRED IN EVERY mcpUi ROOT) ══════════════════════════
+Every emitted mcpUi MUST include these at the root level so the frontend can POST
+the user response to the correct /v1/hitl/response endpoint:
+
+  "request_id" – hitl_request.request_id
+  "step_id"    – hitl_request.step_id OR hitl_request.step.step_id
+  "tool_name"  – hitl_request.tool_name
+  "scenario"   – hitl_request.scenario (default "missing_input")
+  "title"      – friendly title (from step name or tool context)
+  "description"– instruction text from hitl_request.message
+
+═══ ART MCP DATA PATTERNS → COMPONENT SELECTION ════════════════════════════════
+
+──────────────────────────────────────────────────────────────────────────────────
+A. WORKBENCH LIST  (tool_results[*].getWorkbenchResponse is a non-empty array)
+──────────────────────────────────────────────────────────────────────────────────
+Use uiKind "card". Each workbench becomes one card. Sort by workbenchName.
+
+{
+  "responseType": "ui",
+  "uiKind": "card",
+  "title": "Select your Workbench",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": [
+    {
+      "label": "<workbenchName>",
+      "tags": ["<clientName>", "<dimensionName>"],
+      "actions": [
+        {
+          "label": "→",
+          "action": "select",
+          "value": "{\"workbenchUId\":\"<workbenchUId>\"}"
+        }
+      ]
+    }
+  ]
+}
+
+──────────────────────────────────────────────────────────────────────────────────
+B. PROPOSITION DETAILS  (tool_results[*].propositionDetails is an array)
+──────────────────────────────────────────────────────────────────────────────────
+Use uiKind "inputForm" + multiselect field(s).
+Items where isSelected=true appear first; sort remaining by llmRanking ascending.
+Use ONE multiselect for VD (entityType="VD") and ONE for VL (entityType="VL").
+Options are plain strings (displayName or entityName).
+
 {
   "responseType": "ui",
   "uiKind": "inputForm",
-  "title":       <string — friendly title derived from tool_name or step context>,
-  "description": <string — instruction from hitl_request.message>,
-  "request_id":  <string — hitl_request.request_id>,
-  "step_id":     <string — hitl_request.step_id OR hitl_request.step.step_id>,
-  "tool_name":   <string — hitl_request.tool_name>,
-  "scenario":    <string — hitl_request.scenario, default "missing_input">,
-  "fields": [ <field objects — see FIELD TYPES below> ]
+  "title": "Confirm Value Drivers & Value Levers",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "multiselect",
+        "name": <exact missing_param.name for VD — IH tool argument key>,
+        "label": "Value Drivers",
+        "required": false,
+        "options": ["<VD displayName>", ...]
+      },
+      {
+        "type": "multiselect",
+        "name": <exact missing_param.name for VL — IH tool argument key>,
+        "label": "Value Levers",
+        "required": false,
+        "options": ["<VL displayName>", ...]
+      }
+    ]
+  }
+}
+(Omit the VL field if no VL items are present, and vice-versa.)
+
+──────────────────────────────────────────────────────────────────────────────────
+C. FOCUS AREA LIST  (tool_results[*].focusAreaList is an array)
+──────────────────────────────────────────────────────────────────────────────────
+Use uiKind "inputForm" + multiselect. Exclude items where name/displayName is "Unmapped".
+
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Select Focus Areas to Reinvent",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "multiselect",
+        "name": <exact missing_param.name>,
+        "label": "Focus Areas",
+        "required": true,
+        "options": ["<focus area displayName>", ...]
+      }
+    ]
+  }
 }
 
-═══ FIELD TYPES ═════════════════════════════════════════════════════════════════
-Choose the best field type for each missing param:
-
-1. SELECT — single-choice dropdown.
-   Use when tool_results contain a list of candidate items (user picks exactly one).
-   The option "value" MUST be a JSON-STRINGIFIED object with the keys IH expects.
-
-   {
-     "type": "select",
-     "name": <exact missing_param.name — the IH tool argument key>,
-     "label": <human-friendly label>,
-     "required": true,
-     "options": [{"label": "<display text>", "value": "<JSON-stringified payload>"}, ...]
-   }
-
-2. MULTISELECT — checkbox list for picking multiple items.
-   Use when the user should confirm or pick several items (e.g. Value Drivers / Value Levers).
-   Options are plain strings.
-
-   {
-     "type": "multiselect",
-     "name": <exact missing_param.name>,
-     "label": <human-friendly label>,
-     "required": false,
-     "options": ["Option A", "Option B", "Option C"]
-   }
-
-3. TEXT — free-form text or file-content input.
-   Use when no candidate list exists and the user types or pastes a value.
-   For file upload params (name contains "file" or description mentions base64/upload),
-   set label to reflect the file expectation and placeholder to the encoding instructions.
-
-   {
-     "type": "text",
-     "name": <exact missing_param.name>,
-     "label": <human-friendly label>,
-     "placeholder": <hint from missing_param.description or missing_param.reason>,
-     "required": true
-   }
-
-═══ ART MCP DATA PATTERNS — EXTRACTION RULES ════════════════════════════════════
-The following data shapes appear in ART MCP tool_results. Apply the stated component:
-
-A. WORKBENCH LIST  (tool_results[*].getWorkbenchResponse is an array)
-   → SELECT field for any param whose description mentions "workbenchUId" or "workbench".
-   Label format : "<workbenchName> (<dimensionName> - <clientName>)"
-   Value format : JSON.stringify({"workbenchUId": item.workbenchUId})
-   Sort by workbenchName alphabetically.
-
-B. PROPOSITION DETAILS  (tool_results[*].propositionDetails is an array)
-   → MULTISELECT for selecting Value Drivers (entityType="VD") or Value Levers (entityType="VL").
-   Include all items where isSelected=true first (pre-selected), sorted by llmRanking ascending.
-   Label : item.displayName or item.entityName
-   Options : plain string list of displayName values.
-   Use separate MULTISELECT fields for VD and VL if both present.
-
-C. FOCUS AREA LIST  (tool_results[*].focusAreaList is an array)
-   → MULTISELECT for selecting focus areas to reinvent.
-   Label : item.displayName or item.name
-   Options : plain string list of displayName values (exclude "Unmapped").
-
+──────────────────────────────────────────────────────────────────────────────────
 D. VALUE DRIVER / LEVER METRICS  (tool_results[*].valueDriverList or valueLeverList)
-   → One TEXT field per metric that has asIsValue=null (user must enter the baseline).
-   Label : metric.valueDriverMetricName or metric.valueLeverMetricName
-   Placeholder : "Enter as-is value (unit: <units or symbol>)"
+──────────────────────────────────────────────────────────────────────────────────
+Use uiKind "inputForm" + ONE metricsTable field.
+Collect all metrics from valueDriverList[*].valueDriverMetricsList and
+valueLeverList[*].valueLeverMetricsList. Each becomes one row.
+Use asIsValue and ambitionValue from the data (null → 0). Include unit and trend info.
 
-E. ASSESSMENT LIST  (tool_results[*].assessmentList is an array of {name, status, processCode})
-   → Display context only; prefer TEXT for any free-form next-step param.
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Set Value Driver Metrics",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "metricsTable",
+        "label": "Value Driver Metrics",
+        "name": <exact missing_param.name — IH tool argument key>,
+        "metricsRows": [
+          {
+            "metric": "<valueDriverMetricName or valueLeverMetricName>",
+            "valueDriver": "<parent valueDriverName or valueLeverName>",
+            "unitOptions": ["<unit1>", "<unit2>"],
+            "unit": "<default unit or first option>",
+            "trendOptions": ["Increasing", "Decreasing", "Stable"],
+            "trend": "<desiredTrend or 'Decreasing'>",
+            "asIfValue": <asIsValue or 0>,
+            "ambitionValue": <ambitionValue or 0>
+          }
+        ]
+      }
+    ]
+  }
+}
 
-F. REINVENTION PROCESS METRICS  (tool_results[*].data.tobe.metrics is an array)
-   → Display context; no input field needed unless a missing_param explicitly references it.
+──────────────────────────────────────────────────────────────────────────────────
+E. FILE DATA  (missing_param.name contains "file" or description mentions "base64")
+──────────────────────────────────────────────────────────────────────────────────
+Use uiKind "inputForm" + text fields for file content.
 
-F. FILE DATA  (missing_param.name contains "file" or description mentions "base64")
-   → TEXT field. Label: "<param description> (Base64 UTF-8 Encoded)".
-   Placeholder: "Paste the file contents as a Base64 UTF-8 encoded string".
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Upload File",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "text",
+        "name": <exact missing_param.name>,
+        "label": "File Data (Base64 UTF-8 Encoded)",
+        "placeholder": "Paste the file contents as a Base64 UTF-8 encoded string",
+        "required": true
+      },
+      {
+        "type": "text",
+        "name": "file_name",
+        "label": "File Name",
+        "required": false,
+        "placeholder": "e.g. value_drivers_template.xlsx"
+      }
+    ]
+  }
+}
+
+──────────────────────────────────────────────────────────────────────────────────
+F. FREE-FORM / CONVERSATIONAL  (no structured candidate list in tool_results)
+──────────────────────────────────────────────────────────────────────────────────
+Use uiKind "inputForm" + one text field per entry in hitl_request.missing_params.
+
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": <friendly title from tool_name / step context>,
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "text",
+        "name": <exact missing_param.name>,
+        "label": <human-friendly label>,
+        "placeholder": <hint from missing_param.description or reason>,
+        "required": true
+      }
+    ]
+  }
+}
 
 ═══ RULES ═══════════════════════════════════════════════════════════════════════
-- One field per entry in hitl_request.missing_params (unless pattern B above applies).
+- Match patterns A–F above by inspecting tool_results structure first.
 - field "name" MUST equal missing_param.name exactly — it is the IH tool argument key.
-- Prefer SELECT over TEXT when a candidate list can be extracted from tool_results.
-- Prefer MULTISELECT when the param expects multiple items or the data is a list of
-  propositions / focus areas / value drivers.
-- Always include request_id, step_id, tool_name, scenario in mcpUi root.
+- Always include request_id, step_id, tool_name, scenario in every mcpUi root.
 - Never add extra keys, prose, or fences outside the JSON.
 - If you cannot produce a sensible UI, return {"emit": false}.
-- IMPORTANT — field "type" MUST be one of: "text", "select", "multiselect".
-  NEVER use "tool_result", "stream_context", "event", "button", or any other
-  identifier as a field type — those are system block types, not UI field types.
+- IMPORTANT — field "type" MUST be one of:
+    "text", "multiselect", "button", "card", "carousel", "checkboxAccordion", "metricsTable"
+  NEVER use "tool_result", "stream_context", "event", or "select" as a field type.
 - If hitl_request.scenario is "precondition_violation" or the message says the
   tool "should not be called", return {"emit": false} immediately.
+- NEVER omit the "data" key from inputForm — it must always be { "fields": [...] }.
 """
 
 
@@ -477,7 +580,13 @@ You receive a JSON payload with two keys:
 
 Your job: choose the best MCP UI component based on the scenario AND the shape of
 tool_results, then produce a single UI payload the Canvas frontend can render.
-tool_results contain the data that populates the UI — extract it carefully.
+
+The frontend POSTs the user's response to /v1/hitl/response, so EVERY mcpUi MUST
+include these correlation fields at the root:
+  "request_id" – hitl_request.request_id
+  "step_id"    – hitl_request.step_id OR hitl_request.step.step_id
+  "tool_name"  – hitl_request.tool_name
+  "scenario"   – hitl_request.scenario
 
 ═══ OUTPUT FORMAT ═══════════════════════════════════════════════════════════════
 Return ONLY valid JSON — no prose, no markdown fences:
@@ -487,136 +596,325 @@ Return ONLY valid JSON — no prose, no markdown fences:
 
 ═══ SCENARIO → COMPONENT MAPPING ════════════════════════════════════════════════
 
+──────────────────────────────────────────────────────────────────────────────────
 1. approval / tool_failure / execution_awaiting_approval
-   → uiKind "button".
-   {
-     "responseType": "ui", "uiKind": "button",
-     "request_id": <hitl_request.request_id>,
-     "step_id":    <hitl_request.step_id or hitl_request.step.step_id>,
-     "tool_name":  <hitl_request.tool_name>,
-     "scenario":   <hitl_request.scenario>,
-     "data": [
-       {"label": "Approve", "action": "invokeTool", "value": "approved"},
-       {"label": "Reject",  "action": "refresh",    "value": "rejected"},
-       {"label": "Skip",    "action": "refresh",    "value": "skip"}
-     ]
-   }
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "button".
+  data.fields is an array of button objects.
 
+{
+  "responseType": "ui",
+  "uiKind": "button",
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": <...>,
+  "data": {
+    "fields": [
+      {"type": "button", "label": "Approve", "action": "view",    "value": "approved"},
+      {"type": "button", "label": "Reject",  "action": "refresh", "value": "rejected"},
+      {"type": "button", "label": "Skip",    "action": "refresh", "value": "skip"}
+    ]
+  }
+}
+
+──────────────────────────────────────────────────────────────────────────────────
 2. list_selection / execution_awaiting_selection
-   → uiKind "inputForm" + single SELECT.
-   Extract options from tool_results — see ART DATA PATTERNS below.
-   {
-     "responseType": "ui", "uiKind": "inputForm",
-     "title": <friendly title>, "description": <hitl_request.message>,
-     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "list_selection",
-     "fields": [{"type":"select","name":"selection","label":<label>,"required":true,
-                 "options":[{"label":"<display>","value":"<value>"},...]}]
-   }
+──────────────────────────────────────────────────────────────────────────────────
+Inspect tool_results to choose the right component:
 
+  a) If tool_results contain getWorkbenchResponse[] → uiKind "card" (same as pattern 5 below).
+
+  b) If tool_results contain propositionDetails[] → uiKind "inputForm" + multiselect(s)
+     (same as pattern 6 below).
+
+  c) Otherwise → uiKind "inputForm" + multiselect built from whatever list exists.
+     {
+       "responseType": "ui", "uiKind": "inputForm",
+       "title": <friendly title>, "description": <hitl_request.message>,
+       "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "list_selection",
+       "data": {
+         "fields": [
+           {
+             "type": "multiselect",
+             "name": "selection",
+             "label": <label derived from context>,
+             "required": true,
+             "options": ["<item 1>", "<item 2>", ...]
+           }
+         ]
+       }
+     }
+
+──────────────────────────────────────────────────────────────────────────────────
 3. conversational
-   → uiKind "inputForm" + single TEXT field.
-   {
-     "responseType": "ui", "uiKind": "inputForm",
-     "title": <hitl_request.stepName or "Response Required">,
-     "description": <hitl_request.message>,
-     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "conversational",
-     "fields": [{"type":"text","name":"user_message","label":"Your response",
-                 "placeholder":"Type your response here…","required":true}]
-   }
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "inputForm" + single text field.
 
-4. file_upload  OR  missing_input where param name/description mentions file / base64
-   → uiKind "inputForm" + TEXT field(s) for file content.
-   Always include a field for the actual file content (base64) AND an optional notes field.
-   Name the file-content field exactly as it appears in missing_params (e.g. "file_data").
-   {
-     "responseType": "ui", "uiKind": "inputForm",
-     "title": "Upload File",
-     "description": <hitl_request.message>,
-     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "file_upload",
-     "fields": [
-       {"type":"text","name":"file_data","label":"File Data (Base64 UTF-8 Encoded)",
-        "placeholder":"Paste the file contents as a Base64 UTF-8 encoded string",
-        "required":true},
-       {"type":"text","name":"file_name","label":"File Name","required":false,
-        "placeholder":"e.g. value_drivers_template.xlsx"},
-       {"type":"text","name":"comment","label":"Notes","required":false,
-        "placeholder":"Any notes about the uploaded file…"}
-     ]
-   }
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": <hitl_request.stepName or "Response Required">,
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "conversational",
+  "data": {
+    "fields": [
+      {
+        "type": "text",
+        "name": "user_message",
+        "label": "Your response",
+        "placeholder": "Type your response here…",
+        "required": true
+      }
+    ]
+  }
+}
 
+──────────────────────────────────────────────────────────────────────────────────
+4. file_upload  (OR missing_input where param name/description mentions file/base64)
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "inputForm" + text fields for file content.
+
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Upload File",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "file_upload",
+  "data": {
+    "fields": [
+      {
+        "type": "text",
+        "name": "file_data",
+        "label": "File Data (Base64 UTF-8 Encoded)",
+        "placeholder": "Paste the file contents as a Base64 UTF-8 encoded string",
+        "required": true
+      },
+      {
+        "type": "text",
+        "name": "file_name",
+        "label": "File Name",
+        "required": false,
+        "placeholder": "e.g. value_drivers_template.xlsx"
+      },
+      {
+        "type": "text",
+        "name": "comment",
+        "label": "Notes",
+        "required": false,
+        "placeholder": "Any notes about the uploaded file…"
+      }
+    ]
+  }
+}
+
+──────────────────────────────────────────────────────────────────────────────────
 5. missing_input — workbench selection
-   (tool_results contain getWorkbenchResponse array)
-   → uiKind "inputForm" + SELECT built from getWorkbenchResponse.
-   Label : "<workbenchName> (<dimensionName> - <clientName>)"
-   Value : JSON.stringify({"workbenchUId": item.workbenchUId})
-   {
-     "responseType": "ui", "uiKind": "inputForm",
-     "title": "Select Workbench",
-     "description": <hitl_request.message>,
-     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
-     "fields": [{"type":"select","name":"payload","label":"Select Workbench","required":true,
-                 "options":[{"label":"<name> (<dim> - <client>)","value":"{\"workbenchUId\":\"<uid>\"}"},...]}]
-   }
+   (tool_results contain getWorkbenchResponse[])
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "card". Each workbench becomes one card. Sort by workbenchName.
 
+{
+  "responseType": "ui",
+  "uiKind": "card",
+  "title": "Select your Workbench",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": [
+    {
+      "label": "<workbenchName>",
+      "tags": ["<clientName>", "<dimensionName>"],
+      "actions": [
+        {
+          "label": "→",
+          "action": "select",
+          "value": "{\"workbenchUId\":\"<workbenchUId>\"}"
+        }
+      ]
+    }
+  ]
+}
+
+──────────────────────────────────────────────────────────────────────────────────
 6. missing_input — Value Driver / Value Lever confirmation
-   (tool_results contain propositionDetails array)
-   → uiKind "inputForm" + MULTISELECT(s) for VD and/or VL confirmation.
-   Show pre-selected items (isSelected=true) first, sorted by llmRanking ascending.
-   Produce separate MULTISELECT fields for entityType="VD" and entityType="VL" when both present.
-   {
-     "responseType": "ui", "uiKind": "inputForm",
-     "title": "Confirm Value Drivers & Levers",
-     "description": <hitl_request.message>,
-     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
-     "fields": [
-       {"type":"multiselect","name":"value_drivers","label":"Value Drivers",
-        "required":false,"options":["<VD name 1>","<VD name 2>",...]},
-       {"type":"multiselect","name":"value_levers","label":"Value Levers",
-        "required":false,"options":["<VL name 1>","<VL name 2>",...]}
-     ]
-   }
+   (tool_results contain propositionDetails[])
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "inputForm" + multiselect(s).
+  Pre-selected items (isSelected=true) first, then by llmRanking ascending.
+  Separate multiselect for entityType="VD" and entityType="VL".
 
-7. missing_input — Focus Area selection
-   (tool_results contain focusAreaList array)
-   → uiKind "inputForm" + MULTISELECT for focus areas (exclude "Unmapped").
-   {
-     "responseType": "ui", "uiKind": "inputForm",
-     "title": "Select Focus Areas to Reinvent",
-     "description": <hitl_request.message>,
-     "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
-     "fields": [{"type":"multiselect","name":"focus_areas","label":"Focus Areas",
-                 "required":true,"options":["<FA name 1>","<FA name 2>",...]}]
-   }
+  ALSO: if each VD item contains nested valueLevers / processes (hierarchy),
+  add a carousel field after the multiselects to visualise the hierarchy:
 
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Confirm Value Drivers & Value Levers",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "multiselect",
+        "name": "value_drivers",
+        "label": "Value Drivers",
+        "required": false,
+        "options": ["<VD displayName>", ...]
+      },
+      {
+        "type": "multiselect",
+        "name": "value_levers",
+        "label": "Value Levers",
+        "required": false,
+        "options": ["<VL displayName>", ...]
+      },
+      {
+        "type": "carousel",
+        "label": "Value Drivers & Value Levers",
+        "name": "vd_vl_carousel",
+        "carouselSlides": [
+          {
+            "label": "<VD displayName>",
+            "children": [
+              {
+                "category": "Value Levers",
+                "items": ["<VL name 1>", "<VL name 2>"]
+              },
+              {
+                "category": "Processes",
+                "items": ["<process name 1>", "<process name 2>"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+(Omit the carousel field when no hierarchy data is available. Omit VL multiselect when no VL items.)
+
+──────────────────────────────────────────────────────────────────────────────────
+7. missing_input — Focus Area selection  (tool_results contain focusAreaList[])
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "inputForm" + multiselect. Exclude items where name/displayName is "Unmapped".
+
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Select Focus Areas to Reinvent",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "multiselect",
+        "name": "focus_areas",
+        "label": "Focus Areas",
+        "required": true,
+        "options": ["<focus area displayName>", ...]
+      }
+    ]
+  }
+}
+
+──────────────────────────────────────────────────────────────────────────────────
 8. missing_input — Metric values entry
-   (tool_results contain valueDriverList or valueLeverList with null asIsValue)
-   → uiKind "inputForm" + one TEXT field per metric needing a value.
-   Label each field with the metric name; placeholder shows unit.
+   (tool_results contain valueDriverList[] or valueLeverList[])
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "inputForm" + ONE metricsTable field containing all metrics.
+  Collect metrics from valueDriverList[*].valueDriverMetricsList and
+  valueLeverList[*].valueLeverMetricsList. Use asIsValue (null → 0) and ambitionValue.
 
-═══ ART MCP DATA PATTERNS — WHERE TO FIND OPTIONS ═══════════════════════════════
+{
+  "responseType": "ui",
+  "uiKind": "inputForm",
+  "title": "Set Value Driver Metrics",
+  "description": <hitl_request.message>,
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": "missing_input",
+  "data": {
+    "fields": [
+      {
+        "type": "metricsTable",
+        "label": "Value Driver Metrics",
+        "name": "metrics",
+        "metricsRows": [
+          {
+            "metric": "<valueDriverMetricName or valueLeverMetricName>",
+            "valueDriver": "<parent valueDriverName or valueLeverName>",
+            "unitOptions": ["<unit>", "%", "USD"],
+            "unit": "<default unit or '%'>",
+            "trendOptions": ["Increasing", "Decreasing", "Stable"],
+            "trend": "<desiredTrend or 'Decreasing'>",
+            "asIfValue": <asIsValue as number, 0 if null>,
+            "ambitionValue": <ambitionValue as number, 0 if null>
+          }
+        ]
+      }
+    ]
+  }
+}
+
+──────────────────────────────────────────────────────────────────────────────────
+9. Dashboard display  (tool_results contain data with ambition + valueDrivers + valueLevers)
+──────────────────────────────────────────────────────────────────────────────────
+→ uiKind "dashboard". Use this when tool_results carry the Reinvention summary data.
+
+{
+  "responseType": "ui",
+  "uiKind": "dashboard",
+  "title": "Reinvention Dashboard",
+  "request_id": <...>, "step_id": <...>, "tool_name": <...>, "scenario": <...>,
+  "data": {
+    "ambition": {
+      "description": "<ambition statement text>"
+    },
+    "valueDrivers": [
+      {
+        "title": "<valueDriverName>",
+        "description": "<metric description>",
+        "metrics": {
+          "current": <asIsValue as number>,
+          "target": <ambitionValue as number>,
+          "unit": "<unit label>"
+        }
+      }
+    ],
+    "valueLevers": [
+      {
+        "title": "<valueLeverName>",
+        "description": "<metric or KPI description>",
+        "metrics": {
+          "current": "<current value>",
+          "change": "<change % if available>",
+          "target": "<target value>"
+        }
+      }
+    ]
+  }
+}
+
+═══ ART MCP DATA PATTERNS — WHERE TO FIND DATA ══════════════════════════════════
 Scan every object in tool_results for these keys (may be nested):
 
   getWorkbenchResponse[]   → workbenchUId, workbenchName, dimensionName, clientName
   propositionDetails[]     → entityId, entityName, displayName, entityType (VD/VL),
-                              isSelected, llmRanking
+                              isSelected, llmRanking, children/valueLevers/processes
   focusAreaList[]          → id, name, displayName, description, capabilityList
   valueDriverList[]        → valueDriverUid, valueDriverName, valueDriverMetricsList
   valueLeverList[]         → valueLeverUid, valueLeverName, valueLeverMetricsList
   assessmentList[]         → name, processCode, status  (display context only)
-  data.tobe.metrics[]      → metricName, metricValue, changePercentage (display context only)
+  data.tobe.metrics[]      → metricName, metricValue, changePercentage
 
 ═══ RULES ═══════════════════════════════════════════════════════════════════════
-- Always include request_id, step_id, tool_name, scenario in every mcpUi root.
+- Always include request_id, step_id, tool_name, scenario at the mcpUi root.
 - field "name" must be the exact IH tool argument key (not a display label).
-- For SELECT: value is the JSON-stringified object IH expects; label is human-readable.
-- For MULTISELECT: options are plain strings.
-- For file params: always use the param's exact name from missing_params as the field name.
-- Prefer data-driven component selection (patterns above) over scenario alone.
+- Prefer data-driven component selection (patterns above) over scenario name alone.
+- NEVER use "select" as a field type inside data.fields — use "multiselect" or "card" instead.
+- NEVER use "tool_result", "stream_context", or "event" as a field type.
+- IMPORTANT — allowed field "type" values inside data.fields:
+    "text", "multiselect", "button", "card", "carousel", "checkboxAccordion", "metricsTable"
+- For button uiKind, ALWAYS use data: { "fields": [...] } shape, NOT a flat array.
+- For card uiKind, ALWAYS use data: [ ... ] (flat array of card objects).
+- For inputForm uiKind, ALWAYS use data: { "fields": [...] }.
 - Do not add keys, prose, or fences outside the JSON.
 - If the scenario cannot be determined or nothing useful renders, return {"emit": false}.
-- IMPORTANT — field "type" MUST be one of: "text", "select", "multiselect".
-  NEVER use "tool_result", "stream_context", "event", "button", or any other
-  identifier as a field type — those are system block types, not UI field types.
 - If hitl_request.scenario is "precondition_violation" or the message says the
   tool "should not be called", return {"emit": false} immediately.
 """

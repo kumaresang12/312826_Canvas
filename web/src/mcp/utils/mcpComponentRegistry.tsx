@@ -11,13 +11,15 @@
  * The fallback component is rendered for any uiKind not listed here.
  */
 
-import type { ComponentType } from 'react';
-import React from 'react';
+import type { ComponentType } from "react";
+import React from "react";
 
-import DashboardRenderer from '../../chat/mcp/DashboardRenderer';
 import McpFocusArea from '../components/McpFocusArea';
-import type { MetricsRow } from '../components/McpMetricsTable';
-import { McpMetricsTable } from '../components/McpMetricsTable';
+import DashboardRenderer from "../../chat/mcp/DashboardRenderer";
+import { McpTab } from "../components/McpTab";
+import type { MetricsRow } from "../components/McpMetricsTable";
+import { McpMetricsTable } from "../components/McpMetricsTable";
+import { parseMcpMessageContent } from "../hooks/useMcpParser";
 
 // ---------------------------------------------------------------------------
 // Fallback component (rendered for unknown uiKinds)
@@ -33,27 +35,31 @@ interface FallbackCanvasProps {
  * FallbackCanvasComponent — shown for canvas uiKinds that have no dedicated renderer.
  * Renders the raw JSON payload so developers can see the data during development.
  */
-export const FallbackCanvasComponent: React.FC<FallbackCanvasProps> = ({ uiKind, data }) => (
+export const FallbackCanvasComponent: React.FC<FallbackCanvasProps> = ({
+  uiKind,
+  data,
+}) => (
   <div
     style={{
       padding: 24,
-      fontFamily: 'var(--font-mono, monospace)',
+      fontFamily: "var(--font-mono, monospace)",
       fontSize: 13,
-      color: 'var(--color-text-secondary)',
+      color: "var(--color-text-secondary)",
     }}
   >
     <p style={{ marginBottom: 8, fontWeight: 600 }}>
-      Canvas renderer for <code>&ldquo;{uiKind ?? 'unknown'}&rdquo;</code> is not yet registered.
+      Canvas renderer for <code>&ldquo;{uiKind ?? "unknown"}&rdquo;</code> is
+      not yet registered.
     </p>
     <pre
       style={{
-        background: 'var(--color-bg-subtle)',
+        background: "var(--color-bg-subtle)",
         padding: 12,
         borderRadius: 6,
-        overflow: 'auto',
+        overflow: "auto",
         maxHeight: 400,
-        whiteSpace: 'pre-wrap',
-        wordBreak: 'break-word',
+        whiteSpace: "pre-wrap",
+        wordBreak: "break-word",
       }}
     >
       {JSON.stringify(data, null, 2)}
@@ -84,11 +90,11 @@ const CanvasDashboardAdapter: React.FC<CanvasDashboardAdapterProps> = ({
   const content = React.useMemo(
     () => JSON.stringify({ uiKind, data }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(data), uiKind]
+    [JSON.stringify(data), uiKind],
   );
   return (
     <DashboardRenderer
-      response={{ type: 'MCP_UI', content }}
+      response={{ type: "MCP_UI", content }}
       onConfirmSubmit={onConfirmSubmit}
     />
   );
@@ -116,6 +122,55 @@ const CanvasTableAdapter: React.FC<CanvasTableAdapterProps> = ({ data }) => {
 };
 
 // ---------------------------------------------------------------------------
+// Wrapper: McpTab registry adapter
+// ---------------------------------------------------------------------------
+
+interface CanvasTabComponentAdapterProps {
+  uiKind: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: any;
+  onConfirmSubmit?: (responseText: string) => void | Promise<void>;
+}
+
+const CanvasTabComponentAdapter: React.FC<CanvasTabComponentAdapterProps> = ({
+  data,
+  onConfirmSubmit,
+}) => {
+  const tabComponent = React.useMemo(() => {
+    const parsed = parseMcpMessageContent(
+      JSON.stringify({ uiKind: "tabcomponent", data }),
+    );
+    return parsed?.tabComponent ?? null;
+  }, [data]);
+
+  const handleFormDataChange = React.useCallback(
+    (formData: Record<string, unknown>) => {
+      if (onConfirmSubmit && Object.keys(formData).length > 0) {
+        // Expose form data upstream so canvas can submit it if needed
+        void Promise.resolve(onConfirmSubmit(JSON.stringify(formData)));
+      }
+    },
+    [onConfirmSubmit],
+  );
+
+  if (!tabComponent) {
+    return (
+      <div
+        style={{
+          padding: 24,
+          color: "var(--color-text-secondary)",
+          fontSize: 14,
+        }}
+      >
+        No tab data available.
+      </div>
+    );
+  }
+
+  return <McpTab data={tabComponent} onFormDataChange={handleFormDataChange} />;
+};
+
+// ---------------------------------------------------------------------------
 // Registry map — uiKind → component
 //
 // Components must accept at minimum: { uiKind: string; data: any }
@@ -128,12 +183,10 @@ export const COMPONENT_REGISTRY: Record<string, ComponentType<any>> = {
   metricsTable: CanvasTableAdapter,
   table: CanvasTableAdapter,
   'focus-area': McpFocusArea,
+  tabcomponent: CanvasTabComponentAdapter,
   // Future kinds — just add entries here:
-  // chart: ChartComponent,
   // graph: GraphComponent,
-  // diagram: DiagramComponent,
   // carousel: CarouselCanvasAdapter,
-  // heatmap: HeatmapComponent,
 };
 
 // ---------------------------------------------------------------------------
@@ -157,6 +210,6 @@ export function resolveCanvasComponent(uiKind: string): ComponentType<any> {
 export function generateTabTitle(uiKind: string): string {
   // Split on camelCase boundaries, capitalise each word
   return uiKind
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/^./, (c) => c.toUpperCase());
 }

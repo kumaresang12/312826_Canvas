@@ -1,14 +1,19 @@
 import React, { useCallback, useRef, useState } from "react";
 
-import { API_BASE_URL } from '../../api/session-api';
-import { getAccessToken } from '../../auth/authUtils';
-import { usePostCustomMessage } from '../../contexts/CustomMessageContext';
-import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../../events/chatEvents';
-import { useMcpParser } from '../hooks/useMcpParser';
+import { API_BASE_URL, postHitlResponse } from "../../api/session-api";
+import { getAccessToken } from "../../auth/authUtils";
+import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
+import {
+  emitAssistantThinkingStart,
+  emitAssistantThinkingStop,
+} from "../../events/chatEvents";
+import { useMcpParser } from "../hooks/useMcpParser";
+import { useMcpValidator } from "../hooks/useMcpValidator";
 
-import DashboardRenderer from '../../chat/mcp/DashboardRenderer';
+import DashboardRenderer from "../../chat/mcp/DashboardRenderer";
 
-import { McpForm } from './McpForm';
+import { McpForm } from "./McpForm";
+import { McpTab } from "./McpTab";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
@@ -40,9 +45,9 @@ function tryParseMetricsRows(value: string): MetricsRowData[] | null {
     if (
       Array.isArray(parsed) &&
       parsed.length > 0 &&
-      typeof parsed[0] === 'object' &&
-      'metric' in parsed[0] &&
-      'valueDriver' in parsed[0]
+      typeof parsed[0] === "object" &&
+      "metric" in parsed[0] &&
+      "valueDriver" in parsed[0]
     ) {
       return parsed as MetricsRowData[];
     }
@@ -64,15 +69,15 @@ function tryParseMetricsRows(value: string): MetricsRowData[] | null {
  *     As-Is: 60  |  Ambition: 40
  */
 function formatMetricsForChat(rows: MetricsRowData[]): string {
-  const lines: string[] = ['Value Driver Metrics', '─'.repeat(30)];
+  const lines: string[] = ["Value Driver Metrics", "─".repeat(30)];
   rows.forEach((r) => {
     lines.push(`• ${r.valueDriver}`);
     lines.push(`  Metric: ${r.metric}`);
     lines.push(`  Unit: ${r.unit}  |  Trend: ${r.trend}`);
     lines.push(`  As-Is: ${r.asIs}  |  Ambition: ${r.ambition}`);
-    lines.push('');
+    lines.push("");
   });
-  return lines.join('\n').trimEnd();
+  return lines.join("\n").trimEnd();
 }
 
 /**
@@ -81,13 +86,15 @@ function formatMetricsForChat(rows: MetricsRowData[]): string {
  *  – arrays (multiselect) → "Label: a, b, c"
  *  – JSON metrics rows → readable table block
  */
-function serializeFormDataToResponse(formData: Record<string, unknown>): string {
+function serializeFormDataToResponse(
+  formData: Record<string, unknown>,
+): string {
   const lines: string[] = [];
   Object.entries(formData).forEach(([label, value]) => {
     if (value === undefined || value === null) return;
     if (Array.isArray(value) && value.length > 0) {
-      lines.push(`${label}: ${(value as string[]).join(', ')}`);
-    } else if (typeof value === 'string' && value.trim()) {
+      lines.push(`${label}: ${(value as string[]).join(", ")}`);
+    } else if (typeof value === "string" && value.trim()) {
       // Check whether the string is a JSON-encoded metrics table
       const metricsRows = tryParseMetricsRows(value);
       if (metricsRows) {
@@ -98,24 +105,6 @@ function serializeFormDataToResponse(formData: Record<string, unknown>): string 
     }
   });
   return lines.join("\n");
-}
-
-/**
- * Build the structured JSON payload to send to the stream API.
- * Regular fields are key/value, metrics-table fields are parsed back into objects.
- */
-function buildStructuredPayload(formData: Record<string, unknown>): Record<string, unknown> {
-  const payload: Record<string, unknown> = {};
-  Object.entries(formData).forEach(([label, value]) => {
-    if (value === undefined || value === null) return;
-    if (typeof value === 'string') {
-      const rows = tryParseMetricsRows(value);
-      payload[label] = rows ?? value;
-    } else {
-      payload[label] = value;
-    }
-  });
-  return payload;
 }
 
 /** Check if form has any non-empty values */
@@ -138,7 +127,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   onAddUserMessageOnly,
 }) => {
   const parsed = useMcpParser(response.content);
-  // const { validate, fieldErrors } = useMcpValidator(parsed);
+  const { validate, fieldErrors } = useMcpValidator(parsed);
   const formDataRef = useRef<Record<string, unknown>>({});
   const [showContinueButton, setShowContinueButton] = useState(false);
   const postCustomMessage = usePostCustomMessage();
@@ -152,36 +141,78 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   );
 
   const handleConfirmDetails = useCallback(() => {
-    const readableText = serializeFormDataToResponse(formDataRef.current);
-    const structuredPayload = buildStructuredPayload(formDataRef.current);
-
-    // 1. Show a readable user message bubble in the chat panel
-    if (onAddUserMessageOnly && readableText.trim()) {
-      onAddUserMessageOnly(readableText);
+    if (!validate(formDataRef.current)) {
+      return;
     }
 
-    // 2. Send structured JSON to the stream API so IH gets the full object
-    if (onConfirmSubmit) {
-      const streamContent = JSON.stringify(structuredPayload);
-      void Promise.resolve(onConfirmSubmit(streamContent));
+    const readableText = serializeFormDataToResponse(formDataRef.current);
+
+    // Send the readable text to the stream — it becomes the user bubble AND is forwarded to IH.
+    if (onConfirmSubmit && readableText.trim()) {
+      void Promise.resolve(onConfirmSubmit(readableText));
     }
 
     // Dev mock: if the submitted form contains value-driver selections,
     // simulate the IH response by injecting a carousel with
     // value levers & processes for only the selected drivers.
     if (import.meta.env.DEV) {
-      const allMockDrivers: Record<string, Array<{ category: string; items: string[] }>> = {
+      const allMockDrivers: Record<
+        string,
+        Array<{ category: string; items: string[] }>
+      > = {
         Scalability: [
-          { category: 'Value Levers', items: ['Cloud Infrastructure', 'Auto-scaling Architecture', 'Distributed Computing'] },
-          { category: 'Processes', items: ['Capacity Planning', 'Load Balancing', 'Performance Monitoring'] },
+          {
+            category: "Value Levers",
+            items: [
+              "Cloud Infrastructure",
+              "Auto-scaling Architecture",
+              "Distributed Computing",
+            ],
+          },
+          {
+            category: "Processes",
+            items: [
+              "Capacity Planning",
+              "Load Balancing",
+              "Performance Monitoring",
+            ],
+          },
         ],
         Efficiency: [
-          { category: 'Value Levers', items: ['Process Automation', 'Resource Optimisation', 'Waste Reduction'] },
-          { category: 'Processes', items: ['Lean Operations', 'Continuous Improvement', 'Workflow Streamlining'] },
+          {
+            category: "Value Levers",
+            items: [
+              "Process Automation",
+              "Resource Optimisation",
+              "Waste Reduction",
+            ],
+          },
+          {
+            category: "Processes",
+            items: [
+              "Lean Operations",
+              "Continuous Improvement",
+              "Workflow Streamlining",
+            ],
+          },
         ],
-        'Digital Channels': [
-          { category: 'Value Levers', items: ['Omni-channel Integration', 'Customer Self-Service', 'Mobile-first Strategy'] },
-          { category: 'Processes', items: ['Channel Management', 'Digital Onboarding', 'Cross-channel Analytics'] },
+        "Digital Channels": [
+          {
+            category: "Value Levers",
+            items: [
+              "Omni-channel Integration",
+              "Customer Self-Service",
+              "Mobile-first Strategy",
+            ],
+          },
+          {
+            category: "Processes",
+            items: [
+              "Channel Management",
+              "Digital Onboarding",
+              "Cross-channel Analytics",
+            ],
+          },
         ],
       };
 
@@ -196,40 +227,51 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
 
       if (matched.length > 0) {
         const carouselPayload = {
-          responseType: 'ui',
-          uiKind: 'inputForm',
+          responseType: "ui",
+          uiKind: "inputForm",
           data: {
-            fields: [{
-              type: 'carousel',
-              label: 'Value Levers & Processes',
-              carouselSlides: matched,
-            }],
+            fields: [
+              {
+                type: "carousel",
+                label: "Value Levers & Processes",
+                carouselSlides: matched,
+              },
+            ],
           },
         };
         // Delay slightly so the user message renders first
         setTimeout(() => {
           window.dispatchEvent(
-            new CustomEvent('mcp-card-action', {
-              detail: { type: 'mcp-ui', content: JSON.stringify(carouselPayload) },
+            new CustomEvent("mcp-card-action", {
+              detail: {
+                type: "mcp-ui",
+                content: JSON.stringify(carouselPayload),
+              },
             }),
           );
         }, 600);
 
         // After the carousel, dispatch a Value Driver Metrics table
         // Each selected driver produces one metrics row.
-        const metricsRowMockData: Record<string, { metric: string; asIs: number; ambition: number }> = {
+        const metricsRowMockData: Record<
+          string,
+          { metric: string; asIs: number; ambition: number }
+        > = {
           Scalability: {
-            metric: 'Throughput Capacity per Node in Peak Hours for Enterprise Workloads',
+            metric:
+              "Throughput Capacity per Node in Peak Hours for Enterprise Workloads",
             asIs: 45,
             ambition: 80,
           },
           Efficiency: {
-            metric: 'Operational Cost Ratio of Automated vs Manual Processes Across Business Units',
+            metric:
+              "Operational Cost Ratio of Automated vs Manual Processes Across Business Units",
             asIs: 70,
             ambition: 35,
           },
-          'Digital Channels': {
-            metric: 'Total Cost to Serve Banking Customers via Mobile Banking Channel (Including Web-Based and Mobile Applications) per Retail Banking Customer',
+          "Digital Channels": {
+            metric:
+              "Total Cost to Serve Banking Customers via Mobile Banking Channel (Including Web-Based and Mobile Applications) per Retail Banking Customer",
             asIs: 60,
             ambition: 40,
           },
@@ -240,10 +282,13 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           .map((d) => ({
             metric: metricsRowMockData[d].metric,
             valueDriver: d,
-            unitOptions: ['%', '#', '$', '€'],
-            unit: '%',
-            trendOptions: ['Increasing', 'Decreasing', 'Stable'],
-            trend: d === 'Efficiency' || d === 'Digital Channels' ? 'Decreasing' : 'Increasing',
+            unitOptions: ["%", "#", "$", "€"],
+            unit: "%",
+            trendOptions: ["Increasing", "Decreasing", "Stable"],
+            trend:
+              d === "Efficiency" || d === "Digital Channels"
+                ? "Decreasing"
+                : "Increasing",
             asIfValue: metricsRowMockData[d].asIs,
             ambitionValue: metricsRowMockData[d].ambition,
           }));
@@ -252,11 +297,11 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           // Open metrics table in a new canvas tab instead of chat panel
           setTimeout(() => {
             window.dispatchEvent(
-              new CustomEvent('open-metrics-table', {
+              new CustomEvent("open-metrics-table", {
                 detail: {
                   tabId: `metrics-table-${Date.now()}`,
                   data: metricsRows,
-                  title: 'Value Driver Metrics',
+                  title: "Value Driver Metrics",
                 },
               }),
             );
@@ -264,7 +309,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         }
       }
     }
-  }, [onConfirmSubmit, onAddUserMessageOnly]);
+  }, [onConfirmSubmit, onAddUserMessageOnly, validate]);
 
   /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
   const handleNoThanks = useCallback(
@@ -277,83 +322,120 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
-  const handleInvokeTool = useCallback(async (toolName?: string) => {
-    if (!chatSessionId || !onAppendPPTArtifact) {
-      onGeneratePPTFailed?.();
-      return;
-    }
-
-    onAddUserMessageOnly?.("Yes, Generate PPT");
-
-    const token = getAccessToken();
-    if (!token) {
-      onGeneratePPTFailed?.();
-      return;
-    }
-
-    emitAssistantThinkingStart(chatSessionId);
-    try {
-      const params = new URLSearchParams();
-      params.set("tool_name", toolName ?? "generate-ppt");
-      params.set("chat_id", chatSessionId);
-      if (projectId) params.set("project_id", projectId);
-      const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
+  const handleInvokeTool = useCallback(
+    async (toolName?: string) => {
+      if (!chatSessionId || !onAppendPPTArtifact) {
         onGeneratePPTFailed?.();
         return;
       }
-      const data = (await res.json()) as {
-        presigned_url?: string;
-        presignedUrl?: string;
-        key?: string;
-        tools_response?: { key?: string };
-      };
-      const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
-      const key = data?.key ?? data?.tools_response?.key;
-      if (presignedUrl) {
-        onAppendPPTArtifact(presignedUrl, key);
-      } else {
+
+      onAddUserMessageOnly?.("Yes, Generate PPT");
+
+      const token = getAccessToken();
+      if (!token) {
         onGeneratePPTFailed?.();
+        return;
       }
-    } catch {
-      onGeneratePPTFailed?.();
-    } finally {
-      emitAssistantThinkingStop(chatSessionId);
-    }
-  }, [
-    chatSessionId,
-    projectId,
-    onAppendPPTArtifact,
-    onGeneratePPTFailed,
-    onAddUserMessageOnly,
-  ]);
+
+      emitAssistantThinkingStart(chatSessionId);
+      try {
+        const params = new URLSearchParams();
+        params.set("tool_name", toolName ?? "generate-ppt");
+        params.set("chat_id", chatSessionId);
+        if (projectId) params.set("project_id", projectId);
+        const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          onGeneratePPTFailed?.();
+          return;
+        }
+        const data = (await res.json()) as {
+          presigned_url?: string;
+          presignedUrl?: string;
+          key?: string;
+          tools_response?: { key?: string };
+        };
+        const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+        const key = data?.key ?? data?.tools_response?.key;
+        if (presignedUrl) {
+          onAppendPPTArtifact(presignedUrl, key);
+        } else {
+          onGeneratePPTFailed?.();
+        }
+      } catch {
+        onGeneratePPTFailed?.();
+      } finally {
+        emitAssistantThinkingStop(chatSessionId);
+      }
+    },
+    [
+      chatSessionId,
+      projectId,
+      onAppendPPTArtifact,
+      onGeneratePPTFailed,
+      onAddUserMessageOnly,
+    ],
+  );
+
+  /** "select" action on a workbench card — POST to /v1/hitl/response with HITL correlation fields. */
+  const handleCardSelect = useCallback(
+    async (cardTitle: string, value?: string) => {
+      if (!parsed) return;
+
+      onAddUserMessageOnly?.(cardTitle);
+      emitAssistantThinkingStart(chatSessionId ?? '');
+
+      const p = parsed as Record<string, unknown>;
+      let parsedPayload: unknown = value;
+      if (typeof value === 'string') {
+        try { parsedPayload = JSON.parse(value); } catch { /* keep as string */ }
+      }
+      try {
+        await postHitlResponse({
+          workflow_id: p.workflow_id as string | undefined,
+          request_id:  p.request_id  as string | undefined,
+          step_id:     p.step_id     as string | undefined,
+          tool_name:   p.tool_name   as string | undefined,
+          scenario:    (p.scenario   as string | undefined) ?? 'missing_input',
+          payload:     parsedPayload,
+        });
+      } catch (err) {
+        console.error('[McpRenderer] HITL response POST error:', err);
+        emitAssistantThinkingStop(chatSessionId ?? '');
+      }
+    },
+    [parsed, chatSessionId, onAddUserMessageOnly],
+  );
 
   /** Handle card action clicks. "view" injects a follow-up MCP_UI with value drivers checkbox list.
    *  "dismiss" sends a chat message like the "No, Thanks" flow. */
   const handleCardAction = useCallback(
-    (action: string, cardTitle: string, _value?: string) => {
-      if (action === 'view') {
+    (action: string, cardTitle: string, value?: string) => {
+      if (action === 'select') {
+        void handleCardSelect(cardTitle, value);
+        return;
+      }
+      if (action === "view") {
         // Step 1: show a plain multiselect checkbox list of value drivers.
         // After the user selects items and clicks Continue, the form data
         // is sent to the stream API. IH then responds with a
         // carousel containing the value levers & processes for
         // the selected drivers.
         const followUp: Record<string, unknown> = {
-          responseType: 'ui',
-          uiKind: 'inputForm',
+          responseType: "ui",
+          uiKind: "inputForm",
           data: {
             fields: [
               {
-                type: 'multiselect',
+                type: "multiselect",
                 label: `Select Value Drivers — ${cardTitle}`,
                 data: [
-                  { value: '0', label: 'Scalability' },
-                  { value: '1', label: 'Efficiency' },
-                  { value: '2', label: 'Digital Channels' },
+                  { value: "0", label: "Scalability" },
+                  { value: "1", label: "Efficiency" },
+                  { value: "2", label: "Digital Channels" },
                 ],
                 required: false,
               },
@@ -363,107 +445,104 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         // Dispatch a custom event so AppShell / __injectMcpUI can pick it up in dev,
         // and in production the same processSSEMessage path is used.
         window.dispatchEvent(
-          new CustomEvent('mcp-card-action', {
-            detail: { type: 'mcp-ui', content: JSON.stringify(followUp) },
+          new CustomEvent("mcp-card-action", {
+            detail: { type: "mcp-ui", content: JSON.stringify(followUp) },
           }),
         );
-      } else if (action === 'dismiss') {
+      } else if (action === "dismiss") {
         const messageText = `Dismissed: ${cardTitle}`;
         void postCustomMessage(messageText, { addToChat: true });
       }
     },
-    [postCustomMessage],
+    [postCustomMessage, handleCardSelect],
   );
 
   /** Handle button view/continue action – triggers MCP UI flow (opens Value Drivers flow chart in new canvas tab) */
-  const handleButtonViewAction = useCallback(
-    (label: string) => {
-      // Value Drivers data for the React Flow chart
-      const valueDriversData = {
-        valueDrivers: [
-          {
-            id: 'vd_1',
-            name: 'Digital Channels',
-            metric: 'Digital Channels CSAT',
-            valueLevers: [
-              {
-                id: 'vl_1',
-                name: 'Introduce Online Onboarding & E-KYC Compliance Processes (NTB)',
-                kpi: 'Turn Around Time (TAT)',
-                processes: [
-                  { id: 'p_1', name: 'Request Onboarding' },
-                  { id: 'p_2', name: 'Migrate & Host Data' },
-                ],
-              },
-              {
-                id: 'vl_2',
-                name: 'Optimize Website Content to Engage Customers',
-                kpi: 'Average Time Spent',
-                processes: [
-                  { id: 'p_3', name: 'Execute Campaigns' },
-                  { id: 'p_4', name: 'Measure Brand Awareness' },
-                  { id: 'p_5', name: 'Execute Search Marketing' },
-                ],
-              },
-            ],
-          },
-          {
-            id: 'vd_2',
-            name: 'Efficiency',
-            metric: 'Average Latency Time',
-            valueLevers: [
-              {
-                id: 'vl_3',
-                name: 'Enhance Data Security Measures (Firewall, Anti-Virus)',
-                kpi: '# of Intrusion Attempts',
-                processes: [
-                  { id: 'p_6', name: 'Architecture Governance' },
-                  { id: 'p_2b', name: 'Migrate & Host Data' },
-                ],
-              },
-            ],
-          },
-          {
-            id: 'vd_3',
-            name: 'Scalability',
-            metric: 'Response Time Under Load',
-            valueLevers: [
-              {
-                id: 'vl_4',
-                name: 'Integrate Biometric/Image Recognition for Enhanced Privacy',
-                kpi: '# of Intrusion Attempts',
-                processes: [
-                  { id: 'p_6b', name: 'Architecture Governance' },
-                  { id: 'p_1b', name: 'Request Onboarding' },
-                ],
-              },
-              {
-                id: 'vl_5',
-                name: 'Develop Self-Service Digital Apps for Treasury Management',
-                kpi: '% Utilization of Features',
-                processes: [
-                  { id: 'p_3b', name: 'Execute Campaigns' },
-                  { id: 'p_5b', name: 'Execute Search Marketing' },
-                ],
-              },
-            ],
-          },
-        ],
-      };
+  const handleButtonViewAction = useCallback((label: string) => {
+    // Value Drivers data for the React Flow chart
+    const valueDriversData = {
+      valueDrivers: [
+        {
+          id: "vd_1",
+          name: "Digital Channels",
+          metric: "Digital Channels CSAT",
+          valueLevers: [
+            {
+              id: "vl_1",
+              name: "Introduce Online Onboarding & E-KYC Compliance Processes (NTB)",
+              kpi: "Turn Around Time (TAT)",
+              processes: [
+                { id: "p_1", name: "Request Onboarding" },
+                { id: "p_2", name: "Migrate & Host Data" },
+              ],
+            },
+            {
+              id: "vl_2",
+              name: "Optimize Website Content to Engage Customers",
+              kpi: "Average Time Spent",
+              processes: [
+                { id: "p_3", name: "Execute Campaigns" },
+                { id: "p_4", name: "Measure Brand Awareness" },
+                { id: "p_5", name: "Execute Search Marketing" },
+              ],
+            },
+          ],
+        },
+        {
+          id: "vd_2",
+          name: "Efficiency",
+          metric: "Average Latency Time",
+          valueLevers: [
+            {
+              id: "vl_3",
+              name: "Enhance Data Security Measures (Firewall, Anti-Virus)",
+              kpi: "# of Intrusion Attempts",
+              processes: [
+                { id: "p_6", name: "Architecture Governance" },
+                { id: "p_2b", name: "Migrate & Host Data" },
+              ],
+            },
+          ],
+        },
+        {
+          id: "vd_3",
+          name: "Scalability",
+          metric: "Response Time Under Load",
+          valueLevers: [
+            {
+              id: "vl_4",
+              name: "Integrate Biometric/Image Recognition for Enhanced Privacy",
+              kpi: "# of Intrusion Attempts",
+              processes: [
+                { id: "p_6b", name: "Architecture Governance" },
+                { id: "p_1b", name: "Request Onboarding" },
+              ],
+            },
+            {
+              id: "vl_5",
+              name: "Develop Self-Service Digital Apps for Treasury Management",
+              kpi: "% Utilization of Features",
+              processes: [
+                { id: "p_3b", name: "Execute Campaigns" },
+                { id: "p_5b", name: "Execute Search Marketing" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
 
-      // Dispatch event to open Value Drivers flow chart in a new canvas tab
-      window.dispatchEvent(
-        new CustomEvent('open-mcp-form', {
-          detail: {
-            tabId: `value-drivers-${Date.now()}`,
-            data: valueDriversData,
-            title: `Value Drivers — ${label}`,
-          },
-        }),
-      );
-    },
-    [],
-  );
+    // Dispatch event to open Value Drivers flow chart in a new canvas tab
+    window.dispatchEvent(
+      new CustomEvent("open-mcp-form", {
+        detail: {
+          tabId: `value-drivers-${Date.now()}`,
+          data: valueDriversData,
+          title: `Value Drivers — ${label}`,
+        },
+      }),
+    );
+  }, []);
 
   if (parsed == null) {
     return (
@@ -474,11 +553,12 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   }
 
   const uiKind = parsed.uiKind;
-  const isInputForm = uiKind === 'inputForm';
-  const isButtonOnly = uiKind === 'button';
-  const isCard = uiKind === 'card';
+  const isInputForm = uiKind === "inputForm";
+  const isButtonOnly = uiKind === "button";
+  const isCard = uiKind === "card";
+  const isTabComponent = uiKind === "tabcomponent";
 
-  if (uiKind === 'dashboard') {
+  if (uiKind === "dashboard") {
     return (
       <DashboardRenderer
         response={response}
@@ -487,19 +567,32 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     );
   }
 
-  if (isInputForm || isButtonOnly || isCard) {
+  if (isInputForm || isButtonOnly || isCard || isTabComponent) {
     return (
       <div className="mcp-form">
-        <McpForm
-          config={{ fields: parsed.fields }}
-          onFormDataChange={handleFormDataChange}
-          onButtonInvoke={(toolName) => void handleInvokeTool(toolName)}
-          onButtonRefresh={handleNoThanks}
-          onCardAction={handleCardAction}
-          onButtonViewAction={handleButtonViewAction}
-          // fieldErrors={fieldErrors}
-        />
-        {isInputForm && showContinueButton && (
+        {isTabComponent ? (
+          <McpTab
+            label={parsed.title as string | undefined}
+            data={parsed.tabComponent}
+            onFormDataChange={handleFormDataChange}
+            onButtonInvoke={(toolName) => void handleInvokeTool(toolName)}
+            onButtonRefresh={handleNoThanks}
+            onCardAction={handleCardAction}
+            onButtonViewAction={handleButtonViewAction}
+            fieldErrors={fieldErrors}
+          />
+        ) : (
+          <McpForm
+            config={{ fields: parsed.fields }}
+            onFormDataChange={handleFormDataChange}
+            onButtonInvoke={(toolName) => void handleInvokeTool(toolName)}
+            onButtonRefresh={handleNoThanks}
+            onCardAction={handleCardAction}
+            onButtonViewAction={handleButtonViewAction}
+            fieldErrors={fieldErrors}
+          />
+        )}
+        {(isInputForm || isTabComponent) && showContinueButton && (
           <button
             type="button"
             className="mcp-form__continue-btn"

@@ -11,7 +11,17 @@ const _validateApiPayload = _ajv.compile(APP_UI_SCHEMA);
 export interface McpParsedContent {
   uiKind?: string;
   fields?: McpFieldConfig[];
+  tabComponent?: McpTabComponentData;
   [key: string]: unknown;
+}
+
+export interface McpTabComponentTab {
+  name: string;
+  fields: McpFieldConfig[];
+}
+
+export interface McpTabComponentData {
+  tabs: McpTabComponentTab[];
 }
 
 export interface McpFieldConfig {
@@ -23,7 +33,12 @@ export interface McpFieldConfig {
   /** API may send !placeholder for text fields */
   placeholder?: string;
   /** Button field may have data = array of { label, action, value } */
-  data?: Array<{ label?: string; action?: string; value?: string; [key: string]: unknown }>;
+  data?: Array<{
+    label?: string;
+    action?: string;
+    value?: string;
+    [key: string]: unknown;
+  }>;
   /** Card field: body description */
   description?: string;
   /** Card field: image URL */
@@ -33,7 +48,12 @@ export interface McpFieldConfig {
   /** Card field: array of tag / chip labels */
   tags?: string[];
   /** Card field: action buttons */
-  actions?: Array<{ label: string; action?: string; value?: string; variant?: string }>;
+  actions?: Array<{
+    label: string;
+    action?: string;
+    value?: string;
+    variant?: string;
+  }>;
   /** Card field: selected state */
   selected?: boolean;
   /** CheckboxAccordion field: options with nested children */
@@ -57,8 +77,33 @@ export interface McpFieldConfig {
     asIfValue?: number;
     ambitionValue?: number;
   }>;
+  /** Generic read-only table field */
+  columns?: string[];
+  rows?: Array<Record<string, unknown>>;
   [key: string]: unknown;
 }
+
+type TabComponentField =
+  | {
+      type: "tab";
+      values?: string[];
+      [key: string]: unknown;
+    }
+  | {
+      type: string;
+      "tab-name"?: string;
+      label?: string;
+      name?: string;
+      data?: unknown;
+      [key: string]: unknown;
+    };
+
+type TabularFieldData = {
+  fields?: {
+    columns?: string[];
+    rows?: Array<Record<string, unknown>>;
+  };
+};
 
 type ButtonItem = {
   label?: string;
@@ -78,7 +123,7 @@ function toButtonArray(data: unknown): ButtonItem[] {
       "tool-name": (b as ButtonItem)["tool-name"],
     }));
   }
-  if (data !== null && typeof data === 'object') {
+  if (data !== null && typeof data === "object") {
     // Handle { fields: [...] } structure
     const dataObj = data as Record<string, unknown>;
     if (Array.isArray(dataObj.fields)) {
@@ -111,7 +156,123 @@ function toButtonArray(data: unknown): ButtonItem[] {
   return [];
 }
 
+function normalizeFieldConfig(field: McpFieldConfig): McpFieldConfig {
+  if (field.type === "multiselect" && Array.isArray(field.data)) {
+    const options = (
+      field.data as Array<{ value?: string; label?: string }>
+    ).map((item) => item.label ?? item.value ?? "");
+    return { ...field, options };
+  }
+
+  if (field.type === "button" && Array.isArray(field.data)) {
+    const buttons = (
+      field.data as Array<{
+        label?: string;
+        action?: string;
+        value?: string;
+        Value?: string;
+      }>
+    ).map((item) => ({
+      label: item.label,
+      action: item.action,
+      value: item.value ?? item.Value,
+    }));
+    return { ...field, buttons };
+  }
+
+  if (
+    field.type === "text" &&
+    (field as Record<string, unknown>)["!placeholder"] != null
+  ) {
+    return {
+      ...field,
+      placeholder: (field as Record<string, unknown>)["!placeholder"] as string,
+    };
+  }
+
+  return field;
+}
+
 /** API shape: data.fields, or uiKind "button" with data = array/object of button configs */
+function normalizeTabComponentData(
+  data: unknown,
+): McpTabComponentData | undefined {
+  if (data == null || typeof data !== "object") return undefined;
+
+  const rawFields = (data as { fields?: TabComponentField[] }).fields;
+  if (!Array.isArray(rawFields) || rawFields.length === 0) return undefined;
+
+  const tabField = rawFields.find((field) => field.type === "tab") as
+    | Extract<TabComponentField, { type: "tab" }>
+    | undefined;
+
+  const tabFields = rawFields.filter((field) => field.type !== "tab");
+  const fieldsByTab = new Map<string, McpFieldConfig[]>();
+
+  tabFields.forEach((field) => {
+    const tabName =
+      typeof field["tab-name"] === "string" ? field["tab-name"].trim() : "";
+    if (!tabName) return;
+
+    let normalizedField: McpFieldConfig | null = null;
+
+    if (field.type === "table") {
+      const tableData = (field.data ?? {}) as TabularFieldData;
+      const columns = Array.isArray(tableData.fields?.columns)
+        ? tableData.fields.columns.filter(
+            (column: unknown): column is string =>
+              typeof column === "string" && column.trim().length > 0,
+          )
+        : [];
+      const rows = Array.isArray(tableData.fields?.rows)
+        ? tableData.fields.rows.filter(
+            (row: unknown): row is Record<string, unknown> =>
+              row != null && typeof row === "object",
+          )
+        : [];
+
+      if (columns.length === 0) return;
+
+      normalizedField = {
+        type: "table",
+        label: typeof field.label === "string" ? field.label : undefined,
+        name: typeof field.name === "string" ? field.name : undefined,
+        columns,
+        rows,
+      };
+    } else {
+      const { ["tab-name"]: _tabName, ...fieldWithoutTabName } = field;
+      normalizedField = normalizeFieldConfig(
+        fieldWithoutTabName as McpFieldConfig,
+      );
+    }
+
+    if (!normalizedField) return;
+
+    const existingFields = fieldsByTab.get(tabName) ?? [];
+    existingFields.push(normalizedField);
+    fieldsByTab.set(tabName, existingFields);
+  });
+
+  const tabs = Array.isArray(tabField?.values)
+    ? tabField.values.filter(
+        (value): value is string =>
+          typeof value === "string" && value.trim().length > 0,
+      )
+    : [];
+
+  const normalizedTabs =
+    tabs.length > 0 ? tabs : Array.from(fieldsByTab.keys());
+  if (normalizedTabs.length === 0) return undefined;
+
+  return {
+    tabs: normalizedTabs.map((tabName) => ({
+      name: tabName,
+      fields: fieldsByTab.get(tabName) ?? [],
+    })),
+  };
+}
+
 function normalizeApiPayload(
   parsed: Record<string, unknown>,
 ): McpParsedContent {
@@ -121,22 +282,28 @@ function normalizeApiPayload(
   const data = parsed.data;
 
   let fields: McpFieldConfig[];
+  let tabComponent: McpTabComponentData | undefined;
 
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
-    fields = buttons.length > 0 ? [{ type: 'button', buttons }] : [];
-  } else if (uiKind === 'card' && data != null) {
+    fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];
+  } else if (uiKind === "tabcomponent" && data != null) {
+    tabComponent = normalizeTabComponentData(data);
+    fields = tabComponent?.tabs.flatMap((tab) => tab.fields) ?? [];
+  } else if (uiKind === "card" && data != null) {
     // Card uiKind: data may be an array of card objects, or { fields: [...] } with card entries.
     if (Array.isArray(data)) {
       // Each element becomes its own card field
       fields = (data as Record<string, unknown>[]).map((item) => ({
-        type: 'card',
+        type: "card",
         label: (item.label ?? item.title ?? item.name) as string | undefined,
         description: item.description as string | undefined,
         imageUrl: item.imageUrl as string | undefined,
         imageAlt: item.imageAlt as string | undefined,
         tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
-        actions: Array.isArray(item.actions) ? (item.actions as McpFieldConfig['actions']) : [],
+        actions: Array.isArray(item.actions)
+          ? (item.actions as McpFieldConfig["actions"])
+          : [],
         selected: Boolean(item.selected),
       }));
     } else {
@@ -144,54 +311,23 @@ function normalizeApiPayload(
       const rawFields =
         (data as { fields?: McpFieldConfig[] }).fields ??
         (parsed.fields as McpFieldConfig[] | undefined);
-      fields = Array.isArray(rawFields) ? rawFields.map((f) => ({ ...f, type: f.type ?? 'card' })) : [];
+      fields = Array.isArray(rawFields)
+        ? rawFields.map((f) => ({ ...f, type: f.type ?? "card" }))
+        : [];
     }
   } else {
     const rawFields =
       (data as { fields?: McpFieldConfig[] } | undefined)?.fields ??
       (parsed.fields as McpFieldConfig[] | undefined);
     fields = Array.isArray(rawFields)
-      ? rawFields.map((f: McpFieldConfig) => {
-          if (f.type === "multiselect" && Array.isArray(f.data)) {
-            const options = (
-              f.data as Array<{ value?: string; label?: string }>
-            ).map((d) => d.label ?? d.value ?? "");
-            return { ...f, options };
-          }
-          if (f.type === "button" && Array.isArray(f.data)) {
-            const buttons = (
-              f.data as Array<{
-                label?: string;
-                action?: string;
-                value?: string;
-                Value?: string;
-              }>
-            ).map((b) => ({
-              label: b.label,
-              action: b.action,
-              value: b.value ?? b.Value,
-            }));
-            return { ...f, buttons };
-          }
-          if (
-            f.type === "text" &&
-            (f as Record<string, unknown>)["!placeholder"] != null
-          ) {
-            return {
-              ...f,
-              placeholder: (f as Record<string, unknown>)[
-                "!placeholder"
-              ] as string,
-            };
-          }
-          return f;
-        })
+      ? rawFields.map((f: McpFieldConfig) => normalizeFieldConfig(f))
       : [];
   }
 
   return {
     uiKind,
     fields,
+    tabComponent,
     ...parsed,
   };
 }
@@ -234,7 +370,13 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
   const parsed = parseMcpMessageContent(content);
   if (!parsed) return false;
   const ui = parsed.uiKind;
-  if (ui === 'inputForm' || ui === 'button' || ui === 'card') return true;
+  if (
+    ui === "inputForm" ||
+    ui === "button" ||
+    ui === "card" ||
+    ui === "tabcomponent"
+  )
+    return true;
   return Array.isArray(parsed.fields) && parsed.fields.length > 0;
 }
 

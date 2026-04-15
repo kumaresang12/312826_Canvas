@@ -3,14 +3,15 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { McpFieldConfig } from "../hooks/useMcpParser";
 import { getMcpFieldKey } from "../utils/fieldKey";
 
-import { McpButton } from './McpButton';
-import { McpCard } from './McpCard';
-import type { McpCardAction } from './McpCard';
-import { McpCarousel } from './McpCarousel';
-import type { CarouselSlide } from './McpCarousel';
-import { McpFieldFallback } from './McpFieldFallback';
-import { McpMetricsTable } from './McpMetricsTable';
-import type { MetricsRow } from './McpMetricsTable';
+import { McpButton } from "./McpButton";
+import { McpCard } from "./McpCard";
+import type { McpCardAction } from "./McpCard";
+import { McpCarousel } from "./McpCarousel";
+import type { CarouselSlide } from "./McpCarousel";
+import { McpDataTable } from "./McpDataTable";
+import { McpFieldFallback } from "./McpFieldFallback";
+import { McpMetricsTable } from "./McpMetricsTable";
+import type { MetricsRow } from "./McpMetricsTable";
 import { McpInput } from "./McpInput";
 import { McpMultiSelect } from "./McpMultiSelect";
 
@@ -96,14 +97,25 @@ function getFieldRenderers(): Record<
               value: (field as { value?: string }).value,
             },
           ];
-      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} onRefresh={ctx.onButtonRefresh} onViewAction={ctx.onButtonViewAction} />;
+      return (
+        <McpButton
+          key={key}
+          buttons={buttons}
+          formData={ctx.formData}
+          onInvokeTool={ctx.onButtonInvoke}
+          onRefresh={ctx.onButtonRefresh}
+          onViewAction={ctx.onButtonViewAction}
+        />
+      );
     },
     card: (field, ctx, key) => {
       const actions: McpCardAction[] = Array.isArray(field.actions)
         ? (field.actions as McpCardAction[])
         : [];
-      const tags: string[] = Array.isArray(field.tags) ? (field.tags as string[]) : [];
-      const cardTitle = field.label ?? field.name ?? '';
+      const tags: string[] = Array.isArray(field.tags)
+        ? (field.tags as string[])
+        : [];
+      const cardTitle = field.label ?? field.name ?? "";
       return (
         <McpCard
           key={key}
@@ -114,7 +126,9 @@ function getFieldRenderers(): Record<
           tags={tags}
           actions={actions}
           selected={Boolean(field.selected)}
-          onAction={(action, value) => ctx.onCardAction?.(action, cardTitle, value)}
+          onAction={(action, value) =>
+            ctx.onCardAction?.(action, cardTitle, value)
+          }
         />
       );
     },
@@ -145,12 +159,37 @@ function getFieldRenderers(): Record<
         />
       );
     },
+    table: (field, _ctx, key) => {
+      const columns = Array.isArray(field.columns)
+        ? (field.columns as string[])
+        : [];
+      const rows = Array.isArray(field.rows)
+        ? (field.rows as Array<Record<string, unknown>>)
+        : [];
+      return (
+        <McpDataTable
+          key={key}
+          label={field.label}
+          name={field.name}
+          columns={columns}
+          rows={rows}
+        />
+      );
+    },
   };
 }
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh, onCardAction, onButtonViewAction, fieldErrors = {} }) => {
+export const McpForm: React.FC<McpFormProps> = ({
+  config,
+  onFormDataChange,
+  onButtonInvoke,
+  onButtonRefresh,
+  onCardAction,
+  onButtonViewAction,
+  fieldErrors = {},
+}) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -181,34 +220,44 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onBu
   };
 
   // Group consecutive card fields into grid segments; other fields render standalone.
-  const segments: Array<{ kind: 'card'; items: { field: McpFieldConfig; key: string }[] } | { kind: 'other'; node: React.ReactNode; key: string }> = [];
+  const segments: Array<
+    | { kind: "card"; items: { field: McpFieldConfig; key: string }[] }
+    | { kind: "other"; node: React.ReactNode; key: string }
+  > = [];
 
   fields.forEach((field, index) => {
     const key = field.name ?? field.label ?? `field-${index}`;
-    if (field.type === 'card') {
+    if (field.type === "card") {
       const last = segments[segments.length - 1];
-      if (last?.kind === 'card') {
+      if (last?.kind === "card") {
         last.items.push({ field, key });
       } else {
-        segments.push({ kind: 'card', items: [{ field, key }] });
+        segments.push({ kind: "card", items: [{ field, key }] });
       }
     } else {
       const renderer = field.type ? FIELD_RENDERERS[field.type] : undefined;
-      const node = renderer ? renderer(field, context, key) : <McpFieldFallback key={key} field={field} />;
-      segments.push({ kind: 'other', node, key });
+      const node = renderer ? (
+        renderer(field, context, key)
+      ) : (
+        <McpFieldFallback key={key} field={field} />
+      );
+      segments.push({ kind: "other", node, key });
     }
   });
 
-  const cardRenderer = FIELD_RENDERERS['card'];
+  const cardRenderer = FIELD_RENDERERS["card"];
 
   return (
     <>
       {segments.map((seg, i) => {
-        if (seg.kind === 'other') return <React.Fragment key={seg.key}>{seg.node}</React.Fragment>;
+        if (seg.kind === "other")
+          return <React.Fragment key={seg.key}>{seg.node}</React.Fragment>;
         // Wrap consecutive cards in a responsive grid
         return (
           <div key={`card-grid-${i}`} className="mcp-card-grid">
-            {seg.items.map(({ field, key }) => cardRenderer(field, context, key))}
+            {seg.items.map(({ field, key }) =>
+              cardRenderer(field, context, key),
+            )}
           </div>
         );
       })}

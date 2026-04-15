@@ -266,13 +266,14 @@ async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_acces
 
 
 async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
-    """Forward a HITL response directly to an execution-scoped IH endpoint.
+    """Forward a HITL response to the IH journey input endpoint.
 
     This is used when the frontend posts a response that includes a resolved
     `workflow_id` but no `request_id` (the test UI pattern).
     """
     base = settings.ih_url.rstrip("/")
-    url = f"{base}/v1/execute/{workflow_id}/hitl-tool-response"
+
+    url = f"{base}/v1/journeys/{workflow_id}/input"
 
     headers = {"Content-Type": "application/json"}
     if ih_access_token:
@@ -459,18 +460,44 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 if "tool_name" in ih_body and "toolName" not in ih_body:
                     ih_body["toolName"] = ih_body["tool_name"]
 
+            _control_keys = {"step_id", "stepId", "tool_name", "toolName", "scenario", "scenarios",
+                             "request_id", "workflow_id", "response", "signal", "comment"}
+            journey_payload: Dict[str, Any] = {}
+            if tool_name_val:
+                journey_payload["tool_name"] = tool_name_val
+            if ih_body.get("scenario"):
+                journey_payload["scenario"] = ih_body["scenario"]
+            # Include provided_inputs and selected_value in payload
+            if provided_inputs:
+                journey_payload.update(provided_inputs)
+            if selected_value is not None and "selected_value" not in journey_payload:
+                journey_payload["selected_value"] = selected_value
+            # Include any remaining non-control keys from ih_body
+            for _k, _v in ih_body.items():
+                if _k not in _control_keys and _k not in journey_payload:
+                    journey_payload[_k] = _v
+
+            ih_journey_body: Dict[str, Any] = {
+                "signal": "resume",
+                "step_id": step_id_val or "",
+                "payload": journey_payload or None,
+            }
+            # Carry comment through if present
+            if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
+                ih_journey_body["comment"] = comment
+
             # Log URL, masked headers, and payload for diagnostics (mask Authorization)
             try:
                 logger.info(
                     "HITL exec-forward: POST %s headers=%s payload=%s",
                     url,
                     json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
-                    json.dumps(ih_body, ensure_ascii=False),
+                    json.dumps(ih_journey_body, ensure_ascii=False),
                 )
             except Exception:
                 logger.debug("Failed to serialize exec-forward log fields", exc_info=True)
 
-            resp = await client.post(url, json=ih_body, headers=headers)
+            resp = await client.post(url, json=ih_journey_body, headers=headers)
             logger.debug("Exec-forward response status=%s headers=%s", resp.status_code, resp.headers)
             try:
                 resp.raise_for_status()
