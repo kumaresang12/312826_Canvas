@@ -42,6 +42,7 @@ const CANVAS_UI_KINDS = new Set<string>([
   'diagram',
   'chart',
   'metricsTable',
+  'tabcomponent',
   'carousel',
   'valueDriversFlow',
   'heatmap',
