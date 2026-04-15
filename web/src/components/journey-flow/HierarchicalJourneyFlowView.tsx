@@ -74,6 +74,15 @@ interface ActivityItemProps {
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 }
 
+interface StepItemProps {
+  step: StrategyFlowStep;
+  subPhase: StrategyFlowSubPhase;
+  phase: StrategyFlowPhase;
+  phaseIndex: number;
+  onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
+  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+}
+
 // =============================================================================
 // Phase Color System
 // =============================================================================
@@ -230,7 +239,7 @@ function getStatusIcon(status?: string) {
 }
 
 // =============================================================================
-// Activity Item Component
+// Activity Item Component (SubStep within expanded Step)
 // =============================================================================
 
 const ActivityItem: React.FC<ActivityItemProps> = ({ subStep, step, phaseIndex, onSubStepClick }) => {
@@ -250,7 +259,155 @@ const ActivityItem: React.FC<ActivityItemProps> = ({ subStep, step, phaseIndex, 
       <span className="text-sm text-[var(--color-text-default)] truncate flex-1">
         {subStep.title}
       </span>
-      {getStatusIcon(subStep.status)}
+    </div>
+  );
+};
+
+// =============================================================================
+// Step Item Component (Expandable with SubSteps)
+// =============================================================================
+
+const StepItem: React.FC<StepItemProps> = ({ 
+  step, 
+  subPhase, 
+  phase, 
+  phaseIndex, 
+  onStepClick, 
+  onSubStepClick 
+}) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  
+  const subStepsCount = step.subSteps?.length ?? 0;
+  const hasSubSteps = subStepsCount > 0;
+  
+  const statusText = step.status === 'active' || step.status === 'running' ? 'In Progress' : 
+                     step.status === 'completed' ? 'Completed' : 'Yet to start';
+
+  const phaseState: PhaseState = step.status === 'completed' ? 'completed' : 
+                                  step.status === 'active' || step.status === 'running' ? 'active' : 'default';
+  const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
+
+  const handleToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (hasSubSteps) {
+      setIsExpanded(!isExpanded);
+    }
+    onStepClick?.(step, subPhase, phase);
+  };
+
+  // Collapsed state - simple row with expand icon and title
+  if (!isExpanded) {
+    return (
+      <div 
+        className="flex items-center gap-2 py-2 px-3 rounded-lg cursor-pointer transition-colors"
+        style={{ 
+          backgroundColor: phaseStyles.activityBackgroundColor,
+          border: `1px solid ${phaseStyles.strokeColor}`,
+        }}
+        onClick={handleToggle}
+      >
+        <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
+        <span 
+          className="text-sm font-medium truncate flex-1"
+          style={{ color: phaseStyles.primaryColor }}
+        >
+          {step.title}
+        </span>
+      </div>
+    );
+  }
+
+  // Expanded state - card with details + tree connected sub-steps
+  return (
+    <div>
+      {/* Step Header Card - Expanded */}
+      <div 
+        className="rounded-lg cursor-pointer transition-colors"
+        style={{ 
+          backgroundColor: phaseStyles.activityBackgroundColor,
+          border: `1px solid ${phaseStyles.strokeColor}`,
+        }}
+        onClick={handleToggle}
+      >
+        {/* Title row with collapse icon */}
+        <div className="flex items-center gap-2 p-3 pb-0">
+          <MdExpandLess style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
+          <span 
+            className="text-sm font-semibold truncate flex-1"
+            style={{ color: phaseStyles.primaryColor }}
+          >
+            {step.title}
+          </span>
+        </div>
+        
+        {/* Description */}
+        {step.description && (
+          <p className="text-xs text-[var(--color-text-muted)] px-3 pt-1 line-clamp-2">
+            {step.description}
+          </p>
+        )}
+        
+        {/* Stats row */}
+        <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)] p-3 pt-2">
+          <span className="flex items-center gap-1.5">
+            <img src="/images/journey-hierarchy.svg" alt="Sub-Activities" className="w-3.5 h-3.5" style={{ filter: 'grayscale(100%) opacity(0.6)' }} />
+            <span style={{ color: phaseStyles.primaryColor }}>{subStepsCount}</span> Sub-Activities
+          </span>
+          <span className="text-[var(--color-text-muted)]">|</span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-gray-300" />
+            {statusText}
+          </span>
+        </div>
+      </div>
+
+      {/* SubSteps with tree connectors */}
+      {hasSubSteps && (
+        <div className="relative ml-4 mt-0">
+          {/* Vertical connector line - from top to last item center */}
+          <div 
+            className="absolute left-0 top-0 w-0.5"
+            style={{ 
+              backgroundColor: phaseStyles.strokeColor,
+              height: `calc(100% - 20px)`,
+            }}
+          />
+          
+          <div className="space-y-2 pt-2">
+            {step.subSteps?.map((subStep, index) => (
+              <div key={subStep.id} className="relative flex items-center pl-4">
+                {/* Horizontal connector line - L-shaped corner */}
+                <div 
+                  className="absolute left-0 top-1/2 w-4 h-0.5"
+                  style={{ backgroundColor: phaseStyles.strokeColor }}
+                />
+                
+                {/* SubStep Card */}
+                <div 
+                  className="flex-1 flex items-center gap-2 py-2 px-3 rounded-lg cursor-pointer transition-colors min-w-0"
+                  style={{ 
+                    backgroundColor: phaseStyles.activityBackgroundColor,
+                    border: `1px solid ${phaseStyles.strokeColor}`,
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSubStepClick?.(subStep, step);
+                  }}
+                  title={subStep.title}
+                >
+                  <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={16} />
+                  <span 
+                    className="text-sm font-medium truncate flex-1 min-w-0"
+                    style={{ color: phaseStyles.primaryColor }}
+                  >
+                    {subStep.title}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -282,65 +439,69 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
 
   return (
-    <div 
-      className="flex flex-col min-w-[280px] max-w-[320px] rounded-xl overflow-hidden"
-      style={{ 
-        backgroundColor: phaseStyles.backgroundColor,
-        border: `1px solid ${phaseStyles.strokeColor}`,
-      }}
-    >
-      {/* SubPhase Header */}
-      <div className="p-4 border-b" style={{ borderColor: phaseStyles.strokeColor }}>
-        <div className="flex items-center gap-2 mb-2">
-          <span 
-            className="text-xs font-medium px-2 py-0.5 rounded-full"
-            style={{ 
-              backgroundColor: phaseStyles.backgroundColor,
-              color: phaseStyles.primaryColor,
-              border: `1px solid ${phaseStyles.strokeColor}`,
-            }}
-          >
-            Sub Phase {subPhase.order}
-          </span>
-        </div>
-        <h4 className="text-sm font-semibold text-[var(--color-text-default)] mb-1 line-clamp-2">
-          {subPhase.title}
-        </h4>
-        <p className="text-xs text-[var(--color-text-muted)] line-clamp-2">
-          {subPhase.description}
-        </p>
-        <div className="flex items-center gap-4 mt-3 text-xs text-[var(--color-text-muted)]">
-          <span className="flex items-center gap-1">
-            <img src="/images/journey-hierarchy.svg" alt="Activities" className="w-3 h-3" />
-            {activitiesCount} Activities
-          </span>
-          <span className="flex items-center gap-1">
-            <MdRadioButtonUnchecked size={12} />
-            {statusText}
-          </span>
-        </div>
+    <div className="relative pt-3">
+      {/* SubPhase Badge - positioned on top of the card border */}
+      <div className="absolute top-0 left-4 z-10">
+        <span 
+          className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded"
+          style={{ 
+            backgroundColor: 'var(--color-bg-default)',
+            color: phaseStyles.primaryColor,
+            border: `1px solid ${phaseStyles.strokeColor}`,
+          }}
+        >
+          <img src="/images/journey-subphase.svg" alt="Sub Phase" className="w-3.5 h-3.5" />
+          Sub Phase {subPhase.order}
+        </span>
       </div>
 
-      {/* Activities List */}
-      <div className="flex-1 p-2 space-y-1 max-h-[200px] overflow-y-auto">
-        {subPhase.steps?.map(step => (
-          <React.Fragment key={step.id}>
-            {step.subSteps?.map(subStep => (
-              <ActivityItem 
-                key={subStep.id}
-                subStep={subStep}
-                step={step}
-                phaseIndex={phaseIndex}
-                onSubStepClick={onSubStepClick}
-              />
-            ))}
-          </React.Fragment>
-        ))}
-        {(!subPhase.steps || subPhase.steps.length === 0) && (
-          <div className="text-center text-xs text-[var(--color-text-muted)] py-4">
-            No activities defined
+      {/* SubPhase Card */}
+      <div 
+        className="flex flex-col min-w-[280px] max-w-[320px] rounded-xl overflow-hidden p-2"
+        style={{ 
+          backgroundColor: 'var(--color-bg-default)',
+          border: `1px solid ${phaseStyles.strokeColor}`,
+        }}
+      >
+        {/* SubPhase Header */}
+        <div className="p-4 pt-3 border-b" style={{ borderColor: phaseStyles.strokeColor }}>
+          <h4 className="text-sm font-semibold text-[var(--color-text-default)] mb-1 line-clamp-2">
+            {subPhase.title}
+          </h4>
+          <p className="text-xs text-[var(--color-text-muted)] line-clamp-2">
+            {subPhase.description}
+          </p>
+          <div className="flex items-center gap-4 mt-3 text-xs text-[var(--color-text-muted)]">
+            <span className="flex items-center gap-1">
+              <img src="/images/journey-hierarchy.svg" alt="Activities" className="w-3 h-3" />
+              {activitiesCount} Activities
+            </span>
+            <span className="flex items-center gap-1">
+              <MdRadioButtonUnchecked size={12} />
+              {statusText}
+            </span>
           </div>
-        )}
+        </div>
+
+        {/* Steps List - Expandable */}
+        <div className="flex-1 p-2 space-y-2 max-h-[400px] overflow-y-auto">
+          {subPhase.steps?.map(step => (
+            <StepItem
+              key={step.id}
+              step={step}
+              subPhase={subPhase}
+              phase={phase}
+              phaseIndex={phaseIndex}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
+            />
+          ))}
+          {(!subPhase.steps || subPhase.steps.length === 0) && (
+            <div className="text-center text-xs text-[var(--color-text-muted)] py-4">
+              No activities defined
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -370,103 +531,100 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
 
   return (
-    <div 
-      className="rounded-2xl overflow-hidden transition-shadow"
-      style={{ 
-        backgroundColor: phaseStyles.backgroundColor,
-        border: `1px solid ${phaseStyles.strokeColor}`,
-        boxShadow: phaseStyles.selectionShadow,
-      }}
-    >
-      {/* Phase Header */}
-      <div 
-        className="flex items-center justify-between p-4 cursor-pointer transition-colors"
-        onClick={onToggleExpand}
-      >
-        <div className="flex items-center gap-3">
-          <div 
-            className="flex items-center justify-center w-8 h-8 rounded-lg"
-            style={{ backgroundColor: phaseStyles.primaryColor }}
-          >
-            <img src="/images/journey-phase.svg" alt="Phase" className="w-4 h-4" />
-          </div>
-          <div className="flex items-center gap-2">
-            <span 
-              className="text-xs font-medium px-2 py-0.5 rounded-full"
-              style={{ 
-                backgroundColor: phaseStyles.backgroundColor,
-                color: phaseStyles.primaryColor,
-                border: `1px solid ${phaseStyles.strokeColor}`,
-              }}
-            >
-              Phase {phase.order}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-6">
-          {/* Stats */}
-          <div className="flex items-center gap-6 text-sm" style={{ color: phaseStyles.nameColor }}>
-            <span className="flex items-center gap-1.5">
-              <img src="/images/journey-subphase.svg" alt="Sub-Phases" className="w-3.5 h-3.5" />
-              {String(subPhasesCount).padStart(2, '0')} Sub-Phases
-            </span>
-            <span className="flex items-center gap-1.5">
-              <img src="/images/journey-hierarchy.svg" alt="Activities" className="w-3.5 h-3.5" />
-              {String(activitiesCount).padStart(2, '0')} Activities
-            </span>
-            <span className="flex items-center gap-1.5">
-              <img src="/images/journey-agents.svg" alt="Agents" className="w-3.5 h-3.5" />
-              {agentsCount} Agents
-            </span>
-          </div>
-
-          {/* Expand/Collapse Button */}
-          <button 
-            className="p-1.5 rounded-lg hover:bg-[var(--color-bg-muted)] transition-colors"
-            aria-label={isExpanded ? 'Collapse phase' : 'Expand phase'}
-          >
-            {isExpanded ? (
-              <MdExpandLess size={20} style={{ color: phaseStyles.nameColor }} />
-            ) : (
-              <MdExpandMore size={20} style={{ color: phaseStyles.nameColor }} />
-            )}
-          </button>
-        </div>
+    <div className="relative pt-3">
+      {/* Phase Badge - positioned on top of the card border */}
+      <div className="absolute top-0 left-4 z-10">
+        <span 
+          className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded"
+          style={{ 
+            backgroundColor: 'var(--color-bg-default)',
+            color: phaseStyles.primaryColor,
+            border: `1px solid ${phaseStyles.strokeColor}`,
+          }}
+        >
+          <img src="/images/journey-phase.svg" alt="Phase" className="w-3.5 h-3.5" />
+          Phase {phase.order}
+        </span>
       </div>
 
-      {/* Phase Title & Description */}
-      <div className="px-4 pb-3">
-        <h3 
-          className="text-base font-semibold mb-1"
-          style={{ color: phaseStyles.primaryColor }}
+      {/* Phase Card */}
+      <div 
+        className="rounded-2xl overflow-hidden transition-shadow"
+        style={{ 
+          backgroundColor: phaseStyles.backgroundColor,
+          border: `1px solid ${phaseStyles.strokeColor}`,
+          boxShadow: phaseStyles.selectionShadow,
+        }}
+      >
+        {/* Phase Header - Title, Stats, and Expand Button on same line */}
+        <div 
+          className="flex items-center justify-between p-4 pt-3 cursor-pointer transition-colors"
+          onClick={onToggleExpand}
         >
-          {phase.title}
-        </h3>
-        {phase.description && (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            {phase.description}
-          </p>
+          {/* Phase Title & Description */}
+          <div className="flex-1 min-w-0 pr-4">
+            <h3 
+              className="text-base font-semibold mb-1"
+              style={{ color: phaseStyles.primaryColor }}
+            >
+              {phase.title}
+            </h3>
+            {phase.description && (
+              <p className="text-sm text-[var(--color-text-muted)] line-clamp-1">
+                {phase.description}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-6">
+            {/* Stats */}
+            <div className="flex items-center gap-6 text-sm" style={{ color: phaseStyles.nameColor }}>
+              <span className="flex items-center gap-1.5">
+                <img src="/images/journey-subphase.svg" alt="Sub-Phases" className="w-3.5 h-3.5" />
+                {String(subPhasesCount).padStart(2, '0')} Sub-Phases
+              </span>
+              <span className="flex items-center gap-1.5">
+                <img src="/images/journey-hierarchy.svg" alt="Activities" className="w-3.5 h-3.5" />
+                {String(activitiesCount).padStart(2, '0')} Activities
+              </span>
+              <span className="flex items-center gap-1.5">
+                <img src="/images/journey-agents.svg" alt="Agents" className="w-3.5 h-3.5" />
+                {agentsCount} Agents
+              </span>
+            </div>
+
+            {/* Expand/Collapse Button */}
+            <button 
+              className="p-1.5 rounded-lg hover:bg-[var(--color-bg-muted)] transition-colors"
+              aria-label={isExpanded ? 'Collapse phase' : 'Expand phase'}
+            >
+              {isExpanded ? (
+                <MdExpandLess size={20} style={{ color: phaseStyles.nameColor }} />
+              ) : (
+                <MdExpandMore size={20} style={{ color: phaseStyles.nameColor }} />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* SubPhases Grid - Expanded */}
+        {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
+          <div className="px-4 pb-4">
+            <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
+              {phase.subPhases.map(subPhase => (
+                <SubPhaseCard 
+                  key={subPhase.id}
+                  subPhase={subPhase}
+                  phase={phase}
+                  phaseIndex={phaseIndex}
+                  onStepClick={onStepClick}
+                  onSubStepClick={onSubStepClick}
+                />
+              ))}
+            </div>
+          </div>
         )}
       </div>
-
-      {/* SubPhases Grid - Expanded */}
-      {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
-        <div className="px-4 pb-4">
-          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
-            {phase.subPhases.map(subPhase => (
-              <SubPhaseCard 
-                key={subPhase.id}
-                subPhase={subPhase}
-                phase={phase}
-                phaseIndex={phaseIndex}
-                onStepClick={onStepClick}
-                onSubStepClick={onSubStepClick}
-              />
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 };
