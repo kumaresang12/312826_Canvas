@@ -206,6 +206,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const setConversationTitle = useConversationTitleStore(
     (s) => s.setConversationTitle,
   );
+  const resetActivityLogState = useCanvasSessionStore(
+    (s) => s.resetActivityLogState,
+  );
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -590,6 +593,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const normalizedMode =
         mode === "view" && !activeTabProjectId ? "save" : mode;
       setShowProjectConfigurationForActiveChat(true, normalizedMode);
+      resetActivityLogState();
     },
     [
       activeTabSessionSnapshot?.projectId,
@@ -1115,6 +1119,7 @@ const Canvas: React.FC<CanvasProps> = ({
       } else {
         setShowProjectConfigurationForActiveChat(false);
       }
+      resetActivityLogState();
     },
     [
       activeChatSessionId,
@@ -1128,6 +1133,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Handle project configuration close
   const handleProjectClose = useCallback(() => {
     setShowProjectConfigurationForActiveChat(false);
+    resetActivityLogState();
     // Dispatch event to notify other components
     window.dispatchEvent(
       new CustomEvent("project-configuration-closed", {

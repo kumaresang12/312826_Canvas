@@ -198,6 +198,9 @@ class ArtifactService:
         # Delegate streaming + logging to the shared chat_service helper
         documents = [{"ingestion_id": ingestion_id}]
 
+        if message:
+            message = f"{message}\n<!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
+
         async for event in stream_and_log_chat_completion(
             access_token=access_token,
             message=message,

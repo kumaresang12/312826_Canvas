@@ -287,13 +287,17 @@ export function getLatestHistoryAgentValue(
   for (let i = rawMessages.length - 1; i >= 0; i--) {
     const message = rawMessages[i];
 
-    if (message.mode == null) {
+    if (typeof message.ask_mode === 'boolean') {
+      return message.ask_mode ? 'Ask' : 'Agent';
+    }
+
+    if (message.ask_mode == null && message.chatMode == null) {
       return 'Agent';
     }
 
-    if (typeof message.mode !== 'string') continue;
+    if (typeof message.chatMode !== 'string') continue;
 
-    const normalizedMode = message.mode.trim().toLowerCase();
+    const normalizedMode = message.chatMode.trim().toLowerCase();
     if (!normalizedMode) continue;
 
     if (normalizedMode === 'ask') {

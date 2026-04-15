@@ -47,7 +47,7 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; mode?: 'ask' }
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null }
   ) => void;
   stopStream: () => void;
 }
@@ -87,7 +87,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; mode?: 'ask' }
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null }
     ) => {
       // Close any existing stream
       stopStream();
@@ -134,7 +134,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           body: JSON.stringify({
             message: userMessage,
             model: model || 'sonnet-4-5',
-            ...(options?.mode === 'ask' && { mode: 'ask' }),
+            ...(options?.askMode === true && { ask_mode: true }),
             ...(options?.shareProjectContext === true && { share_project_context: true }),
           }),
           signal: controller.signal,

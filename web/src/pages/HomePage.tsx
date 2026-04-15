@@ -117,7 +117,7 @@ const HomePage: React.FC = () => {
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
         model: selectedModel || 'sonnet-4-5',
-        ...(selectedAgent === 'Ask' ? { mode: 'ask' } : {}),
+        askMode: selectedAgent === 'Ask',
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),
@@ -134,7 +134,7 @@ const HomePage: React.FC = () => {
       state: {
         initialMessage,
         chatInitiator: 'home',
-        mode: 'ask',
+        askMode: true,
       },
     });
   };

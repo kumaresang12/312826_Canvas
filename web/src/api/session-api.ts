@@ -368,9 +368,13 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
       owner_id?: string | null;
     };
     const ownerId =
-      rawProject.user_id ?? rawProject.created_by ?? rawProject.owner_id ?? null;
+      rawProject.user_id ??
+      rawProject.created_by ??
+      rawProject.owner_id ??
+      null;
     const isOwner =
-      typeof ownerId === "string" && ownerId.trim().toLowerCase() === normalizedUserId;
+      typeof ownerId === "string" &&
+      ownerId.trim().toLowerCase() === normalizedUserId;
 
     return isTeamMember || isOwner;
   });
@@ -723,36 +727,45 @@ export function useListWorklistTasks() {
 export function useUpdateWorklistTask() {
   const { user } = useAuth();
 
-  return useCallback(async (taskId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
-        const token = getAccessToken();
-        if (!token || !user) {
-          throw new Error('User not authenticated');
-        }
+  return useCallback(
+    async (
+      taskId: string,
+      payload: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
 
-        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`, {
-          method: 'PATCH',
+      const response = await fetch(
+        `${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`,
+        {
+          method: "PATCH",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(payload),
-        });
+        },
+      );
 
-        if (!response.ok) {
-          let errorMessage = `HTTP error ${response.status}`;
-          try {
-            const errorData = await response.json();
-            errorMessage = errorData.detail || errorData.message || errorMessage;
-          } catch {
-            errorMessage = response.statusText || errorMessage;
-          }
-          throw new Error(errorMessage);
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
         }
+        throw new Error(errorMessage);
+      }
 
-        const data = await response.json();
-        return data;
-  }, [user]);
+      const data = await response.json();
+      return data;
+    },
+    [user],
+  );
 }
 
 /* ── Create Worklist Task ── */
@@ -1727,7 +1740,9 @@ export interface ChatSessionHistoryMessage {
   /** For type "document": path in bucket (e.g. "eng-sandbox1/.../file.xlsx"); file name is last segment */
   document_path?: string;
   system_event?: Record<string, unknown>;
-  mode?: string | null;
+  ask_mode?: boolean | null;
+  /** Legacy field retained for backward compatibility with older history rows. */
+  chatMode?: string | null;
   model_used?: string | null;
   token_count?: number | null;
   /** Legacy key name; backend now stores elapsed time in seconds. */
@@ -2660,6 +2675,126 @@ export function useGetChatHistory() {
 // ============================================================================
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
+
+export interface AgentSkillResponse {
+  id?: string;
+  name?: string;
+  description?: string;
+  inputModes?: string[];
+  outputModes?: string[];
+  examples?: string[];
+}
+
+export interface AgentCardResponse {
+  name?: string;
+  description?: string;
+  provider?: string;
+  version?: string;
+  model?: {
+    name?: string;
+    version?: string;
+    type?: string;
+    contextWindow?: number;
+    maxOutputTokens?: number;
+    supportedLanguages?: string[];
+  };
+  capabilities?: Record<string, boolean>;
+  pricing?: {
+    model?: string;
+    currency?: string;
+    ratePerRequest?: number;
+    ratePerToken?: number;
+    freeTrialAvailable?: boolean;
+    [key: string]: unknown;
+  };
+  industry?: string[];
+  region?: string[];
+  skills?: AgentSkillResponse[];
+  defaultInputModes?: string[];
+  defaultOutputModes?: string[];
+  [key: string]: unknown;
+}
+
+/** Response shape from GET /v1/integration-hub/agents/{agent_id} (agent details). */
+export interface AgentDetailsResponse {
+  agent_id: string;
+  agent_name?: string;
+  display_name?: string;
+  agent_type?: string;
+  provider?: string;
+  description?: string;
+  version?: string;
+  tags?: string[];
+  skills?: AgentSkillResponse[];
+  supported_input_modes?: string[];
+  supported_output_modes?: string[];
+  agent_card?: AgentCardResponse;
+  marketplace_info?: {
+    description?: string;
+    capabilities?: string[];
+    integration?: string[];
+    roiAndValue?: Record<string, unknown>;
+    usecases?: Array<{ title?: string; description?: string }>;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch agent details by id.
+ * GET /v1/integration-hub/agents/{agent_id}
+ */
+export async function fetchAgentById(
+  agentId: string,
+): Promise<AgentDetailsResponse> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error("User not authenticated");
+  }
+
+  const trimmedAgentId = agentId.trim();
+  if (!trimmedAgentId) {
+    throw new Error("Agent id is required");
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/v1/integration-hub/agents/${encodeURIComponent(trimmedAgentId)}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as AgentDetailsResponse;
+}
+
+export function useGetAgentById() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (agentId: string): Promise<AgentDetailsResponse> => {
+      if (!user) {
+        throw new Error("User not authenticated");
+      }
+      return fetchAgentById(agentId);
+    },
+    [user],
+  );
+}
 
 /** Response shape from GET /v1/journeys/{journey_id}/draft */
 export interface JourneyDraftApiResponse {

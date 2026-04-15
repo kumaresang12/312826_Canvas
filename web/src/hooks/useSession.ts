@@ -136,7 +136,7 @@ export interface ChatMessage {
 
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
-  mode?: "ask";
+  askMode?: boolean | null;
 }
 
 interface UseSessionOptions {
@@ -298,7 +298,7 @@ export const useSession = (
     projectId?: string;
     journey_ids?: string[];
     model?: string;
-    mode?: "ask";
+    askMode?: boolean | null;
     isReadOnly?: boolean;
   } | null;
   const projectId =
@@ -324,7 +324,7 @@ export const useSession = (
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
   const initialModel = locationState?.model;
-  const initialChatMode = locationState?.mode;
+  const initialAskMode = locationState?.askMode;
   const shouldUseArchivedSessionApis = locationState?.isReadOnly === true;
 
   const getChatSessionByIdForCurrentContext = useCallback(
@@ -777,6 +777,12 @@ export const useSession = (
         // Mark as in-progress to prevent duplicate calls
         resumeInProgressRef.current = sessionIdParam;
 
+        const cachedHistoryAgentValue =
+          cachedTab.historyAgentValue === "Ask" ||
+          cachedTab.historyAgentValue === "Agent"
+            ? cachedTab.historyAgentValue
+            : undefined;
+
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId: cachedTab.journeyId ?? journeyId,
@@ -785,6 +791,9 @@ export const useSession = (
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
           messages: cachedTab.chatHistory ?? [],
+          metadata: cachedHistoryAgentValue
+            ? { historyAgentValue: cachedHistoryAgentValue }
+            : undefined,
           canvasState:
             sessionRef.current?.sessionId === sessionIdParam
               ? (sessionRef.current.canvasState ?? null)
@@ -885,6 +894,11 @@ export const useSession = (
       journeyId: session.journeyId ?? null,
       title: session.title ?? null,
       journeyStatus: session.journeyStatus ?? null,
+      historyAgentValue:
+        session.metadata?.historyAgentValue === "Ask" ||
+        session.metadata?.historyAgentValue === "Agent"
+          ? session.metadata.historyAgentValue
+          : null,
       historyHydrated: true,
     });
   }, [
@@ -894,6 +908,7 @@ export const useSession = (
     session?.journeyId,
     session?.title,
     session?.journeyStatus,
+    session?.metadata,
   ]);
 
   // Mirror stream runtime per chat so tab switches can restore loader/stream counters by chatSessionId.
@@ -2453,7 +2468,9 @@ export const useSession = (
       );
       if (!messageExists) {
         sendMessageWithStream(initialMessage ?? "", initialModel, {
-          ...(initialChatMode === "ask" && { mode: "ask" }),
+          ...(typeof initialAskMode === "boolean" && {
+            askMode: initialAskMode,
+          }),
         }).catch((err) => {
           console.error("Failed to send initial message:", err);
           initialMessageTriggeredRef.current = false;
@@ -2509,7 +2526,7 @@ export const useSession = (
     location.search,
     sendMessageWithStream,
     initialModel,
-    initialChatMode,
+    initialAskMode,
   ]);
 
   // Stable location key so effect only re-runs when path/search actually change (avoids object reference churn)
