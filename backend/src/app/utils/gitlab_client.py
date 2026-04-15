@@ -1,5 +1,6 @@
 """GitLab API client utility."""
 
+import json
 import logging
 from urllib.parse import quote
 
@@ -28,6 +29,32 @@ class GitLabClient:
 		if self.private_token:
 			headers["PRIVATE-TOKEN"] = self.private_token
 		return headers
+
+	def _log_request_payload(
+		self,
+		method: str,
+		url: str,
+		headers: dict[str, str],
+		params: dict[str, str | bool | int],
+	) -> None:
+		"""Log outbound GitLab request payload as indented JSON."""
+		safe_headers = dict(headers)
+		private_token_header_present = "PRIVATE-TOKEN" in safe_headers
+		if private_token_header_present:
+			safe_headers["PRIVATE-TOKEN"] = "[REDACTED]"
+
+		payload = {
+			"method": method,
+			"url": url,
+			"headers": safe_headers,
+			"auth": {
+				"pat_configured": bool(self.private_token),
+				"pat_header_included": private_token_header_present,
+			},
+			"params": params,
+			"timeout_seconds": self.timeout_seconds,
+		}
+		logger.info("GitLab request payload:\n%s", json.dumps(payload, indent=2, sort_keys=True))
 
 	def list_repository_tree(
 		self,
@@ -58,9 +85,17 @@ class GitLabClient:
 			if path:
 				params["path"] = path
 
+			headers = self._headers()
+			self._log_request_payload(
+				method="GET",
+				url=url,
+				headers=headers,
+				params=params,
+			)
+
 			response = requests.get(
 				url,
-				headers=self._headers(),
+				headers=headers,
 				params=params,
 				timeout=self.timeout_seconds,
 			)
@@ -107,11 +142,19 @@ class GitLabClient:
 		encoded_project_id = quote(project_id.strip(), safe="")
 		encoded_file_path = quote(file_path.strip().lstrip("/"), safe="")
 		url = f"{self.base_url}/projects/{encoded_project_id}/repository/files/{encoded_file_path}"
+		params: dict[str, str | bool | int] = {"ref": ref}
+		headers = self._headers()
+		self._log_request_payload(
+			method="GET",
+			url=url,
+			headers=headers,
+			params=params,
+		)
 
 		response = requests.get(
 			url,
-			headers=self._headers(),
-			params={"ref": ref},
+			headers=headers,
+			params=params,
 			timeout=self.timeout_seconds,
 		)
 
