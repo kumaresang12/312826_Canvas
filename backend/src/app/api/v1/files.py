@@ -60,6 +60,7 @@ async def list_files(
 	source: str = Query(..., description="Data source: minio or gitlab"),
 	folder_path: str | None = Query(None, description="Folder path (required for source=minio)"),
 	repo_id: str | None = Query(None, description="Repo ID or namespace/project (required for source=gitlab)"),
+	ref: str | None = Query(None, description="GitLab ref/branch/tag (required for source=gitlab)"),
 	credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
 	"""Return folder entities from MinIO or GitLab in tree response format."""
@@ -71,6 +72,8 @@ async def list_files(
 				raise ValueError("folder_path is required when source=minio")
 			if repo_id:
 				raise ValueError("repo_id is not allowed when source=minio")
+			if ref:
+				raise ValueError("ref is not allowed when source=minio")
 
 			tenant_id, user_id = extract_tenant_and_user(credentials)
 			journey_id = _require_journey_id_from_source_path(folder_path, "folder_path")
@@ -86,13 +89,15 @@ async def list_files(
 		if normalized_source == "gitlab":
 			if not repo_id:
 				raise ValueError("repo_id is required when source=gitlab")
+			if not ref:
+				raise ValueError("ref is required when source=gitlab")
 			if folder_path:
 				raise ValueError("folder_path is not allowed when source=gitlab")
 
 			# Enforce authenticated access for GitLab source as well.
 			extract_tenant_and_user(credentials)
 
-			return await files_service.list_files_from_gitlab(repo_id=repo_id)
+			return await files_service.list_files_from_gitlab(repo_id=repo_id, ref=ref)
 
 		raise ValueError("source must be either 'minio' or 'gitlab'")
 	except AppException as exc:
@@ -136,6 +141,7 @@ async def get_file_content(
 	source: str = Query(..., description="Data source: minio or gitlab"),
 	file_path: str = Query(..., description="File path (required for both sources)"),
 	repo_id: str | None = Query(None, description="Repo ID or namespace/project (required for source=gitlab)"),
+	ref: str | None = Query(None, description="GitLab ref/branch/tag (required for source=gitlab)"),
 	credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
 	"""Return file content and metadata from MinIO or GitLab."""
@@ -146,6 +152,8 @@ async def get_file_content(
 		if normalized_source == "minio":
 			if repo_id:
 				raise ValueError("repo_id is not allowed when source=minio")
+			if ref:
+				raise ValueError("ref is not allowed when source=minio")
 
 			tenant_id, user_id = extract_tenant_and_user(credentials)
 			journey_id = _require_journey_id_from_source_path(file_path, "file_path")
@@ -161,6 +169,8 @@ async def get_file_content(
 		if normalized_source == "gitlab":
 			if not repo_id:
 				raise ValueError("repo_id is required when source=gitlab")
+			if not ref:
+				raise ValueError("ref is required when source=gitlab")
 
 			# Enforce authenticated access for GitLab source as well.
 			extract_tenant_and_user(credentials)
@@ -168,6 +178,7 @@ async def get_file_content(
 			return await files_service.get_file_content_from_gitlab(
 				repo_id=repo_id,
 				file_path=file_path,
+				ref=ref,
 			)
 
 		raise ValueError("source must be either 'minio' or 'gitlab'")

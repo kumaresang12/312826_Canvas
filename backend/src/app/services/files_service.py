@@ -273,12 +273,12 @@ class FilesService:
 
 		return list(entries.values())
 
-	async def list_files_from_gitlab(self, repo_id: str) -> list[dict]:
+	async def list_files_from_gitlab(self, repo_id: str, ref: str) -> list[dict]:
 		"""List repository tree entries from GitLab and map to tree response format."""
 		normalized_repo_id = self._normalize_gitlab_repo_id(repo_id)
 		entries = self.gitlab_client.list_repository_tree(
 			project_id=normalized_repo_id,
-			ref=settings.gitlab_ref,
+			ref=ref,
 			recursive=True,
 		)
 
@@ -318,40 +318,38 @@ class FilesService:
 			raise FileNotFoundError(f"File not found at path '{normalized_path}'") from exc
 
 		content_bytes = self.minio_client.download_bytes(self.bucket_name, normalized_path)
+		blob_content = base64.b64encode(content_bytes).decode("ascii")
 		return FileContentResponse(
 			file_name=Path(normalized_path).name,
 			file_path=f"/{normalized_path}",
-			encoding="text",
-			content=self._decode_content_bytes(content_bytes),
+			encoding="base64",
+			content=blob_content,
 			language=self._language_for_path(normalized_path, "blob"),
 		)
 
-	async def get_file_content_from_gitlab(self, repo_id: str, file_path: str) -> FileContentResponse:
+	async def get_file_content_from_gitlab(self, repo_id: str, file_path: str, ref: str) -> FileContentResponse:
 		"""Return file content from GitLab and map to API response format."""
 		normalized_repo_id = self._normalize_gitlab_repo_id(repo_id)
 		normalized_file_path = self._normalize_gitlab_file_path(file_path)
 		entry = self.gitlab_client.get_repository_file(
 			project_id=normalized_repo_id,
 			file_path=normalized_file_path,
-			ref=settings.gitlab_ref,
+			ref=ref,
 		)
 
 		raw_content = str(entry.get("content") or "")
 		raw_encoding = str(entry.get("encoding") or "")
 		if raw_encoding.lower() == "base64":
-			try:
-				decoded_bytes = base64.b64decode(raw_content)
-			except (binascii.Error, ValueError) as exc:
-				raise ValueError("Invalid base64 content received from GitLab") from exc
-			content = self._decode_content_bytes(decoded_bytes)
+			# GitLab may insert line breaks in base64 output; remove whitespace.
+			content = "".join(raw_content.split())
 		else:
-			content = raw_content
+			content = base64.b64encode(raw_content.encode("utf-8")).decode("ascii")
 
 		response_file_path = str(entry.get("file_path") or normalized_file_path)
 		return FileContentResponse(
 			file_name=str(entry.get("file_name") or Path(response_file_path).name),
 			file_path=f"/{response_file_path.lstrip('/')}",
-			encoding="text",
+			encoding="base64",
 			content=content,
 			language=self._language_for_path(response_file_path, "blob"),
 		)

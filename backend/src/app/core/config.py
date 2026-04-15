@@ -83,10 +83,6 @@ class Settings(BaseSettings):
         default="",
         description="GitLab private token for repository API access",
     )
-    gitlab_ref: str = Field(
-        default="HEAD",
-        description="GitLab branch/tag/commit reference for repository listing",
-    )
 
     # Upload limits
     upload_max_files: int = Field(
