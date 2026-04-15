@@ -1821,7 +1821,7 @@ async def stream_and_log_chat_completion(
         "stream": True,
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
-        "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+        "model": model_for_payload,
     }
 
     if documents:
