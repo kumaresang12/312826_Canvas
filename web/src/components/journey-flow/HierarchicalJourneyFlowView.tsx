@@ -10,22 +10,17 @@
  * - Activity lists within each subphase
  */
 
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   MdExpandMore, 
   MdExpandLess,
-  MdPlayArrow,
   MdCheckCircle,
   MdRadioButtonUnchecked,
   MdPending,
   MdError,
-  MdZoomIn,
-  MdZoomOut,
-  MdCenterFocusStrong,
-  MdFullscreen,
   MdCameraAlt,
-  MdSave,
-  MdMoreVert
+  MdSave
 } from 'react-icons/md';
 import { Typography } from '@reinvention-ai/canvas-core';
 
@@ -251,7 +246,7 @@ const ActivityItem: React.FC<ActivityItemProps> = ({ subStep, step, phaseIndex, 
 
   return (
     <div 
-      className="flex items-center gap-2 py-2 px-3 rounded-lg cursor-pointer transition-colors group"
+      className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors group"
       style={{ backgroundColor: phaseStyles.activityBackgroundColor }}
       onClick={() => onSubStepClick?.(subStep, step)}
     >
@@ -260,6 +255,98 @@ const ActivityItem: React.FC<ActivityItemProps> = ({ subStep, step, phaseIndex, 
         {subStep.title}
       </span>
     </div>
+  );
+};
+
+// =============================================================================
+// Step Context Menu Component
+// =============================================================================
+
+interface StepContextMenuProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onAction: (action: string) => void;
+  primaryColor: string;
+  triggerRef: React.RefObject<HTMLButtonElement>;
+}
+
+const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAction, primaryColor, triggerRef }) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, openUp: false });
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        onClose();
+      }
+    };
+
+    const updatePosition = () => {
+      if (triggerRef.current && isOpen) {
+        const triggerRect = triggerRef.current.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+        const menuHeight = 280; // Approximate menu height
+        const spaceBelow = viewportHeight - triggerRect.bottom;
+        const openUp = spaceBelow < menuHeight && triggerRect.top > menuHeight;
+
+        setMenuPosition({
+          top: openUp ? triggerRect.top - menuHeight : triggerRect.bottom + 4,
+          left: triggerRect.right - 180, // Menu width is 180px, align right edge
+          openUp,
+        });
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      updatePosition();
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen, onClose, triggerRef]);
+
+  if (!isOpen) return null;
+
+  const menuItems = [
+    { id: 'run', label: 'Run' },
+    { id: 'configure', label: 'Configure' },
+    { id: 'duplicate', label: 'Duplicate' },
+    { id: 'add-sub-activity', label: 'Add Sub-Activity' },
+    { id: 'edit', label: 'Edit' },
+    { id: 'delete', label: 'Delete' },
+  ];
+
+  return createPortal(
+    <div 
+      ref={menuRef}
+      className="fixed z-[9999] bg-[var(--color-bg-default)] rounded-lg shadow-lg border border-[var(--color-border-default)] py-1 min-w-[180px]"
+      style={{
+        top: menuPosition.top,
+        left: Math.max(8, menuPosition.left), // Ensure doesn't go off-screen left
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {menuItems.map((item) => (
+        <button
+          key={item.id}
+          className="w-full flex items-center px-4 py-2.5 text-sm text-[var(--color-text-default)] hover:bg-[#F5F8F8] transition-colors text-left"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAction(item.id);
+            onClose();
+          }}
+        >
+          <span>{item.label}</span>
+        </button>
+      ))}
+    </div>,
+    document.body
   );
 };
 
@@ -276,6 +363,11 @@ const StepItem: React.FC<StepItemProps> = ({
   onSubStepClick 
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [menuOpenForSubStep, setMenuOpenForSubStep] = useState<string | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const subStepMenuRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   
   const subStepsCount = step.subSteps?.length ?? 0;
   const hasSubSteps = subStepsCount > 0;
@@ -295,11 +387,25 @@ const StepItem: React.FC<StepItemProps> = ({
     onStepClick?.(step, subPhase, phase);
   };
 
+  const handleMenuAction = useCallback((action: string) => {
+    console.log(`Step action: ${action} for step: ${step.title}`);
+    // TODO: Implement actual actions
+  }, [step.title]);
+
+  const handleSubStepMenuAction = useCallback((action: string, subStepTitle: string) => {
+    console.log(`SubStep action: ${action} for: ${subStepTitle}`);
+    // TODO: Implement actual actions
+  }, []);
+
+  const getSubStepMenuRef = (subStepId: string) => ({
+    current: subStepMenuRefs.current.get(subStepId) || null,
+  } as React.RefObject<HTMLButtonElement>);
+
   // Collapsed state - simple row with expand icon and title
   if (!isExpanded) {
     return (
       <div 
-        className="flex items-center gap-2 py-2 px-3 rounded-lg cursor-pointer transition-colors"
+        className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors"
         style={{ 
           backgroundColor: phaseStyles.activityBackgroundColor,
           border: `1px solid ${phaseStyles.strokeColor}`,
@@ -322,15 +428,14 @@ const StepItem: React.FC<StepItemProps> = ({
     <div>
       {/* Step Header Card - Expanded */}
       <div 
-        className="rounded-lg cursor-pointer transition-colors"
+        className="relative rounded cursor-pointer transition-colors"
         style={{ 
           backgroundColor: phaseStyles.activityBackgroundColor,
           border: `1px solid ${phaseStyles.strokeColor}`,
         }}
-        onClick={handleToggle}
       >
-        {/* Title row with collapse icon */}
-        <div className="flex items-center gap-2 p-3 pb-0">
+        {/* Title row with collapse icon, drag handle and menu */}
+        <div className="flex items-center gap-2 p-3 pb-0" onClick={handleToggle}>
           <MdExpandLess style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
           <span 
             className="text-sm font-semibold truncate flex-1"
@@ -338,6 +443,33 @@ const StepItem: React.FC<StepItemProps> = ({
           >
             {step.title}
           </span>
+          
+          {/* Drag handle and menu */}
+          <div className="flex items-center gap-1">
+            <img 
+              src="/images/journey-move.svg" 
+              alt="Move" 
+              className="w-4 h-4 cursor-grab hover:opacity-80"
+              onClick={(e) => e.stopPropagation()}
+            />
+            <button
+              ref={menuTriggerRef}
+              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMenuOpen(!isMenuOpen);
+              }}
+            >
+              <img src="/images/journey-vertical.svg" alt="Menu" className="w-4 h-4" />
+            </button>
+            <StepContextMenu 
+              isOpen={isMenuOpen}
+              onClose={() => setIsMenuOpen(false)}
+              onAction={handleMenuAction}
+              primaryColor={phaseStyles.primaryColor}
+              triggerRef={menuTriggerRef}
+            />
+          </div>
         </div>
         
         {/* Description */}
@@ -374,7 +506,10 @@ const StepItem: React.FC<StepItemProps> = ({
           />
           
           <div className="space-y-2 pt-2">
-            {step.subSteps?.map((subStep, index) => (
+            {step.subSteps?.map((subStep, index) => {
+              const isSelected = selectedSubStepId === subStep.id;
+              const isSubStepMenuOpen = menuOpenForSubStep === subStep.id;
+              return (
               <div key={subStep.id} className="relative flex items-center pl-4">
                 {/* Horizontal connector line - L-shaped corner */}
                 <div 
@@ -384,13 +519,14 @@ const StepItem: React.FC<StepItemProps> = ({
                 
                 {/* SubStep Card */}
                 <div 
-                  className="flex-1 flex items-center gap-2 py-2 px-3 rounded-lg cursor-pointer transition-colors min-w-0"
+                  className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
                   style={{ 
-                    backgroundColor: phaseStyles.activityBackgroundColor,
+                    backgroundColor: isSelected ? 'var(--color-bg-default)' : phaseStyles.activityBackgroundColor,
                     border: `1px solid ${phaseStyles.strokeColor}`,
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
+                    setSelectedSubStepId(subStep.id);
                     onSubStepClick?.(subStep, step);
                   }}
                   title={subStep.title}
@@ -402,9 +538,31 @@ const StepItem: React.FC<StepItemProps> = ({
                   >
                     {subStep.title}
                   </span>
+                  
+                  {/* Menu button for SubStep */}
+                  <button
+                    ref={(el) => {
+                      if (el) subStepMenuRefs.current.set(subStep.id, el);
+                    }}
+                    className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpenForSubStep(isSubStepMenuOpen ? null : subStep.id);
+                    }}
+                  >
+                    <img src="/images/journey-vertical.svg" alt="" className="w-4 h-4" />
+                  </button>
+                  <StepContextMenu 
+                    isOpen={isSubStepMenuOpen}
+                    onClose={() => setMenuOpenForSubStep(null)}
+                    onAction={(action) => handleSubStepMenuAction(action, subStep.title)}
+                    primaryColor={phaseStyles.primaryColor}
+                    triggerRef={getSubStepMenuRef(subStep.id)}
+                  />
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         </div>
       )}
@@ -457,7 +615,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
       {/* SubPhase Card */}
       <div 
-        className="flex flex-col min-w-[280px] max-w-[320px] rounded-xl overflow-hidden p-2"
+        className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-hidden p-2"
         style={{ 
           backgroundColor: 'var(--color-bg-default)',
           border: `1px solid ${phaseStyles.strokeColor}`,
@@ -703,7 +861,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   const [activeTab, setActiveTab] = useState('Journey');
 
   return (
-    <div className="flex flex-col h-full bg-[var(--color-bg-subtle)]">
+    <div className="flex flex-col h-full bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
       <div className="flex items-center justify-between px-6 py-4 bg-transparent border-b border-[var(--color-border-default)]">
         <div className="flex flex-col gap-0.5">
@@ -740,7 +898,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               className="p-2.5 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-r-lg"
               title="More Options"
             >
-              <MdMoreVert size={20} className="text-[var(--color-text-muted)]" />
+              <img src="/images/journey-vertical.svg" alt="" className="w-5 h-5" />
             </button>
           </div>
 
@@ -811,55 +969,61 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       </div>
 
       {/* Bottom Toolbar - Zoom Controls */}
-      <div className="flex items-center justify-between px-6 py-3 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
-        <div className="flex items-center gap-1">
+      <div className="absolute bottom-6 left-6 flex items-center gap-2">
+        {/* Zoom and Pan Controls Group */}
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
           <button 
             onClick={handleZoomOut}
             disabled={zoomLevel <= MIN_ZOOM}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
             title="Zoom Out"
           >
-            <MdZoomOut size={20} className="text-[var(--color-text-muted)]" />
+            <img src="/images/journey-zoom-out.svg" alt="Zoom Out" className="w-6 h-6" />
           </button>
-          
-          <div className="flex items-center gap-1 px-2">
-            <input
-              type="range"
-              min={MIN_ZOOM}
-              max={MAX_ZOOM}
-              value={zoomLevel}
-              onChange={(e) => setZoomLevel(Number(e.target.value))}
-              className="w-24 h-1.5 bg-[var(--color-bg-subtle)] rounded-full appearance-none cursor-pointer accent-[var(--color-accent-emphasis)]"
-            />
-            <span className="text-xs text-[var(--color-text-muted)] min-w-[40px] text-center font-medium">
-              {zoomLevel}%
-            </span>
-          </div>
           
           <button 
             onClick={handleZoomIn}
             disabled={zoomLevel >= MAX_ZOOM}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
             title="Zoom In"
           >
-            <MdZoomIn size={20} className="text-[var(--color-text-muted)]" />
+            <img src="/images/journey-zoom-in.svg" alt="Zoom In" className="w-6 h-6" />
           </button>
-          
-          <div className="w-px h-6 bg-[var(--color-border-default)] mx-2" />
           
           <button 
             onClick={handleFitView}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
-            title="Fit to View (100%)"
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            title="Fit to View"
           >
-            <MdCenterFocusStrong size={20} className="text-[var(--color-text-muted)]" />
+            <img src="/images/journey-maximise.svg" alt="Fit to View" className="w-6 h-6" />
+          </button>
+          
+          <button 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            title="Pan"
+          >
+            <img src="/images/journey-move.svg" alt="Pan" className="w-6 h-6" />
           </button>
         </div>
         
-        <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
-          <span>{document.phases.length} phases</span>
-          <span>•</span>
-          <span>{totalActivities} activities</span>
+        {/* Filter/Settings Button */}
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+          <button 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            title="Filter Settings"
+          >
+            <img src="/images/journey-sliders.svg" alt="Filter" className="w-6 h-6" />
+          </button>
+        </div>
+        
+        {/* Refresh/Sync Button */}
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+          <button 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            title="Refresh"
+          >
+            <img src="/images/journey-info-corner.svg" alt="Refresh" className="w-6 h-6" />
+          </button>
         </div>
       </div>
     </div>
