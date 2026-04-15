@@ -8,7 +8,7 @@ from sqlalchemy import desc
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.engine import engine
-from app.db.models import Journey, JourneyDraft, JourneyChatSession, ChatSession, JourneyVersion, User
+from app.db.models import Journey, JourneyDraft, JourneyChatSession, ChatSession, JourneyTemplate, JourneyVersion, User
 from app.helpers.journey_helpers import append_or_create_draft
 
 logger = logging.getLogger(__name__)
@@ -729,4 +729,128 @@ def get_journey_version_for_user(
         )
         raise DatabaseError(
             message="Failed to fetch journey version", details=str(e)
+        ) from e
+
+def create_journey_template_for_user(
+    draft_id: str,
+    template_title: str,
+    template_prompt: str,
+) -> dict:
+    """Create a JourneyTemplate from a draft."""
+    try:
+        with Session(engine) as session:
+            draft_uuid = UUID(draft_id)
+
+            draft_statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.draft_id == draft_uuid)
+            )
+            draft_result = session.exec(draft_statement)
+            draft = draft_result.first()
+
+            if not draft:
+                raise NotFoundError(
+                    message=f"Draft {draft_id} not found",
+                    resource="journey_draft",
+                )
+
+            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
+            template = JourneyTemplate(
+                title=template_title,
+                template_prompt=template_prompt,
+                flow_json=draft.flow_json,
+                execution_payload=draft.execution_payload,
+            )
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+
+            return {
+                "template_id": template.template_id
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating journey template from draft %s: %s",
+            draft_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create journey template", details=str(e)
+        ) from e        
+
+
+def get_journey_template_for_user() -> list[dict]:
+    """Retrieve all JourneyTemplates."""
+    try:
+        with Session(engine) as session:
+            template_statement = (
+                select(JourneyTemplate)
+            )
+            template_result = session.exec(template_statement)
+            templates = template_result.all()
+
+            return [
+                {
+                    "template_id": template.template_id,
+                    "title": template.title,
+                    "template_prompt": template.template_prompt,
+                }
+                for template in templates
+            ]
+
+    except Exception as e:
+        logger.error(
+            "Error fetching journey template: %s",
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey template", details=str(e)
+        ) from e        
+
+def get_journey_template_details(
+    template_id: str,
+) -> dict:
+    """Retrieve a JourneyTemplate by ID."""
+    try:
+        with Session(engine) as session:
+            template_uuid = UUID(template_id)
+            template_statement = (
+                select(JourneyTemplate)
+                .where(JourneyTemplate.template_id == template_uuid)
+            )
+            template_result = session.exec(template_statement)
+            template = template_result.first()
+
+            if not template:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+
+            return {
+                "template_id": template.template_id,
+                "title": template.title,
+                "template_prompt": template.template_prompt,
+                "flow_json": template.flow_json or {"steps": []},
+                "execution_payload": template.execution_payload or {},
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching journey template %s: %s",
+            template_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey template", details=str(e)
         ) from e
