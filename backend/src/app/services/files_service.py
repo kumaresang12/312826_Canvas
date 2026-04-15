@@ -53,7 +53,6 @@ class FilesService:
 		)
 		self.bucket_name = settings.minio_bucket_name
 		self.gitlab_client = GitLabClient(
-			base_url=settings.gitlab_base_url,
 			private_token=settings.gitlab_private_token,
 		)
 

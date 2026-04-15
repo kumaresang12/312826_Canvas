@@ -12,13 +12,14 @@ logger = logging.getLogger(__name__)
 class GitLabClient:
 	"""Client for interacting with GitLab repository APIs."""
 
+	BASE_URL = "https://gitlab.com/api/v4"
+
 	def __init__(
 		self,
-		base_url: str,
 		private_token: str | None = None,
 		timeout_seconds: int = 30,
 	):
-		self.base_url = base_url.rstrip("/")
+		self.base_url = self.BASE_URL
 		self.private_token = (private_token or "").strip()
 		self.timeout_seconds = timeout_seconds
 
