@@ -79,6 +79,7 @@ export interface ChatMessage {
 
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
+  askMode?: boolean | null;
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';

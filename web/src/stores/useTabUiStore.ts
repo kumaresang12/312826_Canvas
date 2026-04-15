@@ -11,6 +11,7 @@ export interface TabUiState {
   isPreviewPanelOpen: boolean;
   stepConfig?: RightPanelContentProps;
   chatInputDraft: string;
+  selectedAgent: string | null;
   updatedAt: number;
 }
 
@@ -26,6 +27,8 @@ interface TabUiStore {
   setStepConfig: (chatSessionId: string, stepConfig?: RightPanelContentProps) => void;
   setChatInputDraft: (chatSessionId: string, chatInputDraft: string) => void;
   getChatInputDraft: (chatSessionId: string) => string;
+  setSelectedAgent: (chatSessionId: string, selectedAgent: string | null) => void;
+  getSelectedAgent: (chatSessionId: string) => string | null;
 }
 
 const createEmptyTabUi = (chatSessionId: string): TabUiState => ({
@@ -35,6 +38,7 @@ const createEmptyTabUi = (chatSessionId: string): TabUiState => ({
   isPreviewPanelOpen: false,
   stepConfig: undefined,
   chatInputDraft: '',
+  selectedAgent: null,
   updatedAt: Date.now(),
 });
 
@@ -152,5 +156,25 @@ export const useTabUiStore = create<TabUiStore>((set, get) => ({
 
   getChatInputDraft: (chatSessionId) => {
     return get().uiByChatId[chatSessionId]?.chatInputDraft ?? '';
+  },
+
+  setSelectedAgent: (chatSessionId, selectedAgent) => {
+    set((state) => {
+      const existing = state.uiByChatId[chatSessionId] ?? createEmptyTabUi(chatSessionId);
+      return {
+        uiByChatId: {
+          ...state.uiByChatId,
+          [chatSessionId]: {
+            ...existing,
+            selectedAgent,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getSelectedAgent: (chatSessionId) => {
+    return get().uiByChatId[chatSessionId]?.selectedAgent ?? null;
   },
 }));
