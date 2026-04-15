@@ -52,6 +52,7 @@ const CANVAS_UI_KINDS = new Set<string>([
   'flowchart',
   'matrix',
   'scoreboard',
+  'focus-area',
 ]);
 
 /**

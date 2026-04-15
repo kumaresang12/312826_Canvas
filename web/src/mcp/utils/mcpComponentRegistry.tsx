@@ -15,6 +15,7 @@ import type { ComponentType } from 'react';
 import React from 'react';
 
 import DashboardRenderer from '../../chat/mcp/DashboardRenderer';
+import McpFocusArea from '../components/McpFocusArea';
 import type { MetricsRow } from '../components/McpMetricsTable';
 import { McpMetricsTable } from '../components/McpMetricsTable';
 
@@ -126,6 +127,7 @@ export const COMPONENT_REGISTRY: Record<string, ComponentType<any>> = {
   dashboard: CanvasDashboardAdapter,
   metricsTable: CanvasTableAdapter,
   table: CanvasTableAdapter,
+  'focus-area': McpFocusArea,
   // Future kinds — just add entries here:
   // chart: ChartComponent,
   // graph: GraphComponent,

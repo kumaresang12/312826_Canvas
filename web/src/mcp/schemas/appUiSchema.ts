@@ -17,6 +17,7 @@ export const APP_UI_SCHEMA = {
         "dashboard", "table", "graph", "diagram", "chart", "metricsTable",
         "carousel", "valueDriversFlow", "heatmap", "timeline", "kanban",
         "treemap", "sankey", "flowchart", "matrix", "scoreboard",
+        "focus-area",
       ],
     },
     responseType: { type: "string" },
