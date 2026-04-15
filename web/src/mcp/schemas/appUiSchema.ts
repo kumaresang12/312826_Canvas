@@ -11,12 +11,35 @@ export const APP_UI_SCHEMA = {
       type: "string",
       enum: [
         // chat-rendered (small components)
-        "inputForm", "button", "text", "multiselect", "dropdown",
-        "checkbox", "checkboxAccordion", "card", "form", "select", "radio",
+        "inputForm",
+        "button",
+        "tabcomponent",
+        "text",
+        "multiselect",
+        "dropdown",
+        "checkbox",
+        "checkboxAccordion",
+        "card",
+        "form",
+        "select",
+        "radio",
         // canvas-rendered (large/visualisation components)
-        "dashboard", "table", "graph", "diagram", "chart", "metricsTable",
-        "carousel", "valueDriversFlow", "heatmap", "timeline", "kanban",
-        "treemap", "sankey", "flowchart", "matrix", "scoreboard",
+        "dashboard",
+        "table",
+        "graph",
+        "diagram",
+        "chart",
+        "metricsTable",
+        "carousel",
+        "valueDriversFlow",
+        "heatmap",
+        "timeline",
+        "kanban",
+        "treemap",
+        "sankey",
+        "flowchart",
+        "matrix",
+        "scoreboard",
       ],
     },
     responseType: { type: "string" },
@@ -103,6 +126,83 @@ export const APP_UI_SCHEMA = {
         },
       ],
     },
+
+    // 🔹 Tab component fields
+    tabComponentField: {
+      anyOf: [
+        {
+          type: "object",
+          required: ["type", "values"],
+          properties: {
+            type: { const: "tab" },
+            values: {
+              type: "array",
+              minItems: 1,
+              items: { type: "string", minLength: 1 },
+            },
+          },
+          additionalProperties: true,
+        },
+        {
+          type: "object",
+          required: ["type", "tab-name", "data"],
+          properties: {
+            type: { const: "table" },
+            "tab-name": { type: "string", minLength: 1 },
+            data: {
+              type: "object",
+              required: ["fields"],
+              properties: {
+                fields: {
+                  type: "object",
+                  required: ["columns", "rows"],
+                  properties: {
+                    columns: {
+                      type: "array",
+                      minItems: 1,
+                      items: { type: "string", minLength: 1 },
+                    },
+                    rows: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        additionalProperties: true,
+                      },
+                    },
+                  },
+                  additionalProperties: false,
+                },
+              },
+              additionalProperties: false,
+            },
+          },
+          additionalProperties: true,
+        },
+        {
+          type: "object",
+          required: ["type", "tab-name"],
+          properties: {
+            type: { type: "string", minLength: 1 },
+            "tab-name": { type: "string", minLength: 1 },
+          },
+          additionalProperties: true,
+        },
+      ],
+    },
+
+    // 🔹 Tab component payload
+    tabComponentData: {
+      type: "object",
+      required: ["fields"],
+      properties: {
+        fields: {
+          type: "array",
+          minItems: 2,
+          items: { $ref: "#/$defs/tabComponentField" },
+        },
+      },
+      additionalProperties: true,
+    },
   },
 
   allOf: [
@@ -130,9 +230,22 @@ export const APP_UI_SCHEMA = {
         properties: {
           uiKind: {
             enum: [
-              "dashboard", "table", "graph", "diagram", "chart", "metricsTable",
-              "carousel", "valueDriversFlow", "heatmap", "timeline", "kanban",
-              "treemap", "sankey", "flowchart", "matrix", "scoreboard",
+              "dashboard",
+              "table",
+              "graph",
+              "diagram",
+              "chart",
+              "metricsTable",
+              "carousel",
+              "valueDriversFlow",
+              "heatmap",
+              "timeline",
+              "kanban",
+              "treemap",
+              "sankey",
+              "flowchart",
+              "matrix",
+              "scoreboard",
             ],
           },
         },
@@ -145,12 +258,30 @@ export const APP_UI_SCHEMA = {
       if: {
         properties: {
           uiKind: {
-            enum: ["text", "multiselect", "dropdown", "checkbox", "checkboxAccordion",
-              "card", "form", "select", "radio"],
+            enum: [
+              "text",
+              "multiselect",
+              "dropdown",
+              "checkbox",
+              "checkboxAccordion",
+              "card",
+              "form",
+              "select",
+              "radio",
+            ],
           },
         },
       },
       then: {},
+    },
+
+    // tabcomponent
+    {
+      if: { properties: { uiKind: { const: "tabcomponent" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/tabComponentData" } },
+      },
     },
 
     // fallback (legacy)

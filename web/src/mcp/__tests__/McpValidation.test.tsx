@@ -76,6 +76,98 @@ const INPUT_FORM_PAYLOAD = {
   },
 };
 
+const TAB_COMPONENT_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "tabcomponent",
+  title: "Dynamic Driver Tables",
+  data: {
+    fields: [
+      {
+        type: "tab",
+        values: ["Value Drivers", "Value Levers"],
+      },
+      {
+        type: "table",
+        "tab-name": "Value Drivers",
+        data: {
+          fields: {
+            columns: ["Value Driver Metrics", "Value Driver", "unit"],
+            rows: [
+              {
+                "Value Driver Metrics": "Revenue Growth",
+                "Value Driver": "Revenue",
+                unit: "USD",
+              },
+            ],
+          },
+        },
+      },
+      {
+        type: "table",
+        "tab-name": "Value Levers",
+        data: {
+          fields: {
+            columns: ["Value Driver Metrics", "Value Driver", "unit"],
+            rows: [
+              {
+                "Value Driver Metrics": "Cross-sell Index",
+                "Value Driver": "Sales",
+                unit: "%",
+              },
+            ],
+          },
+        },
+      },
+    ],
+  },
+};
+
+const GENERIC_TAB_COMPONENT_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "tabcomponent",
+  title: "Dynamic Mixed Tabs",
+  data: {
+    fields: [
+      {
+        type: "tab",
+        values: ["Value Drivers", "Inputs"],
+      },
+      {
+        type: "table",
+        "tab-name": "Value Drivers",
+        data: {
+          fields: {
+            columns: ["Metric", "Owner"],
+            rows: [
+              {
+                Metric: "Revenue Growth",
+                Owner: "Finance",
+              },
+            ],
+          },
+        },
+      },
+      {
+        type: "text",
+        "tab-name": "Inputs",
+        label: "Scenario Name",
+        placeholder: "Enter a scenario name",
+        required: false,
+      },
+      {
+        type: "multiselect",
+        "tab-name": "Inputs",
+        label: "Segments",
+        data: [
+          { value: "retail", label: "Retail" },
+          { value: "enterprise", label: "Enterprise" },
+        ],
+        required: false,
+      },
+    ],
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Parser tests
 // ---------------------------------------------------------------------------
@@ -90,7 +182,11 @@ describe("MCP parser – valid payloads", () => {
     // Button array is normalised into a single field of type "button"
     expect(parsed!.fields).toHaveLength(1);
     expect(parsed!.fields![0].type).toBe("button");
-    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
+    const buttons = parsed!.fields![0].buttons as Array<{
+      label?: string;
+      action?: string;
+      value?: string;
+    }>;
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toMatchObject({
       label: "Generate ppt",
@@ -149,7 +245,11 @@ describe("MCP parser – valid payloads", () => {
     );
     expect(parsed).not.toBeNull();
     expect(parsed!.uiKind).toBe("button");
-    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
+    const buttons = parsed!.fields![0].buttons as Array<{
+      label?: string;
+      action?: string;
+      value?: string;
+    }>;
     expect(buttons[0].label).toBe("Go");
   });
 
@@ -184,6 +284,101 @@ describe("MCP parser – valid payloads", () => {
     expect(parsed!.fields).toHaveLength(2);
   });
 
+  it("parses tabcomponent payloads into ordered tab field groups", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(TAB_COMPONENT_PAYLOAD));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("tabcomponent");
+    expect(parsed!.tabComponent).toEqual({
+      tabs: [
+        {
+          name: "Value Drivers",
+          fields: [
+            {
+              type: "table",
+              columns: ["Value Driver Metrics", "Value Driver", "unit"],
+              rows: [
+                {
+                  "Value Driver Metrics": "Revenue Growth",
+                  "Value Driver": "Revenue",
+                  unit: "USD",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          name: "Value Levers",
+          fields: [
+            {
+              type: "table",
+              columns: ["Value Driver Metrics", "Value Driver", "unit"],
+              rows: [
+                {
+                  "Value Driver Metrics": "Cross-sell Index",
+                  "Value Driver": "Sales",
+                  unit: "%",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("parses non-table components inside tabcomponent payloads", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(
+      toContent(GENERIC_TAB_COMPONENT_PAYLOAD),
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("tabcomponent");
+    expect(parsed!.tabComponent).toEqual({
+      tabs: [
+        {
+          name: "Value Drivers",
+          fields: [
+            {
+              type: "table",
+              columns: ["Metric", "Owner"],
+              rows: [
+                {
+                  Metric: "Revenue Growth",
+                  Owner: "Finance",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          name: "Inputs",
+          fields: [
+            {
+              type: "text",
+              label: "Scenario Name",
+              placeholder: "Enter a scenario name",
+              required: false,
+            },
+            {
+              type: "multiselect",
+              label: "Segments",
+              data: [
+                { value: "retail", label: "Retail" },
+                { value: "enterprise", label: "Enterprise" },
+              ],
+              options: ["Retail", "Enterprise"],
+              required: false,
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed!.fields).toHaveLength(3);
+  });
+
   it("accepts a non-button field that has a blank label but a non-blank name", async () => {
     const [{ parseMcpMessageContent }, { getMcpFieldKey }] = await Promise.all([
       import("../hooks/useMcpParser"),
@@ -212,7 +407,10 @@ describe("MCP parser – valid payloads", () => {
         data: {
           fields: [
             { type: "text", label: "Topic" },
-            { type: "button", buttons: [{ label: "Submit", action: "invokeTool" }] },
+            {
+              type: "button",
+              buttons: [{ label: "Submit", action: "invokeTool" }],
+            },
           ],
         },
       }),
@@ -431,9 +629,7 @@ describe("McpRenderer – button-only payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }}
         />
       </CustomMessageProvider>,
     );
@@ -454,9 +650,7 @@ describe("McpRenderer – button-only payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }}
           onAddUserMessageOnly={onAddUserMessage}
           chatSessionId="sess-1"
           onAppendPPTArtifact={vi.fn()}
@@ -480,9 +674,7 @@ describe("McpRenderer – inputForm payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }}
           onConfirmSubmit={vi.fn()}
         />
       </CustomMessageProvider>,
@@ -534,7 +726,9 @@ describe("McpRenderer – inputForm payload", () => {
     await user.type(screen.getByLabelText("Version"), "1.0");
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onConfirmSubmit).toHaveBeenCalledTimes(1);
-    expect(onConfirmSubmit).toHaveBeenCalledWith("Title: HDFC\nVersion: 1.0");
+    expect(onConfirmSubmit).toHaveBeenCalledWith(
+      '{"Title":"HDFC","Version":"1.0"}',
+    );
   });
 });
 
@@ -552,5 +746,61 @@ describe("McpRenderer – malformed payload", () => {
     );
 
     expect(screen.getByText(/unable to load mcp content/i)).toBeTruthy();
+  });
+});
+
+describe("McpRenderer – tabcomponent payload", () => {
+  it("renders dynamic tabs and table rows from the payload", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{
+            type: "MCP_UI",
+            content: toContent(TAB_COMPONENT_PAYLOAD),
+          }}
+        />
+      </CustomMessageProvider>,
+    );
+
+    expect(
+      screen
+        .getByRole("tab", { name: "Value Drivers" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.getByText("Revenue Growth")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Value Levers" }));
+
+    expect(screen.getByText("Cross-sell Index")).toBeTruthy();
+    expect(screen.getByText("Sales")).toBeTruthy();
+  });
+
+  it("renders non-table MCP components inside a tab panel", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{
+            type: "MCP_UI",
+            content: toContent(GENERIC_TAB_COMPONENT_PAYLOAD),
+          }}
+        />
+      </CustomMessageProvider>,
+    );
+
+    await userEvent.click(screen.getByRole("tab", { name: "Inputs" }));
+
+    expect(screen.getByLabelText("Scenario Name")).toBeTruthy();
+    expect(screen.getByText("Segments")).toBeTruthy();
+    expect(screen.getByText("Retail")).toBeTruthy();
   });
 });
