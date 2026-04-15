@@ -1,8 +1,6 @@
 import React from 'react';
 
 import ActionBar from './ActionBar';
-import FilterToggle from './FilterToggle';
-import SummaryCard from './SummaryCard';
 import type { DashboardData } from './types';
 import ValueDriverCard from './ValueDriverCard';
 import ValueLeverCard from './ValueLeverCard';
@@ -32,9 +30,6 @@ const Dashboard: React.FC<DashboardProps> = ({ title, data, onAction }) => {
     ambition,
     valueDrivers = [],
     valueLevers = [],
-    summary,
-    actions = [],
-    filters,
   } = data;
 
   return (
@@ -42,16 +37,8 @@ const Dashboard: React.FC<DashboardProps> = ({ title, data, onAction }) => {
       {/* ── Header ── */}
       <header className="mcp-dashboard__header">
         <h2 className="mcp-dashboard__title">{title}</h2>
-        {actions.length > 0 && <ActionBar actions={actions} onAction={onAction} />}
+        
       </header>
-
-      {/* ── Filter bar ── */}
-      {filters && filters.performanceAgainst.length > 0 && (
-        <FilterToggle
-          options={filters.performanceAgainst}
-          defaultValue={filters.default}
-        />
-      )}
 
       {/* ── Body: main content + summary panel ── */}
       <div className="mcp-dashboard__body">
@@ -90,10 +77,6 @@ const Dashboard: React.FC<DashboardProps> = ({ title, data, onAction }) => {
           )}
         </div>
 
-        {/* Right: summary */}
-        {summary?.message && (
-          <SummaryCard message={summary.message} />
-        )}
       </div>
     </section>
   );

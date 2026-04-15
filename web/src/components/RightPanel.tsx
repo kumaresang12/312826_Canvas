@@ -41,6 +41,7 @@ interface RightPanelProps {
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
+    onAddFileMessage?: (payload: { fileName?: string; mimeType?: string; base64Data: string }) => void;
     showEmptyStateMessage?: boolean;
     initialAgent?: string;
     initialModel?: string;
@@ -86,6 +87,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
+            onAddFileMessage={chatProps.onAddFileMessage}
             showEmptyStateMessage={chatProps.showEmptyStateMessage}
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}

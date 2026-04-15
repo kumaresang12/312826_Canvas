@@ -27,11 +27,6 @@ export interface DashboardValueLever {
   metrics: DashboardMetricsLever;
 }
 
-export interface DashboardAction {
-  label: string;
-  action: string;
-}
-
 export interface DashboardFilters {
   performanceAgainst: string[];
   default: string;
@@ -46,7 +41,6 @@ export interface DashboardData {
   summary: {
     message: string;
   };
-  actions?: DashboardAction[];
   filters?: DashboardFilters;
 }
 

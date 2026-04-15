@@ -1006,12 +1006,7 @@ $-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
 }
 
 // ─── Action bar ────────────────────────────────────────────────────────────
-.mcp-dashboard__action-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+
 
 .mcp-dashboard__btn {
   font-family: var(--font-family-primary);
@@ -1053,55 +1048,6 @@ $-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
   }
 }
 
-// ─── Filter bar ────────────────────────────────────────────────────────────
-.mcp-dashboard__filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mcp-dashboard__filter-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: $-db-text-secondary;
-  white-space: nowrap;
-  margin-right: 4px;
-}
-
-.mcp-dashboard__filter-pill {
-  font-family: var(--font-family-primary);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  padding: 5px 16px;
-  border-radius: 999px;
-  border: 1px solid $-db-border;
-  background: $-db-bg;
-  color: $-db-text-secondary;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-
-  &:hover {
-    border-color: $-db-accent;
-    color: $-db-accent-text;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $-db-accent;
-    outline-offset: 2px;
-  }
-}
-
-// Active pill: light tinted background + primary text (NOT solid fill)
-.mcp-dashboard__filter-pill--active {
-  background: $-db-accent-tint;
-  color: $-db-accent-text;
-  border-color: $-db-accent;
-  font-weight: 600;
-
-  &:hover {
-    filter: brightness(0.96);
-  }
-}
 
 // ─── Two-column body: 2fr (main) | 1fr (summary) ── ────────────────────────
 .mcp-dashboard__body {
@@ -1319,42 +1265,4 @@ $-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
 
 .mcp-dashboard__lever-card-change--negative {
   color: #dc2626;
-}
-
-// ─── Summary card (right column) ─────────────────────────────────────────────
-.mcp-dashboard__summary-card {
-  background: $-db-bg;
-  border: 1px solid $-db-border;
-  border-radius: $-db-radius-lg;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  position: sticky;
-  top: 0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-}
-
-.mcp-dashboard__summary-card-title {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: $-db-text-primary;
-  margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-// Soft background box for summary body text
-.mcp-dashboard__summary-card-body-wrap {
-  background: $-db-bg-subtle;
-  border: 1px solid $-db-border;
-  border-radius: $-db-radius;
-  padding: 14px 16px;
-}
-
-.mcp-dashboard__summary-card-body {
-  font-size: 0.875rem;
-  color: $-db-text-secondary;
-  line-height: 1.65;
-  margin: 0;
 }

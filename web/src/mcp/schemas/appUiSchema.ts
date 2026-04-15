@@ -7,7 +7,18 @@ export const APP_UI_SCHEMA = {
   // At least one valid discriminator
   required: ["uiKind"],
   properties: {
-    uiKind: { type: "string", enum: ["inputForm", "button"] },
+    uiKind: {
+      type: "string",
+      enum: [
+        // chat-rendered (small components)
+        "inputForm", "button", "text", "multiselect", "dropdown",
+        "checkbox", "checkboxAccordion", "card", "form", "select", "radio",
+        // canvas-rendered (large/visualisation components)
+        "dashboard", "table", "graph", "diagram", "chart", "metricsTable",
+        "carousel", "valueDriversFlow", "heatmap", "timeline", "kanban",
+        "treemap", "sankey", "flowchart", "matrix", "scoreboard",
+      ],
+    },
     responseType: { type: "string" },
     title: { type: "string" },
 
@@ -111,6 +122,35 @@ export const APP_UI_SCHEMA = {
         required: ["data"],
         properties: { data: { $ref: "#/$defs/buttonData" } },
       },
+    },
+
+    // canvas uiKinds — permissive: data may be any object or array
+    {
+      if: {
+        properties: {
+          uiKind: {
+            enum: [
+              "dashboard", "table", "graph", "diagram", "chart", "metricsTable",
+              "carousel", "valueDriversFlow", "heatmap", "timeline", "kanban",
+              "treemap", "sankey", "flowchart", "matrix", "scoreboard",
+            ],
+          },
+        },
+      },
+      then: {},
+    },
+
+    // chat uiKinds beyond inputForm/button — permissive passthrough
+    {
+      if: {
+        properties: {
+          uiKind: {
+            enum: ["text", "multiselect", "dropdown", "checkbox", "checkboxAccordion",
+              "card", "form", "select", "radio"],
+          },
+        },
+      },
+      then: {},
     },
 
     // fallback (legacy)

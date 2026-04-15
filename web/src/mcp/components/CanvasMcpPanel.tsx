@@ -1,60 +1,150 @@
 /**
  * CanvasMcpPanel — renders large MCP UI components (table, dashboard, graph, diagram…)
- * inside the canvas area rather than the chat panel.
+ * inside the canvas area as a TABBED layout.
  *
- * This component is mounted inside Canvas.tsx and is visible whenever there are
- * canvas-routed MCP messages for the active chat session.
- *
+ * UI LAYER — pure presenter. All state comes from useCanvasTabStore.
  * Small/interactive components (button, inputForm, multiselect…) are NOT rendered here;
  * they continue to render in the chat panel via McpRenderer.
+ *
+ * Tab lifecycle is managed by:
+ *   orchestrator  (canvasOrchestrator.ts) → decides new vs reuse
+ *   store         (useCanvasTabStore.ts)  → holds tab list + active state
+ *   this component                        → renders the tab bar + active content
  */
 
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { MdClose } from 'react-icons/md';
 
-import type { CanvasMcpEntry } from '../../stores/useCanvasMcpStore';
-import { useCanvasMcpStore } from '../../stores/useCanvasMcpStore';
-import { McpRenderer } from './McpRenderer';
+import type { CanvasTab } from '../../mcp/types/canvasTypes';
+import { useCanvasTabStore } from '../../stores/useCanvasTabStore';
 
-/** Stable fallback — never creates a new array reference, preventing Zustand infinite re-render. */
-const EMPTY_ENTRIES: CanvasMcpEntry[] = [];
+/** Stable empty array — prevents Zustand selector from returning a new reference every render */
+const EMPTY_TABS: CanvasTab[] = [];
+
+// ---------------------------------------------------------------------------
+// Props
+// ---------------------------------------------------------------------------
 
 interface CanvasMcpPanelProps {
-  /** The active chat session id — used to look up canvas-routed MCP entries. */
+  /** The active chat session id — drives which tab list to display. */
   chatSessionId: string | undefined;
-  /** Called when the user dismisses a canvas MCP entry. */
-  onDismiss?: (messageId: string) => void;
-  /** Optional: called when user submits a response from a canvas MCP form. */
+  /** Called when user submits a response from a canvas MCP component. */
   onConfirmSubmit?: (responseText: string) => void | Promise<void>;
 }
 
-/**
- * Renders the most recent canvas-targeted MCP UI component for `chatSessionId`.
- *
- * Displays a dismissible overlay panel inside the canvas. When the user clicks ×,
- * the entry is cleared from the store for this chat session.
- */
-const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
-  chatSessionId,
-  onConfirmSubmit,
-}) => {
-  const clearEntries = useCanvasMcpStore((s) => s.clearEntries);
-  const entries = useCanvasMcpStore((s) =>
-    chatSessionId ? (s.entriesByChatId[chatSessionId] ?? EMPTY_ENTRIES) : EMPTY_ENTRIES
+// ---------------------------------------------------------------------------
+// Tab header button
+// ---------------------------------------------------------------------------
+
+interface TabButtonProps {
+  tab: CanvasTab;
+  onActivate: (id: string) => void;
+  onClose: (id: string) => void;
+}
+
+const TabButton: React.FC<TabButtonProps> = ({ tab, onActivate, onClose }) => {
+  const handleClose = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onClose(tab.id);
+    },
+    [tab.id, onClose]
   );
 
-  if (!chatSessionId || entries.length === 0) return null;
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab.active}
+      onClick={() => onActivate(tab.id)}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: '6px 12px',
+        border: 'none',
+        borderBottom: tab.active
+          ? '2px solid var(--color-accent-primary, #5b6af9)'
+          : '2px solid transparent',
+        background: 'transparent',
+        cursor: 'pointer',
+        fontSize: 13,
+        fontWeight: tab.active ? 600 : 400,
+        color: tab.active
+          ? 'var(--color-accent-primary, #5b6af9)'
+          : 'var(--color-text-secondary)',
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
+        transition: 'color 0.15s, border-color 0.15s',
+      }}
+    >
+      <span>{tab.title}</span>
+      <span
+        onClick={handleClose}
+        role="button"
+        tabIndex={0}
+        aria-label={`Close ${tab.title}`}
+        onKeyDown={(e) => e.key === 'Enter' && handleClose(e as unknown as React.MouseEvent)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 16,
+          height: 16,
+          borderRadius: 3,
+          color: 'var(--color-text-tertiary)',
+          opacity: 0.7,
+        }}
+      >
+        <MdClose size={12} aria-hidden />
+      </span>
+    </button>
+  );
+};
 
-  // Show the most recent canvas MCP component (one at a time in the canvas area)
-  const latest = entries[entries.length - 1];
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
 
-  const handleDismiss = () => {
-    clearEntries(chatSessionId);
-  };
+/**
+ * Renders a tabbed panel in the canvas area for all canvas-routed MCP components.
+ *
+ * Each tab holds a different MCP component instance. The active tab's component is
+ * mounted with its data via direct props — no Angular-style Injector needed in React.
+ */
+const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({ chatSessionId, onConfirmSubmit }) => {
+  const tabs = useCanvasTabStore((s) =>
+    chatSessionId ? (s.tabsByChatId[chatSessionId] ?? EMPTY_TABS) : EMPTY_TABS
+  );
+  const activateTab = useCanvasTabStore((s) => s.activateTab);
+  const closeTab = useCanvasTabStore((s) => s.closeTab);
+
+  const activeTab = useMemo(() => tabs.find((t) => t.active) ?? null, [tabs]);
+
+  const handleActivate = useCallback(
+    (tabId: string) => {
+      if (chatSessionId) activateTab(chatSessionId, tabId);
+    },
+    [chatSessionId, activateTab]
+  );
+
+  const handleClose = useCallback(
+    (tabId: string) => {
+      if (chatSessionId) closeTab(chatSessionId, tabId);
+    },
+    [chatSessionId, closeTab]
+  );
+
+  // Nothing to render when no tabs exist for this session
+  if (!chatSessionId || tabs.length === 0) return null;
+
+  const ActiveComponent = activeTab?.component ?? null;
 
   return (
     <div
       className="canvas-mcp-panel"
+      role="region"
+      aria-label="Canvas components"
       style={{
         position: 'absolute',
         inset: 0,
@@ -64,97 +154,67 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
         backgroundColor: 'var(--color-bg-default)',
         overflow: 'hidden',
       }}
-      aria-label={`Canvas component: ${latest.uiKind ?? 'unknown'}`}
-      role="region"
     >
-      {/* Header */}
+      {/* ── Tab bar ── */}
       <div
+        role="tablist"
+        aria-label="Canvas tabs"
         style={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '8px 16px',
+          alignItems: 'flex-end',
+          gap: 0,
+          padding: '0 8px',
           borderBottom: '1px solid var(--color-border-default)',
           flexShrink: 0,
+          overflowX: 'auto',
+          overflowY: 'hidden',
           backgroundColor: 'var(--color-bg-default)',
+          /* Hide scrollbar but keep scrollable */
+          scrollbarWidth: 'none',
         }}
       >
-        <span
-          style={{
-            fontSize: 14,
-            fontWeight: 600,
-            color: 'var(--color-text-primary)',
-            textTransform: 'capitalize',
-          }}
-        >
-          {latest.uiKind ?? 'Canvas View'}
-        </span>
-        <button
-          type="button"
-          onClick={handleDismiss}
-          aria-label="Close canvas component"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: 32,
-            height: 32,
-            borderRadius: 4,
-            border: 'none',
-            background: 'transparent',
-            cursor: 'pointer',
-            color: 'var(--color-text-secondary)',
-          }}
-        >
-          <MdClose size={18} aria-hidden />
-        </button>
+        {tabs.map((tab) => (
+          <TabButton
+            key={tab.id}
+            tab={tab}
+            onActivate={handleActivate}
+            onClose={handleClose}
+          />
+        ))}
       </div>
 
-      {/* Content: render the MCP component */}
+      {/* ── Active tab content ── */}
       <div
+        role="tabpanel"
+        aria-label={activeTab?.title ?? 'Canvas content'}
         style={{
           flex: 1,
           overflow: 'auto',
           padding: 16,
         }}
       >
-        <McpRenderer
-          response={{ type: 'MCP_UI', content: latest.content }}
-          chatSessionId={chatSessionId}
-          onConfirmSubmit={onConfirmSubmit}
-        />
+        {ActiveComponent && activeTab ? (
+          <ActiveComponent
+            key={activeTab.id}
+            uiKind={activeTab.uiKind}
+            data={activeTab.data}
+            onConfirmSubmit={onConfirmSubmit}
+          />
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              color: 'var(--color-text-tertiary)',
+              fontSize: 14,
+            }}
+          >
+            Select a tab to view content
+          </div>
+        )}
       </div>
-
-      {/* Navigation dots when multiple canvas entries exist */}
-      {entries.length > 1 && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            gap: 6,
-            padding: '8px 16px',
-            borderTop: '1px solid var(--color-border-default)',
-            flexShrink: 0,
-          }}
-        >
-          {entries.map((entry, i) => (
-            <span
-              key={entry.messageId}
-              aria-label={`Entry ${i + 1} of ${entries.length}`}
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                backgroundColor:
-                  i === entries.length - 1
-                    ? 'var(--color-accent-primary, #5b6af9)'
-                    : 'var(--color-border-default)',
-                display: 'inline-block',
-              }}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 };

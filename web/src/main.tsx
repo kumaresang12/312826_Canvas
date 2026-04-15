@@ -5,6 +5,8 @@ import App from './App';
 import { AuthProvider } from './auth/context/AuthProvider';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
+import { registerDevCanvasTriggers } from './utils/devCanvasTrigger';
+import { registerFileDownloadTrigger } from './utils/fileEvent';
 
 import './styles/vendors.css';
 import './styles/index.scss';
@@ -62,6 +64,11 @@ if (import.meta.env.DEV) {
         '[loadMockJourneyDraft] Open the Journey/Strategy (playground) page first so the canvas is mounted, then call window.loadMockJourneyDraft() again.'
       );
     };
+
+  // Register canvas MCP demo triggers: __triggerMcpDashboard / __triggerMcpCanvas
+  registerDevCanvasTriggers();
+  // Register file download demo trigger: __triggerFileDownload
+  registerFileDownloadTrigger();
 }
 
 const rootElement = document.getElementById('root');

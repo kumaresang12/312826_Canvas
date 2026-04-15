@@ -64,6 +64,8 @@ import BrainModelMenu from "./BrainModelMenu";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
+import FileDownloadMessage from "./FileDownloadMessage";
+import type { FileDownloadEventDetail } from "../utils/fileEvent";
 
 function formatVersionDate(dateStr: string): string {
   const d = new Date(dateStr);
@@ -359,6 +361,7 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
+  onAddFileMessage?: (payload: { fileName?: string; mimeType?: string; base64Data: string }) => void;
   showEmptyStateMessage?: boolean;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
@@ -397,6 +400,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  onAddFileMessage,
   showEmptyStateMessage = true,
   initialAgent,
   initialModel,
@@ -902,6 +906,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       window.removeEventListener("step-agent-assigned-stream", handler);
   }, [onAddUserMessageOnly, chatSessionId]);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ fileName?: string; mimeType?: string; base64Data: string }>).detail;
+      if (!detail?.base64Data) return;
+      onAddFileMessage?.({
+        fileName: detail.fileName,
+        mimeType: detail.mimeType,
+        base64Data: detail.base64Data,
+      });
+    };
+    window.addEventListener("mcp-file-download", handler);
+    return () => window.removeEventListener("mcp-file-download", handler);
+  }, [onAddFileMessage]);
+
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
   const streamOptions =
     selectedAgent === "Ask"
@@ -1304,6 +1322,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
+    // File-download message (base64 attachment injected by stream or event)
+    if (message.type === "file") {
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <FileDownloadMessage
+            fileName={message.fileName ?? "download"}
+            base64Data={message.base64Data ?? ""}
+            mimeType={message.mimeType ?? "application/octet-stream"}
+          />
+        </div>
+      );
+    }
+
     // MCP UI message (dynamic form from backend)
     if (message.type === "MCP_UI") {
       // Canvas-routed MCP components (table, dashboard, graph, diagram…) are NOT rendered
