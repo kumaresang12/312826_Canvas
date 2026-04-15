@@ -12,6 +12,7 @@ import requests
 
 from app.core.config import settings
 from app.models.files import FileContentResponse, UploadFilesResponse
+from app.utils.gitlab_client import GitLabClient
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,10 @@ class FilesService:
 			secure=settings.minio_secure,
 		)
 		self.bucket_name = settings.minio_bucket_name
+		self.gitlab_client = GitLabClient(
+			base_url=settings.gitlab_base_url,
+			private_token=settings.gitlab_private_token,
+		)
 
 	def _download_from_presigned_url(self, url: str) -> bytes:
 		"""Download content bytes from the provided presigned URL."""
@@ -113,6 +118,25 @@ class FilesService:
 		if parts[0] not in {"source-code", "souce-code"}:
 			raise ValueError("file_path must start with 'source-code/<journey_id>/'")
 		return "/".join(parts)
+
+	def _normalize_gitlab_repo_id(self, repo_id: str) -> str:
+		"""Normalize GitLab repo ID (numeric ID or namespace/project)."""
+		normalized = (repo_id or "").strip().strip('"').strip("'")
+		if not normalized:
+			raise ValueError("repo_id is required when source=gitlab")
+
+		if normalized.startswith("http://") or normalized.startswith("https://"):
+			parsed = urlparse(normalized)
+			repo_path = parsed.path.strip("/")
+			if repo_path.endswith(".git"):
+				repo_path = repo_path[:-4]
+			if not repo_path:
+				raise ValueError("Invalid GitLab repository URL in repo_id")
+			return repo_path
+
+		if normalized.endswith(".git"):
+			normalized = normalized[:-4]
+		return normalized.strip("/")
 
 	def _language_for_path(self, path: str, entity_type: str) -> str | None:
 		"""Infer language from extension for blob (file) entities."""
@@ -236,6 +260,33 @@ class FilesService:
 			raise FileNotFoundError(f"Folder not found at path '{normalized_folder}'")
 
 		return list(entries.values())
+
+	async def list_files_from_gitlab(self, repo_id: str) -> list[dict]:
+		"""List repository tree entries from GitLab and map to tree response format."""
+		normalized_repo_id = self._normalize_gitlab_repo_id(repo_id)
+		entries = self.gitlab_client.list_repository_tree(
+			project_id=normalized_repo_id,
+			ref=settings.gitlab_ref,
+			recursive=True,
+		)
+
+		mapped_entries: list[dict] = []
+		for entry in entries:
+			entry_type = str(entry.get("type") or "")
+			entry_path = str(entry.get("path") or "")
+			if not entry_type or not entry_path:
+				continue
+
+			mapped_entries.append(
+				{
+					"name": str(entry.get("name") or Path(entry_path).name),
+					"path": f"/{entry_path.lstrip('/')}",
+					"type": entry_type,
+					"language": self._language_for_path(entry_path, entry_type),
+				},
+			)
+
+		return mapped_entries
 
 	async def get_file_content(self, file_path: str) -> FileContentResponse:
 		"""Return file content from MinIO for the requested path."""

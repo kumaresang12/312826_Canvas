@@ -74,6 +74,20 @@ class Settings(BaseSettings):
     minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
     minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
 
+    # GitLab settings
+    gitlab_base_url: str = Field(
+        default="https://gitlab.com/api/v4",
+        description="GitLab REST API base URL",
+    )
+    gitlab_private_token: str = Field(
+        default="",
+        description="GitLab private token for repository API access",
+    )
+    gitlab_ref: str = Field(
+        default="HEAD",
+        description="GitLab branch/tag/commit reference for repository listing",
+    )
+
     # Upload limits
     upload_max_files: int = Field(
         default=10,
