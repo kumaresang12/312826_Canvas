@@ -638,7 +638,7 @@ class JourneyVersion(SQLModel, table=True):
     draft_id: uuid.UUID = Field(
         sa_column=Column(
             ForeignKey("journey_draft.draft_id", ondelete="CASCADE"),
-            nullable=False
+            nullable=True
         )
     )    
     version_number: int = Field(nullable=False)
