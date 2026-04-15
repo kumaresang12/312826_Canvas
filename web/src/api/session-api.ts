@@ -631,7 +631,10 @@ export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
   /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] → ?project_ids=id1,id2 */
-  project_ids?: string[];
+  /** Use `project_titles` query param name (backend expects alias `project_titles`) — values are project names */
+  project_titles?: string[];
+  /** Comma-separated client names to filter by, e.g. ["Acme","Globex"] → ?clients=Acme,Globex */
+  clients?: string[];
   /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
   task_types?: string[];
   /** Full-text search query → ?q=atlas */
@@ -658,8 +661,12 @@ export async function fetchListWorklistTasks(
   if (typeof params?.offset === "number") {
     searchParams.set("offset", String(params.offset));
   }
-  if (params?.project_ids && params.project_ids.length > 0) {
-    searchParams.set("project_ids", params.project_ids.join(","));
+  if (params?.project_titles && params.project_titles.length > 0) {
+    // Backend expects query param name `project_titles`
+    searchParams.set("project_titles", params.project_titles.join(","));
+  }
+  if (params?.clients && params.clients.length > 0) {
+    searchParams.set("clients", params.clients.join(","));
   }
   if (params?.task_types && params.task_types.length > 0) {
     searchParams.set("task_types", params.task_types.join(","));
