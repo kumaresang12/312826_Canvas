@@ -153,7 +153,6 @@ function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
     '';
   const projectName = item.project_name?.trim() || 'Untitled project';
   const client = item.client?.trim() || '';
-  const sessionTitle = primaryChatSessionTitle(item);
 
   let title: string;
   let subtitle: string;

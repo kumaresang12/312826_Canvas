@@ -746,7 +746,6 @@ export const useSession = (
       getChatSessionByIdForCurrentContext,
 
       getChatSessionHistoryForCurrentContext,
-      ,
     ],
   );
 
