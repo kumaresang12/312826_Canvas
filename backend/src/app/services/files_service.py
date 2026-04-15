@@ -1,5 +1,7 @@
 """Service for file-related operations."""
 
+import base64
+import binascii
 import io
 import logging
 import mimetypes
@@ -137,6 +139,16 @@ class FilesService:
 		if normalized.endswith(".git"):
 			normalized = normalized[:-4]
 		return normalized.strip("/")
+
+	def _normalize_gitlab_file_path(self, file_path: str) -> str:
+		"""Normalize GitLab file path for repository file API calls."""
+		normalized = (file_path or "").strip().strip('"').strip("'").lstrip("/")
+		if not normalized:
+			raise ValueError("file_path is required")
+		parts = [part for part in normalized.split("/") if part]
+		if not parts:
+			raise ValueError("file_path is required")
+		return "/".join(parts)
 
 	def _language_for_path(self, path: str, entity_type: str) -> str | None:
 		"""Infer language from extension for blob (file) entities."""
@@ -312,4 +324,34 @@ class FilesService:
 			encoding="text",
 			content=self._decode_content_bytes(content_bytes),
 			language=self._language_for_path(normalized_path, "blob"),
+		)
+
+	async def get_file_content_from_gitlab(self, repo_id: str, file_path: str) -> FileContentResponse:
+		"""Return file content from GitLab and map to API response format."""
+		normalized_repo_id = self._normalize_gitlab_repo_id(repo_id)
+		normalized_file_path = self._normalize_gitlab_file_path(file_path)
+		entry = self.gitlab_client.get_repository_file(
+			project_id=normalized_repo_id,
+			file_path=normalized_file_path,
+			ref=settings.gitlab_ref,
+		)
+
+		raw_content = str(entry.get("content") or "")
+		raw_encoding = str(entry.get("encoding") or "")
+		if raw_encoding.lower() == "base64":
+			try:
+				decoded_bytes = base64.b64decode(raw_content)
+			except (binascii.Error, ValueError) as exc:
+				raise ValueError("Invalid base64 content received from GitLab") from exc
+			content = self._decode_content_bytes(decoded_bytes)
+		else:
+			content = raw_content
+
+		response_file_path = str(entry.get("file_path") or normalized_file_path)
+		return FileContentResponse(
+			file_name=str(entry.get("file_name") or Path(response_file_path).name),
+			file_path=f"/{response_file_path.lstrip('/')}",
+			encoding="text",
+			content=content,
+			language=self._language_for_path(response_file_path, "blob"),
 		)

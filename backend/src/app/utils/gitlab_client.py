@@ -88,3 +88,41 @@ class GitLabClient:
 				break
 
 		return all_entries
+
+	def get_repository_file(
+		self,
+		project_id: str,
+		file_path: str,
+		ref: str = "HEAD",
+	) -> dict:
+		"""Get a single repository file from GitLab."""
+		if not self.base_url:
+			raise ValueError("GitLab base URL is not configured")
+		if not project_id or not project_id.strip():
+			raise ValueError("repo_id is required for GitLab source")
+		if not file_path or not file_path.strip():
+			raise ValueError("file_path is required for GitLab source")
+
+		encoded_project_id = quote(project_id.strip(), safe="")
+		encoded_file_path = quote(file_path.strip().lstrip("/"), safe="")
+		url = f"{self.base_url}/projects/{encoded_project_id}/repository/files/{encoded_file_path}"
+
+		response = requests.get(
+			url,
+			headers=self._headers(),
+			params={"ref": ref},
+			timeout=self.timeout_seconds,
+		)
+
+		if response.status_code == 404:
+			raise FileNotFoundError(
+				f"GitLab file not found for repo_id '{project_id}' and path '{file_path}'",
+			)
+		if response.status_code in {401, 403}:
+			raise PermissionError("Unauthorized to access the GitLab repository")
+
+		response.raise_for_status()
+		payload = response.json()
+		if not isinstance(payload, dict):
+			raise ValueError("Unexpected GitLab file response format")
+		return payload

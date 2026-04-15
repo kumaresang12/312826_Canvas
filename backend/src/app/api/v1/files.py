@@ -133,22 +133,44 @@ async def list_files(
 	summary="Get file content",
 )
 async def get_file_content(
-	file_path: str = Query(..., description="File path"),
+	source: str = Query(..., description="Data source: minio or gitlab"),
+	file_path: str = Query(..., description="File path (required for both sources)"),
+	repo_id: str | None = Query(None, description="Repo ID or namespace/project (required for source=gitlab)"),
 	credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-	"""Return file content and metadata for a path in source-code storage."""
+	"""Return file content and metadata from MinIO or GitLab."""
 	try:
-		tenant_id, user_id = extract_tenant_and_user(credentials)
-		journey_id = _require_journey_id_from_source_path(file_path, "file_path")
-
-		validate_journey_access_for_user(
-			journey_id=journey_id,
-			tenant_id=tenant_id,
-			user_id=user_id,
-		)
-
 		files_service = FilesService()
-		return await files_service.get_file_content(file_path=file_path)
+		normalized_source = (source or "").strip().lower()
+
+		if normalized_source == "minio":
+			if repo_id:
+				raise ValueError("repo_id is not allowed when source=minio")
+
+			tenant_id, user_id = extract_tenant_and_user(credentials)
+			journey_id = _require_journey_id_from_source_path(file_path, "file_path")
+
+			validate_journey_access_for_user(
+				journey_id=journey_id,
+				tenant_id=tenant_id,
+				user_id=user_id,
+			)
+
+			return await files_service.get_file_content(file_path=file_path)
+
+		if normalized_source == "gitlab":
+			if not repo_id:
+				raise ValueError("repo_id is required when source=gitlab")
+
+			# Enforce authenticated access for GitLab source as well.
+			extract_tenant_and_user(credentials)
+
+			return await files_service.get_file_content_from_gitlab(
+				repo_id=repo_id,
+				file_path=file_path,
+			)
+
+		raise ValueError("source must be either 'minio' or 'gitlab'")
 	except AppException as exc:
 		raise HTTPException(
 			status_code=exc.status_code,
@@ -167,7 +189,9 @@ async def get_file_content(
 	except HTTPException:
 		raise
 	except Exception as exc:
+		target_field = "file_path" if normalized_source == "minio" else "repo_id" if normalized_source == "gitlab" else "source"
+		target_value = file_path if normalized_source == "minio" else repo_id if normalized_source == "gitlab" else source
 		raise HTTPException(
 			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-			detail=f"Failed to fetch file content for path '{file_path}': {exc}",
+			detail=f"Failed to fetch file content for {target_field} '{target_value}': {exc}",
 		) from exc
