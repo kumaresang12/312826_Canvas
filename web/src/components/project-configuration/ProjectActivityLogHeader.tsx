@@ -6,12 +6,14 @@ export type ActivityLogFilterCategory =
   | 'General'
   | 'Context'
   | 'Team Members'
+  | 'Chat Sessions'
   | 'Policies';
 
 const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'General',
   'Context',
   'Team Members',
+  'Chat Sessions',
   'Policies',
 ];
 
@@ -20,11 +22,15 @@ interface ProjectActivityLogHeaderProps {
   searchValue: string;
   sortDirection: ActivityLogSortDirection;
   selectedFilters: ActivityLogFilterCategory[];
+  users?: { username: string; active: boolean }[];
+  selectedUsers?: string[];
+  isReadOnly?: boolean;
   hasDateFilter?: boolean;
   onSearchChange: (value: string) => void;
   onSortChange: (direction: ActivityLogSortDirection) => void;
   onExport: (format: ActivityLogExportFormat) => void;
-  onFilterApply: (filters: ActivityLogFilterCategory[]) => void;
+  // onFilterApply receives selected section filters and optional selected usernames
+  onFilterApply: (filters: ActivityLogFilterCategory[], users?: string[]) => void;
   onDateClick?: () => void;
   disableExport?: boolean;
 }
@@ -179,6 +185,9 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   searchValue,
   sortDirection,
   selectedFilters,
+  users = [],
+  selectedUsers = [],
+  isReadOnly = false,
   hasDateFilter = false,
   onSearchChange,
   onSortChange,
@@ -191,13 +200,26 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<ActivityLogFilterCategory[]>(selectedFilters);
+  const [draftSelectedUsers, setDraftSelectedUsers] = useState<string[]>(selectedUsers ?? []);
+  const [isSectionExpanded, setIsSectionExpanded] = useState(true);
+  const [isUsersExpanded, setIsUsersExpanded] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setDraftFilters(selectedFilters);
-  }, [selectedFilters]);
+    setDraftSelectedUsers(selectedUsers ?? []);
+  }, [selectedFilters, selectedUsers]);
+
+  useEffect(() => {
+    if (!isReadOnly) {
+      return;
+    }
+    setIsExportMenuOpen(false);
+    setIsSortMenuOpen(false);
+    setIsFilterMenuOpen(false);
+  }, [isReadOnly]);
 
   useEffect(() => {
     if (!isExportMenuOpen && !isSortMenuOpen && !isFilterMenuOpen) {
@@ -214,8 +236,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       }
 
       if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) {
+        // apply drafts when the user clicks outside to close the filter menu
+        onFilterApply(draftFilters, draftSelectedUsers);
         setIsFilterMenuOpen(false);
         setDraftFilters(selectedFilters);
+        setDraftSelectedUsers(selectedUsers ?? []);
       }
     };
 
@@ -223,8 +248,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       if (event.key === 'Escape') {
         setIsExportMenuOpen(false);
         setIsSortMenuOpen(false);
+        // apply drafts on Escape as well to avoid losing selections
+        onFilterApply(draftFilters, draftSelectedUsers);
         setIsFilterMenuOpen(false);
         setDraftFilters(selectedFilters);
+        setDraftSelectedUsers(selectedUsers ?? []);
       }
     };
 
@@ -235,7 +263,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isExportMenuOpen, isFilterMenuOpen, isSortMenuOpen, selectedFilters]);
+  }, [isExportMenuOpen, isFilterMenuOpen, isSortMenuOpen, selectedFilters, selectedUsers]);
+
+  const sectionCount = isFilterMenuOpen ? draftFilters.length : selectedFilters.length;
+  const usersCount = isFilterMenuOpen ? draftSelectedUsers.length : (selectedUsers ?? []).length;
 
   const handleExportOptionClick = (format: ActivityLogExportFormat): void => {
     onExport(format);
@@ -255,19 +286,34 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     );
   };
 
+  const toggleDraftUser = (username: string): void => {
+    setDraftSelectedUsers((current) =>
+      current.includes(username) ? current.filter((u) => u !== username) : [...current, username]
+    );
+  };
+
   const handleFilterButtonClick = (): void => {
     setDraftFilters(selectedFilters);
-    setIsFilterMenuOpen((currentValue) => !currentValue);
+    setDraftSelectedUsers(selectedUsers ?? []);
+    setIsFilterMenuOpen((currentValue) => {
+      const next = !currentValue;
+      if (!next) {
+        // menu is closing — apply drafts so selections persist
+        onFilterApply(draftFilters, draftSelectedUsers);
+      }
+      return next;
+    });
   };
 
   const handleClearAllFilters = (): void => {
     setDraftFilters([]);
-    onFilterApply([]);
+    setDraftSelectedUsers([]);
+    onFilterApply([], []);
     setIsFilterMenuOpen(false);
   };
 
   const handleApplyFilters = (): void => {
-    onFilterApply(draftFilters);
+    onFilterApply(draftFilters, draftSelectedUsers);
     setIsFilterMenuOpen(false);
   };
 
@@ -292,6 +338,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search logs"
             aria-label="Search logs"
+            disabled={isReadOnly}
             className="h-full flex-1 bg-transparent font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-tertiary)]"
           />
         </label>
@@ -302,47 +349,170 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
               label="Filter activity log"
               onClick={handleFilterButtonClick}
               isActive={isFilterMenuOpen}
+              disabled={isReadOnly}
             >
               <FilterIcon />
             </ActionButton>
 
-            {isFilterMenuOpen ? (
+            {isFilterMenuOpen && !isReadOnly ? (
               <div
-                className="absolute left-0 top-full z-50 mt-3 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[14px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)]"
-                style={{ width: '194px', height: '226px' }}
+                className="absolute left-0 top-full z-50 mt-3 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[12px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)] overflow-y-auto pr-2"
+                style={{ width: '330px', maxHeight: '360px', left: '-9em' }}
                 role="dialog"
                 aria-label="Filter activity log categories"
               >
-                <p className="mb-[14px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[#8A8FA3]">
-                  Select Category
+                <p className="mb-[10px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[#8A8FA3]">
+                  Select Filters
                 </p>
 
-                <div className="flex flex-1 flex-col gap-[10px] px-[8px]">
-                  {FILTER_OPTIONS.map((category) => {
-                    const isSelected = draftFilters.includes(category);
-
-                    return (
-                      <button
-                        key={category}
-                        type="button"
-                        onClick={() => toggleDraftFilter(category)}
-                        className="flex min-h-[22px] items-center gap-[10px] text-left"
-                      >
+                <div className="flex flex-1 flex-col gap-[8px] px-[8px]">
+                  {/* Section group */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setIsSectionExpanded((v) => {
+                          const next = !v;
+                          if (next) setIsUsersExpanded(false);
+                          return next;
+                        })
+                      }
+                      className="flex w-full items-center justify-between text-left"
+                    >
+                      <div className="flex items-center gap-[10px]">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
-                            isSelected
+                            draftFilters.length > 0
                               ? 'border-[#1B203C] bg-[#1B203C] text-white'
                               : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
                           }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // toggle all section filters
+                            if (draftFilters.length === FILTER_OPTIONS.length) {
+                              setDraftFilters([]);
+                            } else {
+                              setDraftFilters([...FILTER_OPTIONS]);
+                            }
+                          }}
                         >
                           <CheckIcon />
                         </span>
-                        <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52]">
-                          {category}
+                        <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52]">
+                          Section ({sectionCount})
                         </span>
-                      </button>
-                    );
-                  })}
+                      </div>
+                      <div className="text-[12px] text-[#8A8FA3]">{isSectionExpanded ? '▾' : '▸'}</div>
+                    </button>
+
+                      {isSectionExpanded ? (
+                      <div className="mt-2 flex flex-col gap-[8px] pl-7">
+                        {FILTER_OPTIONS.map((category) => {
+                          const isSelected = draftFilters.includes(category);
+
+                          return (
+                            <button
+                              key={category}
+                              type="button"
+                              onClick={() => toggleDraftFilter(category)}
+                              className="flex min-h-[22px] items-center gap-[10px] text-left"
+                            >
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                                  isSelected
+                                    ? 'border-[#1B203C] bg-[#1B203C] text-white'
+                                    : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                }`}
+                              >
+                                <CheckIcon />
+                              </span>
+                              <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52]">
+                                {category}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Users group */}
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setIsUsersExpanded((v) => {
+                          const next = !v;
+                          if (next) setIsSectionExpanded(false);
+                          return next;
+                        })
+                      }
+                      className="flex w-full items-center justify-between text-left"
+                    >
+                      <div className="flex items-center gap-[10px]">
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                            draftSelectedUsers.length > 0
+                              ? 'border-[#1B203C] bg-[#1B203C] text-white'
+                              : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                          }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // toggle all users
+                            const allUsernames = (users ?? []).map((u) => u.username);
+                            if (draftSelectedUsers.length === allUsernames.length) {
+                              setDraftSelectedUsers([]);
+                            } else {
+                              setDraftSelectedUsers([...allUsernames]);
+                            }
+                          }}
+                        >
+                          <CheckIcon />
+                        </span>
+                        <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52]">
+                          Users ({usersCount})
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#8A8FA3]">{isUsersExpanded ? '▾' : '▸'}</div>
+                    </button>
+
+                      {isUsersExpanded ? (
+                      <div className="mt-2 flex max-h-[160px] flex-col gap-[8px] overflow-auto pl-7 pr-2">
+                        {(users ?? []).map((u) => {
+                          const isSelected = draftSelectedUsers.includes(u.username);
+                          return (
+                            <button
+                              key={u.username}
+                              type="button"
+                              onClick={() => toggleDraftUser(u.username)}
+                              className="flex min-h-[28px] items-center gap-[10px] text-left w-full"
+                            >
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                                  isSelected
+                                    ? 'border-[#1B203C] bg-[#1B203C] text-white'
+                                    : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                }`}
+                              >
+                                <CheckIcon />
+                              </span>
+                              <div className="flex min-w-0 items-center gap-2">
+                                <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[12px] font-medium text-[#2A2E52]">
+                                  {String(u.username).trim().charAt(0) ?? ''}
+                                </div>
+                                <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52] truncate max-w-[150px]">
+                                  {u.username}
+                                </span>
+                                {!u.active ? (
+                                  <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">Inactive</span>
+                                ) : null}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="mt-[14px] flex items-center justify-between gap-3 px-[2px]">
@@ -364,18 +534,24 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
               </div>
             ) : null}
           </div>
-          <ActionButton label="Filter by date" onClick={onDateClick} isActive={hasDateFilter}>
+          <ActionButton
+            label="Filter by date"
+            onClick={onDateClick}
+            isActive={hasDateFilter}
+            disabled={isReadOnly}
+          >
             <CalendarIcon />
           </ActionButton>
           <div ref={sortMenuRef} className="relative">
             <ActionButton
               label={sortDirection === 'desc' ? 'Sort by newest' : 'Sort by oldest'}
               onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
+              disabled={isReadOnly}
             >
               <SortIcon direction={sortDirection} />
             </ActionButton>
 
-            {isSortMenuOpen ? (
+            {isSortMenuOpen && !isReadOnly ? (
               <div
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: '105px', height: '73px' }}
@@ -409,12 +585,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             <ActionButton
               label="Export activity log"
               onClick={() => setIsExportMenuOpen((currentValue) => !currentValue)}
-              disabled={disableExport}
+              disabled={disableExport || isReadOnly}
             >
               <DownloadIcon />
             </ActionButton>
 
-            {isExportMenuOpen && !disableExport ? (
+            {isExportMenuOpen && !disableExport && !isReadOnly ? (
               <div
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: '105px', height: '73px' }}

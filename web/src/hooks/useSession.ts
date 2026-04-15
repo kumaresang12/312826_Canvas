@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { useGetChatSessionById, useGetChatSessionHistory } from '../api/session-api';
+import {
+  useGetArchivedChatSessionById,
+  useGetArchivedChatSessionHistory,
+  useGetChatSessionById,
+  useGetChatSessionHistory,
+} from '../api/session-api';
 import {
   createMetadataDetector,
   processStreamChunk,
@@ -119,6 +124,7 @@ export interface ChatMessage {
 
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
+  chatMode?: 'ask';
 }
 
 interface UseSessionOptions {
@@ -141,7 +147,11 @@ interface UseSessionReturn {
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;
   addFileUploadMessages: (files: File[], content?: string, isInitialCombined?: boolean) => void;
-  startTextStreamOnly: (content: string, onStreamComplete?: () => void) => void;
+  startTextStreamOnly: (
+    content: string,
+    onStreamComplete?: () => void,
+    options?: SendMessageOptions
+  ) => void;
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
@@ -176,7 +186,9 @@ export const useSession = (
   const location = useLocation();
   const navigate = useNavigate();
   const getChatSessionById = useGetChatSessionById();
+  const getArchivedChatSessionById = useGetArchivedChatSessionById();
   const getChatSessionHistory = useGetChatSessionHistory();
+  const getArchivedChatSessionHistory = useGetArchivedChatSessionHistory();
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
@@ -249,6 +261,8 @@ export const useSession = (
     projectId?: string;
     journey_ids?: string[];
     model?: string;
+    chatMode?: 'ask';
+    isReadOnly?: boolean;
   } | null;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
@@ -268,6 +282,30 @@ export const useSession = (
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
   const initialModel = locationState?.model;
+  const initialChatMode = locationState?.chatMode;
+  const shouldUseArchivedSessionApis = locationState?.isReadOnly === true;
+
+  const getChatSessionByIdForCurrentContext = useCallback(
+    async (chatId: string) => {
+      return shouldUseArchivedSessionApis
+        ? getArchivedChatSessionById(chatId)
+        : getChatSessionById(chatId);
+    },
+    [getArchivedChatSessionById, getChatSessionById, shouldUseArchivedSessionApis]
+  );
+
+  const getChatSessionHistoryForCurrentContext = useCallback(
+    async (chatId: string) => {
+      return shouldUseArchivedSessionApis
+        ? getArchivedChatSessionHistory(chatId)
+        : getChatSessionHistory(chatId);
+    },
+    [
+      getArchivedChatSessionHistory,
+      getChatSessionHistory,
+      shouldUseArchivedSessionApis,
+    ]
+  );
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -612,8 +650,8 @@ export const useSession = (
       setError,
       setSession,
       abortControllerRef,
-      getChatSessionById,
-      getChatSessionHistory,
+      getChatSessionById: getChatSessionByIdForCurrentContext,
+      getChatSessionHistory: getChatSessionHistoryForCurrentContext,
       lastLoadedSessionIdRef,
       isFirstStreamRef,
       firstStreamChunksRef,
@@ -623,7 +661,14 @@ export const useSession = (
       storeActiveSession,
       storeSessionData,
     }),
-    [cancelRequest, setStatus, setError, setSession, getChatSessionById, getChatSessionHistory]
+    [
+      cancelRequest,
+      setStatus,
+      setError,
+      setSession,
+      getChatSessionByIdForCurrentContext,
+      getChatSessionHistoryForCurrentContext,
+    ]
   );
 
   const initializeSession = useCallback(
@@ -1916,7 +1961,7 @@ export const useSession = (
 
   // Start text stream only (no user message) — for combined bootstrap when user message already exists
   const startTextStreamOnly = useCallback(
-    (content: string, onStreamComplete?: () => void) => {
+    (content: string, onStreamComplete?: () => void, options?: SendMessageOptions) => {
       if (!session?.sessionId || !content.trim()) return;
 
       pendingTextStreamCompleteCallbackRef.current = onStreamComplete ?? null;
@@ -1957,7 +2002,7 @@ export const useSession = (
       });
 
       setActiveStreams((prev) => prev + 1);
-      startStream(content.trim());
+      startStream(content.trim(), undefined, options);
     },
     [session, startStream]
   );
@@ -2215,7 +2260,9 @@ export const useSession = (
         (msg) => msg.role === 'user' && msg.content === initialMessage
       );
       if (!messageExists) {
-        sendMessageWithStream(initialMessage ?? '', initialModel).catch((err) => {
+        sendMessageWithStream(initialMessage ?? '', initialModel, {
+          ...(initialChatMode === 'ask' && { chatMode: 'ask' }),
+        }).catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;
           lastTriggeredSessionIdRef.current = null;
@@ -2269,6 +2316,8 @@ export const useSession = (
     location.pathname,
     location.search,
     sendMessageWithStream,
+    initialModel,
+    initialChatMode,
   ]);
 
   // Stable location key so effect only re-runs when path/search actually change (avoids object reference churn)

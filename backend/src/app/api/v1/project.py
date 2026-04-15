@@ -68,7 +68,7 @@ from app.services.project_service_new import (
     is_duplicate_project_name,
     update_project as update_project_new,
 )
-from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse
+from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
 from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -323,7 +323,7 @@ def _emit_project_field_level_audits(
 ) -> None:
     is_creation = previous_fields is None
     for field_name, new_value in current_fields.items():
-        if new_value is None:
+        if is_creation and new_value is None:
             continue
 
         previous_value = previous_fields.get(field_name) if previous_fields else None
@@ -703,6 +703,21 @@ async def create(
             previous_members=[],
             current_members=payload.team_members,
         )
+        
+        if payload.chat_session_id:
+            emit_audit_event(
+                event_type="session.linked",
+                resource_type="chat_session",
+                resource_id=str(payload.chat_session_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=created_project_id,
+                event_data={
+                    "session_context": "project_linked",
+                    "changed_fields": ["project_id"],
+                    "message": "Chat session linked to project.",
+                },
+            )
 
         return ProjectCreateResponseLegacy(project_id=created_project_id)
 
@@ -882,6 +897,21 @@ async def create_project_handler(
             previous_members=[],
             current_members=request.team_members,
         )
+        
+        if request.chat_session_id:
+            emit_audit_event(
+                event_type="session.linked",
+                resource_type="chat_session",
+                resource_id=str(request.chat_session_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                event_data={
+                    "session_context": "project_linked",
+                    "changed_fields": ["project_id"],
+                    "message": "Chat session linked to project.",
+                },
+            )
 
         return CreateProjectResponse(
             project_id=project_id,
@@ -1601,6 +1631,58 @@ async def get_project_audit_events(
                     for r in user_rows
                     if r.get("user_id") and r.get("username")
                 }
+
+            # Fetch current project team members from Project.team_members JSON.
+            active_member_sql = """
+                SELECT team_members
+                FROM project
+                WHERE tenant_id = %s
+                  AND project_id = %s::uuid
+                  AND deleted_at IS NULL
+                LIMIT 1
+            """
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(active_member_sql, (tenant_id, str(project_id)))
+                project_row = cursor.fetchone() or {}
+
+            team_members_payload = project_row.get("team_members")
+            active_members = team_members_payload if isinstance(team_members_payload, list) else []
+
+            active_user_ids = sorted(
+                {
+                    str(member.get("user_id") or member.get("id")).strip()
+                    for member in active_members
+                    if isinstance(member, dict)
+                    and str(member.get("user_id") or member.get("id") or "").strip()
+                }
+            )
+
+            # Ensure username map also covers current team members.
+            missing_user_ids = [uid for uid in active_user_ids if uid not in username_map]
+            if missing_user_ids:
+                user_sql = """
+                    SELECT
+                        u.user_id,
+                        COALESCE(
+                            NULLIF(u.display_name, ''),
+                            NULLIF(u.name, ''),
+                            NULLIF(u.preferred_username, ''),
+                            NULLIF(CONCAT_WS(' ', u.given_name, u.family_name), ''),
+                            NULLIF(u.email, ''),
+                            u.user_id
+                        ) AS username
+                    FROM "user" u
+                    WHERE u.tenant_id = %s
+                      AND u.user_id = ANY(%s)
+                """
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(user_sql, (tenant_id, missing_user_ids))
+                    team_user_rows = cursor.fetchall()
+                for team_user_row in team_user_rows:
+                    uid = team_user_row.get("user_id")
+                    uname = team_user_row.get("username")
+                    if uid and uname:
+                        username_map[str(uid)] = str(uname)
         finally:
             if connection is not None:
                 try:
@@ -1642,12 +1724,61 @@ async def get_project_audit_events(
                 grouped.policies.append(entry)
             elif category == "team-members":
                 grouped.team_members.append(entry)
+            elif category == "chat-sessions":
+                grouped.chat_sessions.append(entry)
             else:
                 grouped.general.append(entry)
+
+        # Build users list from current team members and audit-log actors.
+        # Team members are always active, while historical audit-only actors are inactive.
+        active_user_ids_set: set[str] = set()
+        users_by_name: dict[str, bool] = {}
+
+        for member in active_members:
+            if not isinstance(member, dict):
+                continue
+
+            member_id_text = str(member.get("user_id") or member.get("id") or "").strip()
+            if not member_id_text:
+                continue
+
+            active_user_ids_set.add(member_id_text)
+            member_username = username_map.get(member_id_text)
+            if not member_username:
+                first_name = str(member.get("first_name") or member.get("firstName") or "").strip()
+                last_name = str(member.get("last_name") or member.get("lastName") or "").strip()
+                full_name = " ".join(part for part in [first_name, last_name] if part).strip()
+                member_username = full_name or member_id_text
+
+            if member_username:
+                users_by_name[member_username] = True
+
+        for row in rows:
+            uid = str(row.get("user_id")).strip() if row.get("user_id") is not None else None
+            event_data_row: dict = row.get("event_data") or {}
+            actor_name = event_data_row.get("actor_name")
+
+            if isinstance(actor_name, str) and actor_name.strip():
+                uname = actor_name.strip()
+            elif uid:
+                uname = username_map.get(uid, uid)
+            else:
+                continue
+
+            if uname in users_by_name:
+                continue
+
+            users_by_name[uname] = bool(uid and uid in active_user_ids_set)
+
+        users = [
+            ProjectAuditUser(username=username, active=is_active)
+            for username, is_active in users_by_name.items()
+        ]
 
         return ProjectAuditLogResponse(
             project_id=str(project_id),
             audit_events=grouped,
+            users=users,
         )
 
     except ForbiddenError as e:
@@ -1665,13 +1796,15 @@ async def get_project_audit_events(
 
 
 def _classify_audit_event(event_type: str, event_data: dict) -> str:
-    """Map an audit event to one of the four display categories."""
+    """Map an audit event to one of the five display categories."""
     if "context" in event_type:
         return "context"
     if "polic" in event_type:
         return "policies"
     if "team" in event_type or "member" in event_type:
         return "team-members"
+    if "chat" in event_type or "session" in event_type:
+        return "chat-sessions"
     if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
         # If the only audited field is team_members it is a team-member change
         fields_audited = event_data.get("fields_audited")
@@ -1828,6 +1961,7 @@ async def delete_project_by_id(
     project_id: UUID,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
+    """Archive a project and soft-delete its related chat sessions."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 

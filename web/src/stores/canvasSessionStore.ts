@@ -55,7 +55,35 @@ export interface CanvasSessionStore {
   }) => void;
   /** Clear all session identifiers (e.g. when starting new chat or navigating away) */
   clearSession: () => void;
+  /** Persisted UI state for the Activity Log (per-session) */
+  activityLogState: {
+    searchQuery: string;
+    selectedFilters: string[];
+    selectedUsers: string[];
+    dateRange: { startDate: string | null; endDate: string | null };
+    sortDirection: 'asc' | 'desc';
+    expandedCategories: string[];
+  };
+  setActivityLogState: (state: Partial<{
+    searchQuery: string;
+    selectedFilters: string[];
+    selectedUsers: string[];
+    dateRange: { startDate: string | null; endDate: string | null };
+    sortDirection: 'asc' | 'desc';
+    expandedCategories: string[];
+  }>) => void;
+  /** Reset activity log UI state to defaults */
+  resetActivityLogState: () => void;
 }
+
+const DEFAULT_ACTIVITY_LOG_STATE: CanvasSessionStore['activityLogState'] = {
+  searchQuery: '',
+  selectedFilters: ['General', 'Context', 'Team Members', 'Chat Sessions', 'Policies'],
+  selectedUsers: [],
+  dateRange: { startDate: null, endDate: null },
+  sortDirection: 'desc',
+  expandedCategories: ['General', 'Context', 'Team Members', 'Chat Sessions', 'Policies'],
+};
 export const useCanvasSessionStore = create<CanvasSessionStore>()(
   persist(
     (set) => ({
@@ -128,6 +156,15 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
           cachedAssignees: {},
           selfUserId: null,
         }),
+        activityLogState: DEFAULT_ACTIVITY_LOG_STATE,
+        setActivityLogState: (partial) =>
+          set((s) => ({
+            activityLogState: {
+              ...s.activityLogState,
+              ...(partial as Partial<CanvasSessionStore['activityLogState']>),
+            },
+          })),
+        resetActivityLogState: () => set({ activityLogState: DEFAULT_ACTIVITY_LOG_STATE }),
     }),
     {
       name: "canvas-session",

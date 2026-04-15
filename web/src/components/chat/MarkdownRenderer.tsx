@@ -1,9 +1,21 @@
+/**
+ * MarkdownRenderer — chat message markdown renderer with XSS protection.
+ *
+ * This component uses `rehype-raw` to support inline HTML in markdown, which
+ * creates an XSS attack surface if the content is not sanitised first.
+ * DOMPurify (via sanitizeHtml) is used to strip dangerous tags (e.g. <script>,
+ * <style>) and event-handler attributes from the raw markdown string BEFORE it
+ * is passed to ReactMarkdown, preventing Cross-Site Scripting in chat messages.
+ */
+
 import React from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 
+// sanitizeMarkdownContent uses DOMPurify to strip XSS vectors from chat content.
+import { sanitizeMarkdownContent } from '../../chat/utils/sanitize';
 import { normalizeMarkdown } from '../../utils/normalizeMarkdown';
 
 interface MarkdownRendererProps {
@@ -13,6 +25,12 @@ interface MarkdownRendererProps {
 
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = '' }) => {
   if (!content || content.trim() === '') return null;
+
+  // Sanitize before rendering: removes <script>, <style>, <iframe> and all event-handler
+  // attributes that could be injected via user or bot messages.
+  // sanitizeMarkdownContent (DOMPurify) preserves valid markdown HTML (headings, code,
+  // tables, etc.) while stripping dangerous execution contexts.
+  const safeContent = sanitizeMarkdownContent(content);
 
   return (
     <div className={`markdown-content ${className}`}>
@@ -94,7 +112,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
           },
         }}
       >
-        {normalizeMarkdown(content)}
+        {/* safeContent has been sanitized by DOMPurify — safe to render. */}
+        {normalizeMarkdown(safeContent)}
       </ReactMarkdown>
     </div>
   );

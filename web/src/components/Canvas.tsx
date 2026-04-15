@@ -189,6 +189,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
   const getConversationTitle = useConversationTitleStore((s) => s.getConversationTitle);
   const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const resetActivityLogState = useCanvasSessionStore((s) => s.resetActivityLogState);
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -205,10 +206,14 @@ const Canvas: React.FC<CanvasProps> = ({
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
 
-  // Check journey_status from session API to enable preview
+  // Check journey_status from session API to enable preview.
+  // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
+  // preventing state from tab 1 leaking into tab 2.
   useEffect(() => {
     if (journeyStatus === 'execution_started' || journeyStatus === 'execution_completed') {
       setJourneyRunStarted(true);
+    } else {
+      setJourneyRunStarted(false);
     }
   }, [journeyStatus]);
 
@@ -524,6 +529,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const openProjectConfigurationForActiveChat = useCallback(
     (mode: ProjectConfigPanelMode) => {
       setShowProjectConfigurationForActiveChat(true, mode);
+      resetActivityLogState();
     },
     [setShowProjectConfigurationForActiveChat]
   );
@@ -747,14 +753,11 @@ const Canvas: React.FC<CanvasProps> = ({
         }
 
         if (meta.event === 'journey_created' && shouldRenderInActiveCanvas) {
-          // Only reset journeyRunStarted if it hasn't been started yet
-          // If journey_run_started already happened, keep it true
-          setJourneyRunStarted((prev) => {
-            if (prev === true) {
-              return true; // Keep it enabled if already started
-            }
-            return false; // Reset only if not started
-          });
+          // Always reset journeyRunStarted for a newly created journey.
+          // The journey_run_started event (which follows later) will set it back to true.
+          // Keeping it true here caused cross-tab state collision: tab 1's completed
+          // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
+          setJourneyRunStarted(false);
           // Reset progress for new journey to clear badges/localStorage from previous journey
           resetProgress();
         }
@@ -978,6 +981,7 @@ const Canvas: React.FC<CanvasProps> = ({
       } else {
         setShowProjectConfigurationForActiveChat(false);
       }
+      resetActivityLogState();
     },
     [effectiveProjectId, sessionProjectId, setShowProjectConfigurationForActiveChat]
   );
@@ -985,6 +989,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Handle project configuration close
   const handleProjectClose = useCallback(() => {
     setShowProjectConfigurationForActiveChat(false);
+    resetActivityLogState();
     // Dispatch event to notify other components
     window.dispatchEvent(
       new CustomEvent('project-configuration-closed', {

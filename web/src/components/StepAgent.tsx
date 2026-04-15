@@ -2,6 +2,7 @@ import { IconButton, Typography } from "@reinvention-ai/canvas-core";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FC,
   type KeyboardEvent,
@@ -14,6 +15,7 @@ import {
   IoStar,
 } from "react-icons/io5";
 
+import { useGetAgentById, type AgentDetailsResponse } from "../api/session-api";
 import cpuChipIcon from "../icons/cpu-chip-02.svg";
 import linkBrokenIcon from "../icons/link-broken.svg";
 import linkIcon from "../icons/link.svg";
@@ -98,7 +100,8 @@ type AgentMatchPayload = {
 };
 
 type SecondaryAgentMatchPayload = {
-  agent: AgentMatchPayload;
+  agent?: AgentMatchPayload;
+  agentId?: string;
   score?: number;
 };
 
@@ -109,6 +112,39 @@ type AgentMatchesPayload = {
 };
 
 const DEFAULT_TOOL_LABEL = "Genwizard";
+
+// Shared in-flight cache to avoid duplicate network calls for the same agent id.
+const agentDetailsInFlight = new Map<string, Promise<AgentDetailsResponse>>();
+const agentDetailsResolved = new Map<string, AgentDetailsResponse>();
+
+const fetchAgentDetailsOnce = (
+  agentId: string,
+  fetcher: (id: string) => Promise<AgentDetailsResponse>,
+): Promise<AgentDetailsResponse> => {
+  const normalizedId = agentId.trim();
+  const cachedDetails = agentDetailsResolved.get(normalizedId);
+
+  if (cachedDetails) {
+    return Promise.resolve(cachedDetails);
+  }
+
+  const existingRequest = agentDetailsInFlight.get(normalizedId);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const request = fetcher(normalizedId)
+    .then((details) => {
+      agentDetailsResolved.set(normalizedId, details);
+      return details;
+    })
+    .finally(() => {
+      agentDetailsInFlight.delete(normalizedId);
+    });
+
+  agentDetailsInFlight.set(normalizedId, request);
+  return request;
+};
 
 const getString = (value: unknown) =>
   typeof value === "string" && value.trim().length > 0 ? value : undefined;
@@ -194,32 +230,30 @@ const getPricingDisplay = (value: unknown): string | undefined => {
   const record = getObject(value);
   if (!record) return undefined;
 
-  // Prefer explicit pricePerRun if provided under roiAndValue or pricing
-  try {
-    // const roi = getObject(record.roiAndValue);
-    const roiPricing = getObject(record?.pricing);
-    const roiPricePerRun = roiPricing?.pricePerRun;
-    if (typeof roiPricePerRun === "number") return String(roiPricePerRun);
-    if (typeof roiPricePerRun === "string" && roiPricePerRun.trim())
-      return roiPricePerRun.trim();
+  const pricingObj = getObject(record.pricing) ?? record;
+  const currency = getString(pricingObj.currency) ?? "USD";
 
-    const pricingObj = getObject(record.pricing) ?? roiPricing;
-    const pricePerRun = pricingObj?.pricePerRun;
-    if (typeof pricePerRun === "number") return String(pricePerRun);
-    if (typeof pricePerRun === "string" && pricePerRun.trim())
-      return pricePerRun.trim();
-  } catch {
-    // fall through to legacy parsing
-    const ratePerRequest =
-      typeof record.ratePerRequest === "number"
-        ? record.ratePerRequest
-        : getString(record.ratePerRequest)
-          ? Number(record.ratePerRequest as unknown as number)
-          : undefined;
+  const pricePerRun = pricingObj.pricePerRun;
+  if (typeof pricePerRun === "number" && Number.isFinite(pricePerRun)) {
+    return String(pricePerRun);
+  }
+  if (typeof pricePerRun === "string" && pricePerRun.trim()) {
+    return pricePerRun.trim();
+  }
 
-    if (typeof ratePerRequest === "number" && Number.isFinite(ratePerRequest)) {
-      return `${record.currency ?? "USD"} ${ratePerRequest}`;
-    }
+  const ratePerRequestRaw =
+    typeof pricingObj.ratePerRequest === "number"
+      ? pricingObj.ratePerRequest
+      : typeof pricingObj.ratePerRequest === "string" &&
+          pricingObj.ratePerRequest.trim()
+        ? Number(pricingObj.ratePerRequest)
+        : undefined;
+
+  if (
+    typeof ratePerRequestRaw === "number" &&
+    Number.isFinite(ratePerRequestRaw)
+  ) {
+    return `${currency} ${ratePerRequestRaw}`;
   }
 
   return undefined;
@@ -353,13 +387,19 @@ const parseAgentMatchesPayload = (
         return;
       }
 
-      const agent = toAgentMatchPayload(entryRecord.agent);
-      if (!agent) {
+      const nestedAgent = toAgentMatchPayload(entryRecord.agent);
+      const directAgentId = getString(
+        entryRecord.agentId ?? entryRecord.agent_id,
+      );
+      const resolvedAgentId = directAgentId ?? nestedAgent?.agentId;
+
+      if (!nestedAgent && !resolvedAgentId) {
         return;
       }
 
       secondaryAgents.push({
-        agent,
+        agent: nestedAgent ?? undefined,
+        agentId: resolvedAgentId,
         score:
           typeof entryRecord.score === "number" ? entryRecord.score : undefined,
       });
@@ -396,6 +436,86 @@ const toReadableCapabilityLabel = (value: string): string =>
     .trim()
     .toLowerCase()
     .replace(/^./, (c) => c.toUpperCase());
+
+const getAgentIdFromStep = (
+  step?: StrategyFlowStep | null,
+): string | undefined => {
+  if (!step) return undefined;
+
+  const stepRecord = step as Record<string, unknown>;
+  const topLevelAgentId = getString(stepRecord.agent_id ?? stepRecord.agentId);
+  if (topLevelAgentId) {
+    return topLevelAgentId;
+  }
+
+  const agentRecord = getObject(step.agent);
+  const nestedAgentId = getString(
+    agentRecord?.agent_id ?? agentRecord?.agentId ?? agentRecord?.id,
+  );
+  return nestedAgentId;
+};
+
+const toAgentMatchPayloadFromDetails = (
+  details: AgentDetailsResponse,
+): AgentMatchPayload => {
+  const card = details.agent_card;
+  const capabilities = getStringArray(details.marketplace_info?.capabilities);
+  const integrations = getStringArray(details.marketplace_info?.integration);
+  const useCases = Array.isArray(details.marketplace_info?.usecases)
+    ? details
+        .marketplace_info!.usecases.map((entry) => ({
+          title: getString(entry?.title),
+          description: getString(entry?.description),
+        }))
+        .filter((entry) => Boolean(entry.title || entry.description))
+    : [];
+
+  return {
+    agentId: details.agent_id,
+    agentName: details.display_name ?? details.agent_name ?? card?.name,
+    agentType: details.agent_type,
+    description: details.description ?? card?.description,
+    provider: details.provider ?? card?.provider,
+    version: details.version ?? card?.version,
+    tags: getStringArray(details.tags),
+    supportedInputModes: getStringArray(details.supported_input_modes),
+    supportedOutputModes: getStringArray(details.supported_output_modes),
+    skills: toSkillPayloadList(details.skills ?? card?.skills),
+    agentCard: card
+      ? {
+          name: getString(card.name),
+          description: getString(card.description),
+          provider: getString(card.provider),
+          version: getString(card.version),
+          capabilities: Object.entries(card.capabilities ?? {}).reduce<
+            Record<string, boolean>
+          >((acc, [key, value]) => {
+            if (typeof value === "boolean") {
+              acc[key] = value;
+            }
+            return acc;
+          }, {}),
+          region: getStringArray(card.region),
+          defaultInputModes: getStringArray(card.defaultInputModes),
+          defaultOutputModes: getStringArray(card.defaultOutputModes),
+          pricing: getObject(card.pricing),
+          skills: toSkillPayloadList(card.skills),
+          model: card.model
+            ? {
+                name: getString(card.model.name),
+              }
+            : undefined,
+        }
+      : undefined,
+    marketplaceDescription: getString(details.marketplace_info?.description),
+    marketplaceCapabilities: capabilities,
+    marketplaceIntegration: integrations,
+    marketplaceUseCases: useCases,
+    marketplaceRoiAndValue:
+      getObject(details.marketplace_info?.roiAndValue) ??
+      getObject(details["pricing"]),
+  };
+};
 
 const buildAgentViewModelFromMatchPayload = (
   payload: AgentMatchPayload,
@@ -461,7 +581,9 @@ const buildAgentViewModelFromMatchPayload = (
       capabilities.length > 0
         ? capabilities
         : ["Market Analysis", "Trend Detection"],
-    price: getPricingDisplay(payload.marketplaceRoiAndValue) ?? "FREE",
+    price:
+      getPricingDisplay(card?.pricing ?? payload.marketplaceRoiAndValue) ??
+      "FREE",
     useCases:
       marketplaceUseCases.length > 0
         ? marketplaceUseCases
@@ -617,6 +739,22 @@ const EmptyState: FC<{ message: string }> = ({ message }) => (
   </div>
 );
 
+const AgentLoadingCard: FC<{ label?: string }> = ({
+  label = "Loading agent details...",
+}) => (
+  <div className="rounded-md border border-border-default bg-bg-muted px-spacing-md py-spacing-md shadow-sm animate-pulse">
+    <div className="flex items-center gap-spacing-md">
+      <div className="h-spacing-xxl w-spacing-xxl rounded-md border border-border-default bg-bg-default" />
+      <div className="min-w-0 flex-1">
+        <div className="h-4 w-48 rounded bg-bg-elevated" />
+        <div className="mt-spacing-xs h-3 w-32 rounded bg-bg-elevated" />
+        <div className="mt-spacing-sm h-3 w-64 rounded bg-bg-elevated" />
+      </div>
+    </div>
+    <p className="mt-spacing-sm text-helper text-text-secondary">{label}</p>
+  </div>
+);
+
 const AgentChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
     {label}
@@ -735,7 +873,7 @@ const AgentCard: FC<{
                     as="span"
                     className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
-                    Per Run
+                    Per Request
                   </Typography>
                 </div>
                 <div className="flex items-center gap-spacing-sm flex-shrink-0">
@@ -937,8 +1075,18 @@ const AgentDetailsHeader: FC<{
 const AgentSummaryCard: FC<{
   model: AgentViewModel;
   onMapAgent?: () => void;
+  onRemoveMapping?: () => void;
+  isMapped?: boolean;
+  isPending?: boolean;
   toolName?: string;
-}> = ({ model, onMapAgent, toolName = DEFAULT_TOOL_LABEL }) => (
+}> = ({
+  model,
+  onMapAgent,
+  onRemoveMapping,
+  isMapped = false,
+  isPending = false,
+  toolName = DEFAULT_TOOL_LABEL,
+}) => (
   <div className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between sm:gap-spacing-md">
       <div className="flex items-start gap-spacing-sm">
@@ -983,7 +1131,28 @@ const AgentSummaryCard: FC<{
             Per Request
           </Typography>
         </div>
-        {onMapAgent && (
+        {(isMapped || isPending) && onRemoveMapping ? (
+          <div className="ml-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemoveMapping();
+              }}
+              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+            >
+              <img
+                src={linkBrokenIcon}
+                alt=""
+                width="14"
+                height="14"
+                className="mr-2"
+                aria-hidden="true"
+              />
+              Remove Mapping
+            </button>
+          </div>
+        ) : onMapAgent ? (
           <div className="ml-2">
             <button
               type="button"
@@ -1001,10 +1170,10 @@ const AgentSummaryCard: FC<{
                 className="mr-2"
                 aria-hidden="true"
               />
-              Use This Agent
+              Map Agent
             </button>
           </div>
-        )}
+        ) : null}
         <div />
       </div>
     </div>
@@ -1181,6 +1350,9 @@ const AgentDetails: FC<{
   onClose: () => void;
   onTabChange: (tab: AgentTab) => void;
   onUse?: () => void;
+  onRemoveMapping?: () => void;
+  isMapped?: boolean;
+  isPending?: boolean;
   headerTitle?: string;
   headerSubtitle?: string;
   toolName?: string;
@@ -1190,6 +1362,9 @@ const AgentDetails: FC<{
   onClose,
   onTabChange,
   onUse,
+  onRemoveMapping,
+  isMapped = false,
+  isPending = false,
   headerTitle,
   headerSubtitle,
   toolName,
@@ -1201,7 +1376,14 @@ const AgentDetails: FC<{
       subtitle={headerSubtitle}
     />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
-      <AgentSummaryCard model={model} onMapAgent={onUse} toolName={toolName} />
+      <AgentSummaryCard
+        model={model}
+        onMapAgent={onUse}
+        onRemoveMapping={onRemoveMapping}
+        isMapped={isMapped}
+        isPending={isPending}
+        toolName={toolName}
+      />
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
         {activeTab === "profile" ? (
@@ -1226,78 +1408,12 @@ const AgentDetails: FC<{
   </div>
 );
 
-const SIMILAR_AGENTS: AgentViewModel[] = [
-  {
-    name: "Disposition Recommendation Agent",
-    // description:
-    //   'Analyzes data disposition patterns and recommends optimal outcomes based on historical performance and market trends.',
-    badge: "Strategy",
-    ratingDisplay: 4.9,
-    about:
-      "Recommends optimal market disposition strategies based on comprehensive analysis.",
-    capabilities: ["Disposition Analysis", "Outcome Prediction"],
-    useCases: ["Strategic disposition planning", "Market exit analysis"],
-    performanceStats: [
-      { label: "Accuracy", value: "92%" },
-      { label: "Speed", value: "3s" },
-      { label: "Reliability", value: "99%" },
-    ],
-    integrations: ["Salesforce", "HubSpot"],
-    price: "$24",
-    configureInputs: [
-      {
-        title: "Industry",
-        description: "Target industry or sector",
-        options: ["FinTech", "Healthcare", "Retail"],
-      },
-    ],
-    configureOutputs: [
-      {
-        title: "Recommendations",
-        description: "Disposition strategy recommendations",
-        options: ["Conservative", "Aggressive"],
-      },
-    ],
-  },
-  {
-    name: "Rationalization Advisor Agent",
-    // description:
-    //   'Provides strategic business rationalization recommendations to optimize operations and maximize resource efficiency.',
-    badge: "Strategy",
-    ratingDisplay: 4.9,
-    about:
-      "Strategic advisor for business rationalization and operational optimization.",
-    capabilities: ["Process Optimization", "Cost Analysis"],
-    useCases: ["Business optimization", "Resource allocation"],
-    performanceStats: [
-      { label: "Accuracy", value: "95%" },
-      { label: "Speed", value: "2s" },
-      { label: "Reliability", value: "99.2%" },
-    ],
-    integrations: ["SAP", "Oracle"],
-    price: "$31",
-    configureInputs: [
-      {
-        title: "Business Area",
-        description: "Area to rationalize",
-        options: ["Operations", "Finance", "HR"],
-      },
-    ],
-    configureOutputs: [
-      {
-        title: "Optimization Strategy",
-        description: "Business optimization strategies",
-        options: ["Cost Reduction", "Efficiency Improvement"],
-      },
-    ],
-  },
-];
-
 const SimilarAgents: FC<{
   agents: AgentViewModel[];
+  isLoading?: boolean;
   onMap?: (agent: AgentViewModel) => void;
   onOpen?: (agent: AgentViewModel) => void;
-}> = ({ agents, onMap, onOpen }) => (
+}> = ({ agents, isLoading = false, onMap, onOpen }) => (
   <div className="mt-spacing-lg">
     <div className="mb-spacing-sm flex items-center gap-spacing-sm">
       <p className="text-body-md text-text-secondary">Similar Agents</p>
@@ -1305,7 +1421,12 @@ const SimilarAgents: FC<{
         {String(agents.length).padStart(2, "0")}
       </span>
     </div>
-    {agents.length === 0 ? (
+    {isLoading ? (
+      <div className="grid gap-spacing-sm grid-cols-1">
+        <AgentLoadingCard label="Loading similar agents..." />
+        <AgentLoadingCard label="Fetching recommendations..." />
+      </div>
+    ) : agents.length === 0 ? (
       <div className="rounded-md border border-border-muted bg-bg-elevated px-spacing-md py-spacing-md text-body-sm text-text-secondary">
         No similar agents available.
       </div>
@@ -1330,6 +1451,8 @@ const StepAgent: FC<StepAgentProps> = ({
   onSelectPendingAgent,
   committedAgent,
 }) => {
+  const getAgentById = useGetAgentById();
+  const getAgentByIdRef = useRef(getAgentById);
   const agent = step?.agent;
   const stepStatus =
     typeof step?.status === "string" ? step.status.trim().toLowerCase() : "";
@@ -1340,6 +1463,13 @@ const StepAgent: FC<StepAgentProps> = ({
   >({});
   const [selectedSimilarAgent, setSelectedSimilarAgent] =
     useState<AgentViewModel | null>(null);
+  const [modelFromAgentId, setModelFromAgentId] =
+    useState<AgentViewModel | null>(null);
+  const [isPrimaryAgentLoading, setIsPrimaryAgentLoading] = useState(false);
+  const [secondaryModelsFromAgentIds, setSecondaryModelsFromAgentIds] =
+    useState<AgentViewModel[]>([]);
+  const [isSecondaryAgentsLoading, setIsSecondaryAgentsLoading] =
+    useState(false);
   const stepId = step?.id;
   const isSelected = Boolean(stepId && selectedStepIds[stepId]);
   const rawAgentMatches = (step as Record<string, unknown> | undefined)
@@ -1348,6 +1478,11 @@ const StepAgent: FC<StepAgentProps> = ({
     () => parseAgentMatchesPayload(rawAgentMatches),
     [rawAgentMatches],
   );
+  const stepAgentId = useMemo(() => {
+    const idFromStep = getAgentIdFromStep(step);
+    if (idFromStep) return idFromStep;
+    return parsedAgentMatches?.primaryAgent?.agentId;
+  }, [parsedAgentMatches, step]);
   const modelFromStepAgent = useMemo(
     () =>
       agent ? buildAgentViewModel(agent as Record<string, unknown>) : null,
@@ -1363,6 +1498,119 @@ const StepAgent: FC<StepAgentProps> = ({
         : null,
     [parsedAgentMatches],
   );
+
+  useEffect(() => {
+    getAgentByIdRef.current = getAgentById;
+  }, [getAgentById]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!stepAgentId) {
+      setIsPrimaryAgentLoading(false);
+      setModelFromAgentId(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setIsPrimaryAgentLoading(true);
+    setModelFromAgentId(null);
+
+    fetchAgentDetailsOnce(stepAgentId, getAgentByIdRef.current)
+      .then((details) => {
+        if (cancelled) return;
+        const payload = toAgentMatchPayloadFromDetails(details);
+        setModelFromAgentId(buildAgentViewModelFromMatchPayload(payload));
+        setIsPrimaryAgentLoading(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        if (process.env.NODE_ENV !== "production") {
+          console.warn(
+            `[StepAgent] Failed to fetch agent details for agent_id=${stepAgentId}`,
+            error,
+          );
+        }
+        setModelFromAgentId(null);
+        setIsPrimaryAgentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stepAgentId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const normalizedPrimaryAgentId = getString(stepAgentId);
+
+    const secondaryWithIds = (parsedAgentMatches?.secondaryAgents ?? []).reduce<
+      Array<{
+        agentId: string;
+        score: number | undefined;
+      }>
+    >((acc, entry) => {
+      const agentId = getString(entry.agentId ?? entry.agent?.agentId);
+      if (!agentId) {
+        return acc;
+      }
+      if (normalizedPrimaryAgentId && agentId === normalizedPrimaryAgentId) {
+        return acc;
+      }
+      acc.push({ agentId, score: entry.score });
+      return acc;
+    }, []);
+
+    if (secondaryWithIds.length === 0) {
+      setIsSecondaryAgentsLoading(false);
+      setSecondaryModelsFromAgentIds([]);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setIsSecondaryAgentsLoading(true);
+    setSecondaryModelsFromAgentIds([]);
+
+    const uniqueSecondaryWithIds = Array.from(
+      new Map(
+        secondaryWithIds.map((entry) => [entry.agentId, entry] as const),
+      ).values(),
+    );
+
+    Promise.all(
+      uniqueSecondaryWithIds.map(async ({ agentId, score }) => {
+        try {
+          const details = await fetchAgentDetailsOnce(
+            agentId,
+            getAgentByIdRef.current,
+          );
+          const payload = toAgentMatchPayloadFromDetails(details);
+          return buildAgentViewModelFromMatchPayload(payload, score);
+        } catch (error) {
+          if (process.env.NODE_ENV !== "production") {
+            console.warn(
+              `[StepAgent] Failed to fetch secondary agent details for agent_id=${agentId}`,
+              error,
+            );
+          }
+          return null;
+        }
+      }),
+    ).then((models) => {
+      if (cancelled) return;
+      setSecondaryModelsFromAgentIds(
+        models.filter((entry): entry is AgentViewModel => Boolean(entry)),
+      );
+      setIsSecondaryAgentsLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [parsedAgentMatches, stepAgentId]);
+
   const modelsFromMatches = useMemo(() => {
     const models: AgentViewModel[] = [];
     if (modelFromPrimaryMatch) {
@@ -1370,6 +1618,9 @@ const StepAgent: FC<StepAgentProps> = ({
     }
 
     (parsedAgentMatches?.secondaryAgents ?? []).forEach((entry) => {
+      if (!entry.agent) {
+        return;
+      }
       models.push(
         buildAgentViewModelFromMatchPayload(entry.agent, entry.score),
       );
@@ -1391,21 +1642,25 @@ const StepAgent: FC<StepAgentProps> = ({
       ) ?? null
     );
   }, [agent, modelsFromMatches]);
-  const model = useMemo(
-    () =>
-      modelFromMatchedStepAgent ?? modelFromStepAgent ?? modelFromPrimaryMatch,
-    [modelFromMatchedStepAgent, modelFromStepAgent, modelFromPrimaryMatch],
-  );
-  const similarAgents = useMemo(() => {
-    const secondary = parsedAgentMatches?.secondaryAgents ?? [];
-    if (secondary.length === 0) {
-      return SIMILAR_AGENTS;
+  const model = useMemo(() => {
+    // When agent_id exists, render from agent details API first.
+    if (stepAgentId) {
+      return modelFromAgentId;
     }
 
-    return secondary.map((entry) =>
-      buildAgentViewModelFromMatchPayload(entry.agent, entry.score),
+    return (
+      modelFromMatchedStepAgent ?? modelFromPrimaryMatch ?? modelFromStepAgent
     );
-  }, [parsedAgentMatches]);
+  }, [
+    stepAgentId,
+    modelFromAgentId,
+    modelFromMatchedStepAgent,
+    modelFromPrimaryMatch,
+    modelFromStepAgent,
+  ]);
+  const similarAgents = useMemo(() => {
+    return secondaryModelsFromAgentIds;
+  }, [secondaryModelsFromAgentIds]);
   const toolDisplayName = getToolDisplayName(
     getToolNameFromAgentMatches(rawAgentMatches),
   );
@@ -1423,6 +1678,10 @@ const StepAgent: FC<StepAgentProps> = ({
   }
 
   if (!model) {
+    if (stepAgentId && isPrimaryAgentLoading) {
+      return <AgentLoadingCard />;
+    }
+
     return (
       <EmptyState
         message={
@@ -1447,10 +1706,13 @@ const StepAgent: FC<StepAgentProps> = ({
 
   if (isDetailOpen) {
     const isModelMapped = Boolean(
-      committed && committed.name === (selectedSimilarAgent ?? model).name,
+      committed &&
+      (!selectedSimilarAgent || committed.name === selectedSimilarAgent.name),
     );
     const isModelPending = Boolean(
-      isPending && pendingAgent?.name === (selectedSimilarAgent ?? model).name,
+      isPending &&
+      (!selectedSimilarAgent ||
+        pendingAgent?.name === selectedSimilarAgent.name),
     );
 
     return (
@@ -1463,6 +1725,17 @@ const StepAgent: FC<StepAgentProps> = ({
           setSelectedSimilarAgent(null);
         }}
         onTabChange={setActiveTab}
+        isMapped={isModelMapped}
+        isPending={isModelPending}
+        onRemoveMapping={
+          isModelMapped || isModelPending
+            ? () => {
+                if (onSelectPendingAgent) onSelectPendingAgent(null);
+                setIsDetailOpen(false);
+                setSelectedSimilarAgent(null);
+              }
+            : undefined
+        }
         onUse={
           isModelMapped || isModelPending
             ? undefined
@@ -1519,6 +1792,7 @@ const StepAgent: FC<StepAgentProps> = ({
       />
       <SimilarAgents
         agents={similarAgents}
+        isLoading={isSecondaryAgentsLoading}
         onOpen={(agentModel) => {
           setSelectedSimilarAgent(agentModel);
           setActiveTab("profile");

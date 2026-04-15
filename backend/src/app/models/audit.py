@@ -57,6 +57,17 @@ class ProjectAuditEventsGrouped(BaseModel):
         default_factory=list,
         serialization_alias="team-members",
     )
+    chat_sessions: list[ProjectAuditEntry] = Field(
+        default_factory=list,
+        serialization_alias="chat-sessions",
+    )
+
+
+class ProjectAuditUser(BaseModel):
+    """A user who appears in the project audit log."""
+
+    username: str
+    active: bool
 
 
 class ProjectAuditLogResponse(BaseModel):
@@ -64,3 +75,4 @@ class ProjectAuditLogResponse(BaseModel):
 
     project_id: str
     audit_events: ProjectAuditEventsGrouped
+    users: list[ProjectAuditUser] = Field(default_factory=list)

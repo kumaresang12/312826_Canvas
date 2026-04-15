@@ -44,7 +44,11 @@ export interface UseSSEOptions {
 export interface UseSSEReturn {
   isStreaming: boolean;
   error: Error | null;
-  startStream: (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => void;
+  startStream: (
+    userMessage: string,
+    model?: string,
+    options?: { shareProjectContext?: boolean; chatMode?: 'ask' }
+  ) => void;
   stopStream: () => void;
 }
 
@@ -80,7 +84,11 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
   }, []);
 
   const startStream = useCallback(
-    async (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => {
+    async (
+      userMessage: string,
+      model?: string,
+      options?: { shareProjectContext?: boolean; chatMode?: 'ask' }
+    ) => {
       // Close any existing stream
       stopStream();
 
@@ -126,6 +134,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           body: JSON.stringify({
             message: userMessage,
             model: model || 'sonnet-4-5',
+            ...(options?.chatMode === 'ask' && { ask_mode: true }),
             ...(options?.shareProjectContext === true && { share_project_context: true }),
           }),
           signal: controller.signal,

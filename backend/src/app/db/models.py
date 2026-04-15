@@ -725,6 +725,7 @@ class ConversationHistory(SQLModel, table=True):
     content: str
     raw_content: Optional[str] = Field(default=None)
     type: str = Field(default="chat_message", max_length=50)
+    mode: Optional[str] = Field(default=None, max_length=50)
 
     source: Optional[str] = Field(default=None, max_length=50)
 
