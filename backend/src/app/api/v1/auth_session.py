@@ -138,6 +138,7 @@ async def _get_session_id(request: Request) -> str | None:
 async def create_or_update_session(payload: TokenSessionPayload, response: Response, request: Request) -> TokenSessionResponse:
     """Store token material in Redis and bind it to an HttpOnly session cookie."""
     try:
+        print("Validating access token during session creation/update", payload.access_token, payload.expires_in)
         validate_access_token(payload.access_token)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token payload: {exc}") from exc
