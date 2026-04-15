@@ -2,6 +2,7 @@ export interface LocalFolderTreeNode {
   type: 'directory' | 'file';
   name: string;
   path: string;
+  publishedPath?: string;
   children?: LocalFolderTreeNode[];
   file?: File;
   handle?: FileSystemFileHandle;
@@ -13,9 +14,6 @@ export interface LocalFolderTreeResult {
   nodes: LocalFolderTreeNode[];
   fileCount: number;
 }
-
-export const IGNORED_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build']);
-export const IGNORED_FILES = new Set(['.DS_Store']);
 
 const getRelativePath = (file: File): string => {
   const relativePath = file.webkitRelativePath?.trim();
@@ -71,9 +69,6 @@ export const buildLocalFolderTree = (files: ArrayLike<File> | File[]): LocalFold
     const relativePath = getRelativePath(file);
     const segments = relativePath.split('/').filter(Boolean);
     if (segments.length === 0) continue;
-    if (segments.some((segment, index) => (index < segments.length - 1 ? IGNORED_DIRS.has(segment) : IGNORED_FILES.has(segment)))) {
-      continue;
-    }
 
     let currentNodes = rootNodes;
     let currentPath = '';
@@ -119,28 +114,25 @@ export const buildLocalFolderTreeFromDirectoryHandle = async (
   };
 
   for await (const [, handle] of directoryEntries.entries()) {
-    const name = handle.name;
+    const fullPath = currentPath ? `${currentPath}/${handle.name}` : handle.name;
+
     if (handle.kind === 'directory') {
-      if (IGNORED_DIRS.has(name)) continue;
       const directoryHandle = handle as FileSystemDirectoryHandle;
-      const fullPath = currentPath ? `${currentPath}/${name}` : name;
       const subtree = await buildLocalFolderTreeFromDirectoryHandle(directoryHandle, fullPath);
       fileCount += subtree.fileCount;
       children.push({
         type: 'directory',
-        name,
+        name: handle.name,
         path: fullPath,
         directoryHandle,
         children: subtree.nodes,
       });
     } else {
-      if (IGNORED_FILES.has(name)) continue;
       const fileHandle = handle as FileSystemFileHandle;
-      const fullPath = currentPath ? `${currentPath}/${name}` : name;
       fileCount += 1;
       children.push({
         type: 'file',
-        name,
+        name: handle.name,
         path: fullPath,
         handle: fileHandle,
       });
@@ -171,23 +163,20 @@ export const buildShallowLocalFolderTreeFromDirectoryHandle = async (
   };
 
   for await (const [, handle] of directoryEntries.entries()) {
-    const name = handle.name;
-    const fullPath = currentPath ? `${currentPath}/${name}` : name;
-
     if (handle.kind === 'directory') {
-      if (IGNORED_DIRS.has(name)) continue;
+      const fullPath = currentPath ? `${currentPath}/${handle.name}` : handle.name;
       children.push({
-        type: 'directory',
-        name,
+        type: 'directory' as const,
+        name: handle.name,
         path: fullPath,
         directoryHandle: handle as FileSystemDirectoryHandle,
       });
     } else {
-      if (IGNORED_FILES.has(name)) continue;
+      const fullPath = currentPath ? `${currentPath}/${handle.name}` : handle.name;
       fileCount += 1;
       children.push({
         type: 'file',
-        name,
+        name: handle.name,
         path: fullPath,
         handle: handle as FileSystemFileHandle,
       });

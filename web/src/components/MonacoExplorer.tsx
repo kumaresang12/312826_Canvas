@@ -11,13 +11,14 @@ import {
 import type { UseCanvasReturn } from '../hooks/use-canvas';
 import {
   buildLocalFolderTree,
-  buildLocalFolderTreeFromDirectoryHandle,
+  buildShallowLocalFolderTreeFromDirectoryHandle,
   collectTopLevelDirectoryPaths,
   type LocalFolderTreeNode,
 } from '../utils/localFolderTree';
 import {
   fetchPublishedCodeFileContent,
   fetchPublishedCodeTree,
+  type PublishedCodeSource,
 } from '../api/session-api';
 import { useTheme } from '@/theme';
 
@@ -50,6 +51,8 @@ interface MonacoExplorerProps {
   sessionKey?: string;
   source?: 'local' | 'published';
   publishedFolderPath?: string;
+  publishedSource?: PublishedCodeSource;
+  publishedRepoId?: string;
 }
 
 type OpenFileTab = {
@@ -81,9 +84,12 @@ const explorerSessionSnapshots = new Map<string, ExplorerSessionSnapshot>();
 const getExplorerSessionKey = (
   sessionKey: string | undefined,
   source: 'local' | 'published'
+  ,
+  publishedSource?: PublishedCodeSource,
+  publishedResourceId?: string,
 ): string | undefined => {
   if (!sessionKey) return undefined;
-  return `${sessionKey}:${source}`;
+  return [sessionKey, source, publishedSource ?? '', publishedResourceId ?? ''].join(':');
 };
 
 const createSessionSnapshot = (statusText: string): ExplorerSessionSnapshot => ({
@@ -199,11 +205,7 @@ interface OpenTabBarProps {
 
 const OpenTabBar: React.FC<OpenTabBarProps> = ({ openFiles, activePath, onSelectTab, onCloseTab }) => {
   if (openFiles.length === 0) {
-    return (
-      <div className="flex items-center border-b border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
-        No file open
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -281,18 +283,6 @@ const findTreeNode = (nodes: LocalFolderTreeNode[], targetPath: string): LocalFo
   return null;
 };
 
-const verifyDirectoryPermission = async (handle: FileSystemDirectoryHandle): Promise<boolean> => {
-  const typedHandle = handle as FileSystemDirectoryHandle & {
-    queryPermission?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
-    requestPermission?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
-  };
-
-  const readOptions = { mode: 'read' as const };
-  if ((await typedHandle.queryPermission?.(readOptions)) === 'granted') return true;
-  if ((await typedHandle.requestPermission?.(readOptions)) === 'granted') return true;
-  return false;
-};
-
 const verifyFilePermission = async (handle: FileSystemFileHandle): Promise<boolean> => {
   const typedHandle = handle as FileSystemFileHandle & {
     queryPermission?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
@@ -313,18 +303,19 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   sessionKey,
   source = 'local',
   publishedFolderPath,
+  publishedSource = 'minio',
+  publishedRepoId,
 }) => {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
-  const canUseDirectoryPicker =
-    typeof window !== 'undefined' &&
-    typeof (window as Window & { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
-  const sessionStorageKey = getExplorerSessionKey(sessionKey, explorerSource);
+  const publishedResourceId = publishedSource === 'gitlab' ? publishedRepoId : publishedFolderPath;
+  const sessionStorageKey = getExplorerSessionKey(sessionKey, explorerSource, publishedSource, publishedResourceId);
   const snapshot = sessionStorageKey ? explorerSessionSnapshots.get(sessionStorageKey) : undefined;
   const shouldRestoreSnapshot = Boolean(
     snapshot &&
-      (explorerSource === 'local' ||
-        (snapshot.folderTree.length > 0 && !snapshot.isLoadingTree && !snapshot.isLoadingFile))
+      snapshot.folderTree.length > 0 &&
+      !snapshot.isLoadingTree &&
+      !snapshot.isLoadingFile
   );
   const [folderName, setFolderName] = useState(shouldRestoreSnapshot ? snapshot?.folderName ?? '' : '');
   const [folderTree, setFolderTree] = useState<LocalFolderTreeNode[]>(shouldRestoreSnapshot ? snapshot?.folderTree ?? [] : []);
@@ -397,15 +388,24 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       let cancelled = false;
 
       const loadPublishedCode = async () => {
-        if (!publishedFolderPath) {
+        if (publishedSource === 'minio' && !publishedFolderPath) {
           setIsLoadingTree(false);
           setStatusText('Published code folder is not available');
+          return;
+        }
+        if (publishedSource === 'gitlab' && !publishedRepoId) {
+          setIsLoadingTree(false);
+          setStatusText('Published code repo is not available');
           return;
         }
         setIsLoadingTree(true);
         setStatusText('Loading published code...');
         try {
-          const tree = await fetchPublishedCodeTree(publishedFolderPath);
+          const tree = await fetchPublishedCodeTree(
+            publishedSource === 'gitlab'
+              ? { source: 'gitlab', repoId: publishedRepoId }
+              : { source: 'minio', folderPath: publishedFolderPath }
+          );
           if (cancelled) return;
 
           setFolderName(tree.rootName);
@@ -440,7 +440,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     setIsLoadingTree(false);
     setIsLoadingFile(false);
     setStatusText('Choose a folder to begin');
-  }, [explorerSource, publishedFolderPath, sessionStorageKey]);
+  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedSource, sessionStorageKey]);
 
   useEffect(() => {
     const input = folderInputRef.current;
@@ -451,10 +451,6 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
 
   const handleOpenFolder = async () => {
     if (explorerSource !== 'local') return;
-    if (canUseDirectoryPicker) {
-      await openFolderWithDirectoryPicker();
-      return;
-    }
     const input = folderInputRef.current;
     if (!input) return;
     input.setAttribute('webkitdirectory', '');
@@ -463,36 +459,39 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   };
 
   const loadDirectoryTree = async (dirHandle: FileSystemDirectoryHandle, options?: { preserveOpenFiles?: boolean }) => {
+    console.log('[MonacoExplorer] loadDirectoryTree start', {
+      folderName: dirHandle.name,
+      currentPath: '',
+      preserveOpenFiles: options?.preserveOpenFiles === true,
+    });
     setIsLoadingTree(true);
     setStatusText('Loading folder structure...');
     try {
-      const tree = await buildLocalFolderTreeFromDirectoryHandle(dirHandle);
+      const tree = await buildShallowLocalFolderTreeFromDirectoryHandle(dirHandle);
+      console.log('[MonacoExplorer] loadDirectoryTree result', {
+        rootName: tree.rootName,
+        nodeCount: tree.nodes.length,
+        fileCount: tree.fileCount,
+      });
       setFolderName(tree.rootName);
       setFolderTree(tree.nodes);
-      setExpandedPaths(collectTopLevelDirectoryPaths(tree.nodes));
+      setExpandedPaths(new Set());
       setFileCount(tree.fileCount);
       if (!options?.preserveOpenFiles) {
         setOpenFiles({});
         setActivePath(null);
       }
       setStatusText(`Opened ${tree.rootName}`);
+      console.log('[MonacoExplorer] loadDirectoryTree complete', {
+        rootName: tree.rootName,
+        nodeCount: tree.nodes.length,
+      });
+    } catch (error) {
+      console.error('[MonacoExplorer] loadDirectoryTree failed', error);
+      setStatusText('Unable to load folder structure');
     } finally {
       setIsLoadingTree(false);
     }
-  };
-
-  const openFolderWithDirectoryPicker = async () => {
-    if (!canUseDirectoryPicker) return;
-    const pickerWindow = window as unknown as {
-      showDirectoryPicker: () => Promise<FileSystemDirectoryHandle>;
-    };
-    const handle = await pickerWindow.showDirectoryPicker();
-    const permitted = await verifyDirectoryPermission(handle);
-    if (!permitted) {
-      setStatusText('Permission denied for selected folder');
-      return;
-    }
-    await loadDirectoryTree(handle);
   };
 
   const loadChildrenForDirectory = async (directoryNode: LocalFolderTreeNode) => {
@@ -500,13 +499,19 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       return;
     }
 
+    console.log('[MonacoExplorer] loadChildrenForDirectory start', {
+      path: directoryNode.path,
+      name: directoryNode.name,
+    });
     setLoadingDirectoryPath(directoryNode.path);
     setStatusText(`Loading ${directoryNode.name}...`);
     try {
-      const subtree = await buildLocalFolderTreeFromDirectoryHandle(
-        directoryNode.directoryHandle,
-        directoryNode.path
-      );
+      const subtree = await buildShallowLocalFolderTreeFromDirectoryHandle(directoryNode.directoryHandle, directoryNode.path);
+      console.log('[MonacoExplorer] loadChildrenForDirectory result', {
+        path: directoryNode.path,
+        nodeCount: subtree.nodes.length,
+        fileCount: subtree.fileCount,
+      });
 
       setFolderTree((current) =>
         replaceTreeNode(current, directoryNode.path, (node) => ({
@@ -516,37 +521,11 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       );
       setStatusText(`Loaded ${directoryNode.name}`);
     } catch (error) {
-      console.error('Failed to load folder subtree', error);
+      console.error('[MonacoExplorer] loadChildrenForDirectory failed', error);
       setStatusText(`Unable to load ${directoryNode.name}`);
     } finally {
       setLoadingDirectoryPath(null);
     }
-  };
-
-  const saveActiveFile = async () => {
-    if (!activeFile || !activeFile.handle) return;
-    const fileHandle = activeFile.handle as FileSystemFileHandle & {
-      queryPermission?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
-      requestPermission?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
-      createWritable: () => Promise<FileSystemWritableFileStream>;
-    };
-    const permitted = await verifyFilePermission(fileHandle);
-    if (!permitted) {
-      setStatusText(`Permission denied for ${activeFile.name}`);
-      return;
-    }
-    const writable = await fileHandle.createWritable();
-    await writable.write(activeFile.content);
-    await writable.close();
-    setOpenFiles((prev) => ({
-      ...prev,
-      [activeFile.path]: {
-        ...prev[activeFile.path],
-        savedContent: activeFile.content,
-        isDirty: false,
-      },
-    }));
-    setStatusText(`Saved ${activeFile.name}`);
   };
 
   const openFile = async (node: LocalFolderTreeNode) => {
@@ -572,7 +551,16 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
         explorerSource === 'published' ? undefined : node.handle ? await node.handle.getFile() : node.file!;
       const publishedFile = explorerSource === 'published'
         ? await fetchPublishedCodeFileContent(
-            publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path
+            publishedSource === 'gitlab'
+              ? {
+                  source: 'gitlab',
+                  filePath: node.publishedPath ?? node.path,
+                  repoId: publishedRepoId,
+                }
+              : {
+                  source: 'minio',
+                  filePath: node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path),
+                }
           )
         : null;
       const content = explorerSource === 'published' ? publishedFile?.content ?? '' : await file!.text();
@@ -605,7 +593,17 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     const files = Array.from(event.target.files ?? []);
     if (files.length === 0) return;
 
+    console.log('[MonacoExplorer] handleFolderChange start', {
+      fileCount: files.length,
+      samplePaths: files.slice(0, 5).map((file) => file.webkitRelativePath || file.name),
+    });
+
     const tree = buildLocalFolderTree(files);
+    console.log('[MonacoExplorer] handleFolderChange result', {
+      rootName: tree.rootName,
+      nodeCount: tree.nodes.length,
+      fileCount: tree.fileCount,
+    });
     setFolderName(tree.rootName);
     setFolderTree(tree.nodes);
     setExpandedPaths(collectTopLevelDirectoryPaths(tree.nodes));
@@ -680,20 +678,13 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-3">
           <div>
             <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-              {explorerSource === 'published' ? 'Published code' : 'Explorer'}
+              {explorerSource === 'published' ? folderName || 'Published code' : 'Explorer'}
             </h3>
-            <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-              {explorerSource === 'published'
-                ? 'Generated code preview from the published bundle'
-                : statusText}
-            </p>
-            <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
-              {hasFolder
-                ? `${folderName} • ${fileCount} file${fileCount === 1 ? '' : 's'}`
-                : explorerSource === 'published'
-                  ? 'Loading published code tree'
-                  : 'Choose a folder to continue'}
-            </div>
+            {hasFolder ? (
+              <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                {folderName} • {fileCount} file{fileCount === 1 ? '' : 's'}
+              </p>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -706,14 +697,6 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                 Close
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => void saveActiveFile()}
-              disabled={!activeFile?.handle || !activeFile?.isDirty || isLoadingFile}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Save
-            </button>
           </div>
         </div>
 
@@ -757,8 +740,6 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                   ))}
                 </div>
               )}
-
-              {showStats ? null : null}
             </div>
           </aside>
 
@@ -774,7 +755,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
               {!activeFile ? (
                 <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-[var(--color-text-secondary)]">
                   <div>
-                    <div className="text-base font-medium text-[var(--color-text-primary)]">Open a file to edit it in Monaco</div>
+                    <div className="text-base font-medium text-[var(--color-text-primary)]">Open a file to view its contents</div>
                     <p className="mt-2 text-sm">Select any file from the tree to load it into the editor.</p>
                   </div>
                 </div>
@@ -791,6 +772,8 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                       </div>
                     ) : null}
                     <Editor
+                      key={activeFile.path}
+                      path={activeFile.path}
                       height="100%"
                       theme={mode === 'dark' ? 'vs-dark' : 'vs'}
                       language={activeFile.language}
@@ -819,3 +802,4 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
 };
 
 export default MonacoExplorer;
+

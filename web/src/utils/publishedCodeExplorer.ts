@@ -1,9 +1,9 @@
-import { IGNORED_DIRS, IGNORED_FILES, type LocalFolderTreeNode, type LocalFolderTreeResult } from './localFolderTree';
+import type { LocalFolderTreeNode, LocalFolderTreeResult } from './localFolderTree';
 
 export interface PublishedCodeTreeFileRecord {
   path: string;
   language: string | null;
-  type: 'folder' | 'file';
+  type: 'folder' | 'file' | 'tree' | 'blob';
 }
 
 export interface PublishedCodeTreeResponse {
@@ -26,10 +26,11 @@ const stripSurroundingQuotes = (value: string): string => {
 
 export const normalizePublishedCodePath = (value: string): string => stripSurroundingQuotes(value).replace(/\\/g, '/');
 
-const shouldIgnorePublishedCodePath = (segments: string[]): boolean =>
-  segments.some((segment, index) =>
-    index < segments.length - 1 ? IGNORED_DIRS.has(segment) : IGNORED_FILES.has(segment)
-  );
+const isPublishedCodeFolder = (type: PublishedCodeTreeFileRecord['type']): boolean =>
+  type === 'folder' || type === 'tree';
+
+const isPublishedCodeFile = (type: PublishedCodeTreeFileRecord['type']): boolean =>
+  type === 'file' || type === 'blob';
 
 const sortPublishedCodeTreeNodes = (nodes: LocalFolderTreeNode[]): LocalFolderTreeNode[] =>
   [...nodes]
@@ -53,8 +54,8 @@ export const buildPublishedCodeTree = (files: PublishedCodeTreeFileRecord[]): Lo
     }))
     .filter((file) => Boolean(file.path));
 
-  const rootFolder = normalizedFiles.find((file) => file.type === 'folder') ?? normalizedFiles[0];
-  const rootPath = rootFolder ? rootFolder.path.replace(/\/+$/, '') : '';
+  const rootFolder = normalizedFiles.find((file) => isPublishedCodeFolder(file.type)) ?? normalizedFiles[0];
+  const rootPath = rootFolder && isPublishedCodeFolder(rootFolder.type) ? rootFolder.path.replace(/\/+$/, '') : '';
   const rootName = rootPath.split('/').filter(Boolean).slice(-1)[0] || 'Published code';
   const nodes: LocalFolderTreeNode[] = [];
   let fileCount = 0;
@@ -71,22 +72,27 @@ export const buildPublishedCodeTree = (files: PublishedCodeTreeFileRecord[]): Lo
     if (!relativePath) continue;
 
     const segments = relativePath.split('/').filter(Boolean);
-    if (segments.length === 0 || shouldIgnorePublishedCodePath(segments)) {
+    if (segments.length === 0) {
       continue;
     }
+
+    const sourceSegments = record.path.split('/').filter(Boolean);
+    const sourceOffset = Math.max(0, sourceSegments.length - segments.length);
 
     let currentNodes = nodes;
     let currentPath = '';
 
     segments.forEach((segment, index) => {
       currentPath = currentPath ? `${currentPath}/${segment}` : segment;
+      const publishedPath = `/${sourceSegments.slice(0, sourceOffset + index + 1).join('/')}`;
       const isLeaf = index === segments.length - 1;
 
-      if (isLeaf && record.type === 'file') {
+      if (isLeaf && isPublishedCodeFile(record.type)) {
         currentNodes.push({
           type: 'file',
           name: segment,
           path: currentPath,
+          publishedPath,
         });
         fileCount += 1;
         return;
@@ -100,6 +106,7 @@ export const buildPublishedCodeTree = (files: PublishedCodeTreeFileRecord[]): Lo
           type: 'directory',
           name: segment,
           path: currentPath,
+          publishedPath,
           children: [],
         };
         currentNodes.push(directoryNode);
@@ -107,6 +114,7 @@ export const buildPublishedCodeTree = (files: PublishedCodeTreeFileRecord[]): Lo
       if (!directoryNode.children) {
         directoryNode.children = [];
       }
+      directoryNode.publishedPath = publishedPath;
       currentNodes = directoryNode.children;
     });
   }
@@ -115,5 +123,36 @@ export const buildPublishedCodeTree = (files: PublishedCodeTreeFileRecord[]): Lo
     rootName,
     nodes: sortPublishedCodeTreeNodes(nodes),
     fileCount,
+  };
+};
+
+export const wrapPublishedCodeTreeUnderTopLevelDirectory = (
+  tree: LocalFolderTreeResult,
+): LocalFolderTreeResult => {
+  if (tree.nodes.length === 0) {
+    return tree;
+  }
+
+  const rootIndex = tree.nodes.findIndex((node) => node.type === 'directory');
+  if (rootIndex < 0) {
+    return tree;
+  }
+
+  const rootNode = tree.nodes[rootIndex];
+  const wrappedChildren = [
+    ...(rootNode.children ?? []),
+    ...tree.nodes.filter((_, index) => index !== rootIndex),
+  ];
+
+  return {
+    rootName: rootNode.name,
+    fileCount: tree.fileCount,
+    nodes: [
+      {
+        ...rootNode,
+        path: rootNode.name,
+        children: wrappedChildren,
+      },
+    ],
   };
 };
