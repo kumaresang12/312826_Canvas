@@ -387,8 +387,16 @@ export const APP_UI_SCHEMA = {
     {
       if: { properties: { uiKind: { const: "bpmn" } } },
       then: {
-        required: ["bpmnXml"],
-        properties: { bpmnXml: { type: "string", minLength: 1 } },
+        anyOf: [
+          {
+            required: ["data"],
+            properties: { data: { $ref: "#/$defs/bpmnData" } },
+          },
+          {
+            required: ["bpmnXml"],
+            properties: { bpmnXml: { type: "string", minLength: 1 } },
+          },
+        ],
       },
     },
 

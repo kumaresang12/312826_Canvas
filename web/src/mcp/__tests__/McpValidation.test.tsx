@@ -22,6 +22,17 @@ vi.mock("../../events/chatEvents", () => ({
   emitAssistantThinkingStop: vi.fn(),
 }));
 
+vi.mock("../../components/BpmnDiagramViewer", () => ({
+  __esModule: true,
+  default: ({ xml, className }: { xml: string; className?: string }) => (
+    <div
+      data-testid="mock-bpmn-viewer"
+      data-xml={xml}
+      data-classname={className ?? ""}
+    />
+  ),
+}));
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -165,6 +176,36 @@ const GENERIC_TAB_COMPONENT_PAYLOAD = {
         required: false,
       },
     ],
+  },
+};
+
+const BPMN_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "bpmn",
+  title: "Marketing Operations Workflow",
+  data: {
+    bpmnXml:
+      '<?xml version="1.0" encoding="utf-8"?><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"></bpmn:definitions>',
+    label: "Marketing Campaign Process",
+  },
+};
+
+const METRIC_CARD_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "metricCard",
+  title: "Effort (FTE)",
+  data: {
+    primary: { label: "As-Is", value: 5, format: "number" },
+    secondary: [
+      { label: "To-Be", value: 2.2, format: "number" },
+      {
+        label: "Reduction",
+        value: "55.6%",
+        variant: "accent",
+        direction: "up",
+      },
+    ],
+    metadata: { source: "unit-test" },
   },
 };
 
@@ -379,6 +420,29 @@ describe("MCP parser – valid payloads", () => {
     expect(parsed!.fields).toHaveLength(3);
   });
 
+  it("accepts standalone bpmn payloads with data.bpmnXml", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(BPMN_PAYLOAD));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("bpmn");
+    expect((parsed!.data as { bpmnXml?: string }).bpmnXml).toContain(
+      "<bpmn:definitions",
+    );
+  });
+
+  it("parses metricCard payloads into a metricCard field", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(METRIC_CARD_PAYLOAD));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("metricCard");
+    expect(parsed!.fields).toHaveLength(1);
+    expect(parsed!.fields![0].type).toBe("metricCard");
+    expect(parsed!.fields![0].title).toBe("Effort (FTE)");
+    expect(parsed!.fields![0].data).toEqual(METRIC_CARD_PAYLOAD.data);
+  });
+
   it("accepts a non-button field that has a blank label but a non-blank name", async () => {
     const [{ parseMcpMessageContent }, { getMcpFieldKey }] = await Promise.all([
       import("../hooks/useMcpParser"),
@@ -528,8 +592,24 @@ describe("MCP parser – invalid / rejected payloads", () => {
   it("returns null for an unknown uiKind value", async () => {
     const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
     expect(
-      parseMcpMessageContent(toContent({ uiKind: "carousel" })),
+      parseMcpMessageContent(toContent({ uiKind: "totally-unknown-kind" })),
     ).toBeNull();
+  });
+
+  it("returns null for uiKind=bpmn when data.bpmnXml is missing", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(
+        toContent({ uiKind: "bpmn", data: { label: "Missing XML" } }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null for uiKind=metricCard when data is missing", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(parseMcpMessageContent(toContent({ uiKind: "metricCard" }))).toBe(
+      null,
+    );
   });
 
   it("returns null when responseType=ui (no uiKind) and data.fields is missing", async () => {
@@ -726,9 +806,7 @@ describe("McpRenderer – inputForm payload", () => {
     await user.type(screen.getByLabelText("Version"), "1.0");
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onConfirmSubmit).toHaveBeenCalledTimes(1);
-    expect(onConfirmSubmit).toHaveBeenCalledWith(
-      '{"Title":"HDFC","Version":"1.0"}',
-    );
+    expect(onConfirmSubmit).toHaveBeenCalledWith("Title: HDFC\nVersion: 1.0");
   });
 });
 
@@ -802,5 +880,68 @@ describe("McpRenderer – tabcomponent payload", () => {
     expect(screen.getByLabelText("Scenario Name")).toBeTruthy();
     expect(screen.getByText("Segments")).toBeTruthy();
     expect(screen.getByText("Retail")).toBeTruthy();
+  });
+});
+
+describe("McpRenderer – metricCard payload", () => {
+  it("renders metric card title and metrics from payload", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{
+            type: "MCP_UI",
+            content: toContent(METRIC_CARD_PAYLOAD),
+          }}
+        />
+      </CustomMessageProvider>,
+    );
+
+    expect(screen.getByText("Effort (FTE)")).toBeTruthy();
+    expect(screen.getByText("As-Is")).toBeTruthy();
+    expect(screen.getByText("To-Be")).toBeTruthy();
+    expect(screen.getByText("Reduction")).toBeTruthy();
+    expect(screen.getByText("5")).toBeTruthy();
+    expect(screen.getByText("2.2")).toBeTruthy();
+    expect(screen.getByText("55.6%")).toBeTruthy();
+  });
+});
+
+describe("BPMN component integration", () => {
+  it("renders McpBpmnField label and forwards XML to BpmnDiagramViewer", async () => {
+    const { McpBpmnField } = await import("../components/McpBpmnField");
+    const xml =
+      '<?xml version="1.0"?><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" />';
+
+    render(<McpBpmnField xml={xml} label="Process Diagram" />);
+
+    expect(screen.getByText("Process Diagram")).toBeTruthy();
+    const viewer = screen.getByTestId("mock-bpmn-viewer");
+    expect(viewer.getAttribute("data-xml")).toBe(xml);
+    expect(viewer.getAttribute("data-classname")).toBe("mcp-bpmn-viewer");
+  });
+
+  it("uses the registry bpmn component and shows an empty-state when XML is missing", async () => {
+    const { resolveCanvasComponent } =
+      await import("../utils/mcpComponentRegistry");
+
+    const BpmnCanvasComponent = resolveCanvasComponent("bpmn");
+    const { rerender } = render(
+      <BpmnCanvasComponent uiKind="bpmn" data={{}} />,
+    );
+
+    expect(screen.getByText("No BPMN XML provided.")).toBeTruthy();
+
+    const xml =
+      '<?xml version="1.0"?><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" />';
+    rerender(<BpmnCanvasComponent uiKind="bpmn" data={{ bpmnXml: xml }} />);
+
+    const viewer = screen.getByTestId("mock-bpmn-viewer");
+    expect(viewer.getAttribute("data-xml")).toBe(xml);
+    expect(viewer.getAttribute("data-classname")).toBe("bpmn-canvas-tab");
   });
 });
