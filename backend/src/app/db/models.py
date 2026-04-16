@@ -493,6 +493,15 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True),
     )
+    source_type: Optional[str] = Field(
+        default=None,
+        max_length=20,
+        sa_column=Column(String(20), nullable=True),
+    )
+    repo_config: Optional[dict] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
     status: str = Field(nullable=False)
     summary: Optional[str] = Field(
         default=None,
