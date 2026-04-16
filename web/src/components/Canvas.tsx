@@ -134,11 +134,10 @@ const Canvas: React.FC<CanvasProps> = ({
   const [monacoExplorerSourceByChatSessionId, setMonacoExplorerSourceByChatSessionId] = useState<
     Record<string, 'local' | 'published'>
   >({});
+  const [previewPublishedCodeSourceByChatSessionId, setPreviewPublishedCodeSourceByChatSessionId] =
+    useState<Record<string, PublishedCodeSource | null>>({});
   const [publishedExplorerSourceByChatSessionId, setPublishedExplorerSourceByChatSessionId] = useState<
     Record<string, PublishedCodeSource>
-  >({});
-  const [publishedExplorerRepoIdByChatSessionId, setPublishedExplorerRepoIdByChatSessionId] = useState<
-    Record<string, string>
   >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
@@ -214,6 +213,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const monacoExplorerSource = activeChatSessionId
     ? monacoExplorerSourceByChatSessionId[activeChatSessionId] ?? 'local'
     : 'local';
+  const previewPublishedCodeSource = activeChatSessionId
+    ? previewPublishedCodeSourceByChatSessionId[activeChatSessionId] ?? null
+    : null;
   const publishedExplorerSource = activeChatSessionId
     ? publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? 'minio'
     : 'minio';
@@ -222,12 +224,6 @@ const Canvas: React.FC<CanvasProps> = ({
     (activeChatSessionId ? getCachedSessionSnapshot(activeChatSessionId)?.journeyId : undefined) ??
     undefined;
   const publishedFolderPath = publishedJourneyId ? `source-code/${publishedJourneyId}` : undefined;
-  const publishedRepoIdInput = activeChatSessionId
-    ? publishedExplorerRepoIdByChatSessionId[activeChatSessionId] ?? DEFAULT_GITLAB_REPO_ID
-    : DEFAULT_GITLAB_REPO_ID;
-  const effectivePublishedRepoId = publishedRepoIdInput.trim() || DEFAULT_GITLAB_REPO_ID;
-  const canOpenPublishedCode = Boolean(publishedFolderPath);
-  const canOpenGitlabPublishedCode = Boolean(effectivePublishedRepoId);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -298,18 +294,11 @@ const Canvas: React.FC<CanvasProps> = ({
     (nextSource: PublishedCodeSource = publishedExplorerSource) => {
       if (!activeChatSessionId) return;
       if (nextSource === 'minio' && !publishedFolderPath) return;
-      if (nextSource === 'gitlab' && !effectivePublishedRepoId) return;
 
       setPublishedExplorerSourceByChatSessionId((prev) => ({
         ...prev,
         [activeChatSessionId]: nextSource,
       }));
-      if (nextSource === 'gitlab' && !publishedRepoIdInput.trim()) {
-        setPublishedExplorerRepoIdByChatSessionId((prev) => ({
-          ...prev,
-          [activeChatSessionId]: DEFAULT_GITLAB_REPO_ID,
-        }));
-      }
       setMonacoExplorerSourceByChatSessionId((prev) => ({
         ...prev,
         [activeChatSessionId]: 'published',
@@ -321,23 +310,9 @@ const Canvas: React.FC<CanvasProps> = ({
     },
     [
       activeChatSessionId,
-      effectivePublishedRepoId,
-      DEFAULT_GITLAB_REPO_ID,
       publishedExplorerSource,
       publishedFolderPath,
-      publishedRepoIdInput,
     ]
-  );
-
-  const handlePublishedRepoIdChange = useCallback(
-    (nextValue: string) => {
-      if (!activeChatSessionId) return;
-      setPublishedExplorerRepoIdByChatSessionId((prev) => ({
-        ...prev,
-        [activeChatSessionId]: nextValue,
-      }));
-    },
-    [activeChatSessionId]
   );
 
   const openLocalMonacoExplorer = useCallback(() => {
@@ -675,10 +650,34 @@ const Canvas: React.FC<CanvasProps> = ({
         setContentPanelOnly(isOpen);
         return;
       }
+      if (!isOpen) {
+        setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+      }
       setPreviewPanelOpen(activeChatSessionId, isOpen);
       setContentPanelOnly(isOpen);
     },
-    [activeChatSessionId, setPreviewPanelOpen]
+    [activeChatSessionId, setPreviewPanelOpen, setPreviewPublishedCodeSourceByChatSessionId]
+  );
+
+  const openPublishedCodeInPreviewPanel = useCallback(
+    (nextSource: PublishedCodeSource) => {
+      if (!activeChatSessionId) return;
+      if (nextSource === 'minio' && !publishedFolderPath) return;
+
+      setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: nextSource,
+      }));
+      setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: false,
+      }));
+      setPreviewPanelForActiveChat(true);
+    },
+    [activeChatSessionId, publishedFolderPath, setPreviewPanelForActiveChat]
   );
 
   useEffect(() => {
@@ -1377,43 +1376,6 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <MdFolderOpen aria-hidden />
             </button>
-
-            <div className="flex items-center overflow-hidden rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-              <button
-                type="button"
-                className={`px-3 py-2 text-xs font-medium transition-colors ${publishedExplorerSource === 'minio' && monacoExplorerSource === 'published' ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]'}`}
-                aria-label="Load published code from MinIO"
-                title={canOpenPublishedCode ? 'Load published code from MinIO' : 'Load published code from MinIO (requires journey id)'}
-                onClick={() => openPublishedCodeExplorer('minio')}
-                disabled={!canOpenPublishedCode}
-              >
-                MinIO
-              </button>
-              <button
-                type="button"
-                className={`px-3 py-2 text-xs font-medium transition-colors ${publishedExplorerSource === 'gitlab' && monacoExplorerSource === 'published' ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]'}`}
-                aria-label="Load published code from GitLab"
-                title={canOpenGitlabPublishedCode ? 'Load published code from GitLab' : 'Load published code from GitLab (requires repo id)'}
-                onClick={() => openPublishedCodeExplorer('gitlab')}
-                disabled={!canOpenGitlabPublishedCode}
-              >
-                GitLab
-              </button>
-            </div>
-
-            {monacoExplorerSource === 'published' && publishedExplorerSource === 'gitlab' ? (
-              <label className="flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-default)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
-                <span className="whitespace-nowrap">Repo ID</span>
-                <input
-                  type="text"
-                  value={publishedRepoIdInput}
-                  onChange={(e) => handlePublishedRepoIdChange(e.target.value)}
-                  placeholder={`Default: ${DEFAULT_GITLAB_REPO_ID}`}
-                  className="min-w-[180px] bg-transparent text-sm text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-secondary)]"
-                />
-              </label>
-            ) : null}
-
           </div>
         </div>
 
@@ -1483,7 +1445,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         source={monacoExplorerSource}
                         publishedFolderPath={publishedFolderPath}
                         publishedSource={publishedExplorerSource}
-                        publishedRepoId={effectivePublishedRepoId}
+                        publishedRepoId={DEFAULT_GITLAB_REPO_ID}
                         sessionKey={activeChatSessionId}
                         onClose={toggleMonacoExplorer}
                       />
@@ -1680,10 +1642,31 @@ const Canvas: React.FC<CanvasProps> = ({
                         zIndex: 10,
                       }}
                     >
-                      <FullScreenMarkdownPreview
-                        chatSessionId={activeChatSessionId}
-                        onClose={() => setPreviewPanelForActiveChat(false)}
-                      />
+                      {previewPublishedCodeSource && activeChatSessionId ? (
+                        <MonacoExplorer
+                          key={`${activeChatSessionId}:preview:${previewPublishedCodeSource}`}
+                          showStats={false}
+                          className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                          source="published"
+                          publishedFolderPath={publishedFolderPath}
+                          publishedSource={previewPublishedCodeSource}
+                          publishedRepoId={DEFAULT_GITLAB_REPO_ID}
+                          sessionKey={activeChatSessionId}
+                          onClose={() => {
+                            setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+                              ...prev,
+                              [activeChatSessionId]: null,
+                            }));
+                            setPreviewPanelForActiveChat(true);
+                          }}
+                        />
+                      ) : (
+                        <FullScreenMarkdownPreview
+                          chatSessionId={activeChatSessionId}
+                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                          onClose={() => setPreviewPanelForActiveChat(false)}
+                        />
+                      )}
                     </div>
                   )}
                 </div>

@@ -382,11 +382,13 @@ const WarningIcon = () => (
 export interface FullScreenMarkdownPreviewProps {
   onClose: () => void;
   chatSessionId?: string;
+  onOpenPublishedCode?: (source: 'minio' | 'gitlab') => void;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onClose,
   chatSessionId,
+  onOpenPublishedCode,
 }) => {
   const { document: journeyDocument } = useStrategyFlowStore();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
@@ -762,6 +764,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return map;
   }, [journeyDocument]);
 
+  const orderedSteps = useMemo(
+    () => [...(journeyDocument?.steps ?? [])].sort((a, b) => a.order - b.order),
+    [journeyDocument]
+  );
+
+  const lastStepId = orderedSteps[orderedSteps.length - 1]?.id ?? null;
+  const isLastStepSelected = Boolean(lastStepId && selectedStepId === lastStepId);
+
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
     if (!journeyDocument || !selectedStepId) return 'default';
@@ -782,6 +792,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     currentStepId,
     stepUuidByStepKey,
   ]);
+
+  const shouldShowPublishedCodeBanner = Boolean(
+    onOpenPublishedCode && isLastStepSelected && selectedStepStatus === 'completed'
+  );
 
   const workflowTitle = 'Preview';
 
@@ -1004,6 +1018,22 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
         >
+          {shouldShowPublishedCodeBanner && onOpenPublishedCode ? (
+            <div className="fmp-content-banner">
+              <p className="fmp-content-banner__text">
+                Step execution is completed and the code is generated. Please click MinIO or GitLab to access the code.
+              </p>
+              <div className="fmp-content-banner__actions">
+                <button type="button" className="fmp-content-banner__button" onClick={() => onOpenPublishedCode('minio')}>
+                  MinIO
+                </button>
+                <button type="button" className="fmp-content-banner__button" onClick={() => onOpenPublishedCode('gitlab')}>
+                  GitLab
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {shouldShowLoadingState ? (
             selectedStepStatus === 'in_progress' ? (
               <div className="fmp-state-error" aria-live="polite">
