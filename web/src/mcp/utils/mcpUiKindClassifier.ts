@@ -7,8 +7,8 @@
  * Chat components: button, inputForm, text, multiselect, dropdown, checkbox, card,
  *   checkboxAccordion — lightweight, conversational, user-input forms
  *
- * Canvas components: table, dashboard, graph, diagram, chart, metricsTable, carousel,
- *   valueDriversFlow — data-rich, visualization-heavy, need more screen real estate
+ * Canvas components: table, dashboard, graph, diagram, chart, metricsTable, tabcomponent,
+ *   carousel, bpmn, valueDriversFlow — data-rich, visualization-heavy, need more screen real estate
  */
 
 export type McpRenderTarget = "chat" | "canvas";
@@ -36,24 +36,25 @@ const CHAT_UI_KINDS = new Set<string>([
  * These are large, data-heavy or visualization components.
  */
 const CANVAS_UI_KINDS = new Set<string>([
-  'table',
-  'dashboard',
-  'graph',
-  'diagram',
-  'chart',
-  'metricsTable',
-  'tabcomponent',
-  'carousel',
-  'valueDriversFlow',
-  'heatmap',
-  'timeline',
-  'kanban',
-  'treemap',
-  'sankey',
-  'flowchart',
-  'matrix',
-  'scoreboard',
-  'focus-area',
+  "table",
+  "dashboard",
+  "graph",
+  "diagram",
+  "chart",
+  "metricsTable",
+  "tabcomponent",
+  "carousel",
+  "valueDriversFlow",
+  "heatmap",
+  "timeline",
+  "kanban",
+  "treemap",
+  "sankey",
+  "flowchart",
+  "matrix",
+  "scoreboard",
+  "focus-area",
+  "bpmn",
 ]);
 
 /**

@@ -13,7 +13,6 @@ export const APP_UI_SCHEMA = {
         // chat-rendered (small components)
         "inputForm",
         "button",
-        "tabcomponent",
         "text",
         "multiselect",
         "dropdown",
@@ -25,9 +24,24 @@ export const APP_UI_SCHEMA = {
         "select",
         "radio",
         // canvas-rendered (large/visualisation components)
-        "dashboard", "table", "graph", "diagram", "chart", "metricsTable",
-        "carousel", "valueDriversFlow", "heatmap", "timeline", "kanban",
-        "treemap", "sankey", "flowchart", "matrix", "scoreboard",
+        "bpmn",
+        "tabcomponent",
+        "dashboard",
+        "table",
+        "graph",
+        "diagram",
+        "chart",
+        "metricsTable",
+        "carousel",
+        "valueDriversFlow",
+        "heatmap",
+        "timeline",
+        "kanban",
+        "treemap",
+        "sankey",
+        "flowchart",
+        "matrix",
+        "scoreboard",
         "focus-area",
       ],
     },
@@ -53,8 +67,16 @@ export const APP_UI_SCHEMA = {
         type: {
           type: "string",
           enum: [
-            "text", "multiselect", "button", "card", "select",
-            "carousel", "checkboxAccordion", "metricsTable", "metricCard",
+            "text",
+            "multiselect",
+            "button",
+            "card",
+            "select",
+            "carousel",
+            "checkboxAccordion",
+            "metricsTable",
+            "metricCard",
+            "bpmn",
           ],
         },
         label: { type: "string", minLength: 1, pattern: "\\S" },
@@ -62,6 +84,7 @@ export const APP_UI_SCHEMA = {
         title: { type: "string" },
         placeholder: { type: "string" },
         required: { type: "boolean" },
+        bpmnXml: { type: "string", minLength: 1 },
 
         data: {
           type: "array",
@@ -102,7 +125,15 @@ export const APP_UI_SCHEMA = {
         label: { type: "string", minLength: 1 },
         action: {
           type: "string",
-          enum: ["invokeTool", "refresh", "view", "continue", "select", "download", "generatePpt"],
+          enum: [
+            "invokeTool",
+            "refresh",
+            "view",
+            "continue",
+            "select",
+            "download",
+            "generatePpt",
+          ],
         },
         value: { type: "string" },
         Value: { type: "string" },
@@ -181,6 +212,17 @@ export const APP_UI_SCHEMA = {
           type: "object",
           required: ["type", "tab-name"],
           properties: {
+            type: { const: "bpmn" },
+            "tab-name": { type: "string", minLength: 1 },
+            label: { type: "string" },
+            bpmnXml: { type: "string", minLength: 1 },
+          },
+          additionalProperties: true,
+        },
+        {
+          type: "object",
+          required: ["type", "tab-name"],
+          properties: {
             type: { type: "string", minLength: 1 },
             "tab-name": { type: "string", minLength: 1 },
           },
@@ -211,7 +253,7 @@ export const APP_UI_SCHEMA = {
         label: { type: "string", minLength: 1 },
         value: { anyOf: [{ type: "string" }, { type: "number" }] },
         subtext: { type: "string" },
-        variant: { 
+        variant: {
           type: "string",
           enum: ["primary", "secondary", "accent"],
         },
@@ -236,6 +278,17 @@ export const APP_UI_SCHEMA = {
           type: "object",
           additionalProperties: true,
         },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 BPMN diagram data
+    bpmnData: {
+      type: "object",
+      required: ["bpmnXml"],
+      properties: {
+        bpmnXml: { type: "string", minLength: 1 },
+        label: { type: "string" },
       },
       additionalProperties: true,
     },
@@ -327,6 +380,15 @@ export const APP_UI_SCHEMA = {
       then: {
         required: ["data"],
         properties: { data: { $ref: "#/$defs/metricCardData" } },
+      },
+    },
+
+    // bpmn
+    {
+      if: { properties: { uiKind: { const: "bpmn" } } },
+      then: {
+        required: ["bpmnXml"],
+        properties: { bpmnXml: { type: "string", minLength: 1 } },
       },
     },
 

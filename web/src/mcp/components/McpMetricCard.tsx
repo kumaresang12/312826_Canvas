@@ -1,4 +1,5 @@
 import React from "react";
+import { ArrowUp, ArrowDown } from "lucide-react";
 
 export interface MetricValue {
   label?: string;
@@ -6,6 +7,8 @@ export interface MetricValue {
   subtext?: string;
   variant?: "primary" | "secondary" | "accent";
   format?: "default" | "percentage" | "currency" | "number";
+  /** Direction indicator for accent variant: 'up' (positive), 'down' (negative), or auto-detect from value */
+  direction?: "up" | "down";
 }
 
 export interface McpMetricCardProps {
@@ -83,17 +86,48 @@ export const McpMetricCard: React.FC<McpMetricCardProps> = ({
     }
   };
 
+  const getDirection = (metric: MetricValue): "up" | "down" | null => {
+    // Use explicit direction if provided
+    if (metric.direction) return metric.direction;
+
+    // Auto-detect from numeric value
+    if (typeof metric.value === "number") {
+      return metric.value > 0 ? "up" : metric.value < 0 ? "down" : null;
+    }
+
+    // Try to parse string value
+    const numValue = parseFloat(String(metric.value));
+    if (!isNaN(numValue)) {
+      return numValue > 0 ? "up" : numValue < 0 ? "down" : null;
+    }
+
+    return null;
+  };
+
   const renderMetricValue = (metric: MetricValue, index: number) => {
     const variantClass = metric.variant
       ? `mcp-metric-card__value--${metric.variant}`
       : "";
+    const direction = metric.variant === "accent" ? getDirection(metric) : null;
+    const iconClass = direction ? `mcp-metric-card__value--${direction}` : "";
 
     return (
       <div key={index} className="mcp-metric-card__metric">
         {metric.label && (
           <div className="mcp-metric-card__label">{metric.label}</div>
         )}
-        <div className={`mcp-metric-card__value ${variantClass}`.trim()}>
+        <div
+          className={`mcp-metric-card__value ${variantClass} ${iconClass}`.trim()}
+        >
+          {direction && (
+            <span className="mcp-metric-card__icon">
+              {direction === "up" ? (
+                <ArrowUp size={16} strokeWidth={2.5} />
+              ) : (
+                <ArrowDown size={16} strokeWidth={2.5} />
+              )}
+            </span>
+          )}
           {formatValue(metric)}
         </div>
         {metric.subtext && (

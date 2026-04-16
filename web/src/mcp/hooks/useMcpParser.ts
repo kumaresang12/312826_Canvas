@@ -103,6 +103,8 @@ export interface McpFieldConfig {
   rows?: Array<Record<string, unknown>>;
   /** MetricCard field: title for the card */
   title?: string;
+  /** BPMN field: XML string containing BPMN 2.0 diagram */
+  bpmnXml?: string;
   [key: string]: unknown;
 }
 

@@ -14,7 +14,8 @@
 import type { ComponentType } from "react";
 import React from "react";
 
-import McpFocusArea from '../components/McpFocusArea';
+import McpFocusArea from "../components/McpFocusArea";
+import BpmnDiagramViewer from "../../components/BpmnDiagramViewer";
 import DashboardRenderer from "../../chat/mcp/DashboardRenderer";
 import { McpTab } from "../components/McpTab";
 import type { MetricsRow } from "../components/McpMetricsTable";
@@ -183,12 +184,12 @@ interface CanvasValueDriversFlowAdapterProps {
   title?: string;
 }
 
-const CanvasValueDriversFlowAdapter: React.FC<CanvasValueDriversFlowAdapterProps> = ({
-  data,
-  title,
-}) => {
+const CanvasValueDriversFlowAdapter: React.FC<
+  CanvasValueDriversFlowAdapterProps
+> = ({ data, title }) => {
   const flowData = React.useMemo<ValueDriversData>(() => {
-    if (data && Array.isArray(data.valueDrivers)) return data as ValueDriversData;
+    if (data && Array.isArray(data.valueDrivers))
+      return data as ValueDriversData;
     return { valueDrivers: [] };
   }, [data]);
   return <ValueDriversFlow data={flowData} title={title} />;
@@ -201,14 +202,48 @@ const CanvasValueDriversFlowAdapter: React.FC<CanvasValueDriversFlowAdapterProps
 // Additional props (e.g. onConfirmSubmit) are forwarded by CanvasMcpPanel.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Wrapper: BpmnDiagramViewer registry adapter
+// ---------------------------------------------------------------------------
+
+interface CanvasBpmnAdapterProps {
+  uiKind: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data?: any;
+  bpmnXml?: string;
+}
+
+const CanvasBpmnAdapter: React.FC<CanvasBpmnAdapterProps> = ({
+  data,
+  bpmnXml,
+}) => {
+  const xml =
+    bpmnXml ?? (data as { bpmnXml?: string } | undefined)?.bpmnXml ?? "";
+  if (!xml) {
+    return (
+      <div
+        style={{
+          padding: 24,
+          color: "var(--color-text-secondary)",
+          fontSize: 14,
+        }}
+      >
+        No BPMN XML provided.
+      </div>
+    );
+  }
+  return <BpmnDiagramViewer xml={xml} className="bpmn-canvas-tab" />;
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const COMPONENT_REGISTRY: Record<string, ComponentType<any>> = {
   dashboard: CanvasDashboardAdapter,
   metricsTable: CanvasTableAdapter,
   table: CanvasTableAdapter,
-  'focus-area': McpFocusArea,
+  "focus-area": McpFocusArea,
   tabcomponent: CanvasTabComponentAdapter,
   valueDriversFlow: CanvasValueDriversFlowAdapter,
+  bpmn: CanvasBpmnAdapter,
   // Future kinds — just add entries here:
   // graph: GraphComponent,
   // carousel: CarouselCanvasAdapter,

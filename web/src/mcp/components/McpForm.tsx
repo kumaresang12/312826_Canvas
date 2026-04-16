@@ -16,6 +16,7 @@ import { McpInput } from "./McpInput";
 import { McpMultiSelect } from "./McpMultiSelect";
 import { McpMetricCard } from "./McpMetricCard";
 import type { MetricValue } from "./McpMetricCard";
+import { McpBpmnField } from "./McpBpmnField";
 
 export interface McpFormConfig {
   fields?: McpFieldConfig[];
@@ -179,11 +180,13 @@ function getFieldRenderers(): Record<
       );
     },
     metricCard: (field, _ctx, key) => {
-      const data = field.data as {
-        primary?: MetricValue;
-        secondary?: MetricValue[];
-        metadata?: Record<string, unknown>;
-      } | undefined;
+      const data = field.data as
+        | {
+            primary?: MetricValue;
+            secondary?: MetricValue[];
+            metadata?: Record<string, unknown>;
+          }
+        | undefined;
 
       return (
         <McpMetricCard
@@ -194,6 +197,11 @@ function getFieldRenderers(): Record<
           metadata={data?.metadata}
         />
       );
+    },
+    bpmn: (field, _ctx, key) => {
+      const bpmnXml = (field as { bpmnXml?: string }).bpmnXml;
+      if (!bpmnXml) return null;
+      return <McpBpmnField key={key} xml={bpmnXml} label={field.label} />;
     },
   };
 }

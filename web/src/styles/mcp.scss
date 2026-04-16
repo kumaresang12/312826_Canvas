@@ -440,6 +440,7 @@ $-mcp-letter-spacing-body: -0.14px;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   max-width: 100%;
   box-shadow: 0 1px 3px color-mix(in srgb, #000 5%, transparent);
+  margin: 10px 0px;
 
   @media (max-width: 640px) {
     padding: 1rem;
@@ -551,6 +552,9 @@ $-mcp-letter-spacing-body: -0.14px;
   letter-spacing: -0.01em;
   color: var(--color-text-primary);
   word-break: break-word;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 
   @media (max-width: 640px) {
     font-size: 18px;
@@ -575,7 +579,37 @@ $-mcp-letter-spacing-body: -0.14px;
     -webkit-text-fill-color: transparent;
     background-clip: text;
     font-weight: 700;
+
+    &.mcp-metric-card__value--up {
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--color-success, #10b981) 100%, transparent),
+        color-mix(in srgb, var(--color-success, #10b981) 85%, transparent)
+      );
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    &.mcp-metric-card__value--down {
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--color-danger, #ef4444) 100%, transparent),
+        color-mix(in srgb, var(--color-danger, #ef4444) 85%, transparent)
+      );
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
   }
+}
+
+.mcp-metric-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: inherit;
 }
 
 .mcp-metric-card__subtext {
