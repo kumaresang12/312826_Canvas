@@ -613,6 +613,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
+    journey_source_type = None
+    journey_repo_config = None
     step_statuses: list[dict] = []
 
     latest_journey_id = unique_journey_ids[0] if unique_journey_ids else None
@@ -622,6 +624,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             journey = session.exec(select(Journey).where(Journey.journey_id == journey_uuid)).first()
             if journey:
                 journey_status = getattr(journey, "status", None)
+                journey_source_type = getattr(journey, "source_type", None)
+                journey_repo_config = getattr(journey, "repo_config", None)
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -645,6 +649,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
+        "journey_source_type": journey_source_type,
+        "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
     }
 
