@@ -250,12 +250,12 @@ export default function WorklistView() {
 
   const handleApplyFilters = () => {
     // Apply selected project titles, clients and task types to the API payload
-    setAppliedFilters({
-      project_titles: selectedProjects,
-      task_types: selectedTasks,
-      clients: selectedClients,
-    });
-    setCurrentPage(1);
+    // setAppliedFilters({
+    //   project_titles: selectedProjects,
+    //   task_types: selectedTasks,
+    //   clients: selectedClients,
+    // });
+    // setCurrentPage(1);
     setIsFilterOpen(false);
   };
 
