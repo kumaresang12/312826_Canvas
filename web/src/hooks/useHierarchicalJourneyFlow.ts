@@ -306,7 +306,56 @@ const SAMPLE_V3_JOURNEY: JourneyFlowV3 = {
         ]
       }
     ],
-    edges: [],
+    edges: [
+      // Phase 1 → SubPhases (sequential)
+      { id: 'e-p1-sp1-1', source: 'phase-1', target: 'subphase-1-1', level: 'phase' },
+      { id: 'e-sp1-1-sp1-2', source: 'subphase-1-1', target: 'subphase-1-2', level: 'phase' },
+      { id: 'e-sp1-2-sp1-3', source: 'subphase-1-2', target: 'subphase-1-3', level: 'phase' },
+
+      // SubPhase 1-1 → Step → SubSteps
+      { id: 'e-sp1-1-st1-1-1', source: 'subphase-1-1', target: 'step-1-1-1', level: 'subphase' },
+      { id: 'e-st1-1-1-ss1-1-1-1', source: 'step-1-1-1', target: 'substep-1-1-1-1', level: 'step' },
+      { id: 'e-ss1-1-1-1-ss1-1-1-2', source: 'substep-1-1-1-1', target: 'substep-1-1-1-2', level: 'step' },
+      { id: 'e-ss1-1-1-2-ss1-1-1-3', source: 'substep-1-1-1-2', target: 'substep-1-1-1-3', level: 'step' },
+
+      // SubPhase 1-2 → Step → SubSteps
+      { id: 'e-sp1-2-st1-2-1', source: 'subphase-1-2', target: 'step-1-2-1', level: 'subphase' },
+      { id: 'e-st1-2-1-ss1-2-1-1', source: 'step-1-2-1', target: 'substep-1-2-1-1', level: 'step' },
+      { id: 'e-ss1-2-1-1-ss1-2-1-2', source: 'substep-1-2-1-1', target: 'substep-1-2-1-2', level: 'step' },
+      { id: 'e-ss1-2-1-2-ss1-2-1-3', source: 'substep-1-2-1-2', target: 'substep-1-2-1-3', level: 'step' },
+
+      // SubPhase 1-3 → Step → SubSteps
+      { id: 'e-sp1-3-st1-3-1', source: 'subphase-1-3', target: 'step-1-3-1', level: 'subphase' },
+      { id: 'e-st1-3-1-ss1-3-1-1', source: 'step-1-3-1', target: 'substep-1-3-1-1', level: 'step' },
+      { id: 'e-ss1-3-1-1-ss1-3-1-2', source: 'substep-1-3-1-1', target: 'substep-1-3-1-2', level: 'step' },
+      { id: 'e-ss1-3-1-2-ss1-3-1-3', source: 'substep-1-3-1-2', target: 'substep-1-3-1-3', level: 'step' },
+
+      // Phase 2 → SubPhases (sequential)
+      { id: 'e-p2-sp2-1', source: 'phase-2', target: 'subphase-2-1', level: 'phase' },
+      { id: 'e-sp2-1-sp2-2', source: 'subphase-2-1', target: 'subphase-2-2', level: 'phase' },
+      { id: 'e-sp2-2-sp2-3', source: 'subphase-2-2', target: 'subphase-2-3', level: 'phase' },
+
+      // SubPhase 2-1 → Step → SubSteps
+      { id: 'e-sp2-1-st2-1-1', source: 'subphase-2-1', target: 'step-2-1-1', level: 'subphase' },
+      { id: 'e-st2-1-1-ss2-1-1-1', source: 'step-2-1-1', target: 'substep-2-1-1-1', level: 'step' },
+      { id: 'e-ss2-1-1-1-ss2-1-1-2', source: 'substep-2-1-1-1', target: 'substep-2-1-1-2', level: 'step' },
+      { id: 'e-ss2-1-1-2-ss2-1-1-3', source: 'substep-2-1-1-2', target: 'substep-2-1-1-3', level: 'step' },
+      { id: 'e-ss2-1-1-3-ss2-1-1-4', source: 'substep-2-1-1-3', target: 'substep-2-1-1-4', level: 'step' },
+
+      // SubPhase 2-2 → Step → SubSteps
+      { id: 'e-sp2-2-st2-2-1', source: 'subphase-2-2', target: 'step-2-2-1', level: 'subphase' },
+      { id: 'e-st2-2-1-ss2-2-1-1', source: 'step-2-2-1', target: 'substep-2-2-1-1', level: 'step' },
+      { id: 'e-ss2-2-1-1-ss2-2-1-2', source: 'substep-2-2-1-1', target: 'substep-2-2-1-2', level: 'step' },
+      { id: 'e-ss2-2-1-2-ss2-2-1-3', source: 'substep-2-2-1-2', target: 'substep-2-2-1-3', level: 'step' },
+      { id: 'e-ss2-2-1-3-ss2-2-1-4', source: 'substep-2-2-1-3', target: 'substep-2-2-1-4', level: 'step' },
+
+      // SubPhase 2-3 → Step → SubSteps
+      { id: 'e-sp2-3-st2-3-1', source: 'subphase-2-3', target: 'step-2-3-1', level: 'subphase' },
+      { id: 'e-st2-3-1-ss2-3-1-1', source: 'step-2-3-1', target: 'substep-2-3-1-1', level: 'step' },
+      { id: 'e-ss2-3-1-1-ss2-3-1-2', source: 'substep-2-3-1-1', target: 'substep-2-3-1-2', level: 'step' },
+      { id: 'e-ss2-3-1-2-ss2-3-1-3', source: 'substep-2-3-1-2', target: 'substep-2-3-1-3', level: 'step' },
+      { id: 'e-ss2-3-1-3-ss2-3-1-4', source: 'substep-2-3-1-3', target: 'substep-2-3-1-4', level: 'step' },
+    ],
     execution: {
       status: 'idle',
       progress: {

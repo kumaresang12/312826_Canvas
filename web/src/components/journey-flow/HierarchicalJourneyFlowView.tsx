@@ -32,6 +32,7 @@ import type {
   StrategyFlowSubStep 
 } from '../../utils/journeyFlowTypesV3';
 import { img } from '../../utils/assets';
+import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 
 // =============================================================================
 // Types
@@ -85,7 +86,7 @@ interface StepItemProps {
 /**
  * 7 phase colors that cycle automatically based on phase index
  */
-const PHASE_COLORS = [
+export const PHASE_COLORS = [
   '#0079D3', // Blue
   '#B28121', // Gold/Brown
   '#6B57C6', // Purple
@@ -98,7 +99,7 @@ const PHASE_COLORS = [
 /**
  * Get phase color by index (cycles through 7 colors)
  */
-function getPhaseColor(phaseIndex: number): string {
+export function getPhaseColor(phaseIndex: number): string {
   return PHASE_COLORS[phaseIndex % PHASE_COLORS.length];
 }
 
@@ -159,7 +160,7 @@ function getPhaseOpacity(elementType: PhaseElementType, state: PhaseState = 'def
 /**
  * Generate CSS color with opacity from hex color
  */
-function colorWithOpacity(hexColor: string, opacity: number): string {
+export function colorWithOpacity(hexColor: string, opacity: number): string {
   // Convert hex to RGB
   const r = parseInt(hexColor.slice(1, 3), 16);
   const g = parseInt(hexColor.slice(3, 5), 16);
@@ -859,6 +860,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
   // Active tab state
   const [activeTab, setActiveTab] = useState('Journey');
+  const [isJourneyModeView, setIsJourneyModeView] = useState(false);
 
   return (
     <div className="flex flex-col h-full bg-[var(--color-bg-subtle)] relative">
@@ -919,7 +921,12 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           {['Journey', 'Solution', 'Outcomes', 'Architecture', 'Roadmap', 'Dashboard'].map((tab) => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                setActiveTab(tab);
+                if (tab !== 'Journey') {
+                  setIsJourneyModeView(false);
+                }
+              }}
               className={`relative py-4 text-base font-medium transition-colors ${
                 activeTab === tab
                   ? 'text-[var(--color-text-default)]'
@@ -936,6 +943,16 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       </div>
 
       {/* Phases List - with zoom transform and dot background */}
+      {activeTab === 'Journey' && isJourneyModeView ? (
+        <HierarchicalJourneyFlowMode
+          document={document}
+          onStepClick={onStepClick}
+          onSubStepClick={onSubStepClick}
+          onExitMode={() => setIsJourneyModeView(false)}
+          getPhaseColor={getPhaseColor}
+          colorWithOpacity={colorWithOpacity}
+        />
+      ) : (
       <div
         ref={contentRef}
         className="flex-1 overflow-auto relative"
@@ -967,8 +984,10 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           ))}
         </div>
       </div>
+      )}
 
       {/* Bottom Toolbar - Zoom Controls */}
+      {!isJourneyModeView && (
       <div className="absolute bottom-6 left-6 flex items-center gap-2">
         {/* Zoom and Pan Controls Group */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
@@ -1019,6 +1038,10 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         {/* Refresh/Sync Button */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
           <button 
+            onClick={() => {
+              setActiveTab('Journey');
+              setIsJourneyModeView(true);
+            }}
             className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
             title="Refresh"
           >
@@ -1026,6 +1049,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 };
