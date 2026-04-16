@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     kafka_topic: str = "notifications"
     kafka_consumer_group: str = "notification-service"
 
+    # Keycloak / token validation
+    keycloak_url: str = ""
+    keycloak_realm: str = ""
+    keycloak_client_id: str = ""
+    keycloak_client_audience: str = ""
+    keycloak_verify_ssl: bool = True
+
     # Notification settings
     notification_retention_days: int = 7
     notification_page_size: int = 20

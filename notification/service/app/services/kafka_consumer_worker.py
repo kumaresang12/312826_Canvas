@@ -12,6 +12,7 @@ from ..models.notification import (
     NotificationAttachment,
     NotificationKeyDetail,
 )
+from ..ws.notifications import broadcast_notification
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,16 @@ class KafkaConsumerWorker:
                 try:
                     await self._persist_notification(notification)
                     await self.consumer.commit()
+
+                    # WebSocket delivery is best-effort and must not block Kafka offset commits.
+                    if hasattr(notification, "model_dump"):
+                        try:
+                            await broadcast_notification(notification.model_dump(mode="json"))
+                        except Exception:
+                            logger.exception(
+                                "Failed websocket broadcast for notification %s",
+                                notification.id,
+                            )
                 except Exception:
                     logger.exception("Failed to persist notification %s", notification.id)
         except Exception:
