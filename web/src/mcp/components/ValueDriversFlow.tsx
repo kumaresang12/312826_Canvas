@@ -18,7 +18,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import '@xyflow/react/dist/style.css';
 
@@ -419,7 +419,7 @@ function ValueDriversFlowInner({ data, title }: ValueDriversFlowProps) {
   const [hoveredDriverId, setHoveredDriverId] = useState<string | null>(null);
   const [selectedDriverIds, setSelectedDriverIds] = useState<Set<string>>(new Set());
   const [selectedDriverNames, setSelectedDriverNames] = useState<Map<string, string>>(new Map());
-  
+
   // Set up global hover handler
   useEffect(() => {
     setGlobalHoverHandler(setHoveredDriverId);
@@ -526,26 +526,28 @@ function ValueDriversFlowInner({ data, title }: ValueDriversFlowProps) {
             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: '#1a202c' }}>
               {title}
             </h2>
-            <button
-              onClick={handleSave}
-              disabled={!hasSelections}
-              style={{
-                padding: '8px 20px',
-                fontSize: '14px',
-                fontWeight: 600,
-                color: hasSelections ? '#fff' : '#a0aec0',
-                background: hasSelections 
-                  ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' 
-                  : '#e2e8f0',
-                border: 'none',
-                borderRadius: '8px',
-                cursor: hasSelections ? 'pointer' : 'not-allowed',
-                boxShadow: hasSelections ? '0 2px 8px rgba(102, 126, 234, 0.4)' : 'none',
-                transition: 'all 0.2s ease',
-              }}
-            >
-              Save Selection{hasSelections ? ` (${selectedDriverIds.size})` : ''}
-            </button>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <button
+                onClick={handleSave}
+                disabled={!hasSelections}
+                style={{
+                  padding: '8px 20px',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  color: hasSelections ? '#fff' : '#a0aec0',
+                  background: hasSelections
+                    ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+                    : '#e2e8f0',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: hasSelections ? 'pointer' : 'not-allowed',
+                  boxShadow: hasSelections ? '0 2px 8px rgba(102, 126, 234, 0.4)' : 'none',
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                Save Selection{hasSelections ? ` (${selectedDriverIds.size})` : ''}
+              </button>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: '24px', marginTop: '12px', fontSize: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

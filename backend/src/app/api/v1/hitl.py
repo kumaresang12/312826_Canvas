@@ -135,6 +135,79 @@ async def post_hitl_response(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
 
 
+
+@router.post("/upload", status_code=status.HTTP_200_OK)
+async def post_hitl_file_upload(
+    payload: dict = Body(...),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Accept a base64-encoded file upload as a HITL response and forward to Integration Hub.
+
+    Expected payload:
+      {
+        "file_data": "<base64 string>",
+        "file_name": "report.xlsx",
+        "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "workflow_id": "j-xxxx",
+        "step_id": "Step: 1",
+        "tool_name": "craft_proposition_file_upload",
+        "scenario": "file_upload"
+      }
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    workflow_id = payload.get("workflow_id") or payload.get("workflowId")
+    request_id = payload.get("request_id") or payload.get("requestId")
+
+    if not workflow_id and not request_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing workflow_id or request_id",
+        )
+
+    step_id = payload.get("step_id") or payload.get("stepId")
+    tool_name = payload.get("tool_name") or payload.get("toolName")
+    if not step_id or not tool_name:
+        missing = [f for f, v in [("step_id", step_id), ("tool_name", tool_name)] if not v]
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Missing required field(s): {', '.join(missing)}",
+        )
+
+    ih_token = None
+    try:
+        if credentials and credentials.credentials:
+            ih_token = await exchange_token_for_access(credentials.credentials, audience=settings.ih_audience)
+    except Exception:
+        logger.exception("Failed to exchange token for IH access; forwarding without Authorization header")
+
+    body_to_forward = {
+        "step_id": step_id,
+        "tool_name": tool_name,
+        "scenario": payload.get("scenario", "file_upload"),
+        "payload": {
+            "file_data": payload.get("file_data"),
+            "file_name": payload.get("file_name"),
+            "content_type": payload.get("content_type"),
+        },
+    }
+    if request_id:
+        body_to_forward["request_id"] = request_id
+
+    try:
+        if workflow_id:
+            resp = await hitl_service.forward_response_to_execution(workflow_id, body_to_forward, ih_access_token=ih_token)
+        else:
+            resp = await hitl_service.forward_response_to_ih(request_id, body_to_forward, ih_access_token=ih_token)
+        return {"status": "ok", "ih_response": resp}
+    except Exception as e:
+        logger.exception("Failed to forward HITL file upload (workflow=%s): %s", workflow_id, e)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
+
+
 @router.post("/execute/{workflow_id}/hitl-tool-response", status_code=status.HTTP_200_OK)
 async def post_hitl_exec_response(
     workflow_id: str,

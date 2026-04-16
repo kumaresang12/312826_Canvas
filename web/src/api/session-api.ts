@@ -3907,3 +3907,59 @@ export async function postHitlResponse(body: HitlResponsePayload): Promise<void>
     throw new Error(errorMessage);
   }
 }
+
+
+export interface HitlFileUploadParams {
+  workflow_id?: string;
+  request_id?: string;
+  step_id?: string;
+  tool_name?: string;
+  scenario?: string;
+}
+
+/**
+ * POST /v1/hitl/upload
+ *
+ * Sends a file upload as a HITL response to Integration Hub.
+ * The file is base64-encoded on the frontend and forwarded via the BFF.
+ */
+export async function postHitlFileUpload(
+  fileBase64: string,
+  fileName: string,
+  contentType: string,
+  params: HitlFileUploadParams,
+): Promise<void> {
+  const token = getAccessToken();
+  if (!token) throw new Error('Not authenticated');
+
+  const body: Record<string, unknown> = {
+    file_data: fileBase64,
+    file_name: fileName,
+    content_type: contentType,
+    scenario: params.scenario ?? 'file_upload',
+    ...(params.workflow_id && { workflow_id: params.workflow_id }),
+    ...(params.request_id  && { request_id:  params.request_id  }),
+    ...(params.step_id     && { step_id:     params.step_id     }),
+    ...(params.tool_name   && { tool_name:   params.tool_name   }),
+  };
+
+  const res = await fetch(`${API_BASE_URL}/v1/hitl/upload`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    let errorMessage = `HITL file upload failed: HTTP ${res.status}`;
+    try {
+      const err = await res.json() as { detail?: string; message?: string };
+      errorMessage = err.detail ?? err.message ?? errorMessage;
+    } catch {
+      errorMessage = res.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+}

@@ -16,9 +16,11 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  postHitlFileUpload,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  type HitlFileUploadParams,
   type JourneyVersionItem,
 } from "../api/session-api";
 import { getAccessToken } from "../auth/authUtils";
@@ -423,6 +425,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const storeDocument = strategyFlowDocument;
   const storeDocumentRef = useRef(storeDocument);
   storeDocumentRef.current = storeDocument;
+  // HITL file-upload context — set when McpRenderer dispatches 'hitl-file-upload-request'
+  const [hitlFileUploadCtx, setHitlFileUploadCtx] = useState<HitlFileUploadParams | null>(null);
+
   const [pptErrorToast, setPptErrorToast] = useState<{
     title: string;
     message: string;
@@ -485,6 +490,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
@@ -761,10 +767,32 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isReadOnly) return;
     const files = Array.from(e.target.files || []);
-    setSelectedFiles((prev) => [...prev, ...files]);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+    if (fileInputRef.current) fileInputRef.current.value = "";
+
+    // HITL file-upload path: if a pending HITL upload context exists, send the
+    // first selected file directly to /v1/hitl/upload and skip the normal flow.
+    if (hitlFileUploadCtx && files.length > 0) {
+      const file = files[0];
+      const ctx = hitlFileUploadCtx;
+      setHitlFileUploadCtx(null); // clear so it fires only once
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        const base64 = result.includes(",") ? result.split(",")[1] : result;
+        void postHitlFileUpload(
+          base64,
+          file.name,
+          file.type || "application/octet-stream",
+          { ...ctx, scenario: ctx.scenario ?? "file_upload" },
+        ).catch((err: unknown) => {
+          console.error("[ChatPanel] HITL file upload failed:", err);
+        });
+      };
+      reader.readAsDataURL(file);
+      return;
     }
+
+    setSelectedFiles((prev) => [...prev, ...files]);
   };
 
   const handleRemoveFile = (index: number) => {
@@ -919,6 +947,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     window.addEventListener("mcp-file-download", handler);
     return () => window.removeEventListener("mcp-file-download", handler);
   }, [onAddFileMessage]);
+
+  // Listen for HITL file-upload requests from McpRenderer.
+  // When the + button file picker selects a file it will be uploaded
+  // directly to /v1/hitl/upload via postHitlFileUpload.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<HitlFileUploadParams>).detail;
+      setHitlFileUploadCtx(detail ?? null);
+    };
+    window.addEventListener("hitl-file-upload-request", handler);
+    return () => window.removeEventListener("hitl-file-upload-request", handler);
+  }, []);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
   const streamOptions =

@@ -19,6 +19,8 @@ import DashboardRenderer from "../../chat/mcp/DashboardRenderer";
 import { McpTab } from "../components/McpTab";
 import type { MetricsRow } from "../components/McpMetricsTable";
 import { McpMetricsTable } from "../components/McpMetricsTable";
+import { ValueDriversFlow } from "../components/ValueDriversFlow";
+import type { ValueDriversData } from "../components/ValueDriversFlow";
 import { parseMcpMessageContent } from "../hooks/useMcpParser";
 
 // ---------------------------------------------------------------------------
@@ -171,6 +173,28 @@ const CanvasTabComponentAdapter: React.FC<CanvasTabComponentAdapterProps> = ({
 };
 
 // ---------------------------------------------------------------------------
+// Wrapper: ValueDriversFlow registry adapter
+// ---------------------------------------------------------------------------
+
+interface CanvasValueDriversFlowAdapterProps {
+  uiKind: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: any;
+  title?: string;
+}
+
+const CanvasValueDriversFlowAdapter: React.FC<CanvasValueDriversFlowAdapterProps> = ({
+  data,
+  title,
+}) => {
+  const flowData = React.useMemo<ValueDriversData>(() => {
+    if (data && Array.isArray(data.valueDrivers)) return data as ValueDriversData;
+    return { valueDrivers: [] };
+  }, [data]);
+  return <ValueDriversFlow data={flowData} title={title} />;
+};
+
+// ---------------------------------------------------------------------------
 // Registry map — uiKind → component
 //
 // Components must accept at minimum: { uiKind: string; data: any }
@@ -184,6 +208,7 @@ export const COMPONENT_REGISTRY: Record<string, ComponentType<any>> = {
   table: CanvasTableAdapter,
   'focus-area': McpFocusArea,
   tabcomponent: CanvasTabComponentAdapter,
+  valueDriversFlow: CanvasValueDriversFlowAdapter,
   // Future kinds — just add entries here:
   // graph: GraphComponent,
   // carousel: CarouselCanvasAdapter,

@@ -43,6 +43,8 @@ from app.helpers.response_formatter import (
     transform_json_to_mcp_ui,
     format_response_for_ui_renderer,
     transform_tool_results_and_hitl_request_to_mcp_ui,
+    transform_standalone_tool_result_to_mcp_ui,
+    TOOL_RESULT_RENDER_DIRECT,
 )
 from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
@@ -334,6 +336,9 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     # Always bypass HITL requests so we can synthesize and emit MCP UI immediately
     if name_lc == "hitl_request":
         return True
+    # Stream tool_result events directly so the FE receives them as-is
+    if name_lc == "tool_result":
+        return True
     if name_lc == "journey_run_started":
         return True
     if name_lc == "journey_run_completed":
@@ -613,16 +618,43 @@ async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
         except Exception:
             logger.exception("MCP UI transform LLM call failed")
 
-    # If this event is a tool_result, produce an MCP UI from the tool output
-    # Do not call the LLM on standalone tool_result events; they are buffered
-    # by the stream handlers and will be used when a subsequent HITL_request
-    # arrives. Keep a debug log for visibility.
+    # If this event is a tool_result, check whether it should be rendered
+    # directly as MCP UI (for tools in TOOL_RESULT_RENDER_DIRECT) or simply
+    # buffered for use when a subsequent HITL_request arrives.
     if is_tool_result:
         try:
             logger.info("[_emit_event_with_mcp_ui] standalone tool_result payload (truncated): %s", (json.dumps(payload)[:1000] + '...') if isinstance(payload, dict) and len(json.dumps(payload)) > 1000 else str(payload))
         except Exception:
             logger.exception("Failed to log standalone tool_result payload")
-        logger.debug("Received standalone tool_result; buffered for future HITL transform")
+
+        _tr_tool_name = str(payload.get("tool_name") or payload.get("toolName") or "") if isinstance(payload, dict) else ""
+        if _tr_tool_name in TOOL_RESULT_RENDER_DIRECT:
+            logger.info("[_emit_event_with_mcp_ui] tool_result for '%s' — rendering directly as MCP UI", _tr_tool_name)
+            try:
+                _tr_raw_output = (payload.get("tool_output") or payload.get("toolOutput") or "") if isinstance(payload, dict) else ""
+                try:
+                    _tr_tool_result: dict = json.loads(_tr_raw_output) if isinstance(_tr_raw_output, str) and _tr_raw_output.strip() else {}
+                    if not isinstance(_tr_tool_result, dict):
+                        _tr_tool_result = {"result": _tr_tool_result}
+                except Exception:
+                    logger.warning("[_emit_event_with_mcp_ui] failed to parse tool_output JSON for tool=%s, skipping MCP UI", _tr_tool_name)
+                    _tr_tool_result = {}
+                _tr_emit, _tr_ui = await transform_standalone_tool_result_to_mcp_ui(_tr_tool_name, _tr_tool_result)
+                if _tr_emit and _tr_ui:
+                    try:
+                        _tr_obj = json.loads(_tr_ui)
+                        exec_wf_id = stream_state.get("execution_workflow_id")
+                        if exec_wf_id and isinstance(_tr_obj, dict):
+                            _tr_obj["workflow_id"] = str(exec_wf_id)
+                            _tr_ui = json.dumps(_tr_obj, ensure_ascii=False, separators=(",", ":"))
+                    except Exception:
+                        logger.debug("Failed to inject workflow_id into standalone tool_result MCP UI", exc_info=True)
+                    yield "data: " + json.dumps({"type": "mcp-ui", "content": _tr_ui}) + "\n\n"
+                    logger.info("[_emit_event_with_mcp_ui] emitted standalone mcp-ui for tool=%s", _tr_tool_name)
+            except Exception:
+                logger.exception("standalone tool_result MCP UI transform failed for tool=%s", _tr_tool_name)
+        else:
+            logger.debug("Received standalone tool_result for '%s'; buffered for future HITL transform", _tr_tool_name)
 
     # If HITL, combine recent tool_results + hitl payload and call transform
     if is_hitl:

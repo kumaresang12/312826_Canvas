@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_BASE_URL, postHitlResponse } from "../../api/session-api";
 import { getAccessToken } from "../../auth/authUtils";
@@ -134,6 +134,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const [showContinueButton, setShowContinueButton] = useState(false);
   const postCustomMessage = usePostCustomMessage();
 
+
   const handleFormDataChange = useCallback(
     (formData: Record<string, unknown>) => {
       formDataRef.current = formData;
@@ -154,163 +155,6 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       void Promise.resolve(onConfirmSubmit(readableText));
     }
 
-    // Dev mock: if the submitted form contains value-driver selections,
-    // simulate the IH response by injecting a carousel with
-    // value levers & processes for only the selected drivers.
-    if (import.meta.env.DEV) {
-      const allMockDrivers: Record<
-        string,
-        Array<{ category: string; items: string[] }>
-      > = {
-        Scalability: [
-          {
-            category: "Value Levers",
-            items: [
-              "Cloud Infrastructure",
-              "Auto-scaling Architecture",
-              "Distributed Computing",
-            ],
-          },
-          {
-            category: "Processes",
-            items: [
-              "Capacity Planning",
-              "Load Balancing",
-              "Performance Monitoring",
-            ],
-          },
-        ],
-        Efficiency: [
-          {
-            category: "Value Levers",
-            items: [
-              "Process Automation",
-              "Resource Optimisation",
-              "Waste Reduction",
-            ],
-          },
-          {
-            category: "Processes",
-            items: [
-              "Lean Operations",
-              "Continuous Improvement",
-              "Workflow Streamlining",
-            ],
-          },
-        ],
-        "Digital Channels": [
-          {
-            category: "Value Levers",
-            items: [
-              "Omni-channel Integration",
-              "Customer Self-Service",
-              "Mobile-first Strategy",
-            ],
-          },
-          {
-            category: "Processes",
-            items: [
-              "Channel Management",
-              "Digital Onboarding",
-              "Cross-channel Analytics",
-            ],
-          },
-        ],
-      };
-
-      // Find which value drivers were selected in the form data
-      const selectedDrivers = Object.values(formDataRef.current)
-        .filter(Array.isArray)
-        .flat() as string[];
-
-      const matched = selectedDrivers
-        .filter((d) => d in allMockDrivers)
-        .map((d) => ({ label: d, children: allMockDrivers[d] }));
-
-      if (matched.length > 0) {
-        const carouselPayload = {
-          responseType: "ui",
-          uiKind: "inputForm",
-          data: {
-            fields: [
-              {
-                type: "carousel",
-                label: "Value Levers & Processes",
-                carouselSlides: matched,
-              },
-            ],
-          },
-        };
-        // Delay slightly so the user message renders first
-        setTimeout(() => {
-          window.dispatchEvent(
-            new CustomEvent("mcp-card-action", {
-              detail: {
-                type: "mcp-ui",
-                content: JSON.stringify(carouselPayload),
-              },
-            }),
-          );
-        }, 600);
-
-        // After the carousel, dispatch a Value Driver Metrics table
-        // Each selected driver produces one metrics row.
-        const metricsRowMockData: Record<
-          string,
-          { metric: string; asIs: number; ambition: number }
-        > = {
-          Scalability: {
-            metric:
-              "Throughput Capacity per Node in Peak Hours for Enterprise Workloads",
-            asIs: 45,
-            ambition: 80,
-          },
-          Efficiency: {
-            metric:
-              "Operational Cost Ratio of Automated vs Manual Processes Across Business Units",
-            asIs: 70,
-            ambition: 35,
-          },
-          "Digital Channels": {
-            metric:
-              "Total Cost to Serve Banking Customers via Mobile Banking Channel (Including Web-Based and Mobile Applications) per Retail Banking Customer",
-            asIs: 60,
-            ambition: 40,
-          },
-        };
-
-        const metricsRows = selectedDrivers
-          .filter((d) => d in metricsRowMockData)
-          .map((d) => ({
-            metric: metricsRowMockData[d].metric,
-            valueDriver: d,
-            unitOptions: ["%", "#", "$", "€"],
-            unit: "%",
-            trendOptions: ["Increasing", "Decreasing", "Stable"],
-            trend:
-              d === "Efficiency" || d === "Digital Channels"
-                ? "Decreasing"
-                : "Increasing",
-            asIfValue: metricsRowMockData[d].asIs,
-            ambitionValue: metricsRowMockData[d].ambition,
-          }));
-
-        if (metricsRows.length > 0) {
-          // Open metrics table in a new canvas tab instead of chat panel
-          setTimeout(() => {
-            window.dispatchEvent(
-              new CustomEvent("open-metrics-table", {
-                detail: {
-                  tabId: `metrics-table-${Date.now()}`,
-                  data: metricsRows,
-                  title: "Value Driver Metrics",
-                },
-              }),
-            );
-          }, 1200);
-        }
-      }
-    }
   }, [onConfirmSubmit, onAddUserMessageOnly, validate]);
 
   /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
@@ -463,88 +307,21 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [postCustomMessage, handleCardSelect],
   );
 
-  /** Handle button view/continue action – triggers MCP UI flow (opens Value Drivers flow chart in new canvas tab) */
+  /** Handle button view/continue action – switches to the existing valueDriversFlow canvas tab,
+   *  which already contains the real propositions data from the backend. */
   const handleButtonViewAction = useCallback((label: string) => {
-    // Value Drivers data for the React Flow chart
-    const valueDriversData = {
-      valueDrivers: [
-        {
-          id: "vd_1",
-          name: "Digital Channels",
-          metric: "Digital Channels CSAT",
-          valueLevers: [
-            {
-              id: "vl_1",
-              name: "Introduce Online Onboarding & E-KYC Compliance Processes (NTB)",
-              kpi: "Turn Around Time (TAT)",
-              processes: [
-                { id: "p_1", name: "Request Onboarding" },
-                { id: "p_2", name: "Migrate & Host Data" },
-              ],
-            },
-            {
-              id: "vl_2",
-              name: "Optimize Website Content to Engage Customers",
-              kpi: "Average Time Spent",
-              processes: [
-                { id: "p_3", name: "Execute Campaigns" },
-                { id: "p_4", name: "Measure Brand Awareness" },
-                { id: "p_5", name: "Execute Search Marketing" },
-              ],
-            },
-          ],
-        },
-        {
-          id: "vd_2",
-          name: "Efficiency",
-          metric: "Average Latency Time",
-          valueLevers: [
-            {
-              id: "vl_3",
-              name: "Enhance Data Security Measures (Firewall, Anti-Virus)",
-              kpi: "# of Intrusion Attempts",
-              processes: [
-                { id: "p_6", name: "Architecture Governance" },
-                { id: "p_2b", name: "Migrate & Host Data" },
-              ],
-            },
-          ],
-        },
-        {
-          id: "vd_3",
-          name: "Scalability",
-          metric: "Response Time Under Load",
-          valueLevers: [
-            {
-              id: "vl_4",
-              name: "Integrate Biometric/Image Recognition for Enhanced Privacy",
-              kpi: "# of Intrusion Attempts",
-              processes: [
-                { id: "p_6b", name: "Architecture Governance" },
-                { id: "p_1b", name: "Request Onboarding" },
-              ],
-            },
-            {
-              id: "vl_5",
-              name: "Develop Self-Service Digital Apps for Treasury Management",
-              kpi: "% Utilization of Features",
-              processes: [
-                { id: "p_3b", name: "Execute Campaigns" },
-                { id: "p_5b", name: "Execute Search Marketing" },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-
-    // Dispatch event to open Value Drivers flow chart in a new canvas tab
+    // The propositions tool result is already rendered as a valueDriversFlow canvas tab
+    // by the time the user clicks "view" on a workbench card. Dispatch open-mcp-canvas
+    // with tabMode "reuse" to switch to that tab. Canvas.tsx will find the existing tab
+    // by uiKind and activate it — no hardcoded data needed.
     window.dispatchEvent(
-      new CustomEvent("open-mcp-form", {
+      new CustomEvent("open-mcp-canvas", {
         detail: {
-          tabId: `value-drivers-${Date.now()}`,
-          data: valueDriversData,
+          tabId: `mcp-canvas-valueDriversFlow`,
+          uiKind: "valueDriversFlow",
+          data: null,
           title: `Value Drivers — ${label}`,
+          tabMode: "reuse",
         },
       }),
     );
@@ -554,6 +331,44 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
         Unable to load MCP content.
+      </div>
+    );
+  }
+
+  const p = parsed as Record<string, unknown>;
+  // Treat as file-upload when either:
+  // a) scenario is explicitly "file_upload", OR
+  // b) tool_name is "craft_proposition_file_upload" (LLM sometimes outputs "missing_input")
+  const isFileUploadScenario =
+    (p.scenario as string | undefined) === "file_upload" ||
+    (p.tool_name as string | undefined) === "craft_proposition_file_upload";
+
+  // When a file_upload HITL arrives, broadcast the HITL metadata to ChatPanel
+  // so the + button file picker can POST the file to the HITL upload endpoint.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  useEffect(() => {
+    if (!isFileUploadScenario) return;
+    window.dispatchEvent(
+      new CustomEvent("hitl-file-upload-request", {
+        detail: {
+          workflow_id: p.workflow_id as string | undefined,
+          request_id:  p.request_id  as string | undefined,
+          step_id:     p.step_id     as string | undefined,
+          tool_name:   p.tool_name   as string | undefined,
+          scenario:    (p.scenario   as string | undefined) ?? "file_upload",
+        },
+      }),
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // fire once on mount
+
+  // Intercept file_upload scenario — prompt the user to use the + button.
+  if (isFileUploadScenario) {
+    return (
+      <div className="mcp-form">
+        <div className="mcp-form__description">
+          Use the <strong>+</strong> button below to attach and upload your file.
+        </div>
       </div>
     );
   }
