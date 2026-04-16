@@ -898,7 +898,10 @@ class JourneyTemplate(SQLModel, table=True):
             nullable=True,
             server_default=text("'{}'::jsonb")
         )
-    ) 
+    )
+    role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    function: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))

@@ -808,7 +808,10 @@ async def api_save_journey_template(
         template = create_journey_template_for_user(
             draft_id=str(request.draft_id),
             template_title=request.template_title,
-            template_prompt=request.template_prompt
+            template_prompt=request.template_prompt,
+            role=request.role,
+            function=request.function,
+            industry=request.industry,
         )
 
         template_id = template.get("template_id") if isinstance(template, dict) else None

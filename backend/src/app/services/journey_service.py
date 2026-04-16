@@ -735,6 +735,9 @@ def create_journey_template_for_user(
     draft_id: str,
     template_title: str,
     template_prompt: str,
+    role: list[str],
+    function: list[str],    
+    industry: list[str],
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -760,6 +763,9 @@ def create_journey_template_for_user(
                 template_prompt=template_prompt,
                 flow_json=draft.flow_json,
                 execution_payload=draft.execution_payload,
+                role=role,
+                function=function,
+                industry=industry,
             )
             session.add(template)
             session.commit()
@@ -799,6 +805,9 @@ def get_journey_template_for_user() -> list[dict]:
                     "template_id": template.template_id,
                     "title": template.title,
                     "template_prompt": template.template_prompt,
+                    "role": template.role,
+                    "function": template.function,
+                    "industry": template.industry,
                 }
                 for template in templates
             ]
