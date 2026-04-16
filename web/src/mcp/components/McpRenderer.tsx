@@ -14,6 +14,8 @@ import DashboardRenderer from "../../chat/mcp/DashboardRenderer";
 
 import { McpForm } from "./McpForm";
 import { McpTab } from "./McpTab";
+import { McpMetricCard } from "./McpMetricCard";
+import type { MetricValue } from "./McpMetricCard";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
@@ -386,25 +388,29 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       if (!parsed) return;
 
       onAddUserMessageOnly?.(cardTitle);
-      emitAssistantThinkingStart(chatSessionId ?? '');
+      emitAssistantThinkingStart(chatSessionId ?? "");
 
       const p = parsed as Record<string, unknown>;
       let parsedPayload: unknown = value;
-      if (typeof value === 'string') {
-        try { parsedPayload = JSON.parse(value); } catch { /* keep as string */ }
+      if (typeof value === "string") {
+        try {
+          parsedPayload = JSON.parse(value);
+        } catch {
+          /* keep as string */
+        }
       }
       try {
         await postHitlResponse({
           workflow_id: p.workflow_id as string | undefined,
-          request_id:  p.request_id  as string | undefined,
-          step_id:     p.step_id     as string | undefined,
-          tool_name:   p.tool_name   as string | undefined,
-          scenario:    (p.scenario   as string | undefined) ?? 'missing_input',
-          payload:     parsedPayload,
+          request_id: p.request_id as string | undefined,
+          step_id: p.step_id as string | undefined,
+          tool_name: p.tool_name as string | undefined,
+          scenario: (p.scenario as string | undefined) ?? "missing_input",
+          payload: parsedPayload,
         });
       } catch (err) {
-        console.error('[McpRenderer] HITL response POST error:', err);
-        emitAssistantThinkingStop(chatSessionId ?? '');
+        console.error("[McpRenderer] HITL response POST error:", err);
+        emitAssistantThinkingStop(chatSessionId ?? "");
       }
     },
     [parsed, chatSessionId, onAddUserMessageOnly],
@@ -414,7 +420,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
    *  "dismiss" sends a chat message like the "No, Thanks" flow. */
   const handleCardAction = useCallback(
     (action: string, cardTitle: string, value?: string) => {
-      if (action === 'select') {
+      if (action === "select") {
         void handleCardSelect(cardTitle, value);
         return;
       }
@@ -556,6 +562,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const isInputForm = uiKind === "inputForm";
   const isButtonOnly = uiKind === "button";
   const isCard = uiKind === "card";
+  const isMetricCard = uiKind === "metricCard";
   const isTabComponent = uiKind === "tabcomponent";
 
   if (uiKind === "dashboard") {
@@ -563,6 +570,25 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       <DashboardRenderer
         response={response}
         onConfirmSubmit={onConfirmSubmit}
+      />
+    );
+  }
+
+  if (isMetricCard) {
+    const data = parsed.data as
+      | {
+          primary?: MetricValue;
+          secondary?: MetricValue[];
+          metadata?: Record<string, unknown>;
+        }
+      | undefined;
+
+    return (
+      <McpMetricCard
+        title={parsed.title as string | undefined}
+        primary={data?.primary}
+        secondary={data?.secondary}
+        metadata={data?.metadata}
       />
     );
   }

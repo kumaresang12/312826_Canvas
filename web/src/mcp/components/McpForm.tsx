@@ -14,6 +14,8 @@ import { McpMetricsTable } from "./McpMetricsTable";
 import type { MetricsRow } from "./McpMetricsTable";
 import { McpInput } from "./McpInput";
 import { McpMultiSelect } from "./McpMultiSelect";
+import { McpMetricCard } from "./McpMetricCard";
+import type { MetricValue } from "./McpMetricCard";
 
 export interface McpFormConfig {
   fields?: McpFieldConfig[];
@@ -173,6 +175,23 @@ function getFieldRenderers(): Record<
           name={field.name}
           columns={columns}
           rows={rows}
+        />
+      );
+    },
+    metricCard: (field, _ctx, key) => {
+      const data = field.data as {
+        primary?: MetricValue;
+        secondary?: MetricValue[];
+        metadata?: Record<string, unknown>;
+      } | undefined;
+
+      return (
+        <McpMetricCard
+          key={key}
+          title={(field as { title?: string }).title}
+          primary={data?.primary}
+          secondary={data?.secondary}
+          metadata={data?.metadata}
         />
       );
     },

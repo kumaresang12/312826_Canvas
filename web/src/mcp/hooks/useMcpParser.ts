@@ -32,13 +32,34 @@ export interface McpFieldConfig {
   action?: string;
   /** API may send !placeholder for text fields */
   placeholder?: string;
-  /** Button field may have data = array of { label, action, value } */
-  data?: Array<{
-    label?: string;
-    action?: string;
-    value?: string;
-    [key: string]: unknown;
-  }>;
+  /** Field data can be either button items or metric card content. */
+  data?:
+    | Array<{
+        label?: string;
+        action?: string;
+        value?: string;
+        [key: string]: unknown;
+      }>
+    | {
+        primary?: {
+          label?: string;
+          value: string | number;
+          subtext?: string;
+          variant?: string;
+          format?: string;
+          [key: string]: unknown;
+        };
+        secondary?: Array<{
+          label?: string;
+          value: string | number;
+          subtext?: string;
+          variant?: string;
+          format?: string;
+          [key: string]: unknown;
+        }>;
+        metadata?: Record<string, unknown>;
+        [key: string]: unknown;
+      };
   /** Card field: body description */
   description?: string;
   /** Card field: image URL */
@@ -80,6 +101,8 @@ export interface McpFieldConfig {
   /** Generic read-only table field */
   columns?: string[];
   rows?: Array<Record<string, unknown>>;
+  /** MetricCard field: title for the card */
+  title?: string;
   [key: string]: unknown;
 }
 
@@ -287,6 +310,15 @@ function normalizeApiPayload(
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
     fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];
+  } else if (uiKind === "metricCard" && data != null) {
+    // MetricCard uiKind: wrap data as a single field
+    fields = [
+      {
+        type: "metricCard",
+        title: parsed.title as string | undefined,
+        data: data as McpFieldConfig["data"],
+      },
+    ];
   } else if (uiKind === "tabcomponent" && data != null) {
     tabComponent = normalizeTabComponentData(data);
     fields = tabComponent?.tabs.flatMap((tab) => tab.fields) ?? [];
@@ -374,6 +406,7 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
     ui === "inputForm" ||
     ui === "button" ||
     ui === "card" ||
+    ui === "metricCard" ||
     ui === "tabcomponent"
   )
     return true;

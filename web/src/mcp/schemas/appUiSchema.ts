@@ -20,6 +20,7 @@ export const APP_UI_SCHEMA = {
         "checkbox",
         "checkboxAccordion",
         "card",
+        "metricCard",
         "form",
         "select",
         "radio",
@@ -53,11 +54,12 @@ export const APP_UI_SCHEMA = {
           type: "string",
           enum: [
             "text", "multiselect", "button", "card", "select",
-            "carousel", "checkboxAccordion", "metricsTable",
+            "carousel", "checkboxAccordion", "metricsTable", "metricCard",
           ],
         },
         label: { type: "string", minLength: 1, pattern: "\\S" },
         name: { type: "string", minLength: 1, pattern: "\\S" },
+        title: { type: "string" },
         placeholder: { type: "string" },
         required: { type: "boolean" },
 
@@ -200,6 +202,43 @@ export const APP_UI_SCHEMA = {
       },
       additionalProperties: true,
     },
+
+    // 🔹 Metric value (for metricCard)
+    metricValue: {
+      type: "object",
+      required: ["value"],
+      properties: {
+        label: { type: "string", minLength: 1 },
+        value: { anyOf: [{ type: "string" }, { type: "number" }] },
+        subtext: { type: "string" },
+        variant: { 
+          type: "string",
+          enum: ["primary", "secondary", "accent"],
+        },
+        format: {
+          type: "string",
+          enum: ["default", "percentage", "currency", "number"],
+        },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 MetricCard data
+    metricCardData: {
+      type: "object",
+      properties: {
+        primary: { $ref: "#/$defs/metricValue" },
+        secondary: {
+          type: "array",
+          items: { $ref: "#/$defs/metricValue" },
+        },
+        metadata: {
+          type: "object",
+          additionalProperties: true,
+        },
+      },
+      additionalProperties: true,
+    },
   },
 
   allOf: [
@@ -262,6 +301,7 @@ export const APP_UI_SCHEMA = {
               "checkbox",
               "checkboxAccordion",
               "card",
+              "metricCard",
               "form",
               "select",
               "radio",
@@ -278,6 +318,15 @@ export const APP_UI_SCHEMA = {
       then: {
         required: ["data"],
         properties: { data: { $ref: "#/$defs/tabComponentData" } },
+      },
+    },
+
+    // metricCard
+    {
+      if: { properties: { uiKind: { const: "metricCard" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/metricCardData" } },
       },
     },
 
