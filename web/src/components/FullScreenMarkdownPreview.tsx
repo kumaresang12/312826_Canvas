@@ -382,7 +382,10 @@ const WarningIcon = () => (
 export interface FullScreenMarkdownPreviewProps {
   onClose: () => void;
   chatSessionId?: string;
-  onOpenPublishedCode?: (source: 'minio' | 'gitlab') => void;
+  onOpenPublishedCode?: (
+    source: 'minio' | 'gitlab',
+    context?: { phaseTitle: string; stepTitle: string }
+  ) => void;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
@@ -772,6 +775,16 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const lastStepId = orderedSteps[orderedSteps.length - 1]?.id ?? null;
   const isLastStepSelected = Boolean(lastStepId && selectedStepId === lastStepId);
 
+  const selectedStep = useMemo(() => {
+    if (!journeyDocument || !selectedStepId) return null;
+    return journeyDocument.steps.find((step) => step.id === selectedStepId) ?? null;
+  }, [journeyDocument, selectedStepId]);
+
+  const selectedPhase = useMemo(() => {
+    if (!journeyDocument || !selectedStep) return null;
+    return journeyDocument.phases.find((phase) => phase.id === selectedStep.phaseId) ?? null;
+  }, [journeyDocument, selectedStep]);
+
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
     if (!journeyDocument || !selectedStepId) return 'default';
@@ -795,6 +808,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const shouldShowPublishedCodeBanner = Boolean(
     onOpenPublishedCode && isLastStepSelected && selectedStepStatus === 'completed'
+  );
+
+  const publishedCodeContext = useMemo(
+    () => ({
+      phaseTitle: selectedPhase?.title?.trim() || 'Phase',
+      stepTitle: selectedStep?.title?.trim() || 'Step',
+    }),
+    [selectedPhase?.title, selectedStep?.title]
   );
 
   const workflowTitle = 'Preview';
@@ -1024,10 +1045,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 Step execution is completed and the code is generated. Please click MinIO or GitLab to access the code.
               </p>
               <div className="fmp-content-banner__actions">
-                <button type="button" className="fmp-content-banner__button" onClick={() => onOpenPublishedCode('minio')}>
+                <button
+                  type="button"
+                  className="fmp-content-banner__button"
+                  onClick={() => onOpenPublishedCode('minio', publishedCodeContext)}
+                >
                   MinIO
                 </button>
-                <button type="button" className="fmp-content-banner__button" onClick={() => onOpenPublishedCode('gitlab')}>
+                  <button
+                    type="button"
+                    className="fmp-content-banner__button"
+                    onClick={() => onOpenPublishedCode('gitlab', publishedCodeContext)}
+                  >
                   GitLab
                 </button>
               </div>

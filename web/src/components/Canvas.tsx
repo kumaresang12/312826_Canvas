@@ -136,6 +136,8 @@ const Canvas: React.FC<CanvasProps> = ({
   >({});
   const [previewPublishedCodeSourceByChatSessionId, setPreviewPublishedCodeSourceByChatSessionId] =
     useState<Record<string, PublishedCodeSource | null>>({});
+  const [previewPublishedCodeLabelByChatSessionId, setPreviewPublishedCodeLabelByChatSessionId] =
+    useState<Record<string, { phaseTitle: string; stepTitle: string } | null>>({});
   const [publishedExplorerSourceByChatSessionId, setPublishedExplorerSourceByChatSessionId] = useState<
     Record<string, PublishedCodeSource>
   >({});
@@ -215,6 +217,9 @@ const Canvas: React.FC<CanvasProps> = ({
     : 'local';
   const previewPublishedCodeSource = activeChatSessionId
     ? previewPublishedCodeSourceByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const previewPublishedCodeLabel = activeChatSessionId
+    ? previewPublishedCodeLabelByChatSessionId[activeChatSessionId] ?? null
     : null;
   const publishedExplorerSource = activeChatSessionId
     ? publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? 'minio'
@@ -655,21 +660,34 @@ const Canvas: React.FC<CanvasProps> = ({
           ...prev,
           [activeChatSessionId]: null,
         }));
+        setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
       }
       setPreviewPanelOpen(activeChatSessionId, isOpen);
       setContentPanelOnly(isOpen);
     },
-    [activeChatSessionId, setPreviewPanelOpen, setPreviewPublishedCodeSourceByChatSessionId]
+    [
+      activeChatSessionId,
+      setPreviewPanelOpen,
+      setPreviewPublishedCodeSourceByChatSessionId,
+      setPreviewPublishedCodeLabelByChatSessionId,
+    ]
   );
 
   const openPublishedCodeInPreviewPanel = useCallback(
-    (nextSource: PublishedCodeSource) => {
+    (nextSource: PublishedCodeSource, context?: { phaseTitle: string; stepTitle: string }) => {
       if (!activeChatSessionId) return;
       if (nextSource === 'minio' && !publishedFolderPath) return;
 
       setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
         ...prev,
         [activeChatSessionId]: nextSource,
+      }));
+      setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: context ? { phaseTitle: context.phaseTitle, stepTitle: context.stepTitle } : null,
       }));
       setIsMonacoExplorerOpenByChatSessionId((prev) => ({
         ...prev,
@@ -1651,9 +1669,15 @@ const Canvas: React.FC<CanvasProps> = ({
                           publishedFolderPath={publishedFolderPath}
                           publishedSource={previewPublishedCodeSource}
                           publishedRepoId={DEFAULT_GITLAB_REPO_ID}
+                          publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
+                          publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
                           sessionKey={activeChatSessionId}
                           onClose={() => {
                             setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+                              ...prev,
+                              [activeChatSessionId]: null,
+                            }));
+                            setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
                               ...prev,
                               [activeChatSessionId]: null,
                             }));

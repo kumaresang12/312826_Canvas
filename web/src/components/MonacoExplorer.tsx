@@ -53,6 +53,8 @@ interface MonacoExplorerProps {
   publishedFolderPath?: string;
   publishedSource?: PublishedCodeSource;
   publishedRepoId?: string;
+  publishedHeaderTitle?: string;
+  publishedHeaderSubtitle?: string;
 }
 
 type OpenFileTab = {
@@ -305,6 +307,8 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   publishedFolderPath,
   publishedSource = 'minio',
   publishedRepoId,
+  publishedHeaderTitle,
+  publishedHeaderSubtitle,
 }) => {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
@@ -678,9 +682,15 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-3">
           <div>
             <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-              {explorerSource === 'published' ? folderName || 'Published code' : 'Explorer'}
+              {explorerSource === 'published'
+                ? publishedHeaderTitle || folderName || 'Published code'
+                : 'Explorer'}
             </h3>
-            {hasFolder ? (
+            {explorerSource === 'published' && publishedHeaderTitle ? (
+              <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                {publishedHeaderSubtitle || folderName}
+              </p>
+            ) : hasFolder ? (
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
                 {folderName} • {fileCount} file{fileCount === 1 ? '' : 's'}
               </p>
