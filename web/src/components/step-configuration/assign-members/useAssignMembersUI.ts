@@ -149,10 +149,8 @@ export const useAssignMembersUI = ({
       }
 
       const openPicker = () => {
-        // @ts-expect-error showPicker is not in all TS DOM types yet
         if (typeof input.showPicker === 'function') {
           try {
-            // @ts-expect-error showPicker is not in all TS DOM types yet
             input.showPicker();
             return;
           } catch (_error) {
@@ -173,7 +171,7 @@ export const useAssignMembersUI = ({
         }
       };
 
-      input.offsetHeight;
+      void input.offsetHeight;
       Promise.resolve().then(openPicker);
     },
     []
