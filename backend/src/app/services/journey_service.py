@@ -59,6 +59,8 @@ def create_journey(
     execution_payload: dict | None = None,
     project_id: str | None = None,
     tenant_id: str | None = None,
+    source_type: str | None = None,
+    repo_config: dict | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -73,6 +75,8 @@ def create_journey(
         execution_payload: Initial execution payload for the journey (optional, defaults to {})
         project_id: Optional project UUID (inferred from chat session if not provided)
         tenant_id: Tenant identifier (inferred from chat session if not provided)
+        source_type: Source type for the journey (e.g., 'gitlab'), optional
+        repo_config: Repository configuration as dict with keys like repo_id and ref, optional
     
     Returns:
         Journey entity as dict
@@ -105,6 +109,8 @@ def create_journey(
                 project_id=final_project_id,
                 tenant_id=resolved_tenant_id,
                 status="DRAFT",
+                source_type=source_type,
+                repo_config=repo_config,
                 created_at=datetime.now(timezone.utc),
             )
             
