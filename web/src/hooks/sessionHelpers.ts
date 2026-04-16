@@ -291,7 +291,11 @@ export function getLatestHistoryAgentValue(
   for (let i = rawMessages.length - 1; i >= 0; i--) {
     const message = rawMessages[i];
 
-    if (message.chatMode == null) {
+    if (typeof message.ask_mode === 'boolean') {
+      return message.ask_mode ? 'Ask' : 'Agent';
+    }
+
+    if (message.ask_mode == null && message.chatMode == null) {
       return 'Agent';
     }
 

@@ -340,7 +340,7 @@ interface ChatPanelProps {
   onSendMessage?: (
     content: string,
     model?: string,
-    options?: { chatMode?: 'ask' },
+    options?: { askMode?: boolean | null },
   ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
@@ -354,7 +354,7 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
-    options?: { chatMode?: 'ask' },
+    options?: { askMode?: boolean | null },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
@@ -494,6 +494,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+  const setTabSelectedAgent = useTabUiStore((s) => s.setSelectedAgent);
+  const getTabSelectedAgent = useTabUiStore((s) => s.getSelectedAgent);
   const getMetadataFormValues = useTabContentStore(
     (s) => s.getMetadataFormValues,
   );
@@ -512,8 +514,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     const nextAgent = initialAgent?.trim() || "Ask";
-    setSelectedAgent(nextAgent);
-  }, [chatSessionId, initialAgent]);
+    if (!chatSessionId) {
+      setSelectedAgent(nextAgent);
+      return;
+    }
+    const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
+    setSelectedAgent(persistedAgent || nextAgent);
+  }, [chatSessionId, initialAgent, getTabSelectedAgent]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      return;
+    }
+    setTabSelectedAgent(chatSessionId, selectedAgent);
+  }, [chatSessionId, selectedAgent, setTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -961,10 +975,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, []);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
-  const streamOptions =
-    selectedAgent === "Ask"
-      ? ({ chatMode: "ask" } as const)
-      : undefined;
+  const streamOptions = { askMode: selectedAgent === "Ask" } as const;
 
   const handleSend = async () => {
     if (isReadOnly) return;
