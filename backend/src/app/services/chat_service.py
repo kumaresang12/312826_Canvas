@@ -640,6 +640,7 @@ async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
                     logger.warning("[_emit_event_with_mcp_ui] failed to parse tool_output JSON for tool=%s, skipping MCP UI", _tr_tool_name)
                     _tr_tool_result = {}
                 _tr_emit, _tr_ui = await transform_standalone_tool_result_to_mcp_ui(_tr_tool_name, _tr_tool_result)
+                logger.info("[_emit_event_with_mcp_ui] transform result for tool=%s: emit=%s, ui_is_none=%s", _tr_tool_name, _tr_emit, _tr_ui is None)
                 if _tr_emit and _tr_ui:
                     try:
                         _tr_obj = json.loads(_tr_ui)

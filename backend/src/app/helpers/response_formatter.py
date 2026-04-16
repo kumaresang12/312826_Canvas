@@ -1103,11 +1103,11 @@ def _get_metric(entity: dict) -> str:
 def _transform_propositions_to_value_drivers_flow(tool_result: dict) -> str | None:
     """Deterministically build a valueDriversFlow MCP UI JSON string from a propositions tool_result.
 
-    Strategy -- pivot on VL entities:
-      For every VL in the flat propositionDetails list:
-        - Parent VD  = first entry in VL.threadConnection.previous[] where type == "VD"
-        - Processes  = all entries in VL.threadConnection.next[]  where type == "CA"
-          (names and ids come directly from the reference objects -- no secondary lookup needed)
+    Real data structure (confirmed from IH events):
+      propositionDetails contains entityType="VD", "VL", and "CA" entries at top level.
+      VD.threadConnection.next[] → VL refs (type=="VL")
+      VL.threadConnection.next[] → CA refs (type=="CA") — these are the Processes column.
+      VL.threadConnection.previous[] → VD ref (type=="VD") — parent back-ref.
 
     propositionDetails may live at tool_result.propositionDetails  OR
     tool_result.workflow.propositionDetails.  Both locations are checked.
@@ -1116,68 +1116,77 @@ def _transform_propositions_to_value_drivers_flow(tool_result: dict) -> str | No
     """
     # Locate propositionDetails -- top-level or under "workflow" wrapper
     workflow = tool_result.get("workflow")
+    logger.info(
+        "[propositions_transform] tool_result top-level keys=%s, has_workflow=%s",
+        list(tool_result.keys()),
+        isinstance(workflow, dict),
+    )
+    if isinstance(workflow, dict):
+        logger.info("[propositions_transform] workflow keys=%s", list(workflow.keys()))
     details = (
         tool_result.get("propositionDetails")
         or (workflow.get("propositionDetails") if isinstance(workflow, dict) else None)
     )
     if not isinstance(details, list) or not details:
+        logger.warning(
+            "[propositions_transform] propositionDetails not found or empty (tool_result keys=%s, workflow keys=%s)",
+            list(tool_result.keys()),
+            list(workflow.keys()) if isinstance(workflow, dict) else None,
+        )
         return None
 
-    # Separate entity types
+    logger.info("[propositions_transform] propositionDetails found: %d items", len(details))
+
+    # propositionDetails contains top-level VD, VL, and CA entries.
+    # Hierarchy: VD.threadConnection.next → VL refs
+    #            VL.threadConnection.next → CA refs (Capability Areas = Processes)
     vds = [e for e in details if e.get("entityType") == "VD"]
     vls = [e for e in details if e.get("entityType") == "VL"]
+    logger.info("[propositions_transform] VD count=%d VL count=%d", len(vds), len(vls))
 
     if not vds:
+        logger.warning("[propositions_transform] no VD entities found, skipping")
         return None
+
+    # Build lookup: VL entityId → list of CA process dicts
+    vl_ca_map: dict = {}
+    for vl_entry in vls:
+        vl_id = vl_entry.get("entityId", "")
+        tc = vl_entry.get("threadConnection") or {}
+        ca_refs = tc.get("next") or []
+        if isinstance(ca_refs, dict):
+            ca_refs = [ca_refs]
+        processes = [
+            {"id": ca.get("id", ""), "name": ca.get("name") or ""}
+            for ca in ca_refs
+            if ca.get("type") == "CA"
+        ]
+        vl_ca_map[vl_id] = processes
+    logger.info("[propositions_transform] VL entries with CA processes: %d", sum(1 for p in vl_ca_map.values() if p))
 
     # Sort VDs: isSelected=True first, then llmRanking ascending (None -> 999)
     vds.sort(key=lambda x: (not bool(x.get("isSelected")), x.get("llmRanking") or 999))
 
-    first_vd_id: str | None = vds[0].get("entityId")
-    vd_id_to_vls: dict[str, list] = {
-        vd["entityId"]: [] for vd in vds if vd.get("entityId")
-    }
-
-    # Assign each VL to its parent VD using VL.threadConnection.previous
-    for vl in vls:
-        tc = vl.get("threadConnection") or {}
-        previous = tc.get("previous") or []
-        if isinstance(previous, dict):
-            previous = [previous]  # handle singular-object edge case
-
-        parent_vd_id: str | None = None
-        for ref in previous:
-            if ref.get("type") == "VD" and ref.get("id") in vd_id_to_vls:
-                parent_vd_id = ref["id"]
-                break
-
-        # Fallback: assign to the first VD if no matching parent found
-        if parent_vd_id is None:
-            parent_vd_id = first_vd_id
-
-        if parent_vd_id and parent_vd_id in vd_id_to_vls:
-            vd_id_to_vls[parent_vd_id].append(vl)
-
-    # Build the output tree
+    # Build the output tree: VLs come from VD.threadConnection.next where type == "VL"
     value_drivers = []
     for vd in vds:
         vd_id = vd.get("entityId", "")
+        tc = vd.get("threadConnection") or {}
+        next_refs = tc.get("next") or []
+        if isinstance(next_refs, dict):
+            next_refs = [next_refs]
 
-        vl_list = []
-        for vl in vd_id_to_vls.get(vd_id, []):
-            # Processes: every CA-type ref in VL.threadConnection.next
-            vl_tc = vl.get("threadConnection") or {}
-            processes = [
-                {"id": ref.get("id", ""), "name": ref.get("name") or ""}
-                for ref in (vl_tc.get("next") or [])
-                if ref.get("type") == "CA"
-            ]
-            vl_list.append({
-                "id": vl.get("entityId", ""),
-                "name": vl.get("displayName") or vl.get("entityName") or "",
-                "kpi": _get_metric(vl),
-                "processes": processes,
-            })
+        vl_list = [
+            {
+                "id": ref.get("id", ""),
+                "name": ref.get("name") or "",
+                "kpi": "",
+                "processes": vl_ca_map.get(ref.get("id", ""), []),
+            }
+            for ref in next_refs
+            if ref.get("type") == "VL"
+        ]
+        logger.info("[propositions_transform] VD=%s vl_count=%d", vd_id[:8] if vd_id else "?", len(vl_list))
 
         value_drivers.append({
             "id": vd_id,
