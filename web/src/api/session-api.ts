@@ -779,11 +779,13 @@ export function useUpdateWorklistTask() {
 
 export interface CreateWorklistTaskAssignee {
   user_id: string;
-  role: string;
+  task_type: string;
   status: string;
+  due_date?: string;
   message: string;
-  completed: string;
-  completed_at: string;
+  completed: boolean;
+  completed_at: string | null;
+  task_id?: string;
 }
 
 export interface CreateWorklistTaskPhase {
@@ -800,7 +802,7 @@ export interface CreateWorklistTaskRequest {
   step_id: string;
   chat_id: string;
   step_name: string;
-  task_type: string;
+  task_type?: string;
   due_date: string;
   assignees: CreateWorklistTaskAssignee[];
 }

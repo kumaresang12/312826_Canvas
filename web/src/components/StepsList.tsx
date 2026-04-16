@@ -37,7 +37,8 @@ import StepOverview, {
   type Step as StepOverviewType,
 } from "./StepOverview";
 import StepTabs, { type StepTabId } from "./StepTabs";
-import AssignMembers from "./AssignMembers";
+import AssignMembers from "./step-configuration/assign-members/AssignMembers";
+import StepActivityLog from "./step-configuration/step-activity-log/StepActivityLog";
 
 interface StepsListProps {
   selectedStepId?: string | null;
@@ -99,7 +100,8 @@ const StepsList: FC<StepsListProps> = ({
       tab === "assign-members" ||
       tab === "overview" ||
       tab === "agent" ||
-      tab === "history"
+      tab === "history" ||
+      tab === "step-activity-log"
     ) {
       setActiveTab(tab);
     }
@@ -294,6 +296,8 @@ const StepsList: FC<StepsListProps> = ({
             }
           />
         );
+       case "step-activity-log":
+        return <StepActivityLog />;
       case "history":
         return <StepExecutionHistory />;
       default:
@@ -584,6 +588,7 @@ const StepsList: FC<StepsListProps> = ({
               onTabChange={setActiveTab}
               orientation="vertical"
               allowAgent={overviewFormData.execution_mode === 'agent'}
+              allowStepActivityLog
             />
         </aside>
 

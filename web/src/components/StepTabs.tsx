@@ -2,7 +2,7 @@ import type { FC } from 'react';
 
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
 
-export type StepTabId = 'overview' | 'agent' | 'history' | 'assign-members';
+export type StepTabId = 'overview' | 'agent' | 'history' | 'assign-members' | 'step-activity-log';
 
 interface StepTabsProps {
   activeTab: StepTabId;
@@ -10,6 +10,7 @@ interface StepTabsProps {
   onClose?: () => void;
   orientation?: 'horizontal' | 'vertical';
   allowAgent?: boolean;
+  allowStepActivityLog?: boolean;
 }
 
 const StepTabs: FC<StepTabsProps> = ({
@@ -18,13 +19,27 @@ const StepTabs: FC<StepTabsProps> = ({
   onClose: _onClose,
   orientation = 'horizontal',
   allowAgent = true,
+  allowStepActivityLog = false,
 }) => {
-  const tabs: { id: StepTabId; label: string }[] = [
+  const allTabs: Array<{ id: StepTabId; label: string }> = [
     { id: 'overview', label: 'Overview' },
     { id: 'agent', label: 'Agent' },
     { id: 'assign-members', label: 'Team Members' },
+    { id: 'step-activity-log', label: 'Step Activity Log' },
     { id: 'history', label: 'History' },
-  ].filter((t) => (t.id === 'agent' && allowAgent === false ? false : true));
+  ];
+
+  const tabs = allTabs.filter((tab) => {
+    if (tab.id === 'agent' && allowAgent === false) {
+      return false;
+    }
+
+    if (tab.id === 'step-activity-log' && allowStepActivityLog === false) {
+      return false;
+    }
+
+    return true;
+  });
 
   if (orientation === 'vertical') {
     return (

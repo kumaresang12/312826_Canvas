@@ -677,7 +677,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             kind: 'renamed',
           });
         }
-
+        useCanvasSessionStore.getState().setProjectTeamMembers(
+          editProjectId,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name: `${member.first_name} ${member.last_name}`.trim() || member.email || member.id,
+            email: member.email || undefined,
+          }))
+        );
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
         window.dispatchEvent(
