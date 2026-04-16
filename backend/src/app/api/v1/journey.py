@@ -370,6 +370,44 @@ async def api_create_journey(
             detail="Failed to create journey",
         ) from e
 
+@router.get("/template", response_model=list[dict])
+async def api_get_journey_template(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Get all journey templates."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        templates = get_journey_template_for_user()
+
+        return templates
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error fetching journey template: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error fetching journey template: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get journey template",
+        ) from e
 
 @router.get("/{journey_id}", response_model=dict)
 async def api_get_journey(
@@ -818,46 +856,7 @@ async def api_save_journey_template(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save journey template",
-        ) from e
-
-@router.get("/template", response_model=list[dict])
-async def api_get_journey_template(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Get all journey templates."""
-    try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        templates = get_journey_template_for_user()
-
-        return templates
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
-
-    except DatabaseError as e:
-        logger.error("Database error fetching journey template: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
-
-    except Exception as e:
-        logger.error("Unexpected error fetching journey template: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get journey template",
-        ) from e        
+        ) from e       
 
 @router.post("/draft")
 async def api_draft_for_journey_template(
