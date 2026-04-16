@@ -13,6 +13,9 @@ class KeyDetailSchema(BaseModel):
     label: str
     value: str
 
+    class Config:
+        from_attributes = True
+
 
 class AttachmentSchema(BaseModel):
     """File attachment for notification."""

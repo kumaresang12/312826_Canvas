@@ -143,7 +143,7 @@ Phase-1 supported event types (from architecture spec):
 
 ## Demo Scenario
 
-1. **Publish a notification** using [../lib/](../lib/) or backend script:
+1. **Publish a notification** using [../library/](../library/) or backend script:
    ```bash
    python backend/scripts/trigger_notification.py
    ```
@@ -260,7 +260,7 @@ Phase-1 supported event types (from architecture spec):
 
 - [Notification Service Architecture](../docs/specs/Unified-Notification-Service-Architecture.md)
 - [Demo Runbook](../DEMO_NOTIFICATION_SERVICE.md)
-- [Notification Library](../lib/)
+- [Notification Library](../library/)
 - [Backend Demo Script](../backend/scripts/trigger_notification.py)
 
 ## License

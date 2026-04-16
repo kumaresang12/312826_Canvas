@@ -34,7 +34,7 @@ Expected response:
 cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ../notification/lib
+pip install -e ../notification/library
 python3 scripts/trigger_notification.py
 ```
 
@@ -65,7 +65,7 @@ cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/service
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .[dev]
-pip install -e ../lib
+pip install -e ../library
 
 export NOTIF_PORT="8001"
 export NOTIF_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5433/notifications"
@@ -92,7 +92,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8001
 ### Terminal 3: Publisher (Library)
 
 ```bash
-cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/lib
+cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/library
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .
@@ -164,7 +164,7 @@ cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/service
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .[dev]
-pip install -e ../lib
+pip install -e ../library
 ```
 
 Set env vars for local demo:
@@ -215,7 +215,7 @@ Quick checks:
 Open another terminal:
 
 ```bash
-cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/lib
+cd /mnt/c/Users/ajith.b.rajendran/project/312826_Canvas/notification/library
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .
@@ -296,7 +296,7 @@ Then publish another notification and show the pushed event.
 - Ensure `pip install -e .[dev]` completed in the active venv
 
 2. Kafka consumer disabled warning:
-- Ensure `pip install -e ../lib` was run in service venv
+- Ensure `pip install -e ../library` was run in service venv
 
 3. Postgres connection error:
 - Ensure docker postgres is running on host `5433`

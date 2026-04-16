@@ -112,6 +112,7 @@ class NotificationService:
         page_size: int = 20,
         sort: str = "newest",
         priority: Optional[list[str]] = None,
+        notification_type: Optional[list[str]] = None,
         org_id: Optional[list[str]] = None,
         status: Optional[list[str]] = None,
         search: Optional[str] = None,
@@ -130,6 +131,9 @@ class NotificationService:
 
         if priority:
             filters.append(Notification.priority.in_(priority))
+
+        if notification_type:
+            filters.append(Notification.type.in_(notification_type))
 
         if org_id:
             filters.append(Notification.org_id.in_(org_id))
