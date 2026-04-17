@@ -130,15 +130,6 @@ const buyerPersonas: BuyerPersonaFilter[] = [
   "Business Leader",
 ];
 
-const sellerRoles: SellerRoleFilter[] = [
-  "CAL",
-  "Sales",
-  "Solution Architect",
-  "Consulting",
-  "Technology",
-  "Operations",
-];
-
 // Prompt templates based on buyer persona and seller role
 const promptTemplates: Record<
   BuyerPersonaFilter,
