@@ -236,13 +236,10 @@ def _initialize_em_project(
     except HTTPException as e:
         logger.error("Failed to exchange token for EM audience: %s", e.detail)
         detail = e.detail if isinstance(e.detail, (dict, list, str)) else str(e.detail)
-        raise ValidationError(
-            str(detail),
-            details=detail if isinstance(detail, (dict, list)) else None,
-        ) from e
+        raise ValidationError("Failed to create project")
     except Exception as e:
-        logger.error(f"Failed to exchange token for EM audience: {e}")
-        raise ValidationError(f"Failed to obtain EM authorization: {str(e)}")
+        logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
+        raise ValidationError("Failed to create project")
     
     # Get EM configuration from environment
     em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
@@ -343,10 +340,16 @@ def create_project(
         ValidationError: For invalid data or EM API failures
     """
     try:
+        normalized_project_name = (request.project_name or "").strip()
+        if not normalized_project_name:
+            raise ValidationError("project_name is required")
+        if is_duplicate_project_name(tenant_id, normalized_project_name):
+            raise ValidationError("A project with the same name already exists.")
+
         # Initialize the project in EM before persisting local project data.
         em_response = _initialize_em_project(
             access_token=access_token,
-            project_name=request.project_name,
+            project_name=normalized_project_name,
             project_description=request.project_description,
             x_api_key=x_api_key,
         )
@@ -380,7 +383,7 @@ def create_project(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 created_by=created_by_user_id,
-                project_name=request.project_name,
+                project_name=normalized_project_name,
                 project_type=request.project_type,
                 description=request.project_description,
                 client=request.client,
@@ -448,7 +451,7 @@ def create_project(
         raise
     except Exception as e:
         logger.error("Error creating project: %s", e, exc_info=True)
-        raise ValidationError(f"Failed to create project: {str(e)}")
+        raise ValidationError("Unable to create project due to an internal error")
 
 
 def update_project(
@@ -488,7 +491,16 @@ def update_project(
             _validate_project_dates(resolved_start_date, resolved_end_date)
 
             if "project_name" in provided:
-                project.project_name = request.project_name
+                normalized_project_name = (request.project_name or "").strip()
+                if not normalized_project_name:
+                    raise ValidationError("project_name cannot be empty")
+                if is_duplicate_project_name(
+                    tenant_id,
+                    normalized_project_name,
+                    exclude_project_id=project_id,
+                ):
+                    raise ValidationError("A project with the same name already exists.")
+                project.project_name = normalized_project_name
             if "project_type" in provided:
                 project.project_type = request.project_type
             if "project_description" in provided:
@@ -540,7 +552,7 @@ def update_project(
         raise
     except Exception as e:
         logger.error("Error updating project: %s", e, exc_info=True)
-        raise ValidationError(f"Failed to update project: {str(e)}")
+        raise ValidationError("Unable to update project due to an internal error")
 
 
 def get_project_entity(
@@ -576,7 +588,7 @@ def get_project_entity(
         raise
     except Exception as e:
         logger.error("Error fetching project entity %s: %s", project_id, e, exc_info=True)
-        raise ValidationError(f"Failed to fetch project entity: {str(e)}")
+        raise ValidationError("Unable to fetch project details due to an internal error")
 
 def is_duplicate_project_name(
     tenant_id: str,

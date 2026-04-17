@@ -922,7 +922,7 @@ async def create_project_handler(
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+            detail="Invalid project create request.",
         ) from e
     except HTTPException:
         raise
@@ -1244,17 +1244,17 @@ async def edit_project_handler(
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=e.message if hasattr(e, "message") else str(e),
+            detail="Project not found.",
         ) from e
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message if hasattr(e, "message") else str(e),
+            detail="Access to project denied.",
         ) from e
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+            detail="Invalid project update request.",
         ) from e
     except HTTPException:
         raise
