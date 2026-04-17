@@ -944,7 +944,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
       try {
         await postHitlResponse({
-        
+          workflow_id: workflow_id as string | undefined,
+          request_id: request_id as string | undefined,
+          step_id: step_id as string | undefined,
+          tool_name: tool_name as string | undefined,
+          scenario: scenario as string,
           decision,
           ...customParams,
         });
