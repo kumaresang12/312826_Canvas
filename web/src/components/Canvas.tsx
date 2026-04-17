@@ -91,6 +91,10 @@ const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 50;
 const BOTTOM_PANEL_HEIGHT_MIN_VH = 20;
 const BOTTOM_PANEL_HEIGHT_MAX_VH = 75;
 
+const PROJECT_PANEL_HEIGHT_DEFAULT_PX = 426;
+const PROJECT_PANEL_HEIGHT_MIN_PX = 426;
+const PROJECT_PANEL_HEIGHT_MAX_PERCENT = 60;
+
 const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
 /** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
@@ -192,6 +196,7 @@ const Canvas: React.FC<CanvasProps> = ({
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
+  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
   const [selectedHierarchicalStep, setSelectedHierarchicalStep] = useState<StrategyFlowPanelStep | null>(null);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
@@ -212,6 +217,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const dragStartRef = useRef<
     | { panel: 'content'; y: number; heightVh: number }
     | { panel: 'step'; y: number; heightVh: number }
+    | { panel: 'project'; y: number; heightPx: number }
     | null
   >(null);
   const docTabsRef = useRef(docTabs);
@@ -297,23 +303,46 @@ const Canvas: React.FC<CanvasProps> = ({
     [bottomPanelHeightVh]
   );
 
+  const handleProjectPanelDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { panel: 'project', y: e.clientY, heightPx: projectPanelHeightPx };
+    },
+    [projectPanelHeightPx]
+  );
+
   const handlePanelPointerMove = useCallback((e: PointerEvent) => {
     const start = dragStartRef.current;
     if (start === null) return;
     const deltaY = start.y - e.clientY;
-    const deltaVh = (deltaY / window.innerHeight) * 100;
-    if (start.panel === 'content') {
-      const next = Math.min(
-        CONTENT_PANEL_HEIGHT_MAX_VH,
-        Math.max(CONTENT_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+    
+    if (start.panel === 'project') {
+      const deltaPx = deltaY;
+      const newHeightPx = start.heightPx + deltaPx;
+      const canvasElement = document.querySelector('.app-canvas__flow-and-detail');
+      const maxHeightPx = canvasElement 
+        ? canvasElement.clientHeight * (PROJECT_PANEL_HEIGHT_MAX_PERCENT / 100)
+        : window.innerHeight * 0.6;
+      const clampedHeight = Math.max(
+        PROJECT_PANEL_HEIGHT_MIN_PX,
+        Math.min(newHeightPx, maxHeightPx)
       );
-      setContentPanelHeightVh(next);
+      setProjectPanelHeightPx(clampedHeight);
     } else {
-      const next = Math.min(
-        BOTTOM_PANEL_HEIGHT_MAX_VH,
-        Math.max(BOTTOM_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
-      );
-      setBottomPanelHeightVh(next);
+      const deltaVh = (deltaY / window.innerHeight) * 100;
+      if (start.panel === 'content') {
+        const next = Math.min(
+          CONTENT_PANEL_HEIGHT_MAX_VH,
+          Math.max(CONTENT_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+        );
+        setContentPanelHeightVh(next);
+      } else {
+        const next = Math.min(
+          BOTTOM_PANEL_HEIGHT_MAX_VH,
+          Math.max(BOTTOM_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+        );
+        setBottomPanelHeightVh(next);
+      }
     }
   }, []);
 
@@ -1459,6 +1488,14 @@ const Canvas: React.FC<CanvasProps> = ({
                               step: panelStep,
                             });
                           }}
+                          onFileExplorerClick={() => {
+                            console.log('[Canvas] File Explorer clicked');
+                            openProjectConfigurationForActiveChat('view');
+                          }}
+                          onFileExplorerClick={() => {
+                            console.log('[Canvas] File Explorer clicked');
+                            openProjectConfigurationForActiveChat('view');
+                          }}
                         />
                       ) : null}
                       {/* Project Configuration Panel */}
@@ -1506,87 +1543,111 @@ const Canvas: React.FC<CanvasProps> = ({
                           })()}
                         </div>
                       )}
-                      {(journeyDocument !== null || hierarchicalDocument !== null) && (
-                        <>
-                          {/* Preview mode: only content panel (no step configuration) */}
-                          {contentPanelOnly && (
-                            <div
-                              className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                              style={{
-                                height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
-                                minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
-                                maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
-                              }}
-                            >
-                              <div
-                                role="separator"
-                                aria-label="Resize content panel"
-                                tabIndex={0}
-                                onPointerDown={handleContentPanelDrag}
-                                className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
-                              />
-                              <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
-                                <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                                  <div className="flex items-center gap-spacing-8">
-                                    <MdDescription
-                                      className="w-size-20 h-size-20 shrink-0 text-[var(--color-text-secondary)]"
-                                      aria-hidden
-                                    />
-                                    <Typography
-                                      variant="body-md"
-                                      as="h3"
-                                      className="text-base font-bold text-[var(--color-text-primary)]"
-                                    >
-                                      Content
-                                    </Typography>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setPreviewPanelForActiveChat(false)}
-                                    aria-label="Close content panel"
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
-                                  >
-                                    <MdClose className="w-5 h-5" aria-hidden />
-                                  </button>
-                                </div>
-                                <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
-                                  <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
-                                    <PreviewMarkdown chatSessionId={activeChatSessionId} />
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {/* Journey mode: only step configuration panel when a step is selected */}
-                          {!contentPanelOnly &&
-                            (activeStepIdForCurrentChat || contentProps?.stepId) && (
-                              <div
-                                className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                                style={{
-                                  height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
-                                  minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
-                                  maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
-                                }}
-                              >
-                                <div
-                                  role="separator"
-                                  aria-label="Resize step configuration panel"
-                                  tabIndex={0}
-                                  onPointerDown={handleBottomPanelDrag}
-                                  className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                                />
-                                <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                                  <StepsList
-                                    selectedStepId={activeStepIdForCurrentChat || contentProps?.stepId}
-                                    chatSessionId={activeChatSessionId}
-                                    stepFallback={contentProps?.step ?? null}
-                                  />
-                                </div>
-                              </div>
-                            )}
-                        </>
-                      )}
                     </div>
+                    
+                    {/* Project Configuration Panel - positioned relative to app-canvas__flow-and-detail */}
+                    {showProjectConfiguration && (
+                      <div 
+                        className="absolute left-0 right-0 bottom-0 z-50 bg-white border-t border-[var(--color-border-default)] flex flex-col shadow-lg" 
+                        style={{ 
+                          maxHeight: `${PROJECT_PANEL_HEIGHT_MAX_PERCENT}%`
+                        }}
+                      >
+                        <div
+                          role="separator"
+                          aria-label="Resize project configuration panel"
+                          tabIndex={0}
+                          onPointerDown={handleProjectPanelDrag}
+                          className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                        />
+                        <div className="flex flex-col flex-1 min-h-0 pt-3 overflow-auto">
+                        {(() => {
+                          const requestedProjectIdFromLocation =
+                            locationState?.projectId ?? locationState?.project_id;
+                          const isForcedCreateFromNavigation =
+                            locationState?.openProjectConfiguration === true &&
+                            (locationState?.projectConfigMode ?? 'save') === 'save' &&
+                            !requestedProjectIdFromLocation;
+                          const resolvedProjectId = isForcedCreateFromNavigation
+                            ? undefined
+                            : (effectiveProjectId ?? requestedProjectIdFromLocation ?? undefined);
+                          const shouldShowDetailsPanel =
+                            projectConfigurationMode === 'view' && Boolean(resolvedProjectId);
+
+                          if (!shouldShowDetailsPanel) {
+                            return (
+                              <ProjectConfigurationTabs
+                                chatSessionId={activeChatSessionId}
+                                onSave={handleProjectSave}
+                                onClose={handleProjectClose}
+                                existingProjectId={resolvedProjectId}
+                                onProjectSaveLoadingChange={(loading, mode) => {
+                                  if (loading && mode) {
+                                    setCanvasProjectSaveOverlay({ mode });
+                                  } else if (!loading) {
+                                    setCanvasProjectSaveOverlay(null);
+                                  }
+                                }}
+                              />
+                            );
+                          }
+
+                          return (
+                            <ProjectDetailsPanel
+                              projectId={resolvedProjectId}
+                              onClose={handleProjectClose}
+                              isReadOnly={isReadOnly}
+                              onEdit={() => openProjectConfigurationForActiveChat('save')}
+                            />
+                          );
+                        })()}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Step Configuration Panel - positioned relative to app-canvas__flow-and-detail */}
+                    {(() => {
+                      const shouldShow = !contentPanelOnly && selectedHierarchicalStep;
+                      console.log('[Canvas Render] Bottom panel check:', {
+                        contentPanelOnly,
+                        activeChatSessionId,
+                        activeStepIdForCurrentChat,
+                        selectedHierarchicalStep: selectedHierarchicalStep?.id,
+                        shouldShow
+                      });
+                      return shouldShow;
+                    })() && (
+                        <div
+                          className="absolute left-0 right-0 bottom-0 z-50 bg-white border-t border-[var(--color-border-default)] flex flex-col shadow-lg"
+                          style={{
+                            height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                            minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                            maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                          }}
+                        >
+                          <div
+                            role="separator"
+                            aria-label="Resize step configuration panel"
+                            tabIndex={0}
+                            onPointerDown={handleBottomPanelDrag}
+                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                          />
+                          <div className="flex flex-col flex-1 min-h-0 pt-3 overflow-auto">
+                            <StepConfigPanel
+                              stepId={selectedHierarchicalStep?.id}
+                              step={selectedHierarchicalStep as any}
+                              onClose={() => {
+                                if (activeChatSessionId) {
+                                  setStepConfig(activeChatSessionId, undefined);
+                                }
+                                setSelectedHierarchicalStep(null);
+                                setContentProps(undefined);
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    
                     {(isLoading || canvasProjectSaveOverlay) && (
                       <div
                         className="app-canvas__content-loading-overlay"

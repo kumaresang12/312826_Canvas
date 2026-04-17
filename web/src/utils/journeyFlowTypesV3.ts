@@ -113,7 +113,7 @@ export interface StrategyFlowSubStep {
 // Step Types (Level 3)
 // =============================================================================
 
-export type StepType = 'independent' | 'dependent' | 'parallel' | 'sub-journey' | 'container';
+export type StepType = 'independent' | 'dependent' | 'parallel' | 'sub-journey' | 'container' | 'task' | 'checkpoint' | 'decision' | 'action';
 
 /**
  * Step definition - contains sub-steps
@@ -419,10 +419,10 @@ export interface StrategyFlowMetadata {
  */
 export interface StrategyFlowDocumentV3 {
   /** Schema identifier */
-  $schema?: 'workflow-definition-v3';
+  $schema?: 'workflow-definition-v3' | 'workflow-definition-v2.5';
   
   /** Schema version */
-  version?: '3';
+  version?: '3' | '2.5';
   
   /** Workflow metadata */
   workflow: StrategyFlowWorkflow;
