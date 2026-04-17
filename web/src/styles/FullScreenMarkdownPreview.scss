@@ -410,6 +410,21 @@
   background: var(--color-bg-muted);
 }
 
+.fmp-content-banner__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fmp-content-banner__line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .fmp-content-banner__text {
   margin: 0;
   font-size: 13px;

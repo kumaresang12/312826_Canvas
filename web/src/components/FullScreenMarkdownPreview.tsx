@@ -43,6 +43,10 @@ interface PublishedCodeLaunchRequest {
   stepTitle: string;
 }
 
+interface AppUrlLaunchRequest {
+  appUrl: string;
+}
+
 const POLLINATIONS_MAX_RETRIES = 3;
 // Wait up to 80s per fetch attempt for Pollinations image generation.
 const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
@@ -101,10 +105,6 @@ function buildPublishedCodeLaunchRequest(
   const gitlabEnabled = Boolean(data?.gitlab_enabled ?? raw?.gitlab_enabled);
   const gitlabProjectId = data?.gitlab_project_id ?? raw?.gitlab_project_id;
   const gitlabBranch = data?.gitlab_branch ?? raw?.gitlab_branch;
-  const appUrl =
-    typeof data?.gitlab_project_url === 'string' && data.gitlab_project_url.trim().length > 0
-      ? data.gitlab_project_url.trim()
-      : '';
   const journeyId =
     typeof response.journey_id === 'string' && response.journey_id.trim().length > 0
       ? response.journey_id.trim()
@@ -121,10 +121,27 @@ function buildPublishedCodeLaunchRequest(
       typeof gitlabBranch === 'string' && gitlabBranch.trim().length > 0
         ? gitlabBranch.trim()
         : undefined,
-    appUrl: appUrl || undefined,
     phaseTitle: phaseTitle.trim() || 'Phase',
     stepTitle: stepTitle.trim() || 'Step',
   };
+}
+
+function normalizeVisualizationType(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/_/g, '-') : '';
+}
+
+function buildAppUrlLaunchRequest(
+  response: VisualizationApiResponse | null | undefined
+): AppUrlLaunchRequest | null {
+  if (!response || normalizeVisualizationType(response.visualization_type) !== 'app-url') return null;
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const healthCheck = String(data?.health_check ?? '').trim().toLowerCase();
+  const appUrl = typeof data?.app_url === 'string' ? data.app_url.trim() : '';
+
+  if (healthCheck !== 'passed' || appUrl.length === 0) return null;
+
+  return { appUrl };
 }
 
 function extractImageUrlFromJsonBlob(blob: unknown): string {
@@ -848,7 +865,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     [apiMarkdown, selectedPhase?.title, selectedStep?.title]
   );
 
+  const appUrlLaunchRequest = useMemo(() => buildAppUrlLaunchRequest(apiMarkdown), [apiMarkdown]);
+
   const isSourceCodeVisualization = apiMarkdown?.visualization_type === 'source-code';
+  const isAppUrlVisualization = normalizeVisualizationType(apiMarkdown?.visualization_type) === 'app-url';
 
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
@@ -871,7 +891,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepUuidByStepKey,
   ]);
 
-  const shouldShowSourceCodeBanner = Boolean(sourceCodeLaunchRequest?.appUrl);
+  const shouldShowSourceCodeBanner = Boolean(sourceCodeLaunchRequest);
+  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest);
 
   const workflowTitle = 'Preview';
 
@@ -1096,20 +1117,44 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         >
           {shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
             <div className="fmp-content-banner">
-              <p className="fmp-content-banner__text">
-                Your application has been successfully deployed.
-              </p>
-              <p className="fmp-content-banner__text">
-                You can access your generated application here:{' '}
-                <a
-                  href={sourceCodeLaunchRequest.appUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="fmp-content-banner__link"
-                >
-                  {sourceCodeLaunchRequest.appUrl}
-                </a>
-              </p>
+              <div className="fmp-content-banner__body">
+                <p className="fmp-content-banner__text">
+                  Your code has been successfully generated and is ready for review.
+                </p>
+                <div className="fmp-content-banner__line">
+                  <span className="fmp-content-banner__text">
+                    You can explore it in the code editor view.
+                  </span>
+                  {onOpenPublishedCode ? (
+                    <button
+                      type="button"
+                      className="fmp-content-banner__button"
+                      onClick={() => onOpenPublishedCode(sourceCodeLaunchRequest)}
+                    >
+                      Go to editor
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : shouldShowAppUrlBanner && appUrlLaunchRequest ? (
+            <div className="fmp-content-banner">
+              <div className="fmp-content-banner__body">
+                <p className="fmp-content-banner__text">
+                  Your application has been successfully deployed.
+                </p>
+                <p className="fmp-content-banner__text">
+                  You can access your generated application here:{' '}
+                  <a
+                    href={appUrlLaunchRequest.appUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="fmp-content-banner__link"
+                  >
+                    {appUrlLaunchRequest.appUrl}
+                  </a>
+                </p>
+              </div>
             </div>
           ) : null}
 
@@ -1143,7 +1188,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 </span>
               </div>
             </div>
-          ) : isSourceCodeVisualization ? (
+          ) : isSourceCodeVisualization || isAppUrlVisualization ? (
             <></>
           ) : (
             <>

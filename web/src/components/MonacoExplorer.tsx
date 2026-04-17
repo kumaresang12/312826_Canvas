@@ -15,6 +15,7 @@ import {
   collectTopLevelDirectoryPaths,
   type LocalFolderTreeNode,
 } from '../utils/localFolderTree';
+import { normalizePublishedCodePath } from '../utils/publishedCodeExplorer';
 import {
   fetchPublishedCodeFileContent,
   fetchPublishedCodeTree,
@@ -562,17 +563,23 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       }
       const file =
         explorerSource === 'published' ? undefined : node.handle ? await node.handle.getFile() : node.file!;
+      const publishedFilePath = normalizePublishedCodePath(
+        node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path)
+      ).replace(/^\/+/, '');
       const publishedFile = explorerSource === 'published'
         ? await fetchPublishedCodeFileContent(
             publishedSource === 'gitlab'
               ? {
                   source: 'gitlab',
-                  filePath: node.publishedPath ?? node.path,
+                  filePath: publishedFilePath,
                   repoId: publishedRepoId,
+                  ref: publishedRef,
                 }
               : {
                   source: 'minio',
-                  filePath: node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path),
+                  filePath: normalizePublishedCodePath(
+                    node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path)
+                  ),
                 }
           )
         : null;

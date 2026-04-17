@@ -3395,13 +3395,28 @@ function selectVisualizationFromResponse(
   data: VisualizationApiResponse | VisualizationListApiResponse,
   preferredType: string,
 ): VisualizationApiResponse {
+  const normalizedPreferredType = preferredType.trim().toLowerCase().replace(/_/g, '-');
   if ("visualizations" in data && Array.isArray(data.visualizations)) {
     const preferred = data.visualizations.find(
-      (item) => item?.visualization_type === preferredType,
+      (item) =>
+        item?.visualization_type?.trim().toLowerCase().replace(/_/g, '-') === normalizedPreferredType,
     );
 
     if (preferred) {
       return preferred;
+    }
+
+    if (normalizedPreferredType === 'source-code') {
+      const fallback = data.visualizations.find(
+        (item) => {
+          const type = item?.visualization_type?.trim().toLowerCase().replace(/_/g, '-');
+          return type === 'app-url' || type === 'markdown' || type === 'html';
+        },
+      );
+
+      if (fallback) {
+        return fallback;
+      }
     }
 
     throw new Error(`No ${preferredType} visualization found in response`);
@@ -3413,7 +3428,7 @@ function selectVisualizationFromResponse(
 export function useGetVisualizationByStepId(preferredType: string = "html") {
   const { user } = useAuth();
 
-  return async (stepId: string): Promise<VisualizationApiResponse> => {
+  return useCallback(async (stepId: string): Promise<VisualizationApiResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error("User not authenticated");
@@ -3446,7 +3461,7 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
       | VisualizationListApiResponse;
 
     return selectVisualizationFromResponse(data, preferredType);
-  };
+  }, [preferredType, user]);
 }
 
 /**
@@ -3466,7 +3481,7 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
 export function useGetMarkdownVisualizationByStepId() {
   const { user } = useAuth();
 
-  return async (stepId: string): Promise<VisualizationApiResponse> => {
+  return useCallback(async (stepId: string): Promise<VisualizationApiResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error("User not authenticated");
@@ -3514,7 +3529,7 @@ export function useGetMarkdownVisualizationByStepId() {
 
     // Fallback for legacy single-object response (backward compatibility)
     return data as VisualizationApiResponse;
-  };
+  }, [user]);
 }
 
 // ============================================================================
