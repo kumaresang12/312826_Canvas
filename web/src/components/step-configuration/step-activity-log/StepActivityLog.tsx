@@ -151,10 +151,10 @@ const ActivityLogTypeBadge: FC<{ label: string }> = ({ label }) => (
 
 const ActivityLogNavigationIcon: FC = () => (
   <span
-    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#D9A62E_0%,#4FB8BE_100%)] text-white shadow-[0_8px_20px_rgba(79,184,190,0.18)]"
+    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#D9A62E_0%,#4FB8BE_100%)] text-white shadow-[0_8px_20px_rgba(79,184,190,0.18)]"
     aria-hidden="true"
   >
-    <LuArrowRight className="h-5 w-5 stroke-[2.75]" />
+    <LuArrowRight className="h-4 w-4 stroke-[2.75]" />
   </span>
 );
 
@@ -197,7 +197,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
           </div>
         </div>
       </div>
-      <div className="pt-0.5">
+      <div className="m-auto pt-0.5">
         <ActivityLogNavigationIcon />
       </div>
     </div>
