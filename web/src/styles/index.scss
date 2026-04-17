@@ -440,9 +440,9 @@ body.login-no-scroll::-webkit-scrollbar {
 .login-sso-card__inner {
   border-radius: 17px;
   padding: 56px 48px;
-  background: color-mix(in srgb, var(--color-white) 88%, transparent);
+  background: color-mix(in srgb, var(--color-bg-white) 88%, transparent);
   backdrop-filter: blur(8px);
-  box-shadow: inset 0 0 30px 10px color-mix(in srgb, var(--color-white) 15%, transparent);
+  box-shadow: inset 0 0 30px 10px color-mix(in srgb, var(--color-bg-white) 15%, transparent);
 }
 
 .login-sso-btn {

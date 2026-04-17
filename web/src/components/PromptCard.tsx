@@ -17,8 +17,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
   chips,
   onClick,
 }) => {
-  const visibleChips = chips.slice(0, 3);
-  const hiddenChips = chips.slice(3);
+  const visibleChips = chips.slice(0, 2);
+  const hiddenChips = chips.slice(2);
   const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
   const headerTitle = variant === "journey" ? "Journey Name" : "Prompt Name";
   const iconSrc = variant === "journey" ? Journey : Stars;
