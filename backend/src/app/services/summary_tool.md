@@ -109,9 +109,9 @@ The entire payload is sent as a single `ctx` object (not at the top level). The 
 | `file_name` | string | Hardcoded `""` — filename is assigned by the tool |
 | `temperature` | float | `float(settings.tool_temperature)` (env `TOOL_TEMPERATURE`, default `"1"`) |
 | `max_tokens` | integer | `int(settings.tool_max_tokens)` (env `TOOL_MAX_TOKENS`, default `"2500"`) |
-| `synthesis_model` | string | `settings.tool_synthesis_model` (env `TOOL_SYNTHESIS_MODEL`, default `"gpt-5.2-chat"`) |
-| `extract_model` | string | `settings.tool_extract_model` (env `TOOL_EXTRACT_MODEL`, default `"gpt-5.2-chat"`) |
-| `fallback_model` | string | `settings.tool_fallback_model` (env `TOOL_FALLBACK_MODEL`, default `"gpt-5.2-chat"`) |
+| `synthesis_model` | string | `settings.tool_synthesis_model` (env `TOOL_SYNTHESIS_MODEL`, default `"gpt-5.1-chat"`) |
+| `extract_model` | string | `settings.tool_extract_model` (env `TOOL_EXTRACT_MODEL`, default `"gpt-5.1-chat"`) |
+| `fallback_model` | string | `settings.tool_fallback_model` (env `TOOL_FALLBACK_MODEL`, default `"gpt-5.1-chat"`) |
 | `document_urls` | array of strings | Presigned MinIO URLs generated for every `ConversationHistory` message that has a `document_path`. Bucket defaults to `settings.minio_bucket_name` if `minio_bucket_name` is not set on the message. |
 | `chat_history` | array of `{role, content}` | All messages from `ConversationHistory` for the chat session, extracted as `[{"role": msg["role"], "content": msg["content"]}]`. Fetched via `get_conversation_history(chat_id, tenant_id)`. |
 | `agent_outputs` | array | Hardcoded empty `[]` |
