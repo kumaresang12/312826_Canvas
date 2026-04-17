@@ -30,18 +30,18 @@ interface StepConfigPanelProps {
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
   stepId,
   phaseId: _phaseId,
-  step: _stepProp,
-  onClose: _onClose,
-  // onClose,
+  step: stepProp,
+  onClose,
   onExploreMarketplace: _onExploreMarketplace,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
-  // Resolve current step from central store only (same journey JSON used to draw the flowchart)
+  // Resolve current step from central store; fall back to the passed step prop (e.g. hierarchical V3 step)
   const step = useMemo(() => {
-    if (!stepId || !storeDocument) return null;
-    return storeDocument.steps.find((s) => s.id === stepId) ?? null;
-  }, [storeDocument, stepId]);
+    if (!stepId) return stepProp ?? null;
+    const fromStore = storeDocument?.steps?.find((s) => s.id === stepId) ?? null;
+    return fromStore ?? stepProp ?? null;
+  }, [storeDocument, stepId, stepProp]);
 
   const [activeTab, _setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
@@ -175,16 +175,31 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans text-text-primary">
-      <div className="px-6 pb-0 border-b border-border-muted">
-        <div className="-mx-6 h-px bg-border-muted" />
+    <div className="h-full flex flex-col overflow-hidden rounded-lg" style={{ background: 'var(--color-bg-default, #fff)', color: 'var(--color-text-primary, #222)' }}>
+      {/* Header with step name and close button */}
+      <div className="flex items-center justify-between px-6 py-3 border-b" style={{ borderColor: 'var(--color-border-default, #e5e5e5)', background: 'var(--color-bg-default, #fff)' }}>
+        <span className="text-sm font-semibold truncate" style={{ color: 'var(--color-text-primary, #222)' }}>
+          {step ? getStepDisplayTitle(step) : 'Step Configuration'}
+        </span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close step configuration"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-gray-100"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* Content */}
-      <div className="flex-1 relative overflow-hidden">
+      <div className="flex-1 relative overflow-auto">
         <div
           ref={scrollContainerRef}
-          className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+          className="py-3 px-6"
         >
           {renderContent()}
         </div>

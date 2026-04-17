@@ -1,5 +1,15 @@
 /**
  * Hook to load and manage V3 hierarchical journey flow data
+ *
+ * Note: To apply the Graphik font family to journey flow UI, ensure your consuming component or global CSS includes:
+ *
+ *   font-family: 'Graphik', 'Inter', 'Helvetica Neue', Arial, sans-serif;
+ *
+ * Example (in a React component):
+ *   <div style={{ fontFamily: 'Graphik, Inter, Helvetica Neue, Arial, sans-serif' }}>...</div>
+ *
+ * Or add to your CSS:
+ *   body { font-family: 'Graphik', 'Inter', 'Helvetica Neue', Arial, sans-serif; }
  */
 
 import { useState, useEffect, useCallback } from 'react';

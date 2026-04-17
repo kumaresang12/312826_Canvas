@@ -21,6 +21,7 @@ import type { TabMetadataStore } from '../stores/useTabMetadataStore';
 import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import type { ProjectConfigPanelMode } from '../stores/useTabUiStore';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
+import type { StrategyFlowStep as StrategyFlowStepV3 } from '../utils/journeyFlowTypesV3';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
@@ -33,7 +34,7 @@ import Preview from './Preview';
 import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView';
-import StepsList from './StepsList';
+import StepConfigPanel from './StepConfigPanel';
 import Worklist from './WorklistView';
 
 interface CanvasProps {
@@ -78,7 +79,7 @@ type DocTab = {
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
-const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
+const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 50;
 const BOTTOM_PANEL_HEIGHT_MIN_VH = 20;
 const BOTTOM_PANEL_HEIGHT_MAX_VH = 75;
 
@@ -128,6 +129,7 @@ const Canvas: React.FC<CanvasProps> = ({
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
+  const [selectedHierarchicalStep, setSelectedHierarchicalStep] = useState<StrategyFlowStepV3 | null>(null);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
@@ -490,7 +492,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, setConversationTitle]);
 
   const { projectId } = useParams<{ projectId?: string }>();
-  const { openStepConfig, serializePanelState, contentProps, setContentProps } = useRightPanel();
+  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType } = useRightPanel();
   const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
 
   useEffect(() => {
@@ -645,9 +647,18 @@ const Canvas: React.FC<CanvasProps> = ({
     if (!activeChatSessionId || !activeStepIdForCurrentChat) {
       return;
     }
-    const hasStepInCurrentJourney =
+
+    const hasStepInClassicJourney =
       journeyDocument?.steps?.some((step) => step.id === activeStepIdForCurrentChat) ?? false;
-    if (hasStepInCurrentJourney) {
+
+    const hasStepInHierarchicalJourney =
+      hierarchicalDocument?.phases?.some((phase) =>
+        phase.subPhases?.some((subPhase) =>
+          subPhase.steps?.some((step) => step.id === activeStepIdForCurrentChat)
+        )
+      ) ?? false;
+
+    if (hasStepInClassicJourney || hasStepInHierarchicalJourney) {
       return;
     }
 
@@ -661,6 +672,7 @@ const Canvas: React.FC<CanvasProps> = ({
     activeChatSessionId,
     activeStepIdForCurrentChat,
     journeyDocument,
+    hierarchicalDocument,
     contentProps,
     setContentProps,
     setStepConfig,
@@ -1347,8 +1359,15 @@ const Canvas: React.FC<CanvasProps> = ({
                       ) : hierarchicalDocument ? (
                         <HierarchicalJourneyFlowView
                           document={hierarchicalDocument}
-                          onStepClick={(step, subPhase, phase) => {
-                            console.log('Step clicked:', step.id, 'in subPhase:', subPhase.id, 'phase:', phase.id);
+                          onStepClick={(step, _subPhase, phase) => {
+                            setSelectedHierarchicalStep(step);
+                            // Set contentProps directly — openStepConfig only sets contentProps,
+                            // but calling setContentType('chat') first would wipe contentProps to undefined.
+                            setContentProps({
+                              stepId: step.id,
+                              phaseId: phase.id,
+                              journeyId: sessionJourneyId ?? undefined,
+                            });
                           }}
                           onSubStepClick={(subStep, step) => {
                             console.log('SubStep clicked:', subStep.id, 'in step:', step.id);
@@ -1400,7 +1419,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           })()}
                         </div>
                       )}
-                      {journeyDocument !== null && (
+                      {(journeyDocument !== null || hierarchicalDocument !== null) && (
                         <>
                           {/* Preview mode: only content panel (no step configuration) */}
                           {contentPanelOnly && (
@@ -1470,11 +1489,17 @@ const Canvas: React.FC<CanvasProps> = ({
                                   onPointerDown={handleBottomPanelDrag}
                                   className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
                                 />
-                                <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                  <StepsList
-                                    collapsed={false}
-                                    selectedStepId={activeStepIdForCurrentChat}
-                                    chatSessionId={activeChatSessionId}
+                                <div className="flex flex-col flex-1 min-h-0 pt-3 overflow-auto">
+                                  <StepConfigPanel
+                                    stepId={activeStepIdForCurrentChat}
+                                    step={selectedHierarchicalStep && selectedHierarchicalStep.id === activeStepIdForCurrentChat ? selectedHierarchicalStep as any : undefined}
+                                    onClose={() => {
+                                      if (activeChatSessionId) {
+                                        setStepConfig(activeChatSessionId, undefined);
+                                      }
+                                      setSelectedHierarchicalStep(null);
+                                      setContentProps(undefined);
+                                    }}
                                   />
                                 </div>
                               </div>

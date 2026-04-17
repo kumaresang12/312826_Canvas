@@ -1,3 +1,41 @@
+// Sub-Activity Input UI (matches attached design)
+const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void; onCancel?: () => void; }> = ({ onSave, onCancel }) => {
+  const [name, setName] = useState('');
+  const [desc, setDesc] = useState('');
+  return (
+    <div className="p-2 mt-2 bg-white flex flex-col gap-2" style={{ borderRadius: '4px', border: '1px solid #0079D3' }}>
+      <input
+        className="w-full rounded mb-1 px-2 py-2 text-sm text-[var(--color-text-muted)] font-normal outline-none"
+        placeholder="Enter activity name"
+        value={name}
+        onChange={e => setName(e.target.value)}
+        style={{ border: '1px solid #74777A' }}
+      />
+      <div className="relative">
+        <textarea
+          className="w-full rounded px-2 py-2 text-sm text-[var(--color-text-muted)] font-normal outline-none"
+          placeholder="Description"
+          value={desc}
+          onChange={e => setDesc(e.target.value)}
+          rows={2}
+          style={{ border: '1px solid #74777A' }}
+        />
+        {name.trim().length > 1 && (
+          <button
+            type="button"
+            aria-label="Close add activity form"
+            className="absolute right-2 w-6 h-6 rounded-[4px] border-2 border-[#1483D6] bg-white flex items-center justify-center cursor-pointer"
+            onClick={() => onCancel?.()}
+          >
+            <svg className="w-3 h-3 text-[#1483D6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+              <path d="M5 13l4 4L19 7" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
 /**
  * Hierarchical Journey Flow View
  * 
@@ -351,6 +389,70 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
   );
 };
 
+interface StepAddDropdownProps {
+  onAddActivity?: () => void;
+  onAddSubActivity: () => void;
+}
+
+const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isOpen]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        className="w-6 h-6 bg-[var(--color-bg-white)] text-[var(--color-primary)] border border-[var(--color-primary)] rounded flex items-center justify-center shadow-md z-20 opacity-100"
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen((prev) => !prev);
+        }}
+        title="Add"
+      >
+        <span className="text-lg leading-none">+</span>
+      </button>
+
+      {isOpen && (
+        <div
+          className="absolute right-0 mt-2 min-w-[220px] rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] p-3 z-[9999]"
+          style={{ boxShadow: '0 8px 24px rgba(16, 30, 54, 0.14)' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            className="w-full text-left px-5 py-3 text-base text-[var(--color-text-muted)] font-normal rounded-xl transition-colors hover:bg-[var(--color-bg-subtle)] hover:font-bold"
+            onClick={() => {
+              onAddActivity?.();
+              setIsOpen(false);
+            }}
+          >
+            Add Activity
+          </button>
+
+          <button
+            className="w-full text-left px-5 py-3 text-base text-[var(--color-text-default)] font-normal rounded-xl bg-[var(--color-bg-subtle)] transition-colors hover:bg-[var(--color-bg-subtle)] hover:font-bold opacity-50 cursor-not-allowed"
+            onClick={undefined}
+            disabled
+          >
+            Add Sub-Activity
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 // =============================================================================
 // Step Item Component (Expandable with SubSteps)
 // =============================================================================
@@ -364,11 +466,15 @@ const StepItem: React.FC<StepItemProps> = ({
   onSubStepClick 
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isStepSelected, setIsStepSelected] = useState(false);
+  const [isStepHovered, setIsStepHovered] = useState(false);
+  const [isStepFocused, setIsStepFocused] = useState(false);
   const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuOpenForSubStep, setMenuOpenForSubStep] = useState<string | null>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const subStepMenuRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const stepContainerRef = useRef<HTMLDivElement>(null);
   
   const subStepsCount = step.subSteps?.length ?? 0;
   const hasSubSteps = subStepsCount > 0;
@@ -380,18 +486,70 @@ const StepItem: React.FC<StepItemProps> = ({
                                   step.status === 'active' || step.status === 'running' ? 'active' : 'default';
   const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
 
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (stepContainerRef.current && !stepContainerRef.current.contains(event.target as Node)) {
+        setIsStepSelected(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (plusHoverTimeoutRef.current) {
+        clearTimeout(plusHoverTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
+    setIsStepSelected(true);
     if (hasSubSteps) {
       setIsExpanded(!isExpanded);
     }
+  };
+
+  const handleStepClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsStepSelected(true);
     onStepClick?.(step, subPhase, phase);
   };
 
+  // State to track if Add Activity input is open for this step
+  const [showAddActivityInput, setShowAddActivityInput] = useState(false);
+  const [showPlusOnHover, setShowPlusOnHover] = useState(false);
+  const plusHoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleAddActivity = useCallback(() => {
+    setIsExpanded(false);
+    setShowAddActivityInput(true);
+    if (plusHoverTimeoutRef.current) {
+      clearTimeout(plusHoverTimeoutRef.current);
+    }
+    setShowPlusOnHover(false);
+  }, []);
+
+  const handleAddSubActivity = useCallback(() => {
+    console.log(`Add sub-activity for step: ${step.title}`);
+  }, [step.title]);
+
   const handleMenuAction = useCallback((action: string) => {
     console.log(`Step action: ${action} for step: ${step.title}`);
-    // TODO: Implement actual actions
-  }, [step.title]);
+    
+    if (action === 'configure') {
+      // Trigger step click to open configuration panel from bottom
+      onStepClick?.(step, subPhase, phase);
+    }
+    // TODO: Implement other actions
+  }, [step.title, step, subPhase, phase, onStepClick]);
 
   const handleSubStepMenuAction = useCallback((action: string, subStepTitle: string) => {
     console.log(`SubStep action: ${action} for: ${subStepTitle}`);
@@ -402,42 +560,110 @@ const StepItem: React.FC<StepItemProps> = ({
     current: subStepMenuRefs.current.get(subStepId) || null,
   } as React.RefObject<HTMLButtonElement>);
 
+  const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused;
+  const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
+
   // Collapsed state - simple row with expand icon and title
   if (!isExpanded) {
     return (
-      <div 
-        className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors"
-        style={{ 
-          backgroundColor: phaseStyles.activityBackgroundColor,
-          border: `1px solid ${phaseStyles.strokeColor}`,
-        }}
-        onClick={handleToggle}
-      >
-        <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
-        <span 
-          className="text-sm font-medium truncate flex-1"
-          style={{ color: phaseStyles.primaryColor }}
+      <div ref={stepContainerRef} className={`relative ${isStepSelected ? 'z-20' : ''}`}>
+        <div 
+          className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors"
+          style={{ 
+            backgroundColor: isStepActiveSurface ? 'var(--color-bg-white)' : phaseStyles.activityBackgroundColor,
+            border: `1px solid ${phaseStyles.strokeColor}`,
+          }}
+          onClick={handleStepClick}
+          onMouseEnter={() => {
+            setIsStepHovered(true);
+            setShowPlusOnHover(true);
+            if (plusHoverTimeoutRef.current) {
+              clearTimeout(plusHoverTimeoutRef.current);
+            }
+          }}
+          onMouseLeave={() => {
+            setIsStepHovered(false);
+            if (plusHoverTimeoutRef.current) {
+              clearTimeout(plusHoverTimeoutRef.current);
+            }
+            plusHoverTimeoutRef.current = setTimeout(() => {
+              setShowPlusOnHover(false);
+            }, 1500);
+          }}
+          onFocus={() => setIsStepFocused(true)}
+          onBlur={() => setIsStepFocused(false)}
+          tabIndex={0}
         >
-          {step.title}
-        </span>
+          <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
+          <span 
+            className="text-sm font-medium truncate flex-1"
+            style={{ color: phaseStyles.primaryColor }}
+          >
+            {step.title}
+          </span>
+        </div>
+
+        {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
+          <div className="absolute -bottom-3 right-3 z-30">
+            <StepAddDropdown
+              onAddActivity={handleAddActivity}
+              onAddSubActivity={handleAddSubActivity}
+            />
+          </div>
+        )}
+        {/* Show Sub-Activity input UI below this step if Add Activity was clicked */}
+        {showAddActivityInput && (
+          <div className="mt-4">
+            <SubActivityInput
+              onSave={(name, desc) => {
+                // TODO: handle save logic
+                setShowAddActivityInput(false);
+              }}
+              onCancel={() => setShowAddActivityInput(false)}
+            />
+          </div>
+        )}
       </div>
     );
   }
 
   // Expanded state - card with details + tree connected sub-steps
   return (
-    <div>
+    <div ref={stepContainerRef} className={`relative ${isStepSelected ? 'z-20' : ''}`}>
       {/* Step Header Card - Expanded */}
       <div 
         className="relative rounded cursor-pointer transition-colors"
         style={{ 
-          backgroundColor: phaseStyles.activityBackgroundColor,
+          backgroundColor: isStepActiveSurface ? 'var(--color-bg-white)' : phaseStyles.activityBackgroundColor,
           border: `1px solid ${phaseStyles.strokeColor}`,
         }}
+        onMouseEnter={() => {
+          setIsStepHovered(true);
+          setShowPlusOnHover(true);
+          if (plusHoverTimeoutRef.current) {
+            clearTimeout(plusHoverTimeoutRef.current);
+          }
+        }}
+        onMouseLeave={() => {
+          setIsStepHovered(false);
+          if (plusHoverTimeoutRef.current) {
+            clearTimeout(plusHoverTimeoutRef.current);
+          }
+          plusHoverTimeoutRef.current = setTimeout(() => {
+            setShowPlusOnHover(false);
+          }, 1500);
+        }}
+        onFocusCapture={() => setIsStepFocused(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsStepFocused(false);
+          }
+        }}
+        tabIndex={0}
       >
         {/* Title row with collapse icon, drag handle and menu */}
-        <div className="flex items-center gap-2 p-3 pb-0" onClick={handleToggle}>
-          <MdExpandLess style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
+        <div className="flex items-center gap-2 p-3 pb-0" onClick={handleStepClick}>
+          <MdExpandLess style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
           <span 
             className="text-sm font-semibold truncate flex-1"
             style={{ color: phaseStyles.primaryColor }}
@@ -455,7 +681,7 @@ const StepItem: React.FC<StepItemProps> = ({
             />
             <button
               ref={menuTriggerRef}
-              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsMenuOpen(!isMenuOpen);
@@ -492,11 +718,31 @@ const StepItem: React.FC<StepItemProps> = ({
             {statusText}
           </span>
         </div>
+
+        {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
+          <div className="absolute -bottom-3 right-3 z-30">
+            <StepAddDropdown
+              onAddActivity={handleAddActivity}
+              onAddSubActivity={handleAddSubActivity}
+            />
+          </div>
+        )}
       </div>
+
+      {showAddActivityInput && (
+        <div className="mt-4 ml-4">
+          <SubActivityInput
+            onSave={() => {
+              setShowAddActivityInput(false);
+            }}
+            onCancel={() => setShowAddActivityInput(false)}
+          />
+        </div>
+      )}
 
       {/* SubSteps with tree connectors */}
       {hasSubSteps && (
-        <div className="relative ml-4 mt-0">
+        <div className="relative ml-4 mt-0 pt-6">
           {/* Vertical connector line - from top to last item center */}
           <div 
             className="absolute left-0 top-0 w-0.5"
@@ -506,7 +752,7 @@ const StepItem: React.FC<StepItemProps> = ({
             }}
           />
           
-          <div className="space-y-2 pt-2">
+          <div className="space-y-6 pt-2">
             {step.subSteps?.map((subStep, index) => {
               const isSelected = selectedSubStepId === subStep.id;
               const isSubStepMenuOpen = menuOpenForSubStep === subStep.id;
@@ -545,7 +791,7 @@ const StepItem: React.FC<StepItemProps> = ({
                     ref={(el) => {
                       if (el) subStepMenuRefs.current.set(subStep.id, el);
                     }}
-                    className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+                    className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
                       setMenuOpenForSubStep(isSubStepMenuOpen ? null : subStep.id);
@@ -567,6 +813,7 @@ const StepItem: React.FC<StepItemProps> = ({
           </div>
         </div>
       )}
+
     </div>
   );
 };
@@ -616,7 +863,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
       {/* SubPhase Card */}
       <div 
-        className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-hidden p-2"
+        className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-visible p-2"
         style={{ 
           backgroundColor: 'var(--color-bg-default)',
           border: `1px solid ${phaseStyles.strokeColor}`,
@@ -643,7 +890,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         </div>
 
         {/* Steps List - Expandable */}
-        <div className="flex-1 p-2 space-y-2 max-h-[400px] overflow-y-auto">
+        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px] overflow-y-auto">
           {subPhase.steps?.map(step => (
             <StepItem
               key={step.id}
@@ -879,7 +1126,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
             <button
-              className="p-2.5 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-l-lg"
+              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
               title="File Explorer"
             >
               <img src="/images/file-explorer-journey.svg" alt="File Explorer" className="w-5 h-5" />
@@ -888,7 +1135,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
             <button
-              className="p-2.5 hover:bg-[var(--color-bg-subtle)] transition-colors"
+              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
               title="Save"
             >
               <img src="/images/journey-save.svg" alt="Save" className="w-5 h-5" />
@@ -897,7 +1144,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
             <button
-              className="p-2.5 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-r-lg"
+              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-r-lg"
               title="More Options"
             >
               <img src="/images/journey-vertical.svg" alt="" className="w-5 h-5" />
@@ -994,7 +1241,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           <button 
             onClick={handleZoomOut}
             disabled={zoomLevel <= MIN_ZOOM}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
             title="Zoom Out"
           >
             <img src="/images/journey-zoom-out.svg" alt="Zoom Out" className="w-6 h-6" />
@@ -1003,7 +1250,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           <button 
             onClick={handleZoomIn}
             disabled={zoomLevel >= MAX_ZOOM}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
             title="Zoom In"
           >
             <img src="/images/journey-zoom-in.svg" alt="Zoom In" className="w-6 h-6" />
@@ -1011,14 +1258,14 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           
           <button 
             onClick={handleFitView}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Fit to View"
           >
             <img src="/images/journey-maximise.svg" alt="Fit to View" className="w-6 h-6" />
           </button>
           
           <button 
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Pan"
           >
             <img src="/images/journey-move.svg" alt="Pan" className="w-6 h-6" />
@@ -1028,7 +1275,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         {/* Filter/Settings Button */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
           <button 
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Filter Settings"
           >
             <img src="/images/journey-sliders.svg" alt="Filter" className="w-6 h-6" />
@@ -1042,7 +1289,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               setActiveTab('Journey');
               setIsJourneyModeView(true);
             }}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Refresh"
           >
             <img src="/images/journey-info-corner.svg" alt="Refresh" className="w-6 h-6" />
