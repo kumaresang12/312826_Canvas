@@ -931,6 +931,24 @@ def handle_step_completed_visualization(
     )
     visualization_output = event_data.get("output")
     logger.debug("handle_step_completed_visualization called for step_id=%s", event_data.get("step_id"))
+
+    if visualization_output and isinstance(visualization_output, str):
+        try:
+            _vis_parsed = json.loads(visualization_output)
+            if isinstance(_vis_parsed, dict):
+                _prop_details = (
+                    _vis_parsed.get("propositionDetails")
+                    or (_vis_parsed.get("workflow") or {}).get("propositionDetails")
+                )
+                if isinstance(_prop_details, list) and _prop_details:
+                    state["_pending_propositions_mcp_ui"] = _vis_parsed
+                    logger.info(
+                        "Buffered step_lifecycle propositionDetails for standalone MCP-UI (step=%s count=%d)",
+                        event_data.get("step_id"),
+                        len(_prop_details),
+                    )
+        except Exception:
+            logger.debug("Failed to inspect step output for propositionDetails", exc_info=True)
     if visualization_output and isinstance(visualization_output, str):
         log_fn = context.get("log_conversation_message")
         save_vis = context.get("save_visualization_for_step")
