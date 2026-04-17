@@ -474,6 +474,16 @@ def _parse_optional_datetime_form(field_name: str, value: str | None) -> datetim
         raise ValidationError(f"{field_name} must be a valid ISO date or datetime") from e
 
 
+def _humanize_error_detail(detail: object) -> object:
+    if not isinstance(detail, str):
+        return detail
+
+    normalized = detail.replace("_", " ").strip()
+    if not normalized:
+        return detail
+    return normalized[0].upper() + normalized[1:]
+
+
 def _get_minio_client() -> MinioClient:
     return MinioClient(
         endpoint=settings.minio_endpoint,
@@ -922,7 +932,9 @@ async def create_project_handler(
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid project create request.",
+            detail=_humanize_error_detail(
+                e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
+            ),
         ) from e
     except HTTPException:
         raise
@@ -1254,7 +1266,9 @@ async def edit_project_handler(
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid project update request.",
+            detail=_humanize_error_detail(
+                e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
+            ),
         ) from e
     except HTTPException:
         raise
