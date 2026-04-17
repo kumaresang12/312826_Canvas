@@ -130,21 +130,6 @@ function isDashboardPathname(pathname: string): boolean {
   return pathname === '/home/dashboard' || pathname === '/dashboard';
 }
 
-/** Prefer the most recently accessed chat session's `title` for the list heading (GET /v1/projects/ `chat_sessions`). */
-function primaryChatSessionTitle(item: ListProjectItem): string | undefined {
-  const sessions = item.chat_sessions;
-  if (!sessions?.length) return undefined;
-  const sorted = [...sessions].sort((a, b) => {
-    const ta = a.last_accessed ? Date.parse(a.last_accessed) : 0;
-    const tb = b.last_accessed ? Date.parse(b.last_accessed) : 0;
-    const na = Number.isNaN(ta) ? 0 : ta;
-    const nb = Number.isNaN(tb) ? 0 : tb;
-    return nb - na;
-  });
-  const t = sorted[0]?.title?.trim();
-  return t || undefined;
-}
-
 function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
   const description =
     item.description?.trim() ||
@@ -153,17 +138,9 @@ function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
     '';
   const projectName = item.project_name?.trim() || 'Untitled project';
   const client = item.client?.trim() || '';
-  const sessionTitle = primaryChatSessionTitle(item);
 
-  let title: string;
-  let subtitle: string;
-  if (sessionTitle) {
-    title = projectName;
-    subtitle = sessionTitle;
-  } else {
-    title = projectName;
-    subtitle = client || '—';
-  }
+  const title = projectName;
+  const subtitle = client || '—';
 
   return {
     id: item.project_id,
