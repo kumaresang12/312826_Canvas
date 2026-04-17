@@ -12,25 +12,33 @@ import React, { useMemo, useState } from 'react';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import { useCanvasTabStore } from '../../stores/useCanvasTabStore';
 import { FOCUS_AREA_MOCK_DATA } from '../focus-area/data';
+import type { FocusArea } from '../focus-area/types';
 import McpFocusArea, { type McpFocusAreaData } from './McpFocusArea';
 
-const McpFocusAreaDropdown: React.FC = () => {
+interface McpFocusAreaDropdownProps {
+  /** Focus area list from MCP payload data. Falls back to mock data when not provided. */
+  focusAreaList?: FocusArea[];
+}
+
+const McpFocusAreaDropdown: React.FC<McpFocusAreaDropdownProps> = ({ focusAreaList }) => {
   const [selectedValue, setSelectedValue] = useState<string>('');
 
   const chatId = useCanvasSessionStore((s) => s.chatId);
   const openNewTab = useCanvasTabStore((s) => s.openNewTab);
 
+  const resolvedList = focusAreaList ?? FOCUS_AREA_MOCK_DATA.focusAreaList;
+
   // Build flat options: one entry per focus area (first hierarchy only), excluding unmapped
   const options: DropdownOption[] = useMemo(
     () =>
-      FOCUS_AREA_MOCK_DATA.focusAreaList
+      resolvedList
         .filter((fa) => fa.name.trim().toLowerCase() !== 'unmapped')
         .map((fa) => ({
           id: fa.id,
           label: fa.displayName,
           value: fa.id,
         })),
-    []
+    [resolvedList]
   );
 
   const handleChange = (value: string) => {
@@ -38,7 +46,7 @@ const McpFocusAreaDropdown: React.FC = () => {
 
     if (!chatId) return;
 
-    const focusArea = FOCUS_AREA_MOCK_DATA.focusAreaList.find((fa) => fa.id === value);
+    const focusArea = resolvedList.find((fa) => fa.id === value);
     if (!focusArea) return;
 
     openNewTab(chatId, {
@@ -46,7 +54,10 @@ const McpFocusAreaDropdown: React.FC = () => {
       title: focusArea.displayName,
       uiKind: 'focus-area',
       component: McpFocusArea,
-      data: { focusAreaId: focusArea.id } satisfies McpFocusAreaData,
+      data: {
+        focusAreaId: focusArea.id,
+        focusAreaList: resolvedList,
+      } satisfies McpFocusAreaData,
       active: true,
       updatedAt: Date.now(),
     });

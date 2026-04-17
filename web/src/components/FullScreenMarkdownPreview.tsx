@@ -7,12 +7,14 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
+import type { CanvasTab } from '../mcp/types/canvasTypes';
 import {
   useRightPanel,
   useStepProgress,
   useStrategyFlowStore,
   useTabContentStore,
 } from '../stores';
+import { useCanvasTabStore } from '../stores/useCanvasTabStore';
 import '../styles/FullScreenMarkdownPreview.scss';
 import { img } from '../utils/assets';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
@@ -20,6 +22,9 @@ import { isUuid } from '../utils/journeyFlowTypes';
 
 const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
+
+/** Stable empty array — prevents useCanvasTabStore selector returning a new reference each render */
+const EMPTY_CANVAS_TABS: CanvasTab[] = [];
 
 interface Heading {
   id: string;
@@ -447,6 +452,48 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
   const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
   const setNoMarkdownPreviewForStep = useTabContentStore((s) => s.setNoMarkdownPreviewForStep);
+
+  // ── Canvas MCP tabs — rendered in place of markdown when present ───────────
+  const canvasTabs = useCanvasTabStore((s) =>
+    chatSessionId ? (s.tabsByChatId[chatSessionId] ?? EMPTY_CANVAS_TABS) : EMPTY_CANVAS_TABS
+  );
+
+  // Reverse-map selectedStepId (UUID) → step key (e.g. 'step-2') using the
+  // stepUuidByStepKey mapping maintained by StepProgressEffects.
+  // Falls back to deriving the key from the step's order in the journey document
+  // (useful in demo/dev mode before real SSE events have populated the UUID map).
+  const selectedStepKey = useMemo(() => {
+    if (!selectedStepId) return null;
+    // Primary: reverse-lookup via UUID map populated by SSE step events
+    const byUuid = Object.entries(stepUuidByStepKey).find(([, uuid]) => uuid === selectedStepId)?.[0] ?? null;
+    if (byUuid) return byUuid;
+    // Fallback: derive from step.order in the journey document
+    if (!journeyDocument) return null;
+    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
+    return step != null ? `step-${step.order}` : null;
+  }, [stepUuidByStepKey, selectedStepId, journeyDocument]);
+
+  // Find the canvas tab to display for the currently selected step.
+  //  1. Tab whose stepKey exactly matches the selected step (step-scoped components)
+  //  2. Tabs with no stepKey are "global" — show for any selected step or when no step exists
+  //     (this covers the real-API case where system_generated events carry agent_activity
+  //      instead of step_N_started, so stepKey is never assigned)
+  //  3. Last resort: whichever tab is marked active
+  const activeCanvasTab = useMemo(() => {
+    if (!canvasTabs.length) return null;
+    if (selectedStepKey) {
+      const byStep = canvasTabs.find((t) => t.stepKey === selectedStepKey && t.active)
+        ?? canvasTabs.find((t) => t.stepKey === selectedStepKey);
+      if (byStep) return byStep;
+    }
+    // Untagged (no stepKey) — show for any step context
+    const activeUntagged = canvasTabs.find((t) => !t.stepKey && t.active)
+      ?? canvasTabs.find((t) => !t.stepKey);
+    if (activeUntagged) return activeUntagged;
+    // Final fallback
+    return canvasTabs.find((t) => t.active) ?? canvasTabs[canvasTabs.length - 1] ?? null;
+  }, [canvasTabs, selectedStepKey]);
+  const ActiveCanvasComponent = activeCanvasTab?.component ?? null;
 
   // ── Resolve UUID for the selected step (used for API call) ─────────────────
   const selectedStepUuid = useMemo(() => {
@@ -1001,67 +1048,83 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         {/* ── Main markdown content ────────────────────────────────────── */}
         <main
           ref={contentRef}
-          className="fmp-content markdown-body md-preview-markdown"
-          aria-label="Step markdown preview"
+          className={`fmp-content${activeCanvasTab ? '' : ' markdown-body md-preview-markdown'}`}
+          style={activeCanvasTab ? { padding: 0, overflow: 'hidden' } : undefined}
+          aria-label="Step preview"
         >
-          {shouldShowLoadingState ? (
-            selectedStepStatus === 'in_progress' ? (
-              <div className="fmp-state-error" aria-live="polite">
-                <h4>Execution in progress</h4>
-                <p>Please wait, the markdown will be available in a while.</p>
-              </div>
-            ) : (
-              <div className="fmp-loading" aria-live="polite">
-                Loading markdown…
-              </div>
-            )
-          ) : shouldShowErrorState ? (
-            <div className="fmp-state-error">
-              <h4>Markdown failed</h4>
-              <p>{fetchError}</p>
-              <small>Select another step or try again later.</small>
-            </div>
-          ) : noPreview || !apiMarkdown ? (
-            <div className="fmp-state-container">
-              <div className="fmp-state-card">
-                <span aria-hidden>
-                  <WarningIcon />
-                </span>
-                <span>
-                  {selectedStepId
-                    ? 'No preview found for this step'
-                    : 'Select a step to view its preview'}
-                </span>
+          {activeCanvasTab && ActiveCanvasComponent ? (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+              {/* Active MCP canvas component */}
+              <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+                <ActiveCanvasComponent
+                  key={activeCanvasTab.id}
+                  uiKind={activeCanvasTab.uiKind}
+                  data={activeCanvasTab.data}
+                />
               </div>
             </div>
           ) : (
             <>
-              {isResolvingTopImage && hasPollinationsCandidate && (
-                <div
-                  style={{
-                    marginBottom: '12px',
-                    color: 'var(--color-text-secondary)',
-                    fontSize: '12px',
-                  }}
-                ></div>
-              )}
-              {shouldRenderTopImage && (
-                <div className="mb-4">
-                  <img
-                    src={resolvedImageUrl}
-                    alt="Visualization Image"
-                    loading="eager"
-                    onError={handleResolvedImageError}
-                    style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
-                  />
+              {shouldShowLoadingState ? (
+                selectedStepStatus === 'in_progress' ? (
+                  <div className="fmp-state-error" aria-live="polite">
+                    <h4>Execution in progress</h4>
+                    <p>Please wait, the markdown will be available in a while.</p>
+                  </div>
+                ) : (
+                  <div className="fmp-loading" aria-live="polite">
+                    Loading markdown…
+                  </div>
+                )
+              ) : shouldShowErrorState ? (
+                <div className="fmp-state-error">
+                  <h4>Markdown failed</h4>
+                  <p>{fetchError}</p>
+                  <small>Select another step or try again later.</small>
                 </div>
+              ) : noPreview || !apiMarkdown ? (
+                <div className="fmp-state-container">
+                  <div className="fmp-state-card">
+                    <span aria-hidden>
+                      <WarningIcon />
+                    </span>
+                    <span>
+                      {selectedStepId
+                        ? 'No preview found for this step'
+                        : 'Select a step to view its preview'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {isResolvingTopImage && hasPollinationsCandidate && (
+                    <div
+                      style={{
+                        marginBottom: '12px',
+                        color: 'var(--color-text-secondary)',
+                        fontSize: '12px',
+                      }}
+                    ></div>
+                  )}
+                  {shouldRenderTopImage && (
+                    <div className="mb-4">
+                      <img
+                        src={resolvedImageUrl}
+                        alt="Visualization Image"
+                        loading="eager"
+                        onError={handleResolvedImageError}
+                        style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
+                      />
+                    </div>
+                  )}
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    rehypePlugins={[rehypeSanitize, rehypeSlug]}
+                  >
+                    {renderedMarkdownContent}
+                  </ReactMarkdown>
+                </>
               )}
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeSanitize, rehypeSlug]}
-              >
-                {renderedMarkdownContent}
-              </ReactMarkdown>
             </>
           )}
         </main>

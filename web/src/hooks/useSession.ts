@@ -1628,11 +1628,13 @@ export const useSession = (
           // Canvas.tsx renders them in the tabbed canvas area.
           if (renderTarget === 'canvas' && session) {
             const parsedData = parsed?.data ?? parsed ?? {};
+            const stepKey = useStepProgressStore.getState().currentStartedStepKey ?? undefined;
             handleCanvasPayload(session.sessionId, {
               uiKind: uiKind ?? 'unknown',
               id: messageId,
               title: parsed?.title as string | undefined,
               data: parsedData,
+              stepKey,
             });
           }
         }

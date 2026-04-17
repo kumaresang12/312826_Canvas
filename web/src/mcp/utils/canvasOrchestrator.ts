@@ -2,8 +2,8 @@
  * canvasOrchestrator — ORCHESTRATOR LAYER
  *
  * Receives `McpCanvasPayload` objects (from the stream handler or dev console) and
- * dispatches `open-mcp-canvas` window events that Canvas.tsx handles to open or
- * reuse the correct doc tab.
+ * writes them directly into `useCanvasTabStore`, which `FullScreenMarkdownPreview`
+ * reads to render the active MCP component inside the preview content area.
  *
  * Decision matrix
  * ───────────────
@@ -20,6 +20,8 @@
  */
 
 import type { McpCanvasPayload, TabMode } from '../types/canvasTypes';
+import { useCanvasTabStore } from '../../stores/useCanvasTabStore';
+import { resolveCanvasComponent } from './mcpComponentRegistry';
 
 // ---------------------------------------------------------------------------
 // Heuristics
@@ -45,26 +47,36 @@ function generateTabTitle(uiKind: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Dispatches an `open-mcp-canvas` window event that Canvas.tsx handles.
- * Safe to call from any non-React context (SSE handlers, console triggers, etc.).
+ * Writes the canvas payload directly into `useCanvasTabStore` so that
+ * `FullScreenMarkdownPreview` renders the MCP component in the preview content area.
+ *
+ * Safe to call from any non-React context (SSE handlers, console triggers, etc.)
+ * because Zustand stores are accessible via `.getState()` outside React.
  */
 export function handleCanvasPayload(
-  _chatSessionId: string,
+  chatSessionId: string,
   payload: McpCanvasPayload
 ): void {
-  const { uiKind, id, title, tabMode, data } = payload;
+  const { uiKind, id, title, tabMode, data, stepKey } = payload;
   const effectiveMode = resolveTabMode(uiKind, tabMode);
   const tabId = id ?? (effectiveMode === 'reuse' ? `mcp-canvas-${uiKind}` : `mcp-canvas-${uiKind}-${Date.now()}`);
 
-  window.dispatchEvent(
-    new CustomEvent('open-mcp-canvas', {
-      detail: {
-        tabId,
-        uiKind,
-        data,
-        title: title ?? generateTabTitle(uiKind),
-        tabMode: effectiveMode,
-      },
-    })
-  );
+  const component = resolveCanvasComponent(uiKind);
+  const tab = {
+    id: tabId,
+    title: title ?? generateTabTitle(uiKind),
+    component,
+    data,
+    active: true,
+    uiKind,
+    stepKey,
+    updatedAt: Date.now(),
+  };
+
+  const store = useCanvasTabStore.getState();
+  if (effectiveMode === 'reuse') {
+    store.openOrUpdateTab(chatSessionId, tab);
+  } else {
+    store.openNewTab(chatSessionId, tab);
+  }
 }

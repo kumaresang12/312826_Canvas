@@ -52,6 +52,13 @@ export interface McpCanvasPayload {
    */
   tabMode?: TabMode;
 
+  /**
+   * Step key (e.g. 'step-2') identifying which journey step generated this canvas
+   * component. Used by FullScreenMarkdownPreview to show the component only when
+   * the matching step is selected in the sidebar.
+   */
+  stepKey?: string;
+
   /** Arbitrary component data – passed directly as props to the target component. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data: any;
@@ -91,6 +98,13 @@ export interface CanvasTab {
 
   /** Original uiKind – kept so the orchestrator can reuse by kind. */
   uiKind: string;
+
+  /**
+   * Step key (e.g. 'step-2') this tab belongs to. Set by the orchestrator when
+   * the canvas payload carries a stepKey. Used by FullScreenMarkdownPreview to
+   * filter the displayed component by the currently selected step.
+   */
+  stepKey?: string;
 
   /** ISO timestamp when the tab was last created or updated. */
   updatedAt: number;

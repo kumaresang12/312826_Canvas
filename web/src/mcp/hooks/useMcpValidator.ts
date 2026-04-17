@@ -122,6 +122,12 @@ export function useMcpValidator(parsed: McpParsedContent | null): {
         return true;
       }
       const isValid = validator(data) as boolean;
+      if (!isValid) {
+        console.warn(
+          '[useMcpValidator] Validation failed.\nErrors:', JSON.stringify(validator.errors, null, 2),
+          '\nData:', JSON.stringify(data),
+        );
+      }
       setFieldErrors(mapErrors(validator.errors));
       return isValid;
     },

@@ -5,19 +5,104 @@
  *
  *   window.__triggerMcpDashboard()                   // open/update dashboard tab
  *   window.__triggerMcpDashboard('new')               // always open a new tab
+ *   window.__triggerMcpFocusArea()                    // open focus-area in preview
+ *   window.__triggerMcpFocusArea('new', 'step-2')     // open focus-area tagged to step-2
  *
  * Or trigger any uiKind with custom data:
  *   window.__triggerMcpCanvas({ uiKind: 'table', data: { rows: [...] } })
  *   window.__triggerMcpCanvas({ uiKind: 'dashboard', tabMode: 'new', data: { ... } })
  *
- * No session id or API call needed — dispatches directly to Canvas.tsx via window event.
+ * No session id or API call needed — writes directly to useCanvasTabStore,
+ * which FullScreenMarkdownPreview reads to render inside the preview content area.
  */
 
 import type { McpCanvasPayload } from '../mcp/types/canvasTypes';
+import { handleCanvasPayload } from '../mcp/utils/canvasOrchestrator';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Reads the active chat session id from the Zustand store (outside React). */
+function getActiveChatId(): string | null {
+  return useCanvasSessionStore.getState().chatId;
+}
 
 // ---------------------------------------------------------------------------
 // Sample payloads
 // ---------------------------------------------------------------------------
+
+const SAMPLE_FOCUS_AREA_DATA = {
+  focusAreaList: [
+    {
+      name: 'O2C – Order to Cash',
+      id: 'e19a9e02-961b-439e-9ac7-f1bba80f34ca',
+      displayOrder: 1,
+      displayName: 'O2C – Order to Cash',
+      isActive: true,
+      isAdded: false,
+      isDeleted: false,
+      isEdited: false,
+      description: 'Covers the complete cycle from customer order to payment collection.',
+      capabilityList: [
+        {
+          name: 'On-demand Reporting & Analytics',
+          id: '58f88900-19ab-4f35-8870-e35dcd31346b',
+          displayOrder: 1,
+          isDeleted: false,
+          asIs: null, toBe: null, unit: null, metricType: null,
+          benchMark: null, equation: null,
+          status: 'NotStarted',
+          remarks: null, valuePotential: null,
+          isRelationshipCompleted: true,
+          isMachineDiagnosticCompleted: false,
+          isGoldenAvailable: false,
+          isProcessMapAvailable: true,
+          variants: [],
+          isParkedStatus: false,
+          vdvlMetricuniqueid: null,
+        },
+      ],
+      valueLeverMetrics: null,
+      valueDriverMetrics: null,
+    },
+    {
+      name: 'C2C – Concept to Customer',
+      id: '01595037-c393-460f-afaa-e44b86f2b2af',
+      displayOrder: 2,
+      displayName: 'C2C – Concept to Customer',
+      isActive: true,
+      isAdded: false,
+      isDeleted: false,
+      isEdited: false,
+      description: 'Spans concept development, product design and commercial launch.',
+      capabilityList: [
+        {
+          name: 'Execute Search Marketing',
+          id: '2d353e84-8061-478c-8c4b-7528208af9a5',
+          displayOrder: 1,
+          isDeleted: false,
+          asIs: null, toBe: null, unit: null, metricType: null,
+          benchMark: null, equation: null,
+          status: 'NotStarted',
+          remarks: null, valuePotential: null,
+          isRelationshipCompleted: true,
+          isMachineDiagnosticCompleted: false,
+          isGoldenAvailable: false,
+          isProcessMapAvailable: true,
+          variants: [],
+          isParkedStatus: false,
+          vdvlMetricuniqueid: null,
+        },
+      ],
+      valueLeverMetrics: null,
+      valueDriverMetrics: null,
+    },
+  ],
+  faults: [],
+  cachekey: 'dev-mock',
+};
 
 const SAMPLE_DASHBOARD_DATA = {
   ambition: {
@@ -77,29 +162,50 @@ const SAMPLE_DASHBOARD_DATA = {
 // ---------------------------------------------------------------------------
 
 /**
- * Trigger the dashboard canvas component.
+ * Trigger the focus-area canvas component inside FullScreenMarkdownPreview.
  *
- * @param chatSessionId - optional; auto-resolved from store when omitted
- * @param tabMode       - 'reuse' (default) keeps one dashboard tab; 'new' opens a fresh tab each call
+ * @param tabMode - 'new' (default) opens a fresh tab each call
+ * @param stepKey - optional step key (e.g. 'step-2') to associate the tab with a journey step
+ */
+function triggerMcpFocusArea(
+  tabMode: McpCanvasPayload['tabMode'] = 'new',
+  stepKey?: string
+): void {
+  const chatId = getActiveChatId();
+  if (!chatId) {
+    console.warn('[devCanvasTrigger] ✗ No active chatId found in canvasSessionStore. Open a chat session first.');
+    return;
+  }
+  handleCanvasPayload(chatId, {
+    uiKind: 'focus-area',
+    title: 'Focus Area',
+    tabMode,
+    data: SAMPLE_FOCUS_AREA_DATA,
+    stepKey,
+  });
+  console.info(`[devCanvasTrigger] ✓ focus-area triggered for chatId: ${chatId}${stepKey ? ` (stepKey: ${stepKey})` : ''}`);
+}
+
+/**
+ * Trigger the dashboard canvas component inside FullScreenMarkdownPreview.
+ *
+ * @param tabMode - 'reuse' (default) keeps one dashboard tab; 'new' opens a fresh tab each call
  */
 function triggerMcpDashboard(
   tabMode: McpCanvasPayload['tabMode'] = 'reuse'
 ): void {
-  const uiKind = 'dashboard';
-  const effectiveMode = tabMode ?? 'reuse';
-  const tabId = effectiveMode === 'reuse' ? `mcp-canvas-${uiKind}` : `mcp-canvas-${uiKind}-${Date.now()}`;
-  window.dispatchEvent(
-    new CustomEvent('open-mcp-canvas', {
-      detail: {
-        tabId,
-        uiKind,
-        data: SAMPLE_DASHBOARD_DATA,
-        title: 'Reinvention Dashboard',
-        tabMode: effectiveMode,
-      },
-    })
-  );
-  console.info(`[devCanvasTrigger] ✓ Dashboard triggered (tabMode: ${effectiveMode})`);
+  const chatId = getActiveChatId();
+  if (!chatId) {
+    console.warn('[devCanvasTrigger] ✗ No active chatId found in canvasSessionStore. Open a chat session first.');
+    return;
+  }
+  handleCanvasPayload(chatId, {
+    uiKind: 'dashboard',
+    title: 'Reinvention Dashboard',
+    tabMode,
+    data: SAMPLE_DASHBOARD_DATA,
+  });
+  console.info(`[devCanvasTrigger] ✓ Dashboard triggered (tabMode: ${tabMode ?? 'reuse'})`);
 }
 
 /**
@@ -107,28 +213,18 @@ function triggerMcpDashboard(
  *
  * @example
  *   window.__triggerMcpCanvas({ uiKind: 'table', data: { rows: [] } })
+ *   window.__triggerMcpCanvas({ uiKind: 'focus-area', data: { focusAreaList: [...] } })
  */
 function triggerMcpCanvas(
   payload: Omit<McpCanvasPayload, 'id'> & { id?: string }
 ): void {
-  const effectiveMode = payload.tabMode ?? 'new';
-  const resolvedId =
-    payload.id ??
-    (effectiveMode === 'reuse'
-      ? `mcp-canvas-${payload.uiKind}`
-      : `mcp-canvas-${payload.uiKind}-${Date.now()}`);
-  window.dispatchEvent(
-    new CustomEvent('open-mcp-canvas', {
-      detail: {
-        tabId: resolvedId,
-        uiKind: payload.uiKind,
-        data: payload.data,
-        title: payload.title,
-        tabMode: effectiveMode,
-      },
-    })
-  );
-  console.info(`[devCanvasTrigger] ✓ "${payload.uiKind}" triggered`);
+  const chatId = getActiveChatId();
+  if (!chatId) {
+    console.warn('[devCanvasTrigger] ✗ No active chatId found in canvasSessionStore. Open a chat session first.');
+    return;
+  }
+  handleCanvasPayload(chatId, payload);
+  console.info(`[devCanvasTrigger] ✓ "${payload.uiKind}" triggered for chatId: ${chatId}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -138,6 +234,7 @@ function triggerMcpCanvas(
 declare global {
   interface Window {
     __triggerMcpDashboard: typeof triggerMcpDashboard;
+    __triggerMcpFocusArea: typeof triggerMcpFocusArea;
     __triggerMcpCanvas: typeof triggerMcpCanvas;
   }
 }
@@ -145,12 +242,15 @@ declare global {
 export function registerDevCanvasTriggers(): void {
   if (import.meta.env.PROD) return;
   window.__triggerMcpDashboard = triggerMcpDashboard;
+  window.__triggerMcpFocusArea = triggerMcpFocusArea;
   window.__triggerMcpCanvas = triggerMcpCanvas;
   console.info(
     '%c[DevCanvas] Console triggers registered:\n' +
-      '  window.__triggerMcpDashboard()           → open/update dashboard tab (singleton)\n' +
-      "  window.__triggerMcpDashboard('new')       → always open a new dashboard tab\n" +
-      "  window.__triggerMcpCanvas({ uiKind, data }) → any canvas component",
+      '  window.__triggerMcpFocusArea()                      → open focus-area in preview (active step)\n' +
+      "  window.__triggerMcpFocusArea('new', 'step-2')        → open focus-area tagged to step-2\n" +
+      '  window.__triggerMcpDashboard()                       → open/update dashboard in preview (singleton)\n' +
+      "  window.__triggerMcpDashboard('new')                  → always open a new dashboard tab\n" +
+      "  window.__triggerMcpCanvas({ uiKind, data })          → any canvas component in preview",
     'color: #5b6af9; font-weight: bold;'
   );
 }

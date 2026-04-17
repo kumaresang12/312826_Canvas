@@ -39,6 +39,7 @@ import {
 } from "../mcp/components/ValueDriversFlow";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { resolveCanvasComponent } from "../mcp/utils/mcpComponentRegistry";
+import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
@@ -1220,9 +1221,13 @@ const Canvas: React.FC<CanvasProps> = ({
       } else {
         setPreviewPanelForActiveChat(false);
         setViewTab("journey-canvas");
+        // Clear MCP canvas tabs so the ReactFlow journey canvas is no longer blocked
+        if (activeChatSessionId) {
+          useCanvasTabStore.getState().clearTabs(activeChatSessionId);
+        }
       }
     },
-    [setPreviewPanelForActiveChat],
+    [setPreviewPanelForActiveChat, activeChatSessionId],
   );
 
   useEffect(() => {
@@ -1546,6 +1551,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const isMcpFormActive = activeTab?.isMcpForm === true;
   const isMcpCanvasActive = activeTab?.isMcpCanvas === true;
 
+  /** True when the canvas tab store has at least one MCP tab for the active chat session. */
+  const hasActiveCanvasTabs = useCanvasTabStore((s) =>
+    activeChatSessionId
+      ? (s.tabsByChatId[activeChatSessionId] ?? []).length > 0
+      : false
+  );
+
   return (
     <>
       <main
@@ -1799,7 +1811,8 @@ const Canvas: React.FC<CanvasProps> = ({
                     style={{
                       display:
                         viewTab === "journey-canvas" &&
-                        !(journeyRunStarted && contentPanelOnly)
+                        !(journeyRunStarted && contentPanelOnly) &&
+                        !hasActiveCanvasTabs
                           ? "flex"
                           : "none",
                     }}
@@ -1992,15 +2005,16 @@ const Canvas: React.FC<CanvasProps> = ({
                     className="app-canvas__preview"
                     style={{
                       display:
-                        viewTab === "preview" && !journeyRunStarted
+                        viewTab === "preview" && !journeyRunStarted && !hasActiveCanvasTabs
                           ? "flex"
                           : "none",
                     }}
                   >
                     <Preview document={journeyDocument} />
                   </div>
-                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
-                  {journeyRunStarted && contentPanelOnly && (
+                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on,
+                      OR immediately when an MCP canvas component has been pushed to the store */}
+                  {(journeyRunStarted && contentPanelOnly || hasActiveCanvasTabs) && (
                     <div
                       style={{
                         display: "flex",
@@ -2012,7 +2026,12 @@ const Canvas: React.FC<CanvasProps> = ({
                     >
                       <FullScreenMarkdownPreview
                         chatSessionId={activeChatSessionId}
-                        onClose={() => setPreviewPanelForActiveChat(false)}
+                        onClose={() => {
+                          setPreviewPanelForActiveChat(false);
+                          if (activeChatSessionId) {
+                            useCanvasTabStore.getState().clearTabs(activeChatSessionId);
+                          }
+                        }}
                       />
                     </div>
                   )}

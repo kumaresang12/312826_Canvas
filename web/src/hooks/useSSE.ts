@@ -54,14 +54,13 @@ export interface UseSSEReturn {
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL');
 
-// Gate mock streaming with environment variable
-// Defaults to false (real streaming) unless explicitly set to 'true'
-// Can be set via VITE_USE_MOCK_STREAM=true in .env files
-// Always uses real API in production (import.meta.env.PROD)
-const USE_MOCK_STREAM =
-  import.meta.env.PROD === true
-    ? false // Always use real API in production
-    : import.meta.env.VITE_USE_MOCK_STREAM === 'true'; // Only use mock if explicitly enabled in dev
+// Always use mock stream in dev — returns hardcoded focus-area response for every message.
+// Set VITE_USE_MOCK_STREAM=false in your .env to opt out and hit the real API.
+// const USE_MOCK_STREAM =
+//   import.meta.env.PROD === true
+//     ? false
+//     : import.meta.env.VITE_USE_MOCK_STREAM !== 'false';
+const USE_MOCK_STREAM = false;
 
 /**
  * Hook for managing Server-Sent Events (SSE) streaming
@@ -96,8 +95,9 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         return;
       }
 
+      // Skip auth check in mock mode — no real API call is made.
       const token = getAccessToken();
-      if (!token) {
+      if (!USE_MOCK_STREAM && !token) {
         const authError = new Error('User not authenticated');
         setError(authError);
         onError?.(authError);
@@ -110,13 +110,147 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      // Use mock stream if enabled, otherwise use real API
+      // ── MOCK STREAM ──────────────────────────────────────────────────────────
+      // Always active in dev (VITE_USE_MOCK_STREAM != 'false').
+      // Replays the hardcoded focus-area SSE response without hitting the real API.
       if (USE_MOCK_STREAM) {
-        // Mock streaming implementation would go here
-        // For now, this is a placeholder - mock code can be added when needed
-        console.warn('Mock streaming is enabled but not implemented');
-        setIsStreaming(false);
-        onError?.(new Error('Mock streaming not implemented'));
+        const MOCK_MCP_UI_CONTENT = JSON.stringify({
+          responseType: 'ui',
+          uiKind: 'focus-area',
+          title: 'Focus Area',
+          data: {
+            focusAreaId: 'e19a9e02-961b-439e-9ac7-f1bba80f34ca',
+            focusAreaList: [
+              {
+                id: 'e19a9e02-961b-439e-9ac7-f1bba80f34ca',
+                name: 'O2C – Order to Cash',
+                displayName: 'O2C – Order to Cash',
+                displayOrder: 1,
+                isActive: true,
+                isAdded: false,
+                isDeleted: false,
+                isEdited: false,
+                description: 'Covers the complete cycle from customer order to payment collection...',
+                valueLeverMetrics: null,
+                valueDriverMetrics: null,
+                capabilityList: [
+                  {
+                    id: '58f88900-19ab-4f35-8870-e35dcd31346b',
+                    name: 'On-demand Reporting & Analytics',
+                    displayOrder: 1,
+                    isDeleted: false,
+                    asIs: null, toBe: null, unit: null, metricType: null,
+                    benchMark: null, equation: null,
+                    status: 'NotStarted',
+                    remarks: null, valuePotential: null,
+                    isRelationshipCompleted: true,
+                    isMachineDiagnosticCompleted: false,
+                    isGoldenAvailable: false,
+                    isProcessMapAvailable: true,
+                    isParkedStatus: false,
+                    vdvlMetricuniqueid: null,
+                    variants: [
+                      {
+                        asIsDigitalTwinVarientUId: '5222619e-f13b-4278-9a40-dd07ee23aae4',
+                        varientName: 'Default',
+                        usagePercent: 0,
+                        displayOrder: null,
+                        fileName: null,
+                        isPrimary: true,
+                        isBaseVariant: true,
+                        isReinventEnabled: false,
+                        reinventionStatus: 'NotStarted',
+                      },
+                      {
+                        asIsDigitalTwinVarientUId: 'bf6a4848-db77-47f5-94d9-b98baf786c8e',
+                        varientName: 'Variant 1',
+                        usagePercent: 100,
+                        displayOrder: 3,
+                        fileName: '03B_On demand Reporting Analytics.bpmn',
+                        isPrimary: true,
+                        isBaseVariant: false,
+                        isReinventEnabled: true,
+                        reinventionStatus: 'NotStarted',
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            faults: [],
+            cachekey: '5983997b-b9b7-4800-9f4c-d69c271631bd_2026-03-25 06:52:13.980',
+          },
+        });
+
+        const MOCK_EVENTS: SSEMessage[] = [
+          {
+            type: 'system_generated',
+            metadata: {
+              event: 'agent_activity',
+              message: 'Executing',
+              eventStatus: 'Executing',
+              eventName: 'agent_activity',
+              workflow_id: 'j-2dc9a8ec2992',
+              timestamp: '2026-04-17T13:00:01.073813',
+              status: 'started',
+              total_steps: 7,
+            },
+          },
+          {
+            type: 'content',
+            content: 'Starting execution of 7 steps (max 1 concurrent).\n\nPlease switch to the Preview tab to review the output of each step. \n\n',
+          },
+          {
+            type: 'system_generated',
+            metadata: {
+              event: 'journey_run_started',
+              message: 'Starting execution of 7 steps (max 1 concurrent)',
+              eventStatus: 'journey_run_started',
+              total_steps: 7,
+              workflow_id: 'exec-ihtenant1-j-2dc9a8ec2992',
+              timestamp: '2026-04-17T13:00:01.163300+00:00',
+            },
+          },
+          {
+            type: 'system_generated' as const,
+            metadata: {
+              event: 'Step: 1_started',
+              content: 'Step: 1 has started',
+              step_id: 'Step: 1',
+            },
+          },
+          { type: 'mcp-ui', content: MOCK_MCP_UI_CONTENT },
+          {
+            type: 'system_generated' as const,
+            metadata: {
+              event: 'Step: 1_completed',
+              content: 'Step: 1 completed',
+              step_id: 'Step: 1',
+            },
+          },
+          { type: 'stream_end' },
+        ];
+
+        let delay = 200;
+        for (const evt of MOCK_EVENTS) {
+          const d = delay;
+          delay += 150;
+          setTimeout(() => {
+            if (controller.signal.aborted) return;
+            if (evt.type === 'system_generated' && evt.metadata) {
+              window.dispatchEvent(
+                new CustomEvent('llm-system-event', { detail: { ...evt.metadata, chatSessionId } })
+              );
+              onMessage?.(evt);
+            } else if (evt.type === 'stream_end') {
+              onMessage?.(evt);
+              setIsStreaming(false);
+              onComplete?.();
+            } else {
+              onMessage?.(evt);
+            }
+          }, d);
+        }
         return;
       }
 

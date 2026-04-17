@@ -10,7 +10,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { FOCUS_AREA_MOCK_DATA } from '../focus-area/data';
-import type { Capability, FocusArea } from '../focus-area/types';
+import type { Capability, FocusArea, FocusAreaListResponse } from '../focus-area/types';
 import McpFocusAreaSidebar from './McpFocusAreaSidebar';
 import McpFocusAreaUpload from './McpFocusAreaUpload';
 
@@ -37,6 +37,10 @@ function getDefaultSelection(
 export interface McpFocusAreaData {
   /** When provided, auto-selects the first capability of the matching focus area on mount. */
   focusAreaId?: string;
+  /** Focus area list from the API. Falls back to mock data when not provided. */
+  focusAreaList?: FocusAreaListResponse['focusAreaList'];
+  faults?: FocusAreaListResponse['faults'];
+  cachekey?: FocusAreaListResponse['cachekey'];
 }
 
 export interface McpFocusAreaProps {
@@ -53,10 +57,10 @@ const McpFocusArea: React.FC<McpFocusAreaProps> = ({ data }) => {
 
   const focusAreas = useMemo(
     () =>
-      FOCUS_AREA_MOCK_DATA.focusAreaList.filter(
+      (data?.focusAreaList ?? FOCUS_AREA_MOCK_DATA.focusAreaList).filter(
         (fa) => fa.name.trim().toLowerCase() !== 'unmapped'
       ),
-    []
+    [data?.focusAreaList]
   );
 
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);

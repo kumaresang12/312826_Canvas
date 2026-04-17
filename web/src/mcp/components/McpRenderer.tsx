@@ -144,17 +144,23 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   );
 
   const handleConfirmDetails = useCallback(() => {
-    if (!validate(formDataRef.current)) {
+    const isValid = validate(formDataRef.current);
+    if (!isValid) {
       return;
     }
 
     const readableText = serializeFormDataToResponse(formDataRef.current);
 
-    // Send the readable text to the stream — it becomes the user bubble AND is forwarded to IH.
-    if (onConfirmSubmit && readableText.trim()) {
-      void Promise.resolve(onConfirmSubmit(readableText));
+    if (!onConfirmSubmit) {
+      console.warn('[McpRenderer] onConfirmSubmit is undefined — no handler wired');
+      return;
+    }
+    if (!readableText.trim()) {
+      console.warn('[McpRenderer] readableText is empty after serialization');
+      return;
     }
 
+    void Promise.resolve(onConfirmSubmit(readableText));
   }, [onConfirmSubmit, onAddUserMessageOnly, validate]);
 
   /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
