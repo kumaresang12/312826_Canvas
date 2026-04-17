@@ -15,6 +15,7 @@ export interface McpTabProps {
   onButtonRefresh?: McpFormProps["onButtonRefresh"];
   onCardAction?: McpFormProps["onCardAction"];
   onButtonViewAction?: McpFormProps["onButtonViewAction"];
+  onButtonSelect?: McpFormProps["onButtonSelect"];
   fieldErrors?: McpFormProps["fieldErrors"];
 }
 export const McpTab: React.FC<McpTabProps> = ({
@@ -26,6 +27,7 @@ export const McpTab: React.FC<McpTabProps> = ({
   onButtonRefresh,
   onCardAction,
   onButtonViewAction,
+  onButtonSelect,
   fieldErrors = {},
 }) => {
   const tabs = data?.tabs ?? [];
@@ -93,6 +95,7 @@ export const McpTab: React.FC<McpTabProps> = ({
               onButtonRefresh={onButtonRefresh}
               onCardAction={onCardAction}
               onButtonViewAction={onButtonViewAction}
+              onButtonSelect={onButtonSelect}
               fieldErrors={fieldErrors}
             />
           ) : (

@@ -163,14 +163,51 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     void Promise.resolve(onConfirmSubmit(readableText));
   }, [onConfirmSubmit, onAddUserMessageOnly, validate]);
 
-  /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
+  /** Extract HITL correlation fields from the parsed MCP-UI payload, if present. */
+  const hitlFields = useCallback(() => {
+    if (!parsed) return null;
+    const p = parsed as Record<string, unknown>;
+    const workflow_id = p.workflow_id as string | undefined;
+    const request_id = p.request_id as string | undefined;
+    if (!workflow_id && !request_id) return null;
+    return {
+      workflow_id,
+      request_id,
+      step_id: p.step_id as string | undefined,
+      tool_name: p.tool_name as string | undefined,
+      scenario: (p.scenario as string | undefined) ?? "missing_input",
+    };
+  }, [parsed]);
+
+  /** Post a HITL decision (skip / retry / approve / reject) using correlation fields from parsed. */
+  const handleHitlDecision = useCallback(
+    async (value: string) => {
+      const fields = hitlFields();
+      if (!fields) return;
+      onAddUserMessageOnly?.(value);
+      emitAssistantThinkingStart(chatSessionId ?? "");
+      try {
+        await postHitlResponse({ ...fields, decision: value });
+      } catch (err) {
+        console.error("[McpRenderer] HITL decision POST error:", err);
+        emitAssistantThinkingStop(chatSessionId ?? "");
+      }
+    },
+    [hitlFields, chatSessionId, onAddUserMessageOnly],
+  );
+
+  /** Handles "No, Thanks" / Skip / Reject (action=refresh): HITL decision when correlation fields
+   *  are present, otherwise falls back to posting a custom chat message. */
   const handleNoThanks = useCallback(
     (value: string) => {
+      if (hitlFields()) {
+        void handleHitlDecision(value);
+        return;
+      }
       const messageText = value.trim() || "No, Thanks";
-      // Send to custom API with addToChat: true so the message is displayed in the chat interface
       void postCustomMessage(messageText, { addToChat: true });
     },
-    [postCustomMessage],
+    [hitlFields, handleHitlDecision, postCustomMessage],
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
@@ -266,6 +303,14 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [parsed, chatSessionId, onAddUserMessageOnly],
   );
 
+  /** Handle button select action (workbench selection) – same HITL POST as card select. */
+  const handleButtonSelect = useCallback(
+    (value?: string, label?: string) => {
+      void handleCardSelect(label ?? "", value);
+    },
+    [handleCardSelect],
+  );
+
   /** Handle card action clicks. "view" injects a follow-up MCP_UI with value drivers checkbox list.
    *  "dismiss" sends a chat message like the "No, Thanks" flow. */
   const handleCardAction = useCallback(
@@ -313,13 +358,14 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [postCustomMessage, handleCardSelect],
   );
 
-  /** Handle button view/continue action – switches to the existing valueDriversFlow canvas tab,
-   *  which already contains the real propositions data from the backend. */
-  const handleButtonViewAction = useCallback((label: string) => {
-    // The propositions tool result is already rendered as a valueDriversFlow canvas tab
-    // by the time the user clicks "view" on a workbench card. Dispatch open-mcp-canvas
-    // with tabMode "reuse" to switch to that tab. Canvas.tsx will find the existing tab
-    // by uiKind and activate it — no hardcoded data needed.
+  /** Handle button view/continue action.
+   *  - When HITL correlation fields are present and a `value` is provided, treat as a HITL decision.
+   *  - Otherwise switch to the existing valueDriversFlow canvas tab. */
+  const handleButtonViewAction = useCallback((label: string, value?: string) => {
+    if (hitlFields() && value) {
+      void handleHitlDecision(value);
+      return;
+    }
     window.dispatchEvent(
       new CustomEvent("open-mcp-canvas", {
         detail: {
@@ -331,7 +377,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         },
       }),
     );
-  }, []);
+  }, [hitlFields, handleHitlDecision]);
 
   if (parsed == null) {
     return (
@@ -426,6 +472,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
             onButtonRefresh={handleNoThanks}
             onCardAction={handleCardAction}
             onButtonViewAction={handleButtonViewAction}
+            onButtonSelect={handleButtonSelect}
             fieldErrors={fieldErrors}
           />
         ) : (
@@ -436,6 +483,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
             onButtonRefresh={handleNoThanks}
             onCardAction={handleCardAction}
             onButtonViewAction={handleButtonViewAction}
+            onButtonSelect={handleButtonSelect}
             fieldErrors={fieldErrors}
           />
         )}

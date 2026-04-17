@@ -478,24 +478,19 @@ Inspect tool_results first. Match the first applicable pattern below.
 PATTERN A -- Workbench list
 ---------------------------
 Condition: tool_results[*].getWorkbenchResponse is a non-empty array.
-Component: uiKind "card". One card per workbench. Sort by workbenchName.
+Component: uiKind "button". One button per workbench. Sort by workbenchName.
 
 {
   "responseType": "ui",
-  "uiKind": "card",
+  "uiKind": "button",
   "title": "Select your Workbench",
   "description": "<hitl_request.message>",
   "request_id": "...", "step_id": "...", "tool_name": "...", "scenario": "missing_input",
-  "data": [
-    {
-      "label": "<workbenchName>",
-      "tags": ["<clientName>", "<dimensionName>"],
-      "actions": [
-        { "label": ">", "action": "select",
-          "value": "{\"workbenchUId\":\"<workbenchUId>\"}" }
-      ]
-    }
-  ]
+  "data": {
+    "fields": [
+      { "label": "<workbenchName>", "action": "select", "value": "{\"workbenchUId\":\"<workbenchUId>\"}" }
+    ]
+  }
 }
 
 PATTERN B -- Proposition details
@@ -694,7 +689,7 @@ SCENARIO 2 -- list_selection / execution_awaiting_selection
 Inspect tool_results to pick the right component:
 
   a) tool_results contain getWorkbenchResponse[]
-     -> uiKind "card" (see scenario 5 below for the full shape).
+     -> uiKind "button" (see scenario 5 below for the full shape).
 
   b) tool_results contain propositionDetails[]
      -> uiKind "inputForm" with multiselect fields (see scenario 6 below).
@@ -761,24 +756,19 @@ fields -- the frontend handles the file picker entirely.
 SCENARIO 5 -- missing_input: workbench selection
 -------------------------------------------------
 Condition: tool_results contain getWorkbenchResponse[].
-Component: uiKind "card". One card per workbench. Sort by workbenchName.
+Component: uiKind "button". One button per workbench. Sort by workbenchName.
 
 {
   "responseType": "ui",
-  "uiKind": "card",
+  "uiKind": "button",
   "title": "Select your Workbench",
   "description": "<hitl_request.message>",
   "request_id": "...", "step_id": "...", "tool_name": "...", "scenario": "missing_input",
-  "data": [
-    {
-      "label": "<workbenchName>",
-      "tags": ["<clientName>", "<dimensionName>"],
-      "actions": [
-        { "label": ">", "action": "select",
-          "value": "{\"workbenchUId\":\"<workbenchUId>\"}" }
-      ]
-    }
-  ]
+  "data": {
+    "fields": [
+      { "label": "<workbenchName>", "action": "select", "value": "{\"workbenchUId\":\"<workbenchUId>\"}" }
+    ]
+  }
 }
 
 SCENARIO 6 -- missing_input: Value Driver / Value Lever confirmation

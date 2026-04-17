@@ -687,6 +687,28 @@ async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
         async for evt in _call_transform_and_emit(blocks):
             yield evt
 
+    # If a step_lifecycle completed event buffered propositionDetails, emit standalone MCP-UI now.
+    if isinstance(payload, dict) and str(payload.get("type") or "").strip().lower() == "system_generated":
+        _pending = stream_state.get("_pending_propositions_mcp_ui")
+        if isinstance(_pending, dict):
+            try:
+                del stream_state["_pending_propositions_mcp_ui"]
+                _p_emit, _p_ui = await transform_standalone_tool_result_to_mcp_ui("propositions", _pending)
+                logger.info("[_emit_event_with_mcp_ui] step-completion propositions transform emit=%s", _p_emit)
+                if _p_emit and _p_ui:
+                    try:
+                        _p_obj = json.loads(_p_ui)
+                        exec_wf_id = stream_state.get("execution_workflow_id")
+                        if exec_wf_id and isinstance(_p_obj, dict):
+                            _p_obj["workflow_id"] = str(exec_wf_id)
+                            _p_ui = json.dumps(_p_obj, ensure_ascii=False, separators=(",", ":"))
+                    except Exception:
+                        logger.debug("Failed to inject workflow_id into step-completion propositions MCP-UI", exc_info=True)
+                    yield "data: " + json.dumps({"type": "mcp-ui", "content": _p_ui}) + "\n\n"
+                    logger.info("[_emit_event_with_mcp_ui] emitted step-completion propositions MCP-UI")
+            except Exception:
+                logger.exception("step-completion propositions MCP-UI transform failed")
+
     # Always yield the original event afterwards
     yield event_str
 

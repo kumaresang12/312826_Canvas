@@ -15,10 +15,12 @@ export interface McpButtonProps {
   /** Called when a button with action=refresh ("No, Thanks") is clicked; receives the button value */
   onRefresh?: (value: string) => void;
   /** Called when a button with action=view/continue is clicked; triggers MCP UI flow */
-  onViewAction?: (label: string) => void;
+  onViewAction?: (label: string, value?: string) => void;
+  /** Called when a button with action=select is clicked (e.g. workbench selection); receives value and label */
+  onSelect?: (value?: string, label?: string) => void;
 }
 
-export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool, onRefresh, onViewAction }) => {
+export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool, onRefresh, onViewAction, onSelect }) => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const handleClick = (index: number, btn: McpButtonConfig) => {
@@ -27,14 +29,18 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
       onInvokeTool?.(btn["tool-name"]);
       return;
     }
+    if (btn.action === 'select') {
+      const value = (btn['value'] ?? btn['Value']) as string | undefined;
+      onSelect?.(value, btn.label);
+      return;
+    }
     if (btn.action === 'view' || btn.action === 'continue') {
-      // Trigger MCP UI flow (show checkbox, carousel, etc.)
       const label = (btn.label ?? 'Strategy Blueprint') as string;
-      onViewAction?.(label);
+      const value = (btn['value'] ?? btn['Value']) as string | undefined;
+      onViewAction?.(label, value);
       return;
     }
     if (btn.action === 'refresh') {
-      // No Thanks: keep the 'refresh' action comparison, but send to stream + custom API
       const value = (btn['Value'] ?? btn['value'] ?? btn.label ?? 'No, Thanks') as string;
       onRefresh?.(value);
       return;
