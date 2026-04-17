@@ -605,6 +605,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Cache the active step configuration per chat id so it disappears on tab switch
   // and reappears when switching back to that tab.
   useEffect(() => {
+    console.log('[Canvas Effect 1] activeChatSessionId:', activeChatSessionId, 'contentProps:', contentProps);
     if (!activeChatSessionId) {
       return;
     }
@@ -613,8 +614,10 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
     if (arePanelPropsEquivalent(activeStepConfigForCurrentChat, contentProps)) {
+      console.log('[Canvas Effect 1] Props equivalent, skipping');
       return;
     }
+    console.log('[Canvas Effect 1] Calling setStepConfig with:', contentProps);
     setStepConfig(activeChatSessionId, contentProps);
   }, [activeChatSessionId, activeStepConfigForCurrentChat, contentProps, setStepConfig]);
 
@@ -1343,7 +1346,7 @@ const Canvas: React.FC<CanvasProps> = ({
               ) : (
                 <div className="app-canvas__content-body">
                   <div
-                    className="app-canvas__flow-and-detail"
+                    className="app-canvas__flow-and-detail relative"
                     style={{
                       display:
                         viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
@@ -1360,7 +1363,9 @@ const Canvas: React.FC<CanvasProps> = ({
                         <HierarchicalJourneyFlowView
                           document={hierarchicalDocument}
                           onStepClick={(step, _subPhase, phase) => {
+                            console.log('[Canvas] Step clicked:', step.id, step.title);
                             setSelectedHierarchicalStep(step);
+                            console.log('[Canvas] Set selectedHierarchicalStep:', step.id);
                             // Set contentProps directly — openStepConfig only sets contentProps,
                             // but calling setContentType('chat') first would wipe contentProps to undefined.
                             setContentProps({
@@ -1368,6 +1373,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               phaseId: phase.id,
                               journeyId: sessionJourneyId ?? undefined,
                             });
+                            console.log('[Canvas] Set contentProps with stepId:', step.id);
                           }}
                           onSubStepClick={(subStep, step) => {
                             console.log('SubStep clicked:', subStep.id, 'in step:', step.id);
@@ -1470,43 +1476,53 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             </div>
                           )}
-                          {/* Journey mode: only step configuration panel when a step is selected */}
-                          {!contentPanelOnly &&
-                            activeChatSessionId &&
-                            activeStepIdForCurrentChat && (
-                              <div
-                                className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                                style={{
-                                  height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
-                                  minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
-                                  maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
-                                }}
-                              >
-                                <div
-                                  role="separator"
-                                  aria-label="Resize step configuration panel"
-                                  tabIndex={0}
-                                  onPointerDown={handleBottomPanelDrag}
-                                  className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                                />
-                                <div className="flex flex-col flex-1 min-h-0 pt-3 overflow-auto">
-                                  <StepConfigPanel
-                                    stepId={activeStepIdForCurrentChat}
-                                    step={selectedHierarchicalStep && selectedHierarchicalStep.id === activeStepIdForCurrentChat ? selectedHierarchicalStep as any : undefined}
-                                    onClose={() => {
-                                      if (activeChatSessionId) {
-                                        setStepConfig(activeChatSessionId, undefined);
-                                      }
-                                      setSelectedHierarchicalStep(null);
-                                      setContentProps(undefined);
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            )}
                         </>
                       )}
                     </div>
+                    
+                    {/* Step Configuration Panel - positioned relative to app-canvas__flow-and-detail */}
+                    {(() => {
+                      const shouldShow = !contentPanelOnly && selectedHierarchicalStep;
+                      console.log('[Canvas Render] Bottom panel check:', {
+                        contentPanelOnly,
+                        activeChatSessionId,
+                        activeStepIdForCurrentChat,
+                        selectedHierarchicalStep: selectedHierarchicalStep?.id,
+                        shouldShow
+                      });
+                      return shouldShow;
+                    })() && (
+                        <div
+                          className="absolute left-0 right-0 bottom-0 z-50 bg-white border-t border-[var(--color-border-default)] flex flex-col shadow-lg"
+                          style={{
+                            height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                            minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                            maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                          }}
+                        >
+                          <div
+                            role="separator"
+                            aria-label="Resize step configuration panel"
+                            tabIndex={0}
+                            onPointerDown={handleBottomPanelDrag}
+                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                          />
+                          <div className="flex flex-col flex-1 min-h-0 pt-3 overflow-auto">
+                            <StepConfigPanel
+                              stepId={selectedHierarchicalStep?.id}
+                              step={selectedHierarchicalStep as any}
+                              onClose={() => {
+                                if (activeChatSessionId) {
+                                  setStepConfig(activeChatSessionId, undefined);
+                                }
+                                setSelectedHierarchicalStep(null);
+                                setContentProps(undefined);
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    
                     {(isLoading || canvasProjectSaveOverlay) && (
                       <div
                         className="app-canvas__content-loading-overlay"

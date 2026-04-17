@@ -175,18 +175,24 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg" style={{ background: 'var(--color-bg-default, #fff)', color: 'var(--color-text-primary, #222)' }}>
+    <div className="h-full flex flex-col overflow-hidden rounded-lg" style={{ background: '#f8f9fa', color: '#222', minHeight: '200px' }}>
       {/* Header with step name and close button */}
-      <div className="flex items-center justify-between px-6 py-3 border-b" style={{ borderColor: 'var(--color-border-default, #e5e5e5)', background: 'var(--color-bg-default, #fff)' }}>
-        <span className="text-sm font-semibold truncate" style={{ color: 'var(--color-text-primary, #222)' }}>
-          {step ? getStepDisplayTitle(step) : 'Step Configuration'}
-        </span>
+      <div className="flex items-center justify-between px-6 py-3 border-b" style={{ borderColor: '#e5e5e5', background: '#fff' }}>
+        <div className="flex flex-col">
+          <span className="text-sm font-semibold truncate" style={{ color: '#222' }}>
+            {step ? getStepDisplayTitle(step) : 'Step Configuration'}
+          </span>
+          <span className="text-xs" style={{ color: '#666' }}>
+            StepID: {stepId} | Has Step: {step ? 'Yes' : 'No'}
+          </span>
+        </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close step configuration"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-gray-100"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded"
+            style={{ background: '#f0f0f0' }}
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -196,12 +202,21 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       </div>
 
       {/* Content */}
-      <div className="flex-1 relative overflow-auto">
+      <div className="flex-1 relative overflow-auto" style={{ background: '#fff' }}>
         <div
           ref={scrollContainerRef}
           className="py-3 px-6"
+          style={{ minHeight: '100px' }}
         >
-          {renderContent()}
+          {step ? (
+            renderContent()
+          ) : (
+            <div style={{ padding: '20px', background: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px' }}>
+              <p style={{ margin: 0, color: '#856404' }}>
+                No step data available. StepID: {stepId}
+              </p>
+            </div>
+          )}
         </div>
         {/* Custom scroll indicator line */}
         <div
