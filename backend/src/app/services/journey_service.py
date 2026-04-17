@@ -863,3 +863,39 @@ def get_journey_template_details(
         raise DatabaseError(
             message="Failed to fetch journey template", details=str(e)
         ) from e
+
+def delete_template(
+    template_id: str,
+) -> None:
+    """Delete a JourneyTemplate by ID."""
+    try:
+        with Session(engine) as session:
+            template_uuid = UUID(template_id)
+            template_statement = (
+                select(JourneyTemplate)
+                .where(JourneyTemplate.template_id == template_uuid)
+            )
+            template_result = session.exec(template_statement)
+            template = template_result.first()
+
+            if not template:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+
+            session.delete(template)
+            session.commit()
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error deleting journey template %s: %s",
+            template_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to delete journey template", details=str(e)
+        ) from e 
