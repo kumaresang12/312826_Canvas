@@ -1110,7 +1110,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
 
   return (
-    <div className="flex flex-col h-full bg-[var(--color-bg-subtle)] relative">
+    <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
       <div className="flex items-center justify-between px-6 py-4 bg-transparent border-b border-[var(--color-border-default)]">
         <div className="flex flex-col gap-0.5">

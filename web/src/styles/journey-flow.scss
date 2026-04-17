@@ -11,8 +11,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  overflow: visible;
-  /* do not clip so edges (inside flow) are not displaced */
+  overflow: hidden;
 }
 
 .journey-flow-view {

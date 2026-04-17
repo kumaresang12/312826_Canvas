@@ -20,8 +20,15 @@ import {
 import type { TabMetadataStore } from '../stores/useTabMetadataStore';
 import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import type { ProjectConfigPanelMode } from '../stores/useTabUiStore';
-import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
-import type { StrategyFlowStep as StrategyFlowStepV3 } from '../utils/journeyFlowTypesV3';
+import {
+  getStepDisplayDescription,
+  parseAndValidateStrategyFlow,
+} from '../utils/journeyFlowTypes';
+import type { StrategyFlowStep as StrategyFlowPanelStep } from '../utils/journeyFlowTypes';
+import type {
+  StrategyFlowStep as StrategyFlowStepV3,
+  StrategyFlowSubStep as StrategyFlowSubStepV3,
+} from '../utils/journeyFlowTypesV3';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
@@ -35,6 +42,7 @@ import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView';
 import StepConfigPanel from './StepConfigPanel';
+import StepsList from './StepsList';
 import Worklist from './WorklistView';
 
 interface CanvasProps {
@@ -88,6 +96,61 @@ const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
+function createPanelStepFromHierarchicalStep(
+  step: StrategyFlowStepV3,
+  phaseId?: string | null
+): StrategyFlowPanelStep {
+  const resolvedDescription = getStepDisplayDescription(step as Record<string, unknown>);
+
+  return {
+    id: step.id,
+    phaseId: phaseId ?? step.phaseId ?? '',
+    parentStepId: step.parentStepId ?? null,
+    title: step.title,
+    description: resolvedDescription,
+    count: step.count ?? null,
+    order: step.order,
+    stepIndex: step.stepIndex,
+    stepUuid: step.stepUuid,
+    status: step.status,
+    stepType: step.stepType,
+    mapStepId: step.mapStepId ?? null,
+    hasActions: step.hasActions,
+    layout: step.layout,
+    agent: step.agent ?? null,
+    users: step.users,
+    documents: step.documents,
+    icon: step.icon,
+  };
+}
+
+function createPanelStepFromHierarchicalSubStep(
+  subStep: StrategyFlowSubStepV3,
+  parentStep: StrategyFlowStepV3,
+  fallbackDescription?: string
+): StrategyFlowPanelStep {
+  const resolvedSubStepDescription = getStepDisplayDescription(
+    subStep as Record<string, unknown>
+  );
+  const resolvedParentDescription = getStepDisplayDescription(
+    parentStep as Record<string, unknown>
+  );
+
+  return {
+    id: subStep.id,
+    phaseId: parentStep.phaseId ?? '',
+    parentStepId: subStep.parentStepId ?? parentStep.id,
+    title: subStep.title,
+    description: resolvedSubStepDescription || resolvedParentDescription || fallbackDescription || '',
+    order: subStep.order,
+    status: subStep.status,
+    stepType: subStep.stepType,
+    mapStepId: null,
+    agent: subStep.agent ?? parentStep.agent ?? null,
+    documents: subStep.documents,
+  };
+}
+
 const arePanelPropsEquivalent = (
   a?: RightPanelContentProps,
   b?: RightPanelContentProps
@@ -129,7 +192,7 @@ const Canvas: React.FC<CanvasProps> = ({
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
-  const [selectedHierarchicalStep, setSelectedHierarchicalStep] = useState<StrategyFlowStepV3 | null>(null);
+  const [selectedHierarchicalStep, setSelectedHierarchicalStep] = useState<StrategyFlowPanelStep | null>(null);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
@@ -657,7 +720,10 @@ const Canvas: React.FC<CanvasProps> = ({
     const hasStepInHierarchicalJourney =
       hierarchicalDocument?.phases?.some((phase) =>
         phase.subPhases?.some((subPhase) =>
-          subPhase.steps?.some((step) => step.id === activeStepIdForCurrentChat)
+          subPhase.steps?.some((step) =>
+            step.id === activeStepIdForCurrentChat ||
+            step.subSteps?.some((subStep) => subStep.id === activeStepIdForCurrentChat)
+          )
         )
       ) ?? false;
 
@@ -1363,20 +1429,35 @@ const Canvas: React.FC<CanvasProps> = ({
                         <HierarchicalJourneyFlowView
                           document={hierarchicalDocument}
                           onStepClick={(step, _subPhase, phase) => {
-                            console.log('[Canvas] Step clicked:', step.id, step.title);
-                            setSelectedHierarchicalStep(step);
-                            console.log('[Canvas] Set selectedHierarchicalStep:', step.id);
-                            // Set contentProps directly — openStepConfig only sets contentProps,
-                            // but calling setContentType('chat') first would wipe contentProps to undefined.
+                            const panelStep = createPanelStepFromHierarchicalStep(step, phase.id);
+                            setSelectedHierarchicalStep(panelStep);
                             setContentProps({
-                              stepId: step.id,
+                              stepId: panelStep.id,
                               phaseId: phase.id,
                               journeyId: sessionJourneyId ?? undefined,
+                              step: panelStep,
                             });
-                            console.log('[Canvas] Set contentProps with stepId:', step.id);
                           }}
                           onSubStepClick={(subStep, step) => {
-                            console.log('SubStep clicked:', subStep.id, 'in step:', step.id);
+                            // Find the subPhase description as fallback (subStep & step may both lack description)
+                            let subPhaseDescription = '';
+                            for (const phase of hierarchicalDocument?.phases ?? []) {
+                              for (const sp of phase.subPhases ?? []) {
+                                if (sp.steps?.some(s => s.id === step.id)) {
+                                  subPhaseDescription = sp.description ?? '';
+                                  break;
+                                }
+                              }
+                              if (subPhaseDescription) break;
+                            }
+                            const panelStep = createPanelStepFromHierarchicalSubStep(subStep, step, subPhaseDescription);
+                            setSelectedHierarchicalStep(panelStep);
+                            setContentProps({
+                              stepId: panelStep.id,
+                              phaseId: panelStep.phaseId || undefined,
+                              journeyId: sessionJourneyId ?? undefined,
+                              step: panelStep,
+                            });
                           }}
                         />
                       ) : null}
@@ -1476,53 +1557,36 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             </div>
                           )}
+                          {/* Journey mode: only step configuration panel when a step is selected */}
+                          {!contentPanelOnly &&
+                            (activeStepIdForCurrentChat || contentProps?.stepId) && (
+                              <div
+                                className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                style={{
+                                  height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                  minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                  maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                }}
+                              >
+                                <div
+                                  role="separator"
+                                  aria-label="Resize step configuration panel"
+                                  tabIndex={0}
+                                  onPointerDown={handleBottomPanelDrag}
+                                  className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                />
+                                <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                                  <StepsList
+                                    selectedStepId={activeStepIdForCurrentChat || contentProps?.stepId}
+                                    chatSessionId={activeChatSessionId}
+                                    stepFallback={contentProps?.step ?? null}
+                                  />
+                                </div>
+                              </div>
+                            )}
                         </>
                       )}
                     </div>
-                    
-                    {/* Step Configuration Panel - positioned relative to app-canvas__flow-and-detail */}
-                    {(() => {
-                      const shouldShow = !contentPanelOnly && selectedHierarchicalStep;
-                      console.log('[Canvas Render] Bottom panel check:', {
-                        contentPanelOnly,
-                        activeChatSessionId,
-                        activeStepIdForCurrentChat,
-                        selectedHierarchicalStep: selectedHierarchicalStep?.id,
-                        shouldShow
-                      });
-                      return shouldShow;
-                    })() && (
-                        <div
-                          className="absolute left-0 right-0 bottom-0 z-50 bg-white border-t border-[var(--color-border-default)] flex flex-col shadow-lg"
-                          style={{
-                            height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
-                            minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
-                            maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
-                          }}
-                        >
-                          <div
-                            role="separator"
-                            aria-label="Resize step configuration panel"
-                            tabIndex={0}
-                            onPointerDown={handleBottomPanelDrag}
-                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                          />
-                          <div className="flex flex-col flex-1 min-h-0 pt-3 overflow-auto">
-                            <StepConfigPanel
-                              stepId={selectedHierarchicalStep?.id}
-                              step={selectedHierarchicalStep as any}
-                              onClose={() => {
-                                if (activeChatSessionId) {
-                                  setStepConfig(activeChatSessionId, undefined);
-                                }
-                                setSelectedHierarchicalStep(null);
-                                setContentProps(undefined);
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    
                     {(isLoading || canvasProjectSaveOverlay) && (
                       <div
                         className="app-canvas__content-loading-overlay"
