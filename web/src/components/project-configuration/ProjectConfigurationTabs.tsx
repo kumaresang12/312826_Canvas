@@ -586,7 +586,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     );
     setGeneralErrors(errors);
     if (Object.keys(errors).length > 0) {
-      const msg = [errors.projectName, errors.startDate, errors.endDate].filter(Boolean).join(' ');
+      const msg = [errors.projectName, errors.description, errors.startDate, errors.endDate]
+        .filter(Boolean)
+        .join(' ');
       setSaveError(msg || 'Please fix the fields on the General tab.');
       setActiveTab('general');
       return false;

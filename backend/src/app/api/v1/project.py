@@ -475,12 +475,36 @@ def _parse_optional_datetime_form(field_name: str, value: str | None) -> datetim
 
 
 def _humanize_error_detail(detail: object) -> object:
+    if isinstance(detail, dict):
+        nested_detail = detail.get("detail")
+        if isinstance(nested_detail, list) and nested_detail:
+            first_error = nested_detail[0]
+            if isinstance(first_error, dict):
+                msg = first_error.get("msg")
+                loc = first_error.get("loc")
+                if isinstance(msg, str) and isinstance(loc, list) and loc:
+                    field = str(loc[-1]).replace("_", " ").strip().capitalize()
+                    return f"{msg}"
+                if isinstance(msg, str):
+                    return msg
+
+        message = detail.get("message")
+        if isinstance(message, str):
+            detail = message
+        else:
+            return "Invalid request payload."
+
+    if isinstance(detail, list):
+        if detail:
+            return _humanize_error_detail(detail[0])
+        return "Invalid request payload."
+
     if not isinstance(detail, str):
-        return detail
+        return "Invalid request payload."
 
     normalized = detail.replace("_", " ").strip()
     if not normalized:
-        return detail
+        return "Invalid request payload."
     return normalized[0].upper() + normalized[1:]
 
 
