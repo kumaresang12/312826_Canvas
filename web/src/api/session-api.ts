@@ -3892,18 +3892,29 @@ export interface HitlResponsePayload {
  * Sends the user's HITL response to the BFF which forwards it to Integration Hub.
  * Throws on non-2xx responses.
  */
-export async function postHitlResponse(body: HitlResponsePayload): Promise<void> {
+export async function postHitlResponse(body: HitlResponsePayload, file?: File): Promise<void> {
   const token = getAccessToken();
   if (!token) throw new Error('Not authenticated');
 
-  const res = await fetch(`${API_BASE_URL}/v1/hitl/response`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
+  let requestInit: RequestInit;
+  if (file) {
+    const formData = new FormData();
+    formData.append('payload', JSON.stringify(body));
+    formData.append('file', file);
+    requestInit = {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    };
+  } else {
+    requestInit = {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    };
+  }
+
+  const res = await fetch(`${API_BASE_URL}/v1/hitl/response`, requestInit);
 
   if (!res.ok) {
     let errorMessage = `HITL response failed: HTTP ${res.status}`;

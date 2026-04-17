@@ -11,6 +11,7 @@ import {
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
+  postHitlResponse,
 } from "../api/session-api";
 import { useAuth } from "../auth/hooks/useAuth";
 import {
@@ -876,6 +877,88 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       delete (window as unknown as Record<string, unknown>).__injectMcpUI;
     };
   }, [processSSEMessage]);
+
+  // Keep a stable ref to the active session so window.__inject can read it without re-registering.
+  const activeSessionRef = useRef(session);
+  useEffect(() => {
+    activeSessionRef.current = session;
+  }, [session]);
+
+  // Usage: window.__injectSkip()
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const injectHitl = async (
+      arg?: string | Record<string, unknown>,
+    ) => {
+      // Accept shorthand string ("skip" / "retry" / "abort") or a flat params object.
+      // Any extra keys beyond the known ones are forwarded as-is to the BFF.
+      const overrides: Record<string, unknown> = typeof arg === 'string' ? { decision: arg } : (arg ?? {});
+
+      const messages = activeSessionRef.current?.messages ?? [];
+
+      let workflow_id = overrides.workflow_id;
+      let request_id = overrides.request_id;
+      let step_id = overrides.step_id;
+      let tool_name = overrides.tool_name;
+      let detectedScenario: string | undefined;
+
+      // Auto-detect from MCP_UI messages: pick the one with the highest step number
+      // so that e.g. "Step: 2" is preferred over a later-arriving "Step: 1" re-request.
+      if (!workflow_id || !step_id || !tool_name) {
+        let bestStepNum = -1;
+        for (let i = 0; i < messages.length; i++) {
+          const msg = messages[i];
+          if (msg.type !== 'MCP_UI' || !msg.content) continue;
+          try {
+            const p = JSON.parse(msg.content) as Record<string, unknown>;
+            if (!p.workflow_id) continue;
+            const rawStep = p.step_id as string | undefined;
+            const stepNum = rawStep ? parseInt(rawStep.replace(/\D+/g, ''), 10) : -1;
+            if (stepNum > bestStepNum) {
+              bestStepNum = stepNum;
+              step_id = rawStep;
+              tool_name = p.tool_name as string | undefined;
+              workflow_id = p.workflow_id as string | undefined;
+              request_id = (p.request_id as string | undefined) ?? request_id;
+              detectedScenario = p.scenario as string | undefined;
+            }
+          } catch {
+            // skip unparseable messages
+          }
+        }
+      }
+
+      if (!workflow_id) {
+        console.warn(
+          '[__inject] No workflow_id found — ensure an active HITL card is visible in chat.\n' +
+          'Usage: window.__inject("skip")  |  window.__inject("approve")',
+        );
+        return;
+      }
+
+      const scenario = overrides.scenario ?? detectedScenario ?? 'missing_input';
+      const decision = overrides.decision ?? 'skip';
+
+      // Strip auto-detected keys from overrides so only truly custom params remain.
+      const { decision: _d, scenario: _s, workflow_id: _w, request_id: _r, step_id: _si, tool_name: _t, ...customParams } = overrides;
+
+      try {
+        await postHitlResponse({
+        
+          decision,
+          ...customParams,
+        });
+        console.info('[__inject] HITL response sent.', { workflow_id, step_id, tool_name, scenario, decision, ...customParams });
+      } catch (err) {
+        console.error('[__inject] Failed to send HITL response:', err);
+      }
+    };
+
+    (window as unknown as Record<string, unknown>).__injectSkip = (arg?: Record<string, unknown>) => injectHitl(arg ?? 'skip');
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__injectSkip;
+    };
+  }, []);
 
   // Listen for mcp-card-action custom events (fired by McpRenderer on card View/Dismiss)
   // and forward them to processSSEMessage so a follow-up MCP_UI message appears in chat.

@@ -1,7 +1,8 @@
 """HITL endpoints for accepting user responses and forwarding to Integration Hub."""
 
+import json
 import logging
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import extract_tenant_and_user
@@ -23,18 +24,49 @@ def _require_tenant_and_user(credentials: HTTPAuthorizationCredentials) -> tuple
 
 @router.post("/response", status_code=status.HTTP_200_OK)
 async def post_hitl_response(
-    payload: dict = Body(...),
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Accept a user HITL response from the UI and forward it to Integration Hub.
 
-    Expected payload shape (example):
-      {"workflow_id": "...", "response": {"action": "retry"}}
+    Accepts either JSON (existing callers) or multipart/form-data with an optional
+    file attachment.  When a file is present the backend uploads it to MinIO + EM
+    and injects the resulting presigned URL into the payload as
+    ``provided_inputs.file_data`` before forwarding to Integration Hub.
+
+    JSON shape (example):
+      {"workflow_id": "...", "step_id": "Step: 1", "tool_name": "...", "scenario": "missing_input", "decision": "skip"}
+
+    Multipart shape:
+      payload=<JSON string of above fields>  +  file=<optional binary>
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    file_bytes: bytes | None = None
+    file_name: str | None = None
+    file_content_type: str | None = None
+
+    ct = request.headers.get("content-type", "")
+    if "multipart/form-data" in ct:
+        form = await request.form()
+        payload_raw = form.get("payload", "{}")
+        try:
+            payload = json.loads(payload_raw) if isinstance(payload_raw, str) else {}
+        except Exception:
+            payload = {}
+        upload = form.get("file")
+        if upload and hasattr(upload, "read"):
+            file_bytes = await upload.read()
+            file_name = getattr(upload, "filename", None) or "upload"
+            file_content_type = getattr(upload, "content_type", None) or "application/octet-stream"
+    else:
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
 
     # Prepare body to forward (support wrapper {"response": {...}} for existing UI)
     body_to_forward = payload.get("response") if payload.get("response") is not None else payload
@@ -110,6 +142,26 @@ async def post_hitl_response(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Missing required field(s) in HITL payload: {', '.join(missing)}",
         )
+
+    # --- File upload: MinIO + EM → presigned URL → inject as provided_inputs ---
+    if file_bytes and file_name:
+        try:
+            presigned_url = await hitl_service.upload_hitl_file_and_get_presigned_url(
+                file_bytes=file_bytes,
+                filename=file_name,
+                content_type=file_content_type or "application/octet-stream",
+                workflow_id=workflow_id or request_id or "hitl",
+                access_token=credentials.credentials,
+            )
+            if presigned_url:
+                body_to_forward["provided_inputs"] = {"file_data": presigned_url}
+                logger.info("HITL file uploaded; presigned URL injected into payload")
+        except Exception as exc:
+            logger.exception("HITL file upload failed: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to upload file for HITL response.",
+            ) from exc
 
     # Exchange token for IH access token when possible
     ih_token = None

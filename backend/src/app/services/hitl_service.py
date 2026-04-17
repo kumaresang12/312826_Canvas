@@ -85,6 +85,66 @@ def attach_workflow_id_to_pending(workflow_id: str) -> int:
     return updated
 
 
+async def upload_hitl_file_and_get_presigned_url(
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    workflow_id: str,
+    access_token: str | None = None,
+) -> str | None:
+    """Upload a HITL file to MinIO + Enterprise Memory and return a 24h presigned URL.
+
+    Mirrors the artifact upload pipeline so the file is stored in MinIO and
+    ingested by Enterprise Memory before the presigned URL is returned to the caller.
+    Non-fatal: EM failures are logged but do not abort the upload.
+    """
+    import asyncio
+    import io
+    from functools import partial
+
+    # Local import avoids circular dependency (artifact_service → chat_service → hitl_service)
+    from app.services.artifact_service import ArtifactService, _get_minio_client  # noqa: PLC0415
+
+    bucket_name = settings.minio_bucket_name
+    object_path = f"hitl/{workflow_id}/{filename}"
+
+    minio_client = _get_minio_client()
+    file_obj = io.BytesIO(file_bytes)
+
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(
+        None,
+        partial(
+            minio_client.upload_file_object,
+            bucket_name=bucket_name,
+            object_name=object_path,
+            file_obj=file_obj,
+            length=len(file_bytes),
+            content_type=content_type,
+        ),
+    )
+    logger.info("HITL file uploaded to MinIO: bucket=%s path=%s", bucket_name, object_path)
+
+    # Send to Enterprise Memory (non-fatal)
+    artifact_svc = ArtifactService()
+    file_obj.seek(0)
+    await artifact_svc._send_to_enterprise_memory(
+        access_token=access_token,
+        tenant_id=settings.em_tenant_id,
+        file_obj=file_obj,
+        filename=filename,
+        content_type=content_type,
+    )
+
+    presigned_url = minio_client.generate_presigned_url(
+        bucket_name=bucket_name,
+        object_name=object_path,
+        expires_in=86400,
+    )
+    logger.info("HITL presigned URL generated for %s", object_path)
+    return presigned_url
+
+
 async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
     """Forward the user's HITL response to Integration Hub.
 
@@ -298,6 +358,9 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 )
 
             enriched_body = dict(body) if isinstance(body, dict) else {"value": body}
+            # Track whether the caller explicitly set provided_inputs (e.g. file upload path).
+            # When true we nest the dict; otherwise we spread keys flat (legacy behaviour).
+            _has_explicit_provided_inputs = isinstance(enriched_body.get("provided_inputs"), dict)
 
             if (not step_id or not tool_name) and _PENDING:
                 for req_id, entry in list(_PENDING.items()):
@@ -463,13 +526,19 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
             _control_keys = {"step_id", "stepId", "tool_name", "toolName", "scenario", "scenarios",
                              "request_id", "workflow_id", "response", "signal", "comment"}
             journey_payload: Dict[str, Any] = {}
+            if step_id_val:
+                journey_payload["step_id"] = step_id_val
             if tool_name_val:
                 journey_payload["tool_name"] = tool_name_val
             if ih_body.get("scenario"):
                 journey_payload["scenario"] = ih_body["scenario"]
-            # Include provided_inputs and selected_value in payload
+            # Nest provided_inputs when caller set it explicitly (file upload path);
+            # otherwise spread keys flat to preserve legacy skip/approve behaviour.
             if provided_inputs:
-                journey_payload.update(provided_inputs)
+                if _has_explicit_provided_inputs:
+                    journey_payload["provided_inputs"] = provided_inputs
+                else:
+                    journey_payload.update(provided_inputs)
             if selected_value is not None and "selected_value" not in journey_payload:
                 journey_payload["selected_value"] = selected_value
             # Include any remaining non-control keys from ih_body

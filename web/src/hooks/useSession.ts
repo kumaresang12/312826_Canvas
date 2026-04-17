@@ -94,10 +94,15 @@ export interface ChatMessage {
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
   /** Artifact message (PPT): direct tool invocation result */
   /** MCP UI message: dynamic form UI from stringified JSON content */
-  type?: 'artifact' | 'MCP_UI';
+  /** File-download message: base64 attachment rendered as a download card */
+  type?: 'artifact' | 'MCP_UI' | 'file';
   artifactType?: 'ppt';
   url?: string;
   fileName?: string;
+  /** For file-download messages: base64-encoded file content */
+  base64Data?: string;
+  /** For file-download messages: MIME type of the file */
+  mimeType?: string;
   /** For PPT artifact messages from history: MinIO bucket name for on-demand presigned URL */
   minioBucketName?: string;
   /** For PPT artifact messages from history: document path in bucket for on-demand presigned URL */

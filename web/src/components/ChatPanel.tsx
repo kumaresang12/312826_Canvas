@@ -16,7 +16,7 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
-  postHitlFileUpload,
+  postHitlResponse,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
@@ -67,7 +67,6 @@ import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
 import FileDownloadMessage from "./FileDownloadMessage";
-import type { FileDownloadEventDetail } from "../utils/fileEvent";
 
 function formatVersionDate(dateStr: string): string {
   const d = new Date(dateStr);
@@ -783,26 +782,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const files = Array.from(e.target.files || []);
     if (fileInputRef.current) fileInputRef.current.value = "";
 
-    // HITL file-upload path: if a pending HITL upload context exists, send the
-    // first selected file directly to /v1/hitl/upload and skip the normal flow.
+    // HITL file-upload path: send file directly to /hitl/response as multipart.
+    // The backend uploads to MinIO + EM and injects the presigned URL as provided_inputs.file_data.
     if (hitlFileUploadCtx && files.length > 0) {
       const file = files[0];
       const ctx = hitlFileUploadCtx;
       setHitlFileUploadCtx(null); // clear so it fires only once
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = reader.result as string;
-        const base64 = result.includes(",") ? result.split(",")[1] : result;
-        void postHitlFileUpload(
-          base64,
-          file.name,
-          file.type || "application/octet-stream",
-          { ...ctx, scenario: ctx.scenario ?? "file_upload" },
-        ).catch((err: unknown) => {
+      void (async () => {
+        try {
+          await postHitlResponse({
+            workflow_id: ctx.workflow_id,
+            request_id: ctx.request_id,
+            step_id: ctx.step_id,
+            tool_name: ctx.tool_name,
+            scenario: ctx.scenario ?? "missing_input",
+          }, file);
+        } catch (err) {
           console.error("[ChatPanel] HITL file upload failed:", err);
-        });
-      };
-      reader.readAsDataURL(file);
+        }
+      })();
       return;
     }
 
@@ -963,8 +961,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [onAddFileMessage]);
 
   // Listen for HITL file-upload requests from McpRenderer.
-  // When the + button file picker selects a file it will be uploaded
-  // directly to /v1/hitl/upload via postHitlFileUpload.
+  // When the + button file picker selects a file it will be uploaded via the
+  // artifact service; the resulting presigned URL is sent to the HITL endpoint.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<HitlFileUploadParams>).detail;
