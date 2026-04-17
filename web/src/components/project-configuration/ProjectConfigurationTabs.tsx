@@ -339,6 +339,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
   const projectFetchedRef = useRef<string | null>(null);
   const prefillingProjectIdRef = useRef<string | null>(null);
+  const editBaselineRef = useRef<string | null>(null);
 
   // --- Form state (declare before any effect that calls these setters — avoids broken updates / silent save) ---
   const [projectName, setProjectName] = useState('');
@@ -440,11 +441,16 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         if (isCancelled) return;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
-        setProjectName(project.project_name ?? '');
-        setProjectType(project.project_type ?? '');
-        setDescription(project.description ?? '');
-        setStartDate(isoDateToDdMmYyyy(project.project_start_date));
-        setEndDate(isoDateToDdMmYyyy(project.project_end_date));
+        const nextProjectName = project.project_name ?? '';
+        const nextProjectType = project.project_type ?? '';
+        const nextDescription = project.description ?? '';
+        const nextStartDate = isoDateToDdMmYyyy(project.project_start_date);
+        const nextEndDate = isoDateToDdMmYyyy(project.project_end_date);
+        setProjectName(nextProjectName);
+        setProjectType(nextProjectType);
+        setDescription(nextDescription);
+        setStartDate(nextStartDate);
+        setEndDate(nextEndDate);
         setContextData({
           client: firstStringValue(project.client),
           industry: firstStringValue(project.industry),
@@ -482,10 +488,33 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 });
             })()
           : [];
-        setTeamMembers(fromApi.length > 0 ? fromApi : user ? [teamMemberFromAuthUser(user)] : []);
+        const resolvedTeamMembers = fromApi.length > 0 ? fromApi : user ? [teamMemberFromAuthUser(user)] : [];
+        setTeamMembers(resolvedTeamMembers);
         setPropertiesData({
           models: firstStringValue(project.models),
           agentSelectionPolicy: firstStringValue(project.agent_selection_policy),
+        });
+        editBaselineRef.current = JSON.stringify({
+          projectName: (nextProjectName ?? '').trim(),
+          projectType: (nextProjectType ?? '').trim(),
+          description: (nextDescription ?? '').trim(),
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          client: (firstStringValue(project.client) ?? '').trim(),
+          industry: (firstStringValue(project.industry) ?? '').trim(),
+          models: (firstStringValue(project.models) ?? '').trim(),
+          agentSelectionPolicy: (firstStringValue(project.agent_selection_policy) ?? '').trim(),
+          teamMembers: (Array.isArray(resolvedTeamMembers) ? resolvedTeamMembers : [])
+            .map((member) =>
+              [
+                (member.id ?? '').trim().toLowerCase(),
+                (member.first_name ?? '').trim(),
+                (member.last_name ?? '').trim(),
+                (member.role ?? '').trim(),
+                (member.email ?? '').trim().toLowerCase(),
+              ].join('|')
+            )
+            .sort(),
         });
         setGeneralErrors({});
         setActiveTab('general');
@@ -519,6 +548,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     if (existingProjectId) return;
     projectFetchedRef.current = null;
     prefillingProjectIdRef.current = null;
+    editBaselineRef.current = null;
     setEditProjectId(null);
     setIsEditMode(false);
     setProjectName('');
@@ -595,6 +625,35 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
+
+    if (isEditMode && editBaselineRef.current) {
+      const current = JSON.stringify({
+        projectName: (formData.projectName ?? '').trim(),
+        projectType: (formData.projectType ?? '').trim(),
+        description: (formData.description ?? '').trim(),
+        startDate: formData.startDate || '',
+        endDate: formData.endDate || '',
+        client: (formData.client ?? '').trim(),
+        industry: (formData.industry ?? '').trim(),
+        models: (formData.models ?? '').trim(),
+        agentSelectionPolicy: (formData.agentSelectionPolicy ?? '').trim(),
+        teamMembers: (Array.isArray(formData.teamMembers) ? formData.teamMembers : [])
+          .map((member) =>
+            [
+              (member.id ?? '').trim().toLowerCase(),
+              (member.first_name ?? '').trim(),
+              (member.last_name ?? '').trim(),
+              (member.role ?? '').trim(),
+              (member.email ?? '').trim().toLowerCase(),
+            ].join('|')
+          )
+          .sort(),
+      });
+
+      if (current === editBaselineRef.current) {
+        return;
+      }
+    }
 
     // --- Duplicate name check (create + edit, includes archived projects) ---
     let finalProjectName = formData.projectName;
