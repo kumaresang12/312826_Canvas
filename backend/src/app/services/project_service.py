@@ -1589,3 +1589,74 @@ def restore_project(project_id: UUID, tenant_id: str) -> None:
             message="Failed to restore project",
             details=str(e),
         ) from e
+
+
+def get_project_creator_id(project_id: UUID, tenant_id: str) -> str | None:
+    """Return the user_id of the project creator, or None if not found."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                "SELECT user_id FROM project WHERE project_id = %s AND tenant_id = %s LIMIT 1",
+                (str(project_id), tenant_id),
+            )
+            row = cur.fetchone()
+        return str(row["user_id"]) if row and row.get("user_id") else None
+    except Exception as e:
+        logger.error("Error fetching creator for project %s: %s", project_id, e)
+        return None
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def get_project_notification_data(
+    project_id: UUID, tenant_id: str
+) -> tuple[str | None, str, list[str]]:
+    """Return ``(creator_user_id, project_name, member_user_ids)`` for notification use.
+
+    Fetches project creator, title, and all ``project_team_member`` user IDs in
+    a single query.  Returns ``(None, "", [])`` when the project is not found.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    p.user_id         AS creator_user_id,
+                    p.title           AS project_name,
+                    COALESCE(
+                        (
+                            SELECT array_agg(ptm.user_id::text)
+                            FROM project_team_member ptm
+                            WHERE ptm.project_id = p.project_id
+                        ),
+                        ARRAY[]::text[]
+                    ) AS member_user_ids
+                FROM project p
+                WHERE p.project_id = %s AND p.tenant_id = %s
+                LIMIT 1
+                """,
+                (str(project_id), tenant_id),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None, "", []
+        creator = str(row["creator_user_id"]) if row.get("creator_user_id") else None
+        name = str(row.get("project_name") or "")
+        members = [str(uid) for uid in (row.get("member_user_ids") or []) if uid]
+        return creator, name, members
+    except Exception as e:
+        logger.error(
+            "Error fetching notification data for project %s: %s", project_id, e
+        )
+        return None, "", []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+

@@ -133,6 +133,20 @@ class Settings(BaseSettings):
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
+    # Notification settings
+    notification_enabled: bool = Field(
+        default=False,
+        description="Enable project event notifications via Kafka",
+    )
+    notification_kafka_brokers: list[str] = Field(
+        default=["localhost:29092"],
+        description="Kafka broker addresses for the notification publisher",
+    )
+    notification_kafka_security_protocol: str = Field(
+        default="PLAINTEXT",
+        description="Kafka security protocol used by the notification publisher",
+    )
+
     class Config:
         env_file = ".env"
         case_sensitive = False

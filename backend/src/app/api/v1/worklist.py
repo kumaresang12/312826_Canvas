@@ -26,12 +26,14 @@ from app.models.worklist import (
 from app.services.worklist_service import (
     complete_worklist_task,
     create_worklist_tasks,
+    get_worklist_task_notification_context,
     get_worklist_assignees,
     get_worklist_filters,
     list_worklist_tasks,
     reopen_worklist_task,
     update_worklist_task_chat_id,
 )
+from app.helpers.notification_helper import fire_task_assigned, fire_task_unassigned
 
 logger = logging.getLogger(__name__)
 
@@ -110,8 +112,109 @@ async def create_worklists_handler(
 ):
     """Create one worklist entry per assignee and return the created tasks."""
     try:
-        tenant_id, _ = extract_tenant_and_user(credentials)
-        return create_worklist_tasks(tenant_id=tenant_id, request=request)
+        tenant_id, actor_user_id = extract_tenant_and_user(credentials)
+
+        existing_task_ids = [
+            str(assignee.task_id)
+            for assignee in request.assignees
+            if assignee.task_id is not None
+        ]
+        existing_task_context = get_worklist_task_notification_context(
+            tenant_id=tenant_id,
+            task_ids=existing_task_ids,
+        )
+
+        result = create_worklist_tasks(tenant_id=tenant_id, request=request)
+
+        # Fire task_assigned notifications for newly created assignments (task_id was None)
+        newly_assigned = [
+            assignee
+            for assignee in request.assignees
+            if assignee.task_id is None
+        ]
+        if newly_assigned:
+            _project_name = (
+                request.project_name
+                or str(request.project_id)
+            )
+            for assignee in newly_assigned:
+                fire_task_assigned(
+                    tenant_id=tenant_id,
+                    project_id=str(request.project_id),
+                    project_name=_project_name,
+                    phase_id=request.phase.phase_id,
+                    phase_name=request.phase.phase_name,
+                    step_id=request.step_id,
+                    step_name=request.step_name,
+                    task_type=assignee.task_type.value,
+                    assigned_user_id=assignee.user_id,
+                    actor_id=str(actor_user_id),
+                    actor_name=str(actor_user_id),
+                )
+
+        # Edge case: when task_type changes for an existing task, treat it as a new assignment.
+        for assignee in request.assignees:
+            if assignee.task_id is None:
+                continue
+
+            previous_context = existing_task_context.get(str(assignee.task_id))
+            if not previous_context:
+                continue
+
+            if previous_context["task_type"] == assignee.task_type.value:
+                continue
+
+            _project_id = previous_context.get("project_id") or str(request.project_id)
+            _project_name = (
+                request.project_name
+                or previous_context.get("project_name")
+                or _project_id
+            )
+            _step_name = previous_context.get("step_name") or request.step_name
+
+            fire_task_assigned(
+                tenant_id=tenant_id,
+                project_id=_project_id,
+                project_name=_project_name,
+                phase_id=previous_context.get("phase_id") or request.phase.phase_id,
+                phase_name=previous_context.get("phase_name") or request.phase.phase_name,
+                step_id=previous_context.get("step_id") or request.step_id,
+                step_name=_step_name,
+                task_type=assignee.task_type.value,
+                assigned_user_id=assignee.user_id,
+                actor_id=str(actor_user_id),
+                actor_name=str(actor_user_id),
+            )
+
+        # Fire task_unassigned notifications for tasks that were soft-deleted.
+        # Any task ID that existed before the call but is absent from the request was removed.
+        incoming_task_ids = {
+            str(assignee.task_id)
+            for assignee in request.assignees
+            if assignee.task_id is not None
+        }
+        for removed_task_id, ctx in existing_task_context.items():
+            if removed_task_id in incoming_task_ids:
+                continue
+            fire_task_unassigned(
+                tenant_id=tenant_id,
+                project_id=ctx.get("project_id") or str(request.project_id),
+                project_name=(
+                    request.project_name
+                    or ctx.get("project_name")
+                    or str(request.project_id)
+                ),
+                phase_id=ctx.get("phase_id") or request.phase.phase_id,
+                phase_name=ctx.get("phase_name") or request.phase.phase_name,
+                step_id=ctx.get("step_id") or request.step_id,
+                step_name=ctx.get("step_name") or request.step_name,
+                task_type=ctx["task_type"],
+                unassigned_user_id=ctx["assignee_user_id"],
+                actor_id=str(actor_user_id),
+                actor_name=str(actor_user_id),
+            )
+
+        return result
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=e.message
