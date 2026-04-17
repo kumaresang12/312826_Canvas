@@ -10,8 +10,74 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+# Cache user lookups within a request to avoid repeated DB queries
+_user_cache: dict[tuple[str, str], Optional[str]] = {}
+
+
+def _get_user_name(user_id: str, tenant_id: str) -> str:
+    """Resolve user ID to user name, with caching and fallback.
+    
+    Args:
+        user_id: User ID (UUID)
+        tenant_id: Tenant ID
+        
+    Returns:
+        User name if found, otherwise returns the user_id
+    """
+    # Check cache first
+    cache_key = (user_id, tenant_id)
+    if cache_key in _user_cache:
+        cached_name = _user_cache[cache_key]
+        return cached_name if cached_name else user_id
+    
+    try:
+        from sqlmodel import select
+        from app.db.models import User
+        from app.db.postgres import SessionLocal
+        
+        session = SessionLocal()
+        try:
+            query = select(User).where(
+                (User.user_id == user_id) & (User.tenant_id == tenant_id)
+            )
+            user = session.exec(query).first()
+            if user:
+                # Try to get the best available name field
+                if user.name:
+                    _user_cache[cache_key] = user.name
+                    logger.debug(f"Resolved user {user_id} to name: {user.name}")
+                    return user.name
+                elif user.display_name:
+                    _user_cache[cache_key] = user.display_name
+                    logger.debug(f"Resolved user {user_id} to display_name: {user.display_name}")
+                    return user.display_name
+                elif user.preferred_username:
+                    _user_cache[cache_key] = user.preferred_username
+                    logger.debug(f"Resolved user {user_id} to preferred_username: {user.preferred_username}")
+                    return user.preferred_username
+                elif user.email:
+                    _user_cache[cache_key] = user.email
+                    logger.debug(f"Resolved user {user_id} to email: {user.email}")
+                    return user.email
+                else:
+                    logger.debug(f"User {user_id} found but no name fields available")
+                    _user_cache[cache_key] = None
+                    return user_id
+            else:
+                logger.debug(f"User {user_id} not found in database for tenant {tenant_id}")
+                _user_cache[cache_key] = None
+                return user_id
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug(f"Failed to resolve user name for {user_id}: {type(e).__name__}: {e}")
+        _user_cache[cache_key] = None
+        return user_id
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +157,7 @@ async def _notify_project_details_updated(
 
         notif = Notification(
             title="Project details updated",
-            description=f'Details were updated for project "{project_name}".',
+            description="Project details have been updated.",
             priority=Priority.MEDIUM,
             type="project_details_updated",
             source_product=SourceProduct.CANVAS,
@@ -100,6 +166,10 @@ async def _notify_project_details_updated(
             recipient_user_id=owner_user_id,
             action_url=f"/canvas/playground?project_id={project_id}",
             action_label="Open project",
+            detail_body=(
+                f'{actor_name} updated project details for "{project_name}". '
+                "Review the latest project metadata, policy, and team configuration."
+            ),
             key_details=[
                 KeyDetail(label="Project", value=project_name),
                 KeyDetail(label="Updated by", value=actor_name),
@@ -133,7 +203,7 @@ async def _notify_team_member_added(
         notifications = [
             Notification(
                 title="Team member added",
-                description=f'{added_user_name} was added to "{project_name}".',
+                description="A new team member was added.",
                 priority=Priority.MEDIUM,
                 type="team_member_added",
                 source_product=SourceProduct.CANVAS,
@@ -142,6 +212,10 @@ async def _notify_team_member_added(
                 recipient_user_id=recipient_id,
                 action_url=f"/canvas/playground?project_id={project_id}",
                 action_label="View project",
+                detail_body=(
+                    f'{actor_name} added {added_user_name} to project "{project_name}". '
+                    "Permissions and project visibility were updated for the new member."
+                ),
                 key_details=[
                     KeyDetail(label="Project", value=project_name),
                     KeyDetail(label="Added member", value=added_user_name),
@@ -177,7 +251,7 @@ async def _notify_team_member_removed(
         notifications = [
             Notification(
                 title="Team member removed",
-                description=f'{removed_user_name} was removed from "{project_name}".',
+                description="A team member was removed.",
                 priority=Priority.MEDIUM,
                 type="team_member_removed",
                 source_product=SourceProduct.CANVAS,
@@ -186,6 +260,10 @@ async def _notify_team_member_removed(
                 recipient_user_id=recipient_id,
                 action_url=f"/canvas/playground?project_id={project_id}",
                 action_label="View project",
+                detail_body=(
+                    f'{actor_name} removed {removed_user_name} from project "{project_name}". '
+                    "Project access and assignment visibility were updated accordingly."
+                ),
                 key_details=[
                     KeyDetail(label="Project", value=project_name),
                     KeyDetail(label="Removed member", value=removed_user_name),
@@ -220,7 +298,7 @@ async def _notify_project_archived(
         notifications = [
             Notification(
                 title="Project archived",
-                description=f'Project "{project_name}" has been archived.',
+                description="The project has been archived.",
                 priority=Priority.HIGH,
                 type="project_archived",
                 source_product=SourceProduct.CANVAS,
@@ -229,6 +307,10 @@ async def _notify_project_archived(
                 recipient_user_id=recipient_id,
                 action_url="/canvas/projects",
                 action_label="View projects",
+                detail_body=(
+                    f'{actor_name} archived project "{project_name}". '
+                    "The project is now read-only in active views and moved under archived projects."
+                ),
                 key_details=[
                     KeyDetail(label="Project", value=project_name),
                     KeyDetail(label="Archived by", value=actor_name),
@@ -263,7 +345,7 @@ async def _notify_project_restored(
         notifications = [
             Notification(
                 title="Project restored",
-                description=f'Project "{project_name}" has been restored.',
+                description="The project has been restored.",
                 priority=Priority.HIGH,
                 type="project_restored",
                 source_product=SourceProduct.CANVAS,
@@ -272,6 +354,10 @@ async def _notify_project_restored(
                 recipient_user_id=recipient_id,
                 action_url=f"/canvas/playground?project_id={project_id}",
                 action_label="View project",
+                detail_body=(
+                    f'{actor_name} restored project "{project_name}". '
+                    "The project is active again and available in normal project listings."
+                ),
                 key_details=[
                     KeyDetail(label="Project", value=project_name),
                     KeyDetail(label="Restored by", value=actor_name),
@@ -305,13 +391,16 @@ def fire_project_details_updated(
     """Schedule a project_details_updated notification to the project owner."""
     if not _is_enabled():
         return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_project_details_updated: actor_id={actor_id}, actor_name={actor_name}, resolved={resolved_actor_name}")
     _fire(
         _notify_project_details_updated(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
         )
     )
@@ -331,15 +420,19 @@ def fire_team_member_added(
     """Schedule team_member_added notifications to the added user and the project owner."""
     if not _is_enabled():
         return
+    # Resolve names if they look like UUIDs
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    resolved_added_user_name = _get_user_name(added_user_id, tenant_id) if added_user_name == added_user_id else added_user_name
+    logger.debug(f"fire_team_member_added: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}, added_user {added_user_id} resolved from {added_user_name} to {resolved_added_user_name}")
     _fire(
         _notify_team_member_added(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
             added_user_id=added_user_id,
-            added_user_name=added_user_name,
+            added_user_name=resolved_added_user_name,
             owner_user_id=owner_user_id,
         )
     )
@@ -359,15 +452,19 @@ def fire_team_member_removed(
     """Schedule team_member_removed notifications to the removed user and the project owner."""
     if not _is_enabled():
         return
+    # Resolve names if they look like UUIDs
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    resolved_removed_user_name = _get_user_name(removed_user_id, tenant_id) if removed_user_name == removed_user_id else removed_user_name
+    logger.debug(f"fire_team_member_removed: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}, removed_user {removed_user_id} resolved from {removed_user_name} to {resolved_removed_user_name}")
     _fire(
         _notify_team_member_removed(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
             removed_user_id=removed_user_id,
-            removed_user_name=removed_user_name,
+            removed_user_name=resolved_removed_user_name,
             owner_user_id=owner_user_id,
         )
     )
@@ -386,13 +483,16 @@ def fire_project_archived(
     """Schedule project_archived notifications to the owner and all team members."""
     if not _is_enabled():
         return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_project_archived: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
     _fire(
         _notify_project_archived(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
             all_member_user_ids=all_member_user_ids,
         )
@@ -412,13 +512,16 @@ def fire_project_restored(
     """Schedule project_restored notifications to the owner and all team members."""
     if not _is_enabled():
         return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_project_restored: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
     _fire(
         _notify_project_restored(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
             all_member_user_ids=all_member_user_ids,
         )
@@ -444,7 +547,7 @@ async def _notify_task_assigned(
 
         notif = Notification(
             title="Task assigned",
-            description=f'You have been assigned a "{task_type}" task in "{project_name}".',
+            description="You have been assigned a new task.",
             priority=Priority.HIGH,
             type="task_assigned",
             source_product=SourceProduct.CANVAS,
@@ -453,6 +556,10 @@ async def _notify_task_assigned(
             recipient_user_id=assigned_user_id,
             action_url=f"/canvas/playground?project_id={project_id}",
             action_label="Open task",
+            detail_body=(
+                f'{actor_name} assigned you a "{task_type}" worklist task in phase "{phase_name}" '
+                f'for step "{step_name}" under project "{project_name}".'
+            ),
             key_details=[
                 KeyDetail(label="Project", value=project_name),
                 KeyDetail(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
@@ -487,6 +594,9 @@ def fire_task_assigned(
     """Schedule a task_assigned notification to the assigned user."""
     if not _is_enabled():
         return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_task_assigned: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
     _fire(
         _notify_task_assigned(
             tenant_id=tenant_id,
@@ -499,7 +609,7 @@ def fire_task_assigned(
             task_type=task_type,
             assigned_user_id=assigned_user_id,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
         )
     )
 
@@ -523,7 +633,7 @@ async def _notify_task_unassigned(
 
         notif = Notification(
             title="Task unassigned",
-            description=f'You have been removed from a "{task_type}" task in "{project_name}".',
+            description="You have been removed from a task.",
             priority=Priority.MEDIUM,
             type="task_unassigned",
             source_product=SourceProduct.CANVAS,
@@ -532,6 +642,10 @@ async def _notify_task_unassigned(
             recipient_user_id=unassigned_user_id,
             action_url=f"/canvas/playground?project_id={project_id}",
             action_label="Open project",
+            detail_body=(
+                f'{actor_name} removed your "{task_type}" worklist assignment in phase "{phase_name}" '
+                f'for step "{step_name}" under project "{project_name}".'
+            ),
             key_details=[
                 KeyDetail(label="Project", value=project_name),
                 KeyDetail(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
@@ -566,6 +680,9 @@ def fire_task_unassigned(
     """Schedule a task_unassigned notification to the user who was removed from the task."""
     if not _is_enabled():
         return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_task_unassigned: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
     _fire(
         _notify_task_unassigned(
             tenant_id=tenant_id,
@@ -578,6 +695,6 @@ def fire_task_unassigned(
             task_type=task_type,
             unassigned_user_id=unassigned_user_id,
             actor_id=actor_id,
-            actor_name=actor_name,
+            actor_name=resolved_actor_name,
         )
     )

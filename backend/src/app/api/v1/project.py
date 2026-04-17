@@ -1097,7 +1097,7 @@ async def edit_project_handler(
     PUT /v1/projects/edit/{project_id}
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         existing_project = get_project_entity(project_id, tenant_id, str(user_id))
         provided_fields: set[str] = set()
 
@@ -1279,7 +1279,7 @@ async def edit_project_handler(
                 project_id=str(updated_project_id),
                 project_name=_proj_name,
                 actor_id=str(user_id),
-                actor_name=str(user_id),
+                actor_name=actor_name,
                 owner_user_id=_owner_id,
             )
 
@@ -1292,7 +1292,7 @@ async def edit_project_handler(
                     project_id=str(updated_project_id),
                     project_name=_proj_name,
                     actor_id=str(user_id),
-                    actor_name=str(user_id),
+                    actor_name=actor_name,
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
@@ -1303,7 +1303,7 @@ async def edit_project_handler(
                     project_id=str(updated_project_id),
                     project_name=_proj_name,
                     actor_id=str(user_id),
-                    actor_name=str(user_id),
+                    actor_name=actor_name,
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,

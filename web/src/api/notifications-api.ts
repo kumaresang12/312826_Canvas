@@ -10,6 +10,7 @@ import { getConfig } from '../config/runtime';
 import { MOCK_NOTIFICATIONS } from '../mocks/notificationFixtures';
 import type {
   Notification,
+  NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
   NotificationsListParams,
@@ -51,6 +52,18 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
 
   const id = String(raw.id ?? '');
   const entityId = String(raw.entity_id ?? id);
+  const keyDetailsRaw = Array.isArray(raw.key_details) ? raw.key_details : [];
+  const keyDetails: NotificationKeyDetail[] = keyDetailsRaw
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      label: String(item.label ?? ''),
+      value: String(item.value ?? ''),
+    }))
+    .filter((item) => item.label !== '' || item.value !== '');
+  const projectNameFromDetails = keyDetails.find((d) => d.label.toLowerCase() === 'project')?.value ?? '';
+  const projectDisplayName = String(
+    raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? ''
+  );
 
   return {
     id,
@@ -63,12 +76,15 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     relatedObject: {
       kind: 'project',
       id: entityId,
-      name: String(raw.org_name ?? ''),
-      projectName: String(raw.org_name ?? ''),
+      name: projectDisplayName,
+      projectName: projectDisplayName,
     },
     actor: String(raw.actor_name ?? ''),
+    detailBody: String(raw.detail_body ?? ''),
+    keyDetails,
     projectId: entityId,
     icon: String(raw.type ?? 'alert'),
+    raw,
   };
 }
 

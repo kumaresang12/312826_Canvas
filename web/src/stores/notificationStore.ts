@@ -24,6 +24,8 @@ import type {
 } from '../types/notifications';
 import { NOTIFICATIONS_PAGE_SIZE } from '../types/notifications';
 
+const NOTIFICATIONS_MAX_PAGE_SIZE = 100;
+
 export interface NotificationFiltersState {
   projectIds: string[];
   types: NotificationType[];
@@ -92,6 +94,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   setFilters: (patch) => {
     set((s) => ({ filters: { ...s.filters, ...patch }, nextPage: 1, nextCursor: null }));
+  },
+
+  setSortBy: (sort) => {
+    set({ sortBy: sort, nextPage: 1, nextCursor: null });
   },
 
   markAsRead: (id) => {
@@ -218,8 +224,9 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }
     const pageToFetch = append ? (nextPage ?? 1) : 1;
     const cursor = append ? (nextCursor ?? undefined) : undefined;
-    // Use provided pageSize, or if expanded use 1000, otherwise use default 5
-    const effectivePageSize = pageSize ?? (isExpanded ? 1000 : NOTIFICATIONS_PAGE_SIZE);
+    // Backend validates page_size <= 100, so cap expanded/default requests accordingly.
+    const requestedPageSize = pageSize ?? (isExpanded ? NOTIFICATIONS_MAX_PAGE_SIZE : NOTIFICATIONS_PAGE_SIZE);
+    const effectivePageSize = Math.min(requestedPageSize, NOTIFICATIONS_MAX_PAGE_SIZE);
     try {
       const res = await fetchNotifications({
         search: filters.search || undefined,

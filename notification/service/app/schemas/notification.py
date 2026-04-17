@@ -41,6 +41,8 @@ class NotificationListSchema(BaseModel):
     actor_name: Optional[str] = None
     action_url: Optional[str] = None
     action_label: Optional[str] = None
+    detail_body: Optional[str] = None
+    key_details: list[KeyDetailSchema] = Field(default_factory=list)
     read: bool
     created_at: datetime
     # Add any additional fields from PRD/Notification-Spec if missing

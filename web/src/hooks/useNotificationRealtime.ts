@@ -5,6 +5,7 @@ import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
 import type {
   Notification,
+  NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
   NotificationType,
@@ -37,6 +38,18 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   const id = String(raw.id ?? crypto.randomUUID());
   const projectId = String(raw.entity_id ?? raw.project_id ?? id);
   const type = String(raw.type ?? 'mention_or_collaboration') as NotificationType;
+  const keyDetailsRaw = Array.isArray(raw.key_details) ? raw.key_details : [];
+  const keyDetails: NotificationKeyDetail[] = keyDetailsRaw
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      label: String(item.label ?? ''),
+      value: String(item.value ?? ''),
+    }))
+    .filter((item) => item.label !== '' || item.value !== '');
+  const projectNameFromDetails = keyDetails.find((d) => d.label.toLowerCase() === 'project')?.value ?? '';
+  const projectDisplayName = String(
+    raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? 'Project'
+  );
 
   return {
     id,
@@ -49,12 +62,15 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     relatedObject: {
       kind: 'project',
       id: projectId,
-      name: String(raw.org_name ?? raw.entity_type ?? 'Project'),
-      projectName: String(raw.org_name ?? ''),
+      name: projectDisplayName,
+      projectName: projectDisplayName,
     },
     actor: String(raw.actor_name ?? ''),
+    detailBody: String(raw.detail_body ?? ''),
+    keyDetails,
     projectId,
     icon: String(raw.type ?? 'alert'),
+    raw,
   };
 }
 

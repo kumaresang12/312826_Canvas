@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import DatabaseError, NotFoundError
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.models.worklist import (
     SortOrder,
     WorklistAssigneeResponse,
@@ -112,7 +112,7 @@ async def create_worklists_handler(
 ):
     """Create one worklist entry per assignee and return the created tasks."""
     try:
-        tenant_id, actor_user_id = extract_tenant_and_user(credentials)
+        tenant_id, actor_user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         existing_task_ids = [
             str(assignee.task_id)
@@ -149,7 +149,7 @@ async def create_worklists_handler(
                     task_type=assignee.task_type.value,
                     assigned_user_id=assignee.user_id,
                     actor_id=str(actor_user_id),
-                    actor_name=str(actor_user_id),
+                    actor_name=actor_name,
                 )
 
         # Edge case: when task_type changes for an existing task, treat it as a new assignment.
@@ -183,7 +183,7 @@ async def create_worklists_handler(
                 task_type=assignee.task_type.value,
                 assigned_user_id=assignee.user_id,
                 actor_id=str(actor_user_id),
-                actor_name=str(actor_user_id),
+                actor_name=actor_name,
             )
 
         # Fire task_unassigned notifications for tasks that were soft-deleted.
@@ -211,7 +211,7 @@ async def create_worklists_handler(
                 task_type=ctx["task_type"],
                 unassigned_user_id=ctx["assignee_user_id"],
                 actor_id=str(actor_user_id),
-                actor_name=str(actor_user_id),
+                actor_name=actor_name,
             )
 
         return result
