@@ -1090,158 +1090,151 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
     return events, state
 
 def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Build workflow-definition flow_json from an IH-style execution payload (matches + model).
+    """Build frontend-ready flow_json from an IH execution payload.
 
-    Supports agent metadata on each match via ``agentMetadata``, ``agent_metadata``,
-    or ``primaryAgent`` (Integration Hub).
+    Output shape matches the frontend contract with nested phases/subPhases/steps.
+    Supports both legacy and new IH keys (e.g. ``stepName`` and ``step_name``).
     """
     matches = list(exec_payload.get("matches") or [])
 
-    steps: List[Dict[str, Any]] = []
+    def _parse_numbered_label(label: Any, base: str) -> Tuple[int | None, str]:
+        if not isinstance(label, str):
+            return None, ""
+        text = label.strip()
+        if not text:
+            return None, ""
+        # Examples handled:
+        # - "Phase 2: Strategy"
+        # - "Sub Phase 1.1: Discovery"
+        # - "Phase: 3 - Build"
+        pattern = rf"\s*{base}\s*[:\s]*?(\d+)\s*(?:\.\s*(\d+))?\s*[:\-]?\s*(.*)"
+        m = re.match(pattern, text, flags=re.IGNORECASE)
+        if m:
+            number = _to_int(m.group(1))
+            name = (m.group(3) or "").strip()
+            return number, name
+
+        left, right = (text.split(":", 1) + [""])[:2]
+        num_match = re.search(r"(\d+)", left)
+        number = _to_int(num_match.group(1)) if num_match else None
+        return number, right.strip() if right else ""
+
     phases_map: Dict[str, Dict[str, Any]] = {}
 
-    for match in matches:
+    for idx, match in enumerate(matches, start=1):
         if not isinstance(match, dict):
             continue
+
         step_number_str = match.get("stepNumber") or match.get("step_number") or ""
-        order = None
+        step_order = None
         if isinstance(step_number_str, str) and step_number_str:
             try:
                 parts = re.split(r"[: ]+", step_number_str)
-                order = _to_int(parts[-1])
+                step_order = _to_int(parts[-1])
             except Exception:
-                order = None
+                step_order = None
+        if step_order is None:
+            step_order = idx
 
-        phase_str = match.get("phase") or match.get("phase_name") or match.get("phaseName")
-        phase_num = None
-        phase_name = None
-        if isinstance(phase_str, str) and phase_str:
-            m = re.match(r"\s*Phase\s*[:\s]*?(\d+)\s*[:\-]?\s*(.*)", phase_str)
-            if m:
-                try:
-                    phase_num = int(m.group(1))
-                except Exception:
-                    phase_num = None
-                phase_name = m.group(2).strip() or None
-            else:
-                parts = phase_str.split(":", 1)
-                if len(parts) > 1:
-                    left, right = parts[0].strip(), parts[1].strip()
-                    num_match = re.search(r"(\d+)", left)
-                    if num_match:
-                        try:
-                            phase_num = int(num_match.group(1))
-                        except Exception:
-                            phase_num = None
-                    phase_name = right or None
-
-        agent_meta = (
-            match.get("agentMetadata")
-            or match.get("agent_metadata")
-            or match.get("primaryAgent")
-            or {}
+        phase_num, phase_title = _parse_numbered_label(
+            match.get("phase") or match.get("phase_name") or match.get("phaseName"),
+            "Phase",
         )
-        if not isinstance(agent_meta, dict):
-            agent_meta = {}
+        if phase_num is None:
+            phase_num = 1
+        if not phase_title:
+            phase_title = f"Phase {phase_num}"
 
-        model = (
-            agent_meta.get("litellmModelName")
-            or agent_meta.get("model")
-            or exec_payload.get("model")
+        subphase_num, subphase_title = _parse_numbered_label(
+            match.get("SubPhase") or match.get("subPhase") or match.get("sub_phase"),
+            "Sub\\s*Phase",
+        )
+        if subphase_num is None:
+            subphase_num = 1
+        if not subphase_title:
+            subphase_title = f"Sub Phase {phase_num}.{subphase_num}"
+
+        phase_id = f"phase-{phase_num}"
+        subphase_id = f"subphase-{phase_num}-{subphase_num}"
+
+        phase_entry = phases_map.get(phase_id)
+        if phase_entry is None:
+            phase_entry = {
+                "id": phase_id,
+                "order": phase_num,
+                "title": phase_title,
+                "phaseIndex": phase_num,
+                "description": "",
+                "subPhases": [],
+                "_subphase_map": {},
+            }
+            phases_map[phase_id] = phase_entry
+
+        subphase_map = phase_entry["_subphase_map"]
+        subphase_entry = subphase_map.get(subphase_id)
+        if subphase_entry is None:
+            subphase_entry = {
+                "id": subphase_id,
+                "parentPhaseId": phase_id,
+                "title": subphase_title,
+                "order": subphase_num,
+                "description": "",
+                "steps": [],
+            }
+            subphase_map[subphase_id] = subphase_entry
+            phase_entry["subPhases"].append(subphase_entry)
+
+        step_title = (
+            match.get("step_name")
+            or match.get("stepName")
+            or match.get("Step Name")
             or ""
         )
 
-        try:
-            agent_matches_str = json.dumps(match, ensure_ascii=False)
-        except Exception:
-            agent_matches_str = str(match)
-
-        step_title = match.get("stepName") or match.get("step_name") or ""
-        step_desc = match.get("stepDescription") or match.get("step_description") or ""
-
-        step: Dict[str, Any] = {
-            "id": str(uuid.uuid4()),
-            "agent": {
-                "name": agent_meta.get("agentName") or agent_meta.get("agent_name") or "",
-                "type": agent_meta.get("agentType") or agent_meta.get("agent_type") or "",
-                "model": model,
-            },
-            "count": None,
-            "order": order if order is not None else 0,
-            "phase": {"phaseNum": None, "phaseName": None},
+        step = {
+            "id": f"step-{phase_num}-{subphase_num}-{step_order}",
+            "order": step_order,
             "title": step_title,
-            "users": [],
-            "layout": {"rowIndex": order if order is not None else 0},
-            "status": "",
-            "phaseId": None,
-            "Step No.": f"Step {order}" if order is not None else "",
-            "stepType": "independent",
-            "Step Name": step_title,
-            "documents": [],
-            "mapStepId": None,
-            "stepIndex": order if order is not None else 0,
-            "description": step_desc,
-            "parentStepId": None,
-            "Pre-Requisite": None,
-            "agent_matches": agent_matches_str,
-            "icon": assign_step_icon(order if order is not None else 0),
+            "status": "pending",
+            "stepType": "task",
         }
+        subphase_entry["steps"].append(step)
 
-        if phase_num is not None:
-            step["phase"]["phaseNum"] = phase_num
-            pn = _to_int(phase_num)
-            try:
-                step["phaseId"] = f"phase-{pn}" if pn is not None else str(phase_num)
-            except Exception:
-                step["phaseId"] = str(phase_num)
-        if phase_name:
-            step["phase"]["phaseName"] = phase_name
-            step["phaseTitle"] = phase_name
-
-        if phase_num is not None or phase_name:
-            key = f"{phase_num}-{phase_name}"
-            if key not in phases_map:
-                phases_map[key] = {
-                    "id": f"phase-{int(phase_num)}" if phase_num is not None else str(uuid.uuid4()),
-                    "order": phase_num if phase_num is not None else 0,
-                    "title": phase_name or None,
-                    "phaseIndex": phase_num if phase_num is not None else None,
-                }
-
-            try:
-                step["phaseId"] = phases_map[key]["id"]
-            except Exception:
-                pass
-
-        steps.append(step)
-
-    phases = (
-        sorted(
-            [p for p in phases_map.values()],
-            key=lambda x: (x.get("phaseIndex") is None, x.get("phaseIndex") or 0),
+    phases: List[Dict[str, Any]] = []
+    for phase in sorted(phases_map.values(), key=lambda p: p.get("order") or 0):
+        phase.pop("_subphase_map", None)
+        phase["subPhases"] = sorted(
+            list(phase.get("subPhases") or []),
+            key=lambda sp: sp.get("order") or 0,
         )
-        if phases_map
-        else []
-    )
+        for subphase in phase["subPhases"]:
+            subphase["steps"] = sorted(
+                list(subphase.get("steps") or []),
+                key=lambda st: st.get("order") or 0,
+            )
+        phases.append(phase)
+
+    workflow_title = str(exec_payload.get("strategy") or "").strip() or "Workflow"
 
     return {
-        "edges": [],
-        "steps": steps,
+        "$schema": "workflow-definition-v2.5",
+        "version": "2.5",
+        "workflow": {
+            "id": f"workflow-{str(uuid.uuid4())}",
+            "title": workflow_title,
+            "description": "",
+        },
         "phases": phases,
-        "$schema": "workflow-definition",
-        "version": "1",
-        "workflow": {"id": f"workflow-{str(uuid.uuid4())}", "title": "Workflow"},
+        "edges": [],
         "execution": {
-            "status": "paused",
+            "status": "idle",
             "progress": {
-                "failed": 0,
-                "success": 0,
-                "warning": 0,
                 "percentage": 0,
+                "success": 0,
+                "failed": 0,
+                "warning": 0,
                 "timeElapsed": "00:00",
             },
-            "stepStates": {},
-            "activePhaseId": phases[0]["id"] if phases else None,
         },
     }
 
