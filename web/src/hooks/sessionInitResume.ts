@@ -1,18 +1,21 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
-import type { ChatSessionHistoryMessage, ChatSessionResponse } from '../api/session-api';
-import { useCanvasSessionStore } from '../stores/canvasSessionStore';
-import { useStepProgressStore } from '../stores/stepProgressStore';
-import { useTabContentStore } from '../stores/useTabContentStore';
+import type {
+  ChatSessionHistoryMessage,
+  ChatSessionResponse,
+} from "../api/session-api";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useStepProgressStore } from "../stores/stepProgressStore";
+import { useTabContentStore } from "../stores/useTabContentStore";
 
 import {
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   mergeHistoryChainOfThought,
-} from './sessionHelpers';
-import type { SessionLocationState } from './sessionRouteParams';
-import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
+} from "./sessionHelpers";
+import type { SessionLocationState } from "./sessionRouteParams";
+import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 export interface SessionInitResumeContext {
   cancelRequest: () => void;
@@ -21,7 +24,9 @@ export interface SessionInitResumeContext {
   setSession: Dispatch<SetStateAction<SessionData | null>>;
   abortControllerRef: MutableRefObject<AbortController | null>;
   getChatSessionById: (id: string) => Promise<ChatSessionResponse>;
-  getChatSessionHistory: (id: string) => Promise<{ messages: ChatSessionHistoryMessage[] }>;
+  getChatSessionHistory: (
+    id: string,
+  ) => Promise<{ messages: ChatSessionHistoryMessage[] }>;
   lastLoadedSessionIdRef: MutableRefObject<string | null>;
   isFirstStreamRef: MutableRefObject<boolean>;
   firstStreamChunksRef: MutableRefObject<string[]>;
@@ -54,7 +59,7 @@ export interface RunResumeParams {
 
 export async function runInitializeSession(
   ctx: SessionInitResumeContext,
-  params: RunInitializeParams
+  params: RunInitializeParams,
 ): Promise<void> {
   const { journeyId, projectId, isOnline } = params;
   const {
@@ -71,7 +76,7 @@ export async function runInitializeSession(
   } = ctx;
 
   cancelRequest();
-  setStatus('loading');
+  setStatus("loading");
   setError(null);
 
   const controller = new AbortController();
@@ -79,13 +84,15 @@ export async function runInitializeSession(
 
   try {
     if (!isOnline) {
-      throw new Error('Network is offline. Please check your internet connection.');
+      throw new Error(
+        "Network is offline. Please check your internet connection.",
+      );
     }
 
     await new Promise((resolve) => setTimeout(resolve, 1000));
     if (controller.signal.aborted) return;
 
-    const messages: SessionData['messages'] = [];
+    const messages: SessionData["messages"] = [];
     const newSession: SessionData = {
       sessionId: `session-${Date.now()}`,
       journeyId,
@@ -95,7 +102,7 @@ export async function runInitializeSession(
     };
 
     setSession(newSession);
-    setStatus('ready');
+    setStatus("ready");
     lastLoadedSessionIdRef.current = newSession.sessionId;
     isFirstStreamRef.current = true;
     firstStreamChunksRef.current = [];
@@ -116,13 +123,17 @@ export async function runInitializeSession(
     storeData(newSession.sessionId, newSession);
   } catch (err) {
     if (controller.signal.aborted) return;
-    if (err instanceof Error && err.message.includes('offline')) {
-      setError(new Error('Network is offline. Please check your internet connection.'));
-      setStatus('error');
+    if (err instanceof Error && err.message.includes("offline")) {
+      setError(
+        new Error("Network is offline. Please check your internet connection."),
+      );
+      setStatus("error");
       return;
     }
-    setError(err instanceof Error ? err : new Error('Failed to initialize session'));
-    setStatus('error');
+    setError(
+      err instanceof Error ? err : new Error("Failed to initialize session"),
+    );
+    setStatus("error");
   } finally {
     if (!controller.signal.aborted) {
       abortControllerRef.current = null;
@@ -132,10 +143,16 @@ export async function runInitializeSession(
 
 export async function runResumeSession(
   ctx: SessionInitResumeContext,
-  params: RunResumeParams
+  params: RunResumeParams,
 ): Promise<void> {
-  const { sessionIdParam, journeyId, projectId, locationState, isOnline, onSessionExpired } =
-    params;
+  const {
+    sessionIdParam,
+    journeyId,
+    projectId,
+    locationState,
+    isOnline,
+    onSessionExpired,
+  } = params;
   const {
     cancelRequest,
     setStatus,
@@ -158,7 +175,7 @@ export async function runResumeSession(
 
   if (
     currentSession?.sessionId === sessionIdParam &&
-    currentStatus === 'ready' &&
+    currentStatus === "ready" &&
     currentSession.messages?.length > 0
   ) {
     return;
@@ -168,7 +185,7 @@ export async function runResumeSession(
   resumeInProgressRef.current = sessionIdParam;
 
   cancelRequest();
-  setStatus('loading');
+  setStatus("loading");
   setError(null);
 
   const controller = new AbortController();
@@ -176,15 +193,24 @@ export async function runResumeSession(
 
   try {
     if (!isOnline) {
-      throw new Error('Network is offline. Please check your internet connection.');
+      throw new Error(
+        "Network is offline. Please check your internet connection.",
+      );
     }
 
-    let resolvedProjectId: string | undefined = projectId ?? locationState?.projectId;
+    let resolvedProjectId: string | undefined =
+      projectId ?? locationState?.projectId;
     let sessionResponse: ChatSessionResponse | null = null;
     try {
       sessionResponse = await getChatSessionById(sessionIdParam);
       if (controller.signal.aborted) return;
-      resolvedProjectId = sessionResponse.project_id ?? locationState?.projectId ?? projectId;
+      // Respect server truth: explicit null means this chat has no linked project.
+      // Only fallback to route/params when project_id is truly absent (undefined).
+      if (sessionResponse.project_id !== undefined) {
+        resolvedProjectId = sessionResponse.project_id ?? undefined;
+      } else {
+        resolvedProjectId = locationState?.projectId ?? projectId;
+      }
     } catch {
       // If get-by-id fails, keep resolvedProjectId from state/params
     }
@@ -198,14 +224,18 @@ export async function runResumeSession(
       .filter(
         (msg) =>
           !isProjectInitHiddenOnlyMessage(msg) &&
-          msg.type !== 'visualization' &&
-          msg.type !== 'system_generated'
+          msg.type !== "visualization" &&
+          msg.type !== "system_generated",
       )
       .flatMap(historyApiMessageToChatMessages);
-    const messages: SessionData['messages'] = mergeHistoryChainOfThought(rawMsgs, flatMessages);
+    const messages: SessionData["messages"] = mergeHistoryChainOfThought(
+      rawMsgs,
+      flatMessages,
+    );
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
-    const resolvedJourneyId = journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
+    const resolvedJourneyId =
+      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -214,16 +244,15 @@ export async function runResumeSession(
       journeyStatus: sessionResponse?.journey_status,
       messages,
       canvasState: currentSession?.canvasState || null,
-      metadata:
-        historyAgentValue
-          ? {
-              ...(historyAgentValue ? { historyAgentValue } : {}),
-            }
-          : undefined,
+      metadata: historyAgentValue
+        ? {
+            ...(historyAgentValue ? { historyAgentValue } : {}),
+          }
+        : undefined,
     };
 
     setSession(resumedSession);
-    setStatus('ready');
+    setStatus("ready");
     lastLoadedSessionIdRef.current = resumedSession.sessionId;
     isFirstStreamRef.current = true;
     firstStreamChunksRef.current = [];
@@ -232,7 +261,8 @@ export async function runResumeSession(
       projectId: resumedSession.projectId ?? null,
       chatId: resumedSession.sessionId,
       journeyId: resumedSession.journeyId ?? null,
-      journeyIds: sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
+      journeyIds:
+        sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
     });
 
     // Seed step execution status so the journey diagram shows completed/in-progress badges when opening a recent session. Reset first so we don't show another session's badges when this session has no journey_step_statuses.
@@ -253,37 +283,40 @@ export async function runResumeSession(
       useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
-    useTabContentStore.getState().setJourneyStepStatuses(sessionIdParam, mappedStepStatuses);
+    useTabContentStore
+      .getState()
+      .setJourneyStepStatuses(sessionIdParam, mappedStepStatuses);
 
     resumedSession.messages.forEach((msg) => {
       const metadataParts =
-        msg.parts?.filter((p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata') ??
-        [];
+        msg.parts?.filter(
+          (p): p is MessagePart & { type: "metadata" } => p.type === "metadata",
+        ) ?? [];
       if (metadataParts.length > 0) {
         window.dispatchEvent(
-          new CustomEvent('metadata-detected', {
+          new CustomEvent("metadata-detected", {
             detail: {
               messageId: msg.id,
               metadata: metadataParts.map((p) => p.value),
               chatSessionId: resumedSession.sessionId,
             },
-          })
+          }),
         );
       }
     });
 
     (historyResponse.messages ?? []).forEach((apiMsg) => {
       const ev = apiMsg.system_event;
-      if (ev && typeof ev === 'object') {
+      if (ev && typeof ev === "object") {
         Object.values(ev).forEach((payload) => {
-          if (payload != null && typeof payload === 'object') {
+          if (payload != null && typeof payload === "object") {
             window.dispatchEvent(
-              new CustomEvent('llm-system-event', {
+              new CustomEvent("llm-system-event", {
                 detail: {
                   ...payload,
                   chatSessionId: resumedSession.sessionId,
                 },
-              })
+              }),
             );
           }
         });
@@ -304,26 +337,30 @@ export async function runResumeSession(
       }
       return;
     }
-    if (err instanceof Error && err.message.includes('offline')) {
-      setError(new Error('Network is offline. Please check your internet connection.'));
-      setStatus('error');
+    if (err instanceof Error && err.message.includes("offline")) {
+      setError(
+        new Error("Network is offline. Please check your internet connection."),
+      );
+      setStatus("error");
       return;
     }
     if (err instanceof Error) {
       const isExpired =
-        err.message.includes('404') ||
-        err.message.includes('410') ||
-        err.message.includes('expired') ||
-        err.name === 'SessionMismatchError';
+        err.message.includes("404") ||
+        err.message.includes("410") ||
+        err.message.includes("expired") ||
+        err.name === "SessionMismatchError";
       if (isExpired) {
         setError(null);
-        setStatus('loading');
+        setStatus("loading");
         await onSessionExpired();
         return;
       }
     }
-    setError(err instanceof Error ? err : new Error('Failed to resume session'));
-    setStatus('error');
+    setError(
+      err instanceof Error ? err : new Error("Failed to resume session"),
+    );
+    setStatus("error");
   } finally {
     if (resumeInProgressRef.current === sessionIdParam) {
       resumeInProgressRef.current = null;

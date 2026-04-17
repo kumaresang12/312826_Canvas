@@ -260,14 +260,10 @@ def create_batch_contexts_with_files(
 			)
 		except HTTPException as e:
 			logger.error("Failed to exchange token for EM audience: %s", e.detail)
-			detail = e.detail if isinstance(e.detail, (dict, list, str)) else str(e.detail)
-			raise ValidationError(
-				str(detail),
-				details=detail if isinstance(detail, (dict, list)) else None,
-			) from e
+			raise ValidationError("Failed to create contexts") from e
 		except Exception as e:
-			logger.error(f"Failed to exchange token for EM audience: {e}")
-			raise ValidationError(f"Failed to obtain EM authorization: {str(e)}")
+			logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
+			raise ValidationError("Failed to create contexts") from e
 		
 		# Get EM configuration
 		em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
@@ -330,13 +326,7 @@ def create_batch_contexts_with_files(
 					error_detail = e.response.text
 			
 			logger.error("EM ingestions failed: %s", error_detail)
-			if isinstance(error_detail, dict):
-				raise ValidationError(
-					str(error_detail.get("detail", "Enterprise Memory ingestion failed")),
-					details=error_detail,
-				)
-			
-			raise ValidationError(str(error_detail))
+			raise ValidationError("Failed to create contexts") from e
 		
 		try:
 			em_response = response.json()
@@ -504,9 +494,9 @@ def update_project_context(
         filename.strip(): content for filename, content in uploaded_files
     }
 
-    print("Uploaded files received:", [f[0] for f in uploaded_files])
+    logger.debug("Uploaded files received for context update: %s", [f[0] for f in uploaded_files])
 
-	# Filename validation
+    # Filename validation
     document_filenames = {
         str(doc.get("filename") or "").strip()
         for doc in document_list
@@ -553,7 +543,7 @@ def update_project_context(
         if context is None:
             raise NotFoundError("Project context not found", resource="project_context")
 
-		# Hard delete removed files from MinIO and DB before processing new ones
+        # Hard delete removed files from MinIO and DB before processing new ones
         existing_attachments = context.attachments or []
 
         incoming_document_ids = {
@@ -642,7 +632,7 @@ def update_project_context(
                         object_path = matched.get("canvas_minio_path")
                         minio_client.upload_stream(bucket, object_path, file_bytes)
                     except Exception as e:
-                        print("MinIO REPLACE ERROR:", str(e))
+                        logger.error("MinIO replace failed for '%s': %s", filename, e, exc_info=True)
                         raise
 
                 else:
@@ -650,7 +640,7 @@ def update_project_context(
                     try:
                         file_bytes = minio_client.download_bytes(bucket, minio_path)
                     except Exception as e:
-                        print("MinIO DOWNLOAD ERROR:", str(e))
+                        logger.error("MinIO download failed for '%s': %s", filename, e, exc_info=True)
                         raise
 
                 final_files.append((filename, file_bytes))
@@ -674,7 +664,7 @@ def update_project_context(
                     minio_client.upload_stream(bucket, object_path, file_bytes)
                     new_minio_uploads.append((filename, object_path))
                 except Exception as e:
-                    print("MinIO UPLOAD ERROR:", str(e))
+                    logger.error("MinIO upload failed for '%s': %s", filename, e, exc_info=True)
                     raise
 
                 final_files.append((filename, file_bytes))
@@ -714,9 +704,11 @@ def update_project_context(
             "document_list": json.dumps(sanitized_document_list),
         }
 
-        print("\n========== FINAL REQUEST FOR EDIT CONTEXT ==========")
-        print("Files being sent:", [f[1][0] for f in files_form])
-        print("Payload:", payload)
+        logger.info(
+            "Final EM context update request | files=%s | payload=%s",
+            [f[1][0] for f in files_form],
+            payload,
+        )
 
         # EM API CALL
         try:
@@ -731,8 +723,8 @@ def update_project_context(
             response.raise_for_status()
 
         except Exception as e:
-            print("EM API ERROR:", str(e))
-            raise ValidationError(f"EM ingestion failed: {str(e)}")
+            logger.error("EM API error during context update: %s", e, exc_info=True)
+            raise ValidationError("Failed to update project context") from e
 
         em_response = response.json()
         documents = em_response.get("documents", [])

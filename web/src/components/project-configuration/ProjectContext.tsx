@@ -832,7 +832,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
         <button
           type="button"
           onClick={handleOpenAddContextPanel}
-          className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+          disabled={isAddContextPanelOpen}
+          className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <span aria-hidden>+</span>
           <span>Add Context</span>
@@ -1063,6 +1064,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         role="switch"
                         aria-checked={enabled}
                         aria-label={`Toggle ${context.title}`}
+                        disabled
                         onClick={() => handleToggleContext(key, enabled)}
                         className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
                       >
@@ -1084,7 +1086,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                       </button>
                       <button
                         type="button"
-                        disabled={isDisabled}
+                        disabled
                         onClick={() => handleDuplicateContext(context)}
                         className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         aria-label={`Duplicate ${context.title}`}
