@@ -1680,10 +1680,13 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    disabled={isGeneralEditing}
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleEditClick();
+                      if (!isGeneralEditing) {
+                        handleEditClick();
+                      }
                     }}
                   >
                     Edit

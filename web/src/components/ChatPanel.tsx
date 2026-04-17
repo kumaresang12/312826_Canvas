@@ -2161,7 +2161,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
                 size="sm"
                 dropdownDirection="auto"
-                className="w-auto"
+                className="!w-auto"
               />
               <BrainModelMenu
                 value={selectedModel}
@@ -2171,7 +2171,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
-                className="w-auto"
                 dropdownDirection="auto"
               />
             </div>

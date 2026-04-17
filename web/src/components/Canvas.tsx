@@ -27,19 +27,7 @@ import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import { parseAndValidateStrategyFlow } from "../utils/journeyFlowTypes";
 
-import { MOCK_BPMN_XML, useBpmnStore } from "../stores";
-
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
-import BpmnDiagramViewer from "./BpmnDiagramViewer";
-import { McpMetricsTable } from "../mcp/components/McpMetricsTable";
-import { McpForm } from "../mcp/components/McpForm";
-import {
-  ValueDriversFlow,
-  type ValueDriversData,
-} from "../mcp/components/ValueDriversFlow";
-import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
-import { resolveCanvasComponent } from "../mcp/utils/mcpComponentRegistry";
-import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
@@ -211,6 +199,11 @@ const Canvas: React.FC<CanvasProps> = ({
   const setTabSessionSnapshot = useTabContentStore(
     (state) => state.setSessionSnapshot,
   );
+  const activeTabSessionSnapshot = useTabContentStore((state) =>
+    activeChatSessionId
+      ? state.contentByChatId[activeChatSessionId]
+      : undefined,
+  );
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined,
   );
@@ -239,6 +232,9 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
+  const locationStateTargetsActiveChat =
+    !locationState?.sessionId ||
+    locationState.sessionId === activeChatSessionId;
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -579,6 +575,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat =
     activeStepConfigForCurrentChat?.stepId ?? undefined;
+  const activeProjectIdForPanel = activeChatSessionId
+    ? (activeTabSessionSnapshot?.projectId ?? null)
+    : (effectiveProjectId ?? sessionProjectId ?? null);
 
   useEffect(() => {
     if (!activeChatSessionId) return;
@@ -598,10 +597,16 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const openProjectConfigurationForActiveChat = useCallback(
     (mode: ProjectConfigPanelMode) => {
-      setShowProjectConfigurationForActiveChat(true, mode);
+      const activeTabProjectId = activeTabSessionSnapshot?.projectId ?? null;
+      const normalizedMode =
+        mode === "view" && !activeTabProjectId ? "save" : mode;
+      setShowProjectConfigurationForActiveChat(true, normalizedMode);
       resetActivityLogState();
     },
-    [setShowProjectConfigurationForActiveChat],
+    [
+      activeTabSessionSnapshot?.projectId,
+      setShowProjectConfigurationForActiveChat,
+    ],
   );
 
   useEffect(() => {
@@ -1071,17 +1076,33 @@ const Canvas: React.FC<CanvasProps> = ({
     };
   }, [showProjectConfiguration, setShowProjectConfigurationForActiveChat]);
 
-  // Sync effectiveProjectId when the session's linked project changes from outside.
-  // Also seed from location state so the details panel shows immediately on project click
-  // (before the session API responds with sessionProjectId).
+  // Keep project selection isolated per chat tab.
+  // Prefer the active tab snapshot and only use route state as a transient override.
   useEffect(() => {
-    const locationProjectId =
-      locationState?.projectId ?? locationState?.project_id;
-    const nextProjectId = sessionProjectId ?? locationProjectId;
-    if (nextProjectId) {
-      setEffectiveProjectId(nextProjectId);
+    const locationProjectId = locationStateTargetsActiveChat
+      ? (locationState?.projectId ?? locationState?.project_id)
+      : undefined;
+    let nextProjectId: string | null = null;
+
+    if (activeChatSessionId) {
+      if (activeTabSessionSnapshot !== undefined) {
+        nextProjectId = activeTabSessionSnapshot.projectId ?? null;
+      } else if (locationProjectId) {
+        nextProjectId = locationProjectId;
+      }
+    } else {
+      nextProjectId = sessionProjectId ?? locationProjectId ?? null;
     }
-  }, [sessionProjectId, locationState?.projectId, locationState?.project_id]);
+
+    setEffectiveProjectId(nextProjectId);
+  }, [
+    activeChatSessionId,
+    activeTabSessionSnapshot,
+    sessionProjectId,
+    locationStateTargetsActiveChat,
+    locationState?.projectId,
+    locationState?.project_id,
+  ]);
 
   // Handle project configuration save
   const handleProjectSave = useCallback(
@@ -1089,6 +1110,11 @@ const Canvas: React.FC<CanvasProps> = ({
       const resolvedId = projectId ?? effectiveProjectId ?? sessionProjectId;
       if (projectId) {
         setEffectiveProjectId(projectId);
+      }
+      if (activeChatSessionId) {
+        setTabSessionSnapshot(activeChatSessionId, {
+          projectId: resolvedId ?? null,
+        });
       }
       // Dispatch event to notify other components
       window.dispatchEvent(
@@ -1107,9 +1133,11 @@ const Canvas: React.FC<CanvasProps> = ({
       resetActivityLogState();
     },
     [
+      activeChatSessionId,
       effectiveProjectId,
       sessionProjectId,
       setShowProjectConfigurationForActiveChat,
+      setTabSessionSnapshot,
     ],
   );
 
@@ -1225,9 +1253,10 @@ const Canvas: React.FC<CanvasProps> = ({
         if (activeChatSessionId) {
           useCanvasTabStore.getState().clearTabs(activeChatSessionId);
         }
+        setViewTab("journey-canvas");
       }
     },
-    [setPreviewPanelForActiveChat, activeChatSessionId],
+    [setPreviewPanelForActiveChat],
   );
 
   useEffect(() => {
@@ -1341,6 +1370,10 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
       // Create new dashboard tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Dashboard", isDashboard: true },
+      ]);
       setDocTabs((prev) => [
         ...prev,
         { id: tabId, title: "Dashboard", isDashboard: true },
@@ -1512,10 +1545,6 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-worklist", handleWorklist);
       window.removeEventListener("open-favorites", handleOpenFavorites);
       window.removeEventListener("open-dashboard", handleOpenDashboard);
-      window.removeEventListener("open-bpmn-viewer", handleOpenBpmnViewer);
-      window.removeEventListener("open-metrics-table", handleOpenMetricsTable);
-      window.removeEventListener("open-mcp-form", handleOpenMcpForm);
-      window.removeEventListener("open-mcp-canvas", handleOpenMcpCanvas);
     };
   }, []);
 
@@ -1827,6 +1856,9 @@ const Canvas: React.FC<CanvasProps> = ({
                         onOpenProjectConfig={
                           openProjectConfigurationForActiveChat
                         }
+                        onOpenProjectConfig={
+                          openProjectConfigurationForActiveChat
+                        }
                         isReadOnly={isReadOnly}
                       />
                       {/* Project Configuration Panel */}
@@ -1841,12 +1873,19 @@ const Canvas: React.FC<CanvasProps> = ({
                                 true &&
                               (locationState?.projectConfigMode ?? "save") ===
                                 "save" &&
+                              locationState?.openProjectConfiguration ===
+                                true &&
+                              (locationState?.projectConfigMode ?? "save") ===
+                                "save" &&
                               !requestedProjectIdFromLocation;
                             const resolvedProjectId =
+                             
                               isForcedCreateFromNavigation
-                                ? undefined
-                                : (effectiveProjectId ??
+                                  ? undefined
+                                  : (activeProjectIdForPanel ??
+                                 
                                   requestedProjectIdFromLocation ??
+                                 
                                   undefined);
                             const shouldShowDetailsPanel =
                               projectConfigurationMode === "view" &&
@@ -1859,6 +1898,10 @@ const Canvas: React.FC<CanvasProps> = ({
                                   onSave={handleProjectSave}
                                   onClose={handleProjectClose}
                                   existingProjectId={resolvedProjectId}
+                                  onProjectSaveLoadingChange={(
+                                    loading,
+                                    mode,
+                                  ) => {
                                   onProjectSaveLoadingChange={(
                                     loading,
                                     mode,
@@ -1878,6 +1921,9 @@ const Canvas: React.FC<CanvasProps> = ({
                                 projectId={resolvedProjectId}
                                 onClose={handleProjectClose}
                                 isReadOnly={isReadOnly}
+                                onEdit={() =>
+                                  openProjectConfigurationForActiveChat("save")
+                                }
                                 onEdit={() =>
                                   openProjectConfigurationForActiveChat("save")
                                 }
