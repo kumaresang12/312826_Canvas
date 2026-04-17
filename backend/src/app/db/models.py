@@ -634,7 +634,7 @@ class JourneyVersion(SQLModel, table=True):
     draft_id: uuid.UUID = Field(
         sa_column=Column(
             ForeignKey("journey_draft.draft_id", ondelete="CASCADE"),
-            nullable=False
+            nullable=True
         )
     )    
     version_number: int = Field(nullable=False)
@@ -874,3 +874,35 @@ class EarlyAccessRequest(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+
+class JourneyTemplate(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_template"
+
+    template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    title: str = Field(max_length=255)
+    template_prompt: str = Field(
+        sa_column=Column(Text, nullable=False, server_default=text("''::text"))
+    )
+    flow_json: dict = Field(
+        sa_column=Column(
+            JSONB,
+            nullable=True,
+            server_default=text("'{}'::jsonb")
+        )
+    ) 
+    execution_payload: dict = Field(
+        sa_column=Column(
+            JSONB,
+            nullable=True,
+            server_default=text("'{}'::jsonb")
+        )
+    )
+    role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    function: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )    
