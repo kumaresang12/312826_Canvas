@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import expandIcon from '../../icons/expand.png';
 import minimizeIcon from '../../icons/minimize.png';
+import { useNotificationRealtime } from '../../hooks/useNotificationRealtime';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type {
   NotificationPriority,
@@ -15,6 +16,8 @@ import { NotificationItem } from './NotificationItem';
 import { NotificationSortDropdown } from './NotificationSortDropdown';
 
 export function NotificationCenter() {
+  useNotificationRealtime();
+
   const isOpen = useNotificationStore((s) => s.isOpen);
   const isExpanded = useNotificationStore((s) => s.isExpanded);
   const setExpanded = useNotificationStore((s) => s.setExpanded);

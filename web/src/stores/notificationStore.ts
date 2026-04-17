@@ -9,6 +9,11 @@ import {
   markNotificationRead as apiMarkRead,
   markNotificationUnread as apiMarkUnread,
 } from '../api/notifications-api';
+import { getCurrentUser } from '../auth/authUtils';
+
+function currentUserId(): string | undefined {
+  return getCurrentUser()?.id ?? undefined;
+}
 import { MOCK_PROJECT_OPTIONS } from '../mocks/notificationFixtures';
 import type {
   Notification,
@@ -89,12 +94,24 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     set((s) => ({ filters: { ...s.filters, ...patch }, nextPage: 1, nextCursor: null }));
   },
 
-  setSortBy: (sort) => {
-    set({ sortBy: sort, nextPage: 1, nextCursor: null });
-  },
-
   markAsRead: (id) => {
-    apiMarkRead(id); // fire-and-forget; local state updates immediately
+    // Fire-and-forget with error handling; local state updates immediately
+    apiMarkRead(id, currentUserId()).catch((err) => {
+      console.warn(`Failed to mark notification ${id} as read on server:`, err);
+      // Revert local state on failure
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        if (item?.status === 'read') {
+          return {
+            notifications: s.notifications.map((n) =>
+              n.id === id ? { ...n, status: 'unread' as const } : n
+            ),
+            unreadCount: s.unreadCount + 1,
+          };
+        }
+        return s;
+      });
+    });
     set((s) => {
       const item = s.notifications.find((n) => n.id === id);
       const wasUnread = item?.status === 'unread';
@@ -108,7 +125,23 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAsUnread: (id) => {
-    apiMarkUnread(id); // fire-and-forget; local state updates immediately
+    // Fire-and-forget with error handling; local state updates immediately
+    apiMarkUnread(id, currentUserId()).catch((err) => {
+      console.warn(`Failed to mark notification ${id} as unread on server:`, err);
+      // Revert local state on failure
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        if (item?.status === 'unread') {
+          return {
+            notifications: s.notifications.map((n) =>
+              n.id === id ? { ...n, status: 'read' as const } : n
+            ),
+            unreadCount: Math.max(0, s.unreadCount - 1),
+          };
+        }
+        return s;
+      });
+    });
     set((s) => {
       const item = s.notifications.find((n) => n.id === id);
       const wasRead = item?.status === 'read';
@@ -122,35 +155,50 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAllAsRead: async () => {
-    await apiMarkAllRead();
-    set((s) => ({
-      notifications: s.notifications.map((n) => ({ ...n, status: 'read' as const })),
-      unreadCount: 0,
-    }));
+    try {
+      await apiMarkAllRead(currentUserId());
+      set((s) => ({
+        notifications: s.notifications.map((n) => ({ ...n, status: 'read' as const })),
+        unreadCount: 0,
+      }));
+    } catch (error) {
+      console.error('Failed to mark all notifications as read:', error);
+      throw error;
+    }
   },
 
   hideNotification: async (id) => {
-    await apiHideNotification(id);
-    set((s) => {
-      const item = s.notifications.find((n) => n.id === id);
-      const wasUnread = item?.status === 'unread';
-      return {
-        notifications: s.notifications.filter((n) => n.id !== id),
-        unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
-      };
-    });
+    try {
+      await apiHideNotification(id, currentUserId());
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        const wasUnread = item?.status === 'unread';
+        return {
+          notifications: s.notifications.filter((n) => n.id !== id),
+          unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+        };
+      });
+    } catch (error) {
+      console.error(`Failed to hide notification ${id}:`, error);
+      throw error;
+    }
   },
 
   deleteNotification: async (id) => {
-    await apiDeleteNotification(id);
-    set((s) => {
-      const item = s.notifications.find((n) => n.id === id);
-      const wasUnread = item?.status === 'unread';
-      return {
-        notifications: s.notifications.filter((n) => n.id !== id),
-        unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
-      };
-    });
+    try {
+      await apiDeleteNotification(id, currentUserId());
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        const wasUnread = item?.status === 'unread';
+        return {
+          notifications: s.notifications.filter((n) => n.id !== id),
+          unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+        };
+      });
+    } catch (error) {
+      console.error(`Failed to delete notification ${id}:`, error);
+      throw error;
+    }
   },
 
   loadMore: () => {
@@ -183,7 +231,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         pageSize: effectivePageSize,
         page: pageToFetch,
         cursor,
-      });
+      }, currentUserId());
       const hasMore = Boolean(res.nextPage ?? res.nextCursor);
       if (append) {
         set((s) => ({
@@ -208,7 +256,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   refreshUnreadCount: async () => {
-    const count = await fetchUnreadCount();
+    const count = await fetchUnreadCount(currentUserId());
     set({ unreadCount: count });
   },
 }));
