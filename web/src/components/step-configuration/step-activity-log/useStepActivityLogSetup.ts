@@ -6,7 +6,7 @@ import type {
   ActivityLogSortDirection,
 } from '../../project-configuration/ProjectActivityLogHeader';
 import {
-  ALL_FILTER_CATEGORIES,
+  STEP_FILTER_OPTIONS,
   MOCK_ACTIVITIES,
   MOCK_USERS,
   STEP_ACTIVITY_TYPE_OPTIONS,
@@ -22,7 +22,7 @@ export const useStepActivityLogSetup = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortDirection, setSortDirection] = useState<ActivityLogSortDirection>('desc');
   const [selectedFilters, setSelectedFilters] = useState<ActivityLogFilterCategory[]>(
-    ALL_FILTER_CATEGORIES
+    STEP_FILTER_OPTIONS
   );
   const [dateRange, setDateRange] = useState<ActivityLogDateRange>({
     startDate: null,

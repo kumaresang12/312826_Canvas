@@ -4,7 +4,6 @@ import { LuArrowRight } from 'react-icons/lu';
 import noActivityLogIcon from '../../../icons/No_activity_log.svg';
 import { formatDateLabel } from '../../../utils/formatDates';
 import ProjectActivityLogDateRangeDialog from '../../project-configuration/ProjectActivityLogDateRangeDialog';
-import ProjectActivityLogHeader from '../../project-configuration/ProjectActivityLogHeader';
 import { useStepActivityLogFilters } from './useStepActivityLogFilters';
 import { useStepActivityLogSetup } from './useStepActivityLogSetup';
 import {
@@ -12,8 +11,10 @@ import {
   getCategoryBadgeClassName,
   getDisplayMessage,
   getDisplayUsername,
+  STEP_FILTER_OPTIONS,
   type StepActivityLogEntry,
 } from './stepActivityLogShared';
+import ProjectActivityLogHeader from '@/components/project-configuration/ProjectActivityLogHeader';
 
 type StepActivityLogErrorBoundaryProps = {
   children: ReactNode;
@@ -288,6 +289,7 @@ const StepActivityLogContent: FC = () => {
             searchValue={searchQuery}
             sortDirection={sortDirection}
             selectedFilters={selectedFilters}
+            sectionOptions={STEP_FILTER_OPTIONS}
             users={users}
             selectedUsers={selectedUsers}
             activityTypeOptions={activityTypeOptions}

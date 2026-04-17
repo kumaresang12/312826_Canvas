@@ -1,4 +1,5 @@
-import type { ActivityLogFilterCategory } from '../../project-configuration/ProjectActivityLogHeader';
+import { ActivityLogFilterCategory } from "@/components/project-configuration/ProjectActivityLogHeader";
+
 
 export interface StepActivityLogEntry {
   id: string;
@@ -28,12 +29,10 @@ export const STEP_ACTIVITY_TYPE_OPTIONS: Array<{ value: StepActivityType; label:
   { value: 'Configuration', label: 'Configuration' },
 ];
 
-export const ALL_FILTER_CATEGORIES: ActivityLogFilterCategory[] = [
-  'General',
-  'Context',
+export const STEP_FILTER_OPTIONS: ActivityLogFilterCategory[] = [
+  'Overview',
+  'Agent',
   'Team Members',
-  'Chat Sessions',
-  'Policies',
 ];
 
 export const MOCK_USERS: StepActivityUser[] = [
@@ -49,7 +48,7 @@ export const MOCK_ACTIVITIES: StepActivityLogEntry[] = [
     message: 'Execution checklist updated for stakeholder review.',
     timestamp: '2026-04-16T09:35:00.000Z',
     username: 'David Kirubakaran',
-    category: 'General',
+    category: 'Overview',
     activityType: 'Execution',
     eventType: 'step_updated',
     resourceType: 'step',
@@ -59,7 +58,7 @@ export const MOCK_ACTIVITIES: StepActivityLogEntry[] = [
     message: 'Source attachment for pricing assumptions was replaced.',
     timestamp: '2026-04-16T08:10:00.000Z',
     username: 'Nisha Patel',
-    category: 'Context',
+    category: 'Overview',
     activityType: 'Configuration',
     eventType: 'attachment_replaced',
     resourceType: 'context',
@@ -79,7 +78,7 @@ export const MOCK_ACTIVITIES: StepActivityLogEntry[] = [
     message: 'Step discussion thread reopened after design feedback.',
     timestamp: '2026-04-15T14:20:00.000Z',
     username: 'Ariana Gomez',
-    category: 'Chat Sessions',
+    category: 'Agent',
     activityType: 'Execution',
     eventType: 'chat_reopened',
     resourceType: 'chat-session',
@@ -89,7 +88,7 @@ export const MOCK_ACTIVITIES: StepActivityLogEntry[] = [
     message: 'Region guardrail updated from Global to EU-only.',
     timestamp: '2026-04-14T11:05:00.000Z',
     username: 'Nisha Patel',
-    category: 'Policies',
+    category: 'Agent',
     activityType: 'Configuration',
     eventType: 'policy_updated',
     resourceType: 'policy',
@@ -99,7 +98,7 @@ export const MOCK_ACTIVITIES: StepActivityLogEntry[] = [
     message: 'Fallback prompt instructions were refined for exception handling.',
     timestamp: '2026-04-13T16:25:00.000Z',
     username: 'Marcus Lim',
-    category: 'General',
+    category: 'Agent',
     activityType: 'Execution',
     eventType: 'prompt_updated',
     resourceType: 'step',
@@ -109,7 +108,7 @@ export const MOCK_ACTIVITIES: StepActivityLogEntry[] = [
     message: 'Journey context now links to the revised onboarding template.',
     timestamp: '2026-04-12T10:00:00.000Z',
     username: 'Ariana Gomez',
-    category: 'Context',
+    category: 'Overview',
     activityType: 'Configuration',
     eventType: 'context_linked',
     resourceType: 'journey-context',

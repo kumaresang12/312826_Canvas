@@ -16,7 +16,7 @@ export interface ActivityLogAdditionalFilterOption {
   label: string;
 }
 
-const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
+export const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'General',
   'Context',
   'Team Members',
@@ -24,17 +24,13 @@ const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'Policies',
 ];
 
-// const STEP_FILTER_OPTIONS: ActivityLogFilterCategory[] = [
-//   'Overview',
-//   'Agent',
-//   'Team Members',
-// ];
 
 interface ProjectActivityLogHeaderProps {
   showTitle?: boolean;
   searchValue: string;
   sortDirection: ActivityLogSortDirection;
   selectedFilters: ActivityLogFilterCategory[];
+  sectionOptions?: ActivityLogFilterCategory[];
   users?: { username: string; active: boolean }[];
   selectedUsers?: string[];
   activityTypeOptions?: ActivityLogAdditionalFilterOption[];
@@ -207,6 +203,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   searchValue,
   sortDirection,
   selectedFilters,
+  sectionOptions = FILTER_OPTIONS,
   users = [],
   selectedUsers = [],
   activityTypeOptions = [],
@@ -236,6 +233,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
   const hasActivityTypeFilter = activityTypeOptions.length > 0;
+  const availableSectionOptions = sectionOptions;
 
   useEffect(() => {
     if (isFilterMenuOpen) {
@@ -462,10 +460,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             // toggle all section filters
-                            if (draftFilters.length === FILTER_OPTIONS.length) {
+                            if (draftFilters.length === availableSectionOptions.length) {
                               setDraftFilters([]);
                             } else {
-                              setDraftFilters([...FILTER_OPTIONS]);
+                              setDraftFilters([...availableSectionOptions]);
                             }
                           }}
                         >
@@ -480,7 +478,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
                       {isSectionExpanded ? (
                       <div className="mt-2 flex flex-col gap-[8px] pl-7">
-                        {FILTER_OPTIONS.map((category) => {
+                        {availableSectionOptions.map((category) => {
                           const isSelected = draftFilters.includes(category);
 
                           return (

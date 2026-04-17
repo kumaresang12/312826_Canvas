@@ -19,6 +19,7 @@ import {
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import noActivityLogIcon from '../../icons/No_activity_log.svg';
 import ProjectActivityLogHeader, {
+  FILTER_OPTIONS,
   type ActivityLogExportFormat,
   type ActivityLogFilterCategory,
   type ActivityLogSortDirection,
@@ -998,6 +999,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           searchValue={searchQuery}
           sortDirection={sortDirection}
           selectedFilters={selectedFilters}
+          sectionOptions={FILTER_OPTIONS}
           users={users}
           selectedUsers={selectedUsers}
           isReadOnly={isReadOnly}

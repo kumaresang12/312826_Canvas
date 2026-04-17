@@ -8,7 +8,7 @@ import type {
   ActivityLogSortDirection,
 } from '../../project-configuration/ProjectActivityLogHeader';
 import {
-  ALL_FILTER_CATEGORIES,
+  STEP_FILTER_OPTIONS,
   getDisplayMessage,
   getDisplayUsername,
   type StepActivityLogEntry,
@@ -167,7 +167,7 @@ export const useStepActivityLogFilters = ({
       groups.set(activity.category, [activity]);
     });
 
-    return ALL_FILTER_CATEGORIES.filter((category) => groups.has(category)).map((category) => ({
+    return STEP_FILTER_OPTIONS.filter((category) => groups.has(category)).map((category) => ({
       category,
       entries: groups.get(category) ?? [],
     }));
@@ -175,7 +175,7 @@ export const useStepActivityLogFilters = ({
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
-    selectedFilters.length !== ALL_FILTER_CATEGORIES.length ||
+    selectedFilters.length !== STEP_FILTER_OPTIONS.length ||
     selectedActivityTypes.length > 0 && selectedActivityTypes.length !== 2 ||
     selectedUsers.length !== users.length ||
     (dateRange.startDate !== null && dateRange.endDate !== null);
