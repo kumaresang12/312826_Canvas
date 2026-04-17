@@ -24,23 +24,12 @@ export const useStepActivityLogSetup = () => {
   const [selectedFilters, setSelectedFilters] = useState<ActivityLogFilterCategory[]>(
     ALL_FILTER_CATEGORIES
   );
-  const [expandedCategories, setExpandedCategories] = useState<ActivityLogFilterCategory[]>(
-    ALL_FILTER_CATEGORIES
-  );
   const [dateRange, setDateRange] = useState<ActivityLogDateRange>({
     startDate: null,
     endDate: null,
   });
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const dateDialogAnchorRef = useRef<HTMLDivElement | null>(null);
-
-  const toggleCategory = (category: ActivityLogFilterCategory): void => {
-    setExpandedCategories((currentCategories) =>
-      currentCategories.includes(category)
-        ? currentCategories.filter((currentCategory) => currentCategory !== category)
-        : [...currentCategories, category]
-    );
-  };
 
   const handleDateClick = (): void => {
     setIsDateDialogOpen((currentValue) => !currentValue);
@@ -60,13 +49,11 @@ export const useStepActivityLogSetup = () => {
     setSortDirection,
     selectedFilters,
     setSelectedFilters,
-    expandedCategories,
     dateRange,
     setDateRange,
     isDateDialogOpen,
     setIsDateDialogOpen,
     dateDialogAnchorRef,
-    toggleCategory,
     handleDateClick,
   };
 };

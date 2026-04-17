@@ -4,9 +4,7 @@ import { LuArrowRight } from 'react-icons/lu';
 import noActivityLogIcon from '../../../icons/No_activity_log.svg';
 import { formatDateLabel } from '../../../utils/formatDates';
 import ProjectActivityLogDateRangeDialog from '../../project-configuration/ProjectActivityLogDateRangeDialog';
-import ProjectActivityLogHeader, {
-  type ActivityLogFilterCategory,
-} from '../../project-configuration/ProjectActivityLogHeader';
+import ProjectActivityLogHeader from '../../project-configuration/ProjectActivityLogHeader';
 import { useStepActivityLogFilters } from './useStepActivityLogFilters';
 import { useStepActivityLogSetup } from './useStepActivityLogSetup';
 import {
@@ -116,22 +114,6 @@ const HighlightedText: FC<{ text: string; query?: string }> = ({ text, query }) 
   }
 };
 
-const ChevronIcon: FC<{ isExpanded: boolean }> = ({ isExpanded }) => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={`h-4 w-4 shrink-0 text-[#667085] transition-transform ${isExpanded ? 'rotate-90' : 'rotate-0'}`}
-    aria-hidden="true"
-  >
-    <path d="m6 3 5 5-5 5" />
-  </svg>
-);
-
 interface ActivityLogMetadataProps {
   timestamp: string;
   username: string | null;
@@ -160,104 +142,62 @@ const ActivityLogMetadata: FC<ActivityLogMetadataProps> = ({
   </p>
 );
 
-interface ActivityLogTreeConnectorProps {
-  isLast: boolean;
-}
+const ActivityLogTypeBadge: FC<{ label: string }> = ({ label }) => (
+  <span className="inline-flex items-center rounded-[6px] bg-[#E8F0FF] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] text-[#35508A]">
+    {label}
+  </span>
+);
 
-const ActivityLogTreeConnector: FC<ActivityLogTreeConnectorProps> = ({ isLast }) => (
-  <div className="absolute left-0 top-[-18px] bottom-0 w-11" aria-hidden="true">
-    <div
-      className={`absolute left-3 w-px bg-[#6E8891] ${isLast ? 'top-0 h-[46px]' : 'top-0 bottom-0'}`}
-    />
-    <div className="absolute left-3 top-[46px] h-[18px] w-[22px] rounded-bl-[16px] border-b border-l border-[#6E8891]" />
-    <span className="absolute left-[27px] top-[56px] text-[#6E8891]">
-      <LuArrowRight className="h-3.5 w-3.5" />
-    </span>
-  </div>
+const ActivityLogNavigationIcon: FC = () => (
+  <span
+    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#D9A62E_0%,#4FB8BE_100%)] text-white shadow-[0_8px_20px_rgba(79,184,190,0.18)]"
+    aria-hidden="true"
+  >
+    <LuArrowRight className="h-5 w-5 stroke-[2.75]" />
+  </span>
 );
 
 interface ActivityLogTreeItemProps {
   entry: StepActivityLogEntry;
-  category: ActivityLogFilterCategory;
-  isExpanded: boolean;
-  onToggle: () => void;
   isUserActive?: boolean;
   searchQuery?: string;
 }
 
 const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
   entry,
-  category,
-  isExpanded,
-  onToggle,
   isUserActive = true,
   searchQuery,
 }) => (
-  <button
-    type="button"
-    onClick={onToggle}
-    aria-expanded={isExpanded}
-    aria-label={`${category} activity log group`}
-    className="flex w-full items-start gap-3 px-4 py-4 text-left"
-  >
-    <span className="pt-1">
-      <ChevronIcon isExpanded={isExpanded} />
-    </span>
-    <div className="min-w-0 flex-1">
-      <div className="flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between xl:gap-4">
-        <div className="min-w-0">
+  <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-4">
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-col gap-2">
           <p className="flex flex-wrap items-center gap-2 font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
             <span className="min-w-0 break-words font-medium text-[#11153B]">
               <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
             </span>
-            <span
-              className={`inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] ${getCategoryBadgeClassName(category)}`}
-            >
-              {category}
-            </span>
+           
+            {entry.category !== 'General' ? (
+              <span
+                className={`inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] ${getCategoryBadgeClassName(entry.category)}`}
+              >
+                {entry.category}
+              </span>
+            ) : null}
+             <ActivityLogTypeBadge label={entry.activityType} />
           </p>
-        </div>
-        <div className="shrink-0 pt-0.5 flex items-center gap-2">
-          <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} dateOnly />
-          {!isUserActive && entry.username ? (
-            <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">
-              Inactive
-            </span>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} />
+            {!isUserActive && entry.username ? (
+              <span className="rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">
+                Inactive
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
-    </div>
-  </button>
-);
-
-interface ActivityLogTreeChildProps {
-  entry: StepActivityLogEntry;
-  isLast: boolean;
-  isUserActive?: boolean;
-  searchQuery?: string;
-}
-
-const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({
-  entry,
-  isLast,
-  isUserActive = true,
-  searchQuery,
-}) => (
-  <div className="relative pl-10">
-    <ActivityLogTreeConnector isLast={isLast} />
-    <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[#FCFCFD] px-4 py-3">
-      <div className="flex flex-col gap-2">
-        <p className="min-w-0 break-words font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
-          <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
-        </p>
-        <div className="flex items-center gap-2">
-          <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} tone="muted" />
-          {!isUserActive && entry.username ? (
-            <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">
-              Inactive
-            </span>
-          ) : null}
-        </div>
+      <div className="pt-0.5">
+        <ActivityLogNavigationIcon />
       </div>
     </div>
   </div>
@@ -278,17 +218,15 @@ const StepActivityLogContent: FC = () => {
     setSortDirection,
     selectedFilters,
     setSelectedFilters,
-    expandedCategories,
     dateRange,
     setDateRange,
     isDateDialogOpen,
     setIsDateDialogOpen,
     dateDialogAnchorRef,
-    toggleCategory,
     handleDateClick,
   } = useStepActivityLogSetup();
 
-  const { visibleActivities, visibleGroups, hasActiveFilters, userActiveByName, handleExport } =
+  const { visibleActivities, hasActiveFilters, userActiveByName, handleExport } =
     useStepActivityLogFilters({
       activities,
       users,
@@ -314,51 +252,18 @@ const StepActivityLogContent: FC = () => {
     }
 
     return (
-      <div className="flex w-full flex-col gap-4">
-        {visibleGroups.map((group) => {
-          const [latestEntry, ...childEntries] = group.entries;
-          const isExpanded = expandedCategories.includes(group.category);
-          const latestUserActive =
-            typeof latestEntry.username === 'string'
-              ? userActiveByName.get(latestEntry.username) ?? true
-              : true;
+      <div className="flex w-full flex-col gap-3">
+        {visibleActivities.map((entry) => {
+          const isUserActive =
+            typeof entry.username === 'string' ? userActiveByName.get(entry.username) ?? true : true;
 
           return (
-            <div
-              key={group.category}
-              className="overflow-hidden rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)]"
-            >
-              <ActivityLogTreeItem
-                entry={latestEntry}
-                category={group.category}
-                isExpanded={isExpanded}
-                onToggle={() => toggleCategory(group.category)}
-                searchQuery={searchQuery}
-                isUserActive={latestUserActive}
-              />
-              {isExpanded && childEntries.length > 0 ? (
-                <div className="px-4 pb-4">
-                  <div className="flex flex-col gap-3">
-                    {childEntries.map((entry, index) => {
-                      const childUserActive =
-                        typeof entry.username === 'string'
-                          ? userActiveByName.get(entry.username) ?? true
-                          : true;
-
-                      return (
-                        <ActivityLogTreeChild
-                          key={entry.id}
-                          entry={entry}
-                          isLast={index === childEntries.length - 1}
-                          isUserActive={childUserActive}
-                          searchQuery={searchQuery}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            <ActivityLogTreeItem
+              key={entry.id}
+              entry={entry}
+              searchQuery={searchQuery}
+              isUserActive={isUserActive}
+            />
           );
         })}
       </div>

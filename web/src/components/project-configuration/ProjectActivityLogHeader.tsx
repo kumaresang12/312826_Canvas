@@ -7,7 +7,9 @@ export type ActivityLogFilterCategory =
   | 'Context'
   | 'Team Members'
   | 'Chat Sessions'
-  | 'Policies';
+  | 'Policies'
+  | 'Overview'
+  | 'Agent';
 
 export interface ActivityLogAdditionalFilterOption {
   value: string;
@@ -21,6 +23,12 @@ const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'Chat Sessions',
   'Policies',
 ];
+
+// const STEP_FILTER_OPTIONS: ActivityLogFilterCategory[] = [
+//   'Overview',
+//   'Agent',
+//   'Team Members',
+// ];
 
 interface ProjectActivityLogHeaderProps {
   showTitle?: boolean;
@@ -166,6 +174,9 @@ const CheckIcon: FC = () => (
   </svg>
 );
 
+const areStringArraysEqual = (left: string[], right: string[]): boolean =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+
 const ActionButton: FC<ActionButtonProps> = ({
   label,
   onClick,
@@ -227,10 +238,25 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const hasActivityTypeFilter = activityTypeOptions.length > 0;
 
   useEffect(() => {
-    setDraftFilters(selectedFilters);
-    setDraftSelectedUsers(selectedUsers ?? []);
-    setDraftSelectedActivityTypes(selectedActivityTypes ?? []);
-  }, [selectedActivityTypes, selectedFilters, selectedUsers]);
+    if (isFilterMenuOpen) {
+      return;
+    }
+
+    const nextSelectedUsers = selectedUsers ?? [];
+    const nextSelectedActivityTypes = selectedActivityTypes ?? [];
+
+    setDraftFilters((currentFilters) =>
+      areStringArraysEqual(currentFilters, selectedFilters) ? currentFilters : selectedFilters
+    );
+    setDraftSelectedUsers((currentUsers) =>
+      areStringArraysEqual(currentUsers, nextSelectedUsers) ? currentUsers : nextSelectedUsers
+    );
+    setDraftSelectedActivityTypes((currentActivityTypes) =>
+      areStringArraysEqual(currentActivityTypes, nextSelectedActivityTypes)
+        ? currentActivityTypes
+        : nextSelectedActivityTypes
+    );
+  }, [isFilterMenuOpen, selectedActivityTypes, selectedFilters, selectedUsers]);
 
   useEffect(() => {
     if (!isReadOnly) {
