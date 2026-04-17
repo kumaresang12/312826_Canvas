@@ -1119,7 +1119,44 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         number = _to_int(num_match.group(1)) if num_match else None
         return number, right.strip() if right else ""
 
+    def _parse_subphase_label(label: Any) -> Tuple[int | None, int | None, str]:
+        """Parse subphase labels like 'Sub Phase 2.1: Discovery'.
+
+        Returns (phase_num, subphase_num, title).
+        """
+        if not isinstance(label, str):
+            return None, None, ""
+        text = label.strip()
+        if not text:
+            return None, None, ""
+
+        m = re.match(
+            r"\s*Sub\s*Phase\s*[:\s]*?(\d+)\s*(?:\.\s*(\d+))?\s*[:\-]?\s*(.*)",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if m:
+            phase_num = _to_int(m.group(1))
+            subphase_num = _to_int(m.group(2)) if m.group(2) is not None else None
+            title = (m.group(3) or "").strip()
+            return phase_num, subphase_num, title
+
+        left, right = (text.split(":", 1) + [""])[:2]
+        dotted = re.search(r"(\d+)\s*\.\s*(\d+)", left)
+        if dotted:
+            return _to_int(dotted.group(1)), _to_int(dotted.group(2)), right.strip() if right else ""
+
+        nums = re.findall(r"(\d+)", left)
+        if len(nums) >= 2:
+            return _to_int(nums[0]), _to_int(nums[1]), right.strip() if right else ""
+        if len(nums) == 1:
+            return _to_int(nums[0]), None, right.strip() if right else ""
+        return None, None, right.strip() if right else ""
+
     phases_map: Dict[str, Dict[str, Any]] = {}
+    step_id_by_reference: Dict[str, str] = {}
+    pending_dependency_refs: List[Tuple[Dict[str, Any], List[Any]]] = []
+    step_sequence_by_subphase: Dict[str, int] = {}
 
     for idx, match in enumerate(matches, start=1):
         if not isinstance(match, dict):
@@ -1145,10 +1182,13 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         if not phase_title:
             phase_title = f"Phase {phase_num}"
 
-        subphase_num, subphase_title = _parse_numbered_label(
-            match.get("SubPhase") or match.get("subPhase") or match.get("sub_phase"),
-            "Sub\\s*Phase",
+        subphase_phase_num, subphase_num, subphase_title = _parse_subphase_label(
+            match.get("SubPhase") or match.get("subPhase") or match.get("sub_phase")
         )
+        if phase_num is None and subphase_phase_num is not None:
+            phase_num = subphase_phase_num
+        if phase_num is None:
+            phase_num = 1
         if subphase_num is None:
             subphase_num = 1
         if not subphase_title:
@@ -1191,14 +1231,49 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             or ""
         )
 
+        subphase_step_sequence = step_sequence_by_subphase.get(subphase_id, 0) + 1
+        step_sequence_by_subphase[subphase_id] = subphase_step_sequence
+        step_id = f"step-{phase_num}-{subphase_num}-{subphase_step_sequence}"
+
+        for ref in {
+            str(step_number_str).strip(),
+            f"Step: {step_order}",
+            f"Step {step_order}",
+        }:
+            if ref:
+                step_id_by_reference[ref] = step_id
+
         step = {
-            "id": f"step-{phase_num}-{subphase_num}-{step_order}",
-            "order": step_order,
+            "id": step_id,
+            "order": subphase_step_sequence,
             "title": step_title,
             "status": "pending",
             "stepType": "task",
+            "step_description": match.get("step_description") or match.get("stepDescription") or "",
+            "skills": [skill for skill in list(match.get("skills") or []) if isinstance(skill, str)],
+            "justification": match.get("justification") if isinstance(match.get("justification"), str) else "",
+            "toolMetadata": match.get("toolMetadata") if isinstance(match.get("toolMetadata"), dict) else {},
+            "dependsOn": [],
+            "isParallelizable": bool(match.get("isParallelizable", False)),
+            "primaryAgent": match.get("primaryAgent") if isinstance(match.get("primaryAgent"), dict) else {"agentId": ""},
+            "primaryScore": match.get("primaryScore") if isinstance(match.get("primaryScore"), (int, float)) else 0,
+            "secondaryAgents": [
+                agent
+                for agent in list(match.get("secondaryAgents") or [])
+                if isinstance(agent, dict)
+            ],
         }
         subphase_entry["steps"].append(step)
+        pending_dependency_refs.append((step, list(match.get("dependsOn") or [])))
+
+    for step, dependency_refs in pending_dependency_refs:
+        resolved_dependency_ids: List[str] = []
+        for dependency_ref in dependency_refs:
+            ref_text = str(dependency_ref or "").strip()
+            if not ref_text:
+                continue
+            resolved_dependency_ids.append(step_id_by_reference.get(ref_text, ref_text))
+        step["dependsOn"] = resolved_dependency_ids
 
     phases: List[Dict[str, Any]] = []
     for phase in sorted(phases_map.values(), key=lambda p: p.get("order") or 0):
