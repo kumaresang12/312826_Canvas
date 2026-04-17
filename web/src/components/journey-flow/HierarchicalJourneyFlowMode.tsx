@@ -288,11 +288,25 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 		return () => document.removeEventListener('mousedown', handleClickOutside);
 	}, [isAddMenuOpen]);
 
-	const renderStatText = (text: string) => {
+	const renderStatText = (text: string, alt?: string) => {
 		const match = text.match(/^(\d+)\s+(.*)$/);
 		if (!match) return text;
 
 		const [, count, label] = match;
+		const normalizedLabel = label.toLowerCase();
+		const shouldUseCounterStyle = ['sub-phases', 'activities', 'agents', 'sub-activities'].includes(normalizedLabel)
+			|| ['sub-phases', 'activities', 'agents', 'sub-activities'].includes((alt ?? '').toLowerCase());
+
+		if (shouldUseCounterStyle) {
+			return (
+				<div className="justify-start">
+					<span className="text-indigo-950 text-xs font-medium font-['Inter']">{count}</span>
+					<span className="text-indigo-950 text-xs font-normal font-['Inter']"> </span>
+					<span className="text-zinc-500 text-xs font-normal font-['Inter']">{label}</span>
+				</div>
+			);
+		}
+
 		return (
 			<>
 				<span className="font-semibold">{count}</span>{' '}
@@ -343,10 +357,10 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 								<span className="justify-start text-neutral-800 text-xs font-normal font-['Inter']">Yet to start</span>
 							</span>
 						) : (
-							<span key={item.text} className="inline-flex items-center gap-1">
+							<div key={item.text} className="inline-flex items-center gap-1">
 								<ColoredIcon src={item.icon} alt={item.alt} color={color} />
-								{renderStatText(item.text)}
-							</span>
+								{renderStatText(item.text, item.alt)}
+							</div>
 						)
 					))}
 				</div>
@@ -562,8 +576,10 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 	}, [draftAnchorIndex]);
 
 	const activityCount = (localActivities.length > 0 ? localActivities.length : 1) + (draftAnchorIndex !== null ? 1 : 0);
-	const subPhaseActivityCount = firstSubPhase?.steps?.reduce((sum, step) => sum + getActivityCountForStep(step), 0) ?? 0;
-	const subPhaseStepCount = firstSubPhase?.steps?.length ?? 0;
+	const baseSubPhaseActivityCount = firstSubPhase?.steps?.reduce((sum, step) => sum + getActivityCountForStep(step), 0) ?? 0;
+	const addedActivitiesCount = Math.max(0, localActivities.length - baseActivityCards.length);
+	const subPhaseActivityCount = baseSubPhaseActivityCount + addedActivitiesCount;
+	const phaseActivityCount = countActivities(phase) + addedActivitiesCount;
 	const subPhaseStatusText = firstSubPhase?.status === 'active' ? 'In Progress' :
 		firstSubPhase?.status === 'completed' ? 'Completed' : 'Yet to start';
 	const phaseStatusText = phase.status === 'active' ? 'In Progress' :
@@ -584,7 +600,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 						order={phase.order}
 						stats={[
 							{ icon: rowsIcon, alt: 'Sub-Phases', text: `${String(phase.subPhases?.length ?? 0).padStart(2, '0')} Sub-Phases` },
-							{ icon: gitMergeIcon, alt: 'Activities', text: `${String(countActivities(phase)).padStart(2, '0')} Activities` },
+							{ icon: gitMergeIcon, alt: 'Activities', text: `${String(phaseActivityCount).padStart(2, '0')} Activities` },
 							{ icon: botIcon, alt: 'Agents', text: `${countAgents(phase)} Agents` },
 						]}
 					/>
@@ -601,8 +617,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 					colorWithOpacityFn={colorWithOpacityFn}
 					order={firstSubPhase?.order ?? 1}
 					stats={[
-						{ icon: gitMergeIcon, alt: 'Steps', text: `${String(subPhaseStepCount)} ${subPhaseStepCount === 1 ? 'Step' : 'Steps'}` },
-						{ icon: rowsIcon, alt: 'Activities', text: `${String(subPhaseActivityCount)} Activities` },
+						{ icon: gitMergeIcon, alt: 'Activities', text: `${String(subPhaseActivityCount)} Activities` },
 					{ icon: rowsIcon, alt: 'Status', text: subPhaseStatusText },
 					]}
 				/>
@@ -624,7 +639,9 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 									onClick={activity.onClick}
 									onAddActivity={() => handleOpenAddActivityDraft(activityIndex)}
 									stats={[
-										{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} Sub-Activities` },
+										...(activity.subActivityCount > 0
+											? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} Sub-Activities` }]
+											: []),
 										{ icon: rowsIcon, alt: 'Status', text: activity.status === 'active' || activity.status === 'running' ? 'In Progress' : activity.status === 'completed' ? 'Completed' : 'Yet to start' },
 									]}
 								/>
@@ -652,7 +669,6 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 								order={1}
 								onAddActivity={() => handleOpenAddActivityDraft(0)}
 								stats={[
-									{ icon: gitMergeIcon, alt: 'Sub-Activities', text: '0 Sub-Activities' },
 									{ icon: rowsIcon, alt: 'Status', text: phaseStatusText },
 								]}
 							/>
