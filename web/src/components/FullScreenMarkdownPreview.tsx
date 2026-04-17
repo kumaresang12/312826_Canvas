@@ -681,11 +681,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
     const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid);
     if (cachedNoPreview) {
-      _setApiMarkdown(null);
       setNoPreview(true);
-      setFetchError(null);
-      lastFetchedUuidRef.current = selectedStepUuid;
-      return;
     }
 
     // Dedup: skip if already fetched this UUID and have a result
@@ -1175,6 +1171,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
               <p>{fetchError}</p>
               <small>Select another step or try again later.</small>
             </div>
+          ) : isSourceCodeVisualization || isAppUrlVisualization ? (
+            <></>
           ) : noPreview || !apiMarkdown ? (
             <div className="fmp-state-container">
               <div className="fmp-state-card">
@@ -1188,8 +1186,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 </span>
               </div>
             </div>
-          ) : isSourceCodeVisualization || isAppUrlVisualization ? (
-            <></>
           ) : (
             <>
               {isResolvingTopImage && hasPollinationsCandidate && (
