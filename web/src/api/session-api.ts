@@ -3382,7 +3382,7 @@ interface VisualizationListApiResponse {
  *
  * The backend endpoint returns a wrapper response containing the latest visualization
  * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the HTML visualization from the list.
+ * This hook extracts and returns only the requested visualization type from the list.
  *
  * Authorization: The step_id must belong to the authenticated user's tenant
  * (enforced on the backend via ConversationHistory join).
@@ -3391,7 +3391,26 @@ interface VisualizationListApiResponse {
  * may include journey_id to load the full journey context if needed.
  *
  */
-export function useGetVisualizationByStepId() {
+function selectVisualizationFromResponse(
+  data: VisualizationApiResponse | VisualizationListApiResponse,
+  preferredType: string,
+): VisualizationApiResponse {
+  if ("visualizations" in data && Array.isArray(data.visualizations)) {
+    const preferred = data.visualizations.find(
+      (item) => item?.visualization_type === preferredType,
+    );
+
+    if (preferred) {
+      return preferred;
+    }
+
+    throw new Error(`No ${preferredType} visualization found in response`);
+  }
+
+  return data as VisualizationApiResponse;
+}
+
+export function useGetVisualizationByStepId(preferredType: string = "html") {
   const { user } = useAuth();
 
   return async (stepId: string): Promise<VisualizationApiResponse> => {
@@ -3426,22 +3445,7 @@ export function useGetVisualizationByStepId() {
       | VisualizationApiResponse
       | VisualizationListApiResponse;
 
-    // Backend returns a wrapper with list of visualizations (one per type).
-    // Extract and return only the HTML visualization.
-    if ("visualizations" in data && Array.isArray(data.visualizations)) {
-      const htmlVisualization = data.visualizations.find(
-        (item) => item?.visualization_type === "html",
-      );
-
-      if (!htmlVisualization) {
-        throw new Error("No html visualization found in response");
-      }
-
-      return htmlVisualization;
-    }
-
-    // Fallback for legacy single-object response (backward compatibility)
-    return data as VisualizationApiResponse;
+    return selectVisualizationFromResponse(data, preferredType);
   };
 }
 

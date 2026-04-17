@@ -6,7 +6,11 @@ import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
-import { useGetAgentPreviewInMarkdown } from '../api/session-api';
+import {
+  useGetVisualizationByStepId,
+  useGetMarkdownVisualizationByStepId,
+  type PublishedCodeSource,
+} from '../api/session-api';
 import {
   useRightPanel,
   useStepProgress,
@@ -28,6 +32,16 @@ interface Heading {
 }
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
+
+interface PublishedCodeLaunchRequest {
+  source: PublishedCodeSource;
+  folderPath?: string;
+  repoId?: string;
+  ref?: string;
+  appUrl?: string;
+  phaseTitle: string;
+  stepTitle: string;
+}
 
 const POLLINATIONS_MAX_RETRIES = 3;
 // Wait up to 80s per fetch attempt for Pollinations image generation.
@@ -73,6 +87,44 @@ function getMarkdownFromPreviewResponse(
   if (typeof fromRoot === 'string' && fromRoot.length > 0) return fromRoot;
 
   return '';
+}
+
+function buildPublishedCodeLaunchRequest(
+  response: VisualizationApiResponse | null | undefined,
+  phaseTitle: string,
+  stepTitle: string
+): PublishedCodeLaunchRequest | null {
+  if (!response || response.visualization_type !== 'source-code') return null;
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const gitlabEnabled = Boolean(data?.gitlab_enabled ?? raw?.gitlab_enabled);
+  const gitlabProjectId = data?.gitlab_project_id ?? raw?.gitlab_project_id;
+  const gitlabBranch = data?.gitlab_branch ?? raw?.gitlab_branch;
+  const appUrl =
+    typeof data?.gitlab_project_url === 'string' && data.gitlab_project_url.trim().length > 0
+      ? data.gitlab_project_url.trim()
+      : '';
+  const journeyId =
+    typeof response.journey_id === 'string' && response.journey_id.trim().length > 0
+      ? response.journey_id.trim()
+      : '';
+
+  return {
+    source: gitlabEnabled ? 'gitlab' : 'minio',
+    folderPath: gitlabEnabled ? undefined : journeyId ? `source-code/${journeyId}` : undefined,
+    repoId:
+      gitlabProjectId == null || String(gitlabProjectId).trim().length === 0
+        ? undefined
+        : String(gitlabProjectId).trim(),
+    ref:
+      typeof gitlabBranch === 'string' && gitlabBranch.trim().length > 0
+        ? gitlabBranch.trim()
+        : undefined,
+    appUrl: appUrl || undefined,
+    phaseTitle: phaseTitle.trim() || 'Phase',
+    stepTitle: stepTitle.trim() || 'Step',
+  };
 }
 
 function extractImageUrlFromJsonBlob(blob: unknown): string {
@@ -382,10 +434,7 @@ const WarningIcon = () => (
 export interface FullScreenMarkdownPreviewProps {
   onClose: () => void;
   chatSessionId?: string;
-  onOpenPublishedCode?: (
-    source: 'minio' | 'gitlab',
-    context?: { phaseTitle: string; stepTitle: string }
-  ) => void;
+  onOpenPublishedCode?: (request: PublishedCodeLaunchRequest) => void;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
@@ -447,7 +496,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
+  const getVisualizationByStepId = useGetVisualizationByStepId('source-code');
+  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
   const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
   const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
   const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
@@ -635,7 +685,17 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setIsFetching(true);
         setFetchError(null);
         setNoPreview(false);
-        const markdown = await getAgentPreviewInMarkdown(selectedStepUuid);
+        try {
+          const sourceCodeVisualization = await getVisualizationByStepId(selectedStepUuid);
+          _setApiMarkdown(sourceCodeVisualization);
+          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, sourceCodeVisualization);
+          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
+          return;
+        } catch {
+          // fall through to markdown
+        }
+
+        const markdown = await getMarkdownVisualizationByStepId(selectedStepUuid);
         _setApiMarkdown(markdown);
         setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, markdown);
         setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
@@ -661,7 +721,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [
     selectedStepUuid,
     chatSessionId,
-    getAgentPreviewInMarkdown,
+    getVisualizationByStepId,
+    getMarkdownVisualizationByStepId,
     getMarkdownPreviewForStep,
     setMarkdownPreviewForStep,
     getNoMarkdownPreviewForStep,
@@ -767,14 +828,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return map;
   }, [journeyDocument]);
 
-  const orderedSteps = useMemo(
-    () => [...(journeyDocument?.steps ?? [])].sort((a, b) => a.order - b.order),
-    [journeyDocument]
-  );
-
-  const lastStepId = orderedSteps[orderedSteps.length - 1]?.id ?? null;
-  const isLastStepSelected = Boolean(lastStepId && selectedStepId === lastStepId);
-
   const selectedStep = useMemo(() => {
     if (!journeyDocument || !selectedStepId) return null;
     return journeyDocument.steps.find((step) => step.id === selectedStepId) ?? null;
@@ -784,6 +837,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!journeyDocument || !selectedStep) return null;
     return journeyDocument.phases.find((phase) => phase.id === selectedStep.phaseId) ?? null;
   }, [journeyDocument, selectedStep]);
+
+  const sourceCodeLaunchRequest = useMemo(
+    () =>
+      buildPublishedCodeLaunchRequest(
+        apiMarkdown,
+        selectedPhase?.title ?? '',
+        selectedStep?.title ?? ''
+      ),
+    [apiMarkdown, selectedPhase?.title, selectedStep?.title]
+  );
+
+  const isSourceCodeVisualization = apiMarkdown?.visualization_type === 'source-code';
 
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
@@ -806,17 +871,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepUuidByStepKey,
   ]);
 
-  const shouldShowPublishedCodeBanner = Boolean(
-    onOpenPublishedCode && isLastStepSelected && selectedStepStatus === 'completed'
-  );
-
-  const publishedCodeContext = useMemo(
-    () => ({
-      phaseTitle: selectedPhase?.title?.trim() || 'Phase',
-      stepTitle: selectedStep?.title?.trim() || 'Step',
-    }),
-    [selectedPhase?.title, selectedStep?.title]
-  );
+  const shouldShowSourceCodeBanner = Boolean(sourceCodeLaunchRequest?.appUrl);
 
   const workflowTitle = 'Preview';
 
@@ -1039,27 +1094,22 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
         >
-          {shouldShowPublishedCodeBanner && onOpenPublishedCode ? (
+          {shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
             <div className="fmp-content-banner">
               <p className="fmp-content-banner__text">
-                Step execution is completed and the code is generated. Please click MinIO or GitLab to access the code.
+                Your application has been successfully deployed.
               </p>
-              <div className="fmp-content-banner__actions">
-                <button
-                  type="button"
-                  className="fmp-content-banner__button"
-                  onClick={() => onOpenPublishedCode('minio', publishedCodeContext)}
+              <p className="fmp-content-banner__text">
+                You can access your generated application here:{' '}
+                <a
+                  href={sourceCodeLaunchRequest.appUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="fmp-content-banner__link"
                 >
-                  MinIO
-                </button>
-                  <button
-                    type="button"
-                    className="fmp-content-banner__button"
-                    onClick={() => onOpenPublishedCode('gitlab', publishedCodeContext)}
-                  >
-                  GitLab
-                </button>
-              </div>
+                  {sourceCodeLaunchRequest.appUrl}
+                </a>
+              </p>
             </div>
           ) : null}
 
@@ -1093,6 +1143,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 </span>
               </div>
             </div>
+          ) : isSourceCodeVisualization ? (
+            <></>
           ) : (
             <>
               {isResolvingTopImage && hasPollinationsCandidate && (

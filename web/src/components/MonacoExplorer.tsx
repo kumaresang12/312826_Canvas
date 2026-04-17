@@ -53,6 +53,7 @@ interface MonacoExplorerProps {
   publishedFolderPath?: string;
   publishedSource?: PublishedCodeSource;
   publishedRepoId?: string;
+  publishedRef?: string;
   publishedHeaderTitle?: string;
   publishedHeaderSubtitle?: string;
 }
@@ -89,9 +90,10 @@ const getExplorerSessionKey = (
   ,
   publishedSource?: PublishedCodeSource,
   publishedResourceId?: string,
+  publishedRef?: string,
 ): string | undefined => {
   if (!sessionKey) return undefined;
-  return [sessionKey, source, publishedSource ?? '', publishedResourceId ?? ''].join(':');
+  return [sessionKey, source, publishedSource ?? '', publishedResourceId ?? '', publishedRef ?? ''].join(':');
 };
 
 const createSessionSnapshot = (statusText: string): ExplorerSessionSnapshot => ({
@@ -307,13 +309,20 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   publishedFolderPath,
   publishedSource = 'minio',
   publishedRepoId,
+  publishedRef,
   publishedHeaderTitle,
   publishedHeaderSubtitle,
 }) => {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
   const publishedResourceId = publishedSource === 'gitlab' ? publishedRepoId : publishedFolderPath;
-  const sessionStorageKey = getExplorerSessionKey(sessionKey, explorerSource, publishedSource, publishedResourceId);
+  const sessionStorageKey = getExplorerSessionKey(
+    sessionKey,
+    explorerSource,
+    publishedSource,
+    publishedResourceId,
+    publishedRef,
+  );
   const snapshot = sessionStorageKey ? explorerSessionSnapshots.get(sessionStorageKey) : undefined;
   const shouldRestoreSnapshot = Boolean(
     snapshot &&
@@ -397,7 +406,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           setStatusText('Published code folder is not available');
           return;
         }
-        if (publishedSource === 'gitlab' && !publishedRepoId) {
+        if (publishedSource === 'gitlab' && (!publishedRepoId || !publishedRef)) {
           setIsLoadingTree(false);
           setStatusText('Published code repo is not available');
           return;
@@ -407,7 +416,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
         try {
           const tree = await fetchPublishedCodeTree(
             publishedSource === 'gitlab'
-              ? { source: 'gitlab', repoId: publishedRepoId }
+              ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef }
               : { source: 'minio', folderPath: publishedFolderPath }
           );
           if (cancelled) return;
@@ -444,7 +453,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     setIsLoadingTree(false);
     setIsLoadingFile(false);
     setStatusText('Choose a folder to begin');
-  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedSource, sessionStorageKey]);
+  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedRef, publishedSource, sessionStorageKey]);
 
   useEffect(() => {
     const input = folderInputRef.current;
