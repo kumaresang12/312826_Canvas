@@ -227,8 +227,7 @@ const StepActivityLogContent: FC = () => {
     handleDateClick,
   } = useStepActivityLogSetup();
 
-  const { visibleActivities, hasActiveFilters, userActiveByName, handleExport } =
-    useStepActivityLogFilters({
+  const { visibleActivities, userActiveByName, handleExport } = useStepActivityLogFilters({
       activities,
       users,
       selectedUsers,
@@ -241,15 +240,11 @@ const StepActivityLogContent: FC = () => {
 
   const content = (() => {
     if (activities.length === 0) {
-      return <ActivityLogEmptyState message="No step activity found!" />;
+      return <ActivityLogEmptyState message="No activity is available" />;
     }
 
     if (visibleActivities.length === 0) {
-      return (
-        <ActivityLogEmptyState
-          message={hasActiveFilters ? 'No step activity found!' : 'No step activity yet.'}
-        />
-      );
+      return <ActivityLogEmptyState message="No matching results were found" />;
     }
 
     return (
