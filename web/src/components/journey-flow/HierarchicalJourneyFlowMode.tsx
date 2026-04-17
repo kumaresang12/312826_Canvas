@@ -1,6 +1,7 @@
 import type { EdgeProps } from '@xyflow/react';
 import { Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import botIcon from '../../icons/bot.svg';
 import gitMergeIcon from '../../icons/git-merge.svg';
@@ -271,6 +272,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const [isHovered, setIsHovered] = useState(false);
 	const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
 	const addMenuRef = useRef<HTMLDivElement>(null);
+	const addButtonRef = useRef<HTMLButtonElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
+	const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
 	const badgeTextColor = isHovered ? '#FFFFFF' : color;
 	const badgeBackgroundColor = isHovered ? color : 'var(--color-bg-default)';
 	const badgeBorderColor = isHovered ? color : colorWithOpacityFn(color, 0.45);
@@ -279,13 +283,41 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 		if (!isAddMenuOpen) return;
 
 		const handleClickOutside = (event: MouseEvent) => {
-			if (addMenuRef.current && !addMenuRef.current.contains(event.target as Node)) {
+			if (
+				addMenuRef.current &&
+				!addMenuRef.current.contains(event.target as Node) &&
+				menuRef.current &&
+				!menuRef.current.contains(event.target as Node)
+			) {
 				setIsAddMenuOpen(false);
 			}
 		};
 
+		const updatePosition = () => {
+			if (!addButtonRef.current) return;
+			const triggerRect = addButtonRef.current.getBoundingClientRect();
+			const menuWidth = 144;
+			const left = Math.max(8, Math.min(triggerRect.left, window.innerWidth - menuWidth - 8));
+			setMenuPosition({
+				top: triggerRect.bottom + 2,
+				left,
+			});
+		};
+
+		const handleScrollClose = () => {
+			setIsAddMenuOpen(false);
+		};
+
 		document.addEventListener('mousedown', handleClickOutside);
-		return () => document.removeEventListener('mousedown', handleClickOutside);
+		updatePosition();
+		window.addEventListener('scroll', handleScrollClose, true);
+		window.addEventListener('resize', updatePosition);
+
+		return () => {
+			document.removeEventListener('mousedown', handleClickOutside);
+			window.removeEventListener('scroll', handleScrollClose, true);
+			window.removeEventListener('resize', updatePosition);
+		};
 	}, [isAddMenuOpen]);
 
 	const renderStatText = (text: string, alt?: string) => {
@@ -376,6 +408,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					}}
 				>
 					<button
+						ref={addButtonRef}
 						type="button"
 						onClick={(event) => {
 							event.stopPropagation();
@@ -387,9 +420,11 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 						<ColoredIcon src={plusIcon} alt="Add" color={color} className="h-4 w-4" />
 					</button>
 
-					{isAddMenuOpen ? (
+					{isAddMenuOpen && createPortal(
 						<div
-							className="absolute top-full left-0 mt-0.5 w-36 h-16 bg-white rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-neutral-300 p-1"
+							ref={menuRef}
+							className="fixed w-36 h-16 bg-white rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-neutral-300 p-1 z-[10000]"
+							style={{ top: menuPosition.top, left: menuPosition.left }}
 							onClick={(event) => event.stopPropagation()}
 						>
 							<div className="w-28 h-14 justify-start pl-2">
@@ -406,8 +441,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 								</button>
 								<div className="text-zinc-500 text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
 							</div>
-						</div>
-					) : null}
+						</div>,
+						document.body
+					)}
 				</div>
 			) : null}
 		</div>
