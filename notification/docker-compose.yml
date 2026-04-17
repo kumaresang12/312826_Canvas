@@ -13,7 +13,7 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9094
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://0.0.0.0:29092,CONTROLLER://kafka:9094
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://host.docker.internal:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -85,6 +85,11 @@ services:
       NOTIF_REDIS_URL: "redis://redis:6379/0"
       NOTIF_KAFKA_BROKERS: '["kafka:9092"]'
       NOTIF_CORS_ORIGINS: '["http://localhost:3000", "http://localhost:5173", "http://localhost:8000"]'
+      NOTIF_KEYCLOAK_URL: "https://devops11.riai-le.accenture.com/keycloak"
+      NOTIF_KEYCLOAK_REALM: "riai-sec"
+      NOTIF_KEYCLOAK_CLIENT_ID: "canvas-backend-core"
+      NOTIF_KEYCLOAK_CLIENT_AUDIENCE: "canvas-backend-core"
+      NOTIF_KEYCLOAK_VERIFY_SSL: "true"
     volumes:
       - ./service:/app:cached
     command: uvicorn app.main:app --host 0.0.0.0 --port 8001

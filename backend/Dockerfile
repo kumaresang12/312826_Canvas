@@ -34,6 +34,8 @@ COPY pyproject.toml poetry.lock* ./
 # Copy Alembic config and migrations
 COPY alembic.ini ./
 COPY migrations ./migrations
+# Copy local notification library from named build context so Poetry can resolve ../notification/library.
+COPY --from=notiflib . /notification/library
 
 # Install dependencies
 # --without dev: Prod only

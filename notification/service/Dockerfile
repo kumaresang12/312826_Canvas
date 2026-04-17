@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install local notification library from workspace (not on PyPI)
-COPY lib/ /tmp/reinvention-notifications/
+COPY library/ /tmp/reinvention-notifications/
 RUN sh -c 'for i in 1 2 3; do pip install --no-cache-dir /tmp/reinvention-notifications/ && exit 0; echo "Retrying local lib install ($i/3)"; sleep 5; done; exit 1'
 
 # Copy remaining service files
