@@ -1004,12 +1004,15 @@ export const useSession = (
   const handleSSEComplete = useCallback(() => {
     if (streamCompletionInProgressRef.current) return;
 
+    const activeSession = sessionRef.current;
+
     const messageId = streamingMessageIdRef.current;
 
-    if (!session || !messageId) {
+    if (!activeSession || !messageId) {
       // Even if session/messageId are gone, decrement activeStreams so the thinking loader hides
       setActiveStreams((prev) => Math.max(0, prev - 1));
-      streamCompletionInProgressRef.current = true;
+      streamCompletionInProgressRef.current = false;
+      streamEndedRef.current = false;
       return;
     }
 
@@ -1036,7 +1039,7 @@ export const useSession = (
             new CustomEvent("conversation-title-detected", {
               detail: {
                 title,
-                chatSessionId: session.sessionId,
+                chatSessionId: activeSession.sessionId,
               },
             }),
           );
@@ -1126,7 +1129,7 @@ export const useSession = (
                 detail: {
                   messageId: streamingMessageIdRef.current,
                   metadata: [meta],
-                  chatSessionId: session.sessionId,
+                  chatSessionId: activeSession.sessionId,
                 },
               }),
             );
@@ -1251,7 +1254,7 @@ export const useSession = (
                 detail: {
                   messageId,
                   metadata: result.detectedMetadata,
-                  chatSessionId: session.sessionId,
+                  chatSessionId: activeSession.sessionId,
                 },
               }),
             );
@@ -1423,7 +1426,7 @@ export const useSession = (
     };
 
     waitForTyping();
-  }, [session]);
+  }, []);
 
   // Typing effect processor - renders chunks from queue with delay
   const processTypingQueue = useCallback(() => {
@@ -1579,7 +1582,8 @@ export const useSession = (
   // SSE integration for streaming responses
   const handleSSEMessage = useCallback(
     (sseMessage: SSEMessage) => {
-      if (!session) return;
+      const activeSession = sessionRef.current;
+      if (!activeSession) return;
 
       // UPLOAD COMPLETE: update last file bubble (do not return; stream_start follows)
       if (
@@ -1600,7 +1604,7 @@ export const useSession = (
       if (
         sseMessage.type === "stream_start" &&
         !streamingMessageIdRef.current &&
-        session
+        activeSession
       ) {
         const assistantMessageId = `assistant-${Date.now()}`;
         const assistantMessage: ChatMessage = {
@@ -1649,7 +1653,7 @@ export const useSession = (
             new CustomEvent("llm-system-event", {
               detail: {
                 ...meta,
-                chatSessionId: session.sessionId,
+                chatSessionId: activeSession.sessionId,
               },
             }),
           );
@@ -1825,7 +1829,7 @@ export const useSession = (
             new CustomEvent("conversation-title-detected", {
               detail: {
                 title,
-                chatSessionId: session.sessionId,
+                chatSessionId: activeSession.sessionId,
               },
             }),
           );
@@ -1928,7 +1932,7 @@ export const useSession = (
                 detail: {
                   messageId: streamingMessageIdRef.current,
                   metadata: [meta],
-                  chatSessionId: session.sessionId,
+                  chatSessionId: activeSession.sessionId,
                 },
               }),
             );
