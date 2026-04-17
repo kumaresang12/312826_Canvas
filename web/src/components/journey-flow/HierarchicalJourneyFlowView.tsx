@@ -460,23 +460,55 @@ interface StepAddDropdownProps {
 const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity, primaryColor = 'var(--color-primary)' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
 
   useEffect(() => {
     if (!isOpen) return;
 
     const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node) &&
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Node)
+      ) {
         setIsOpen(false);
       }
     };
 
+    const updatePosition = () => {
+      if (!addButtonRef.current) return;
+      const triggerRect = addButtonRef.current.getBoundingClientRect();
+      const menuWidth = 144;
+      const left = Math.max(8, Math.min(triggerRect.left, window.innerWidth - menuWidth - 8));
+      setMenuPosition({
+        top: triggerRect.bottom + 2,
+        left,
+      });
+    };
+
+    const handleScrollClose = () => {
+      setIsOpen(false);
+    };
+
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    updatePosition();
+    window.addEventListener('scroll', handleScrollClose, true);
+    window.addEventListener('resize', updatePosition);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('scroll', handleScrollClose, true);
+      window.removeEventListener('resize', updatePosition);
+    };
   }, [isOpen]);
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={addButtonRef}
         className="w-6 h-6 bg-[var(--color-bg-white)] rounded flex items-center justify-center shadow-md z-20 opacity-100"
         style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
         onClick={(e) => {
@@ -488,30 +520,28 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
         <span className="text-lg leading-none">+</span>
       </button>
 
-      {isOpen && (
+      {isOpen && createPortal(
         <div
-          className="absolute right-0 mt-2 min-w-[220px] rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] p-3 z-[9999]"
-          style={{ boxShadow: '0 8px 24px rgba(16, 30, 54, 0.14)' }}
+          ref={menuRef}
+          className="fixed w-36 h-16 bg-white rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-neutral-300 p-1 z-[10000]"
+          style={{ top: menuPosition.top, left: menuPosition.left }}
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            className="w-full text-left px-5 py-3 text-base text-[var(--color-text-muted)] font-normal rounded-xl transition-colors hover:bg-[var(--color-bg-subtle)] hover:font-bold"
-            onClick={() => {
-              onAddActivity?.();
-              setIsOpen(false);
-            }}
-          >
-            Add Activity
-          </button>
-
-          <button
-            className="w-full text-left px-5 py-3 text-base text-[var(--color-text-default)] font-normal rounded-xl bg-[var(--color-bg-subtle)] transition-colors hover:bg-[var(--color-bg-subtle)] hover:font-bold opacity-50 cursor-not-allowed"
-            onClick={undefined}
-            disabled
-          >
-            Add Sub-Activity
-          </button>
-        </div>
+          <div className="w-28 h-14 justify-start pl-2">
+            <button
+              type="button"
+              onClick={() => {
+                onAddActivity?.();
+                setIsOpen(false);
+              }}
+              className="text-indigo-950 text-xs font-normal font-['Graphik'] leading-7"
+            >
+              Add Activity
+            </button>
+            <div className="text-zinc-500 text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -961,15 +991,6 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
               border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           }}
         >
-          <img 
-            src="/images/journey-subphase.svg" 
-            alt="Sub Phase" 
-            className="w-3.5 h-3.5" 
-            style={{ 
-                filter: isHovered ? 'brightness(0) invert(1)' : `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`,
-              transition: 'filter 0.2s ease-in-out'
-            }}
-          />
           Sub Phase {subPhase.order}
         </span>
       </div>
