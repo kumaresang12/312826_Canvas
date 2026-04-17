@@ -27,6 +27,11 @@ async def websocket_notifications(websocket: WebSocket) -> None:
     if auth_header and auth_header.lower().startswith("bearer "):
         bearer = auth_header[7:].strip()
 
+    # Browser clients can pass token via query string:
+    # ws://host/ws/v1/notifications?access_token=<jwt>
+    if not bearer:
+        bearer = (websocket.query_params.get("access_token") or "").strip() or None
+
     # Browser clients can pass token via Sec-WebSocket-Protocol: bearer,<token>
     if not bearer:
         protocol_header = websocket.headers.get("sec-websocket-protocol", "")

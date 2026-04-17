@@ -212,6 +212,56 @@ async def test_get_unread_count_returns_count(client: AsyncClient, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_unread_count_uses_header_user_id(client: AsyncClient, monkeypatch):
+    """Unread-count endpoint should honor X-User-ID request header."""
+    captured = {}
+
+    class FakeNotificationService:
+        def __init__(self, db):
+            self.db = db
+
+        async def get_unread_count(self, user_id):
+            captured["user_id"] = user_id
+            return 1
+
+    monkeypatch.setattr(notifications_api, "NotificationService", FakeNotificationService)
+
+    response = await client.get(
+        "/api/v1/notifications/unread-count",
+        headers={"X-User-ID": "header-user-123"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"count": 1}
+    assert captured["user_id"] == "header-user-123"
+
+
+@pytest.mark.asyncio
+async def test_mark_all_read_uses_header_user_id(client: AsyncClient, monkeypatch):
+    """Mark-all-read endpoint should honor X-User-ID request header."""
+    captured = {}
+
+    class FakeNotificationService:
+        def __init__(self, db):
+            self.db = db
+
+        async def mark_all_read(self, user_id):
+            captured["user_id"] = user_id
+            return 4
+
+    monkeypatch.setattr(notifications_api, "NotificationService", FakeNotificationService)
+
+    response = await client.post(
+        "/api/v1/notifications/mark-all-read",
+        headers={"X-User-ID": "header-user-456"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"count": 4}
+    assert captured["user_id"] == "header-user-456"
+
+
+@pytest.mark.asyncio
 async def test_delete_notification_returns_deleted_true(client: AsyncClient, monkeypatch):
     """Delete endpoint should return deleted=true when service succeeds."""
 
