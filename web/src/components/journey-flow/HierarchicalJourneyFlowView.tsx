@@ -1,38 +1,64 @@
-// Sub-Activity Input UI (matches attached design)
-const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void; onCancel?: () => void; }> = ({ onSave, onCancel }) => {
-  const [name, setName] = useState('');
-  const [desc, setDesc] = useState('');
+// Sub-Activity Input UI (matches NewActivityDraftCard design)
+const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void; onCancel?: () => void; primaryColor?: string; colorWithOpacityFn?: (hex: string, opacity: number) => string; }> = ({ onSave, onCancel, primaryColor = '#0079D3', colorWithOpacityFn = colorWithOpacity }) => {
+  const [name, setName] = useState('Capacity Validation Check');
+  const [desc, setDesc] = useState('Ensures tasks or workflows do not exceed available system');
   return (
-    <div className="p-2 mt-2 bg-white flex flex-col gap-2" style={{ borderRadius: '4px', border: '1px solid #0079D3' }}>
-      <input
-        className="w-full rounded mb-1 px-2 py-2 text-sm text-[var(--color-text-muted)] font-normal outline-none"
-        placeholder="Enter activity name"
-        value={name}
-        onChange={e => setName(e.target.value)}
-        style={{ border: '1px solid #74777A' }}
-      />
-      <div className="relative">
+    <div className="relative pt-3">
+      {/* New Activity Badge */}
+      <div className="absolute top-0 left-3 z-10">
+        <span
+          className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
+          style={{ color: primaryColor, border: `1px solid ${primaryColor}`, backgroundColor: 'var(--color-bg-default)' }}
+        >
+          New Activity
+        </span>
+      </div>
+
+      <div
+        className="relative rounded-md border p-3 pt-5"
+        style={{ borderColor: primaryColor, backgroundColor: colorWithOpacityFn(primaryColor, 0.04) }}
+      >
+        <input
+          type="text"
+          className="w-full h-7 rounded border border-slate-300 bg-transparent px-2 text-indigo-950 text-xs font-normal outline-none"
+          placeholder="Enter activity name"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          autoFocus
+        />
         <textarea
-          className="w-full rounded px-2 py-2 text-sm text-[var(--color-text-muted)] font-normal outline-none"
+          className="mt-2 w-full h-10 resize-none rounded border border-slate-300 bg-transparent px-2 py-1 text-zinc-500 text-xs font-normal outline-none"
           placeholder="Description"
           value={desc}
           onChange={e => setDesc(e.target.value)}
           rows={2}
-          style={{ border: '1px solid #74777A' }}
         />
-        {name.trim().length > 1 && (
-          <button
-            type="button"
-            aria-label="Close add activity form"
-            className="absolute right-2 w-6 h-6 rounded-[4px] border-2 border-[#1483D6] bg-white flex items-center justify-center cursor-pointer"
-            onClick={() => onCancel?.()}
-          >
-            <svg className="w-3 h-3 text-[#1483D6]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-              <path d="M5 13l4 4L19 7" />
-            </svg>
-          </button>
-        )}
       </div>
+
+      {/* Save button */}
+      <div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
+        <button
+          type="button"
+          className="inline-flex items-center justify-center w-8 h-8 rounded border bg-white"
+          style={{ borderColor: primaryColor }}
+          title="Save Activity"
+          onClick={() => onSave?.(name.trim(), desc.trim())}
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4.5 10L8.5 14L15.5 6.5" stroke={primaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Cancel button */}
+      <button
+        type="button"
+        className="absolute top-1 right-1 text-xs text-zinc-500"
+        title="Cancel"
+        onClick={() => onCancel?.()}
+      >
+        ✕
+      </button>
     </div>
   );
 };
@@ -134,6 +160,13 @@ export const PHASE_COLORS = [
   '#66859C', // Slate Blue
 ] as const;
 
+const PHASE_TEXT_COLORS = {
+  title: '#1e1b4b',
+  muted: '#71717a',
+} as const;
+
+const ICON_FILTER_TRANSITION = 'filter 0.2s ease-in-out';
+
 /**
  * Get phase color by index (cycles through 7 colors)
  */
@@ -204,6 +237,35 @@ export function colorWithOpacity(hexColor: string, opacity: number): string {
   const g = parseInt(hexColor.slice(3, 5), 16);
   const b = parseInt(hexColor.slice(5, 7), 16);
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+}
+
+/**
+ * Get hue rotation filter to convert blue icon to target phase color
+ * Base icon is blue (~210°), we calculate rotation needed to reach target color hue
+ */
+function getIconHueRotation(phaseIndex: number): number {
+  // Hue rotations from blue (210°) to each phase color
+  const hueRotations = [
+    0,      // Blue: 210° - 210° = 0°
+    -170,   // Gold: 40° - 210° = -170°
+    50,     // Purple: 260° - 210° = 50°
+    -30,    // Teal: 180° - 210° = -30°
+    120,    // Magenta: 330° - 210° = 120°
+    70,     // Violet: 280° - 210° = 70°
+    -10,    // Slate Blue: 200° - 210° = -10°
+  ];
+  return hueRotations[phaseIndex % hueRotations.length];
+}
+
+function getPhaseIconFilter(phaseIndex: number): string {
+  return `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`;
+}
+
+function getPhaseIconStyle(phaseIndex: number): React.CSSProperties {
+  return {
+    filter: getPhaseIconFilter(phaseIndex),
+    transition: ICON_FILTER_TRANSITION,
+  };
 }
 
 /**
@@ -392,9 +454,10 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
 interface StepAddDropdownProps {
   onAddActivity?: () => void;
   onAddSubActivity: () => void;
+  primaryColor?: string;
 }
 
-const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity }) => {
+const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity, primaryColor = 'var(--color-primary)' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -414,7 +477,8 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
   return (
     <div ref={containerRef} className="relative">
       <button
-        className="w-6 h-6 bg-[var(--color-bg-white)] text-[var(--color-primary)] border border-[var(--color-primary)] rounded flex items-center justify-center shadow-md z-20 opacity-100"
+        className="w-6 h-6 bg-[var(--color-bg-white)] rounded flex items-center justify-center shadow-md z-20 opacity-100"
+        style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
         onClick={(e) => {
           e.stopPropagation();
           setIsOpen((prev) => !prev);
@@ -523,6 +587,9 @@ const StepItem: React.FC<StepItemProps> = ({
     onStepClick?.(step, subPhase, phase);
   };
 
+  // Local sub-steps added by the user in this session
+  const [localSubSteps, setLocalSubSteps] = useState<Array<{ id: string; title: string; description: string }>>([]);
+
   // State to track if Add Activity input is open for this step
   const [showAddActivityInput, setShowAddActivityInput] = useState(false);
   const [showPlusOnHover, setShowPlusOnHover] = useState(false);
@@ -535,6 +602,16 @@ const StepItem: React.FC<StepItemProps> = ({
       clearTimeout(plusHoverTimeoutRef.current);
     }
     setShowPlusOnHover(false);
+  }, []);
+
+  const handleSaveActivity = useCallback((title: string, description: string) => {
+    const newItem = {
+      id: `local-substep-${Date.now()}`,
+      title: title || 'Capacity Validation Check',
+      description: description || 'Ensures tasks or workflows do not exceed available system',
+    };
+    setLocalSubSteps(prev => [...prev, newItem]);
+    setShowAddActivityInput(false);
   }, []);
 
   const handleAddSubActivity = useCallback(() => {
@@ -568,7 +645,7 @@ const StepItem: React.FC<StepItemProps> = ({
     return (
       <div ref={stepContainerRef} className={`relative ${isStepSelected ? 'z-20' : ''}`}>
         <div 
-          className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors"
+          className="relative flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors"
           style={{ 
             backgroundColor: isStepActiveSurface ? 'var(--color-bg-white)' : phaseStyles.activityBackgroundColor,
             border: `1px solid ${phaseStyles.strokeColor}`,
@@ -601,25 +678,33 @@ const StepItem: React.FC<StepItemProps> = ({
           >
             {step.title}
           </span>
-        </div>
 
-        {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
-          <div className="absolute -bottom-3 right-3 z-30">
-            <StepAddDropdown
-              onAddActivity={handleAddActivity}
-              onAddSubActivity={handleAddSubActivity}
-            />
+          {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
+            <div className="absolute -bottom-3 right-3 z-30">
+              <StepAddDropdown
+                onAddActivity={handleAddActivity}
+                onAddSubActivity={handleAddSubActivity}
+                primaryColor={phaseStyles.primaryColor}
+              />
+            </div>
+          )}
+        </div>
+        {/* Local saved activities */}
+        {localSubSteps.map(item => (
+          <div key={item.id} className="mt-2 flex items-center gap-2 py-2 px-3 rounded" style={{ backgroundColor: phaseStyles.activityBackgroundColor, border: `1px solid ${phaseStyles.strokeColor}` }}>
+            <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
+            <span className="text-sm font-medium truncate flex-1" style={{ color: phaseStyles.primaryColor }}>{item.title}</span>
           </div>
-        )}
+        ))}
+
         {/* Show Sub-Activity input UI below this step if Add Activity was clicked */}
         {showAddActivityInput && (
           <div className="mt-4">
             <SubActivityInput
-              onSave={(name, desc) => {
-                // TODO: handle save logic
-                setShowAddActivityInput(false);
-              }}
+              onSave={handleSaveActivity}
               onCancel={() => setShowAddActivityInput(false)}
+              primaryColor={phaseStyles.primaryColor}
+              colorWithOpacityFn={colorWithOpacity}
             />
           </div>
         )}
@@ -709,7 +794,12 @@ const StepItem: React.FC<StepItemProps> = ({
         {/* Stats row */}
         <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)] p-3 pt-2">
           <span className="flex items-center gap-1.5">
-            <img src="/images/journey-hierarchy.svg" alt="Sub-Activities" className="w-3.5 h-3.5" style={{ filter: 'grayscale(100%) opacity(0.6)' }} />
+            <img 
+              src="/images/journey-hierarchy.svg" 
+              alt="Sub-Activities" 
+              className="w-3.5 h-3.5" 
+              style={getPhaseIconStyle(phaseIndex)} 
+            />
             <span style={{ color: phaseStyles.primaryColor }}>{subStepsCount}</span> Sub-Activities
           </span>
           <span className="text-[var(--color-text-muted)]">|</span>
@@ -724,6 +814,7 @@ const StepItem: React.FC<StepItemProps> = ({
             <StepAddDropdown
               onAddActivity={handleAddActivity}
               onAddSubActivity={handleAddSubActivity}
+              primaryColor={phaseStyles.primaryColor}
             />
           </div>
         )}
@@ -732,16 +823,16 @@ const StepItem: React.FC<StepItemProps> = ({
       {showAddActivityInput && (
         <div className="mt-4 ml-4">
           <SubActivityInput
-            onSave={() => {
-              setShowAddActivityInput(false);
-            }}
+            onSave={handleSaveActivity}
             onCancel={() => setShowAddActivityInput(false)}
+            primaryColor={phaseStyles.primaryColor}
+            colorWithOpacityFn={colorWithOpacity}
           />
         </div>
       )}
 
       {/* SubSteps with tree connectors */}
-      {hasSubSteps && (
+      {(hasSubSteps || localSubSteps.length > 0) && (
         <div className="relative ml-4 mt-0 pt-6">
           {/* Vertical connector line - from top to last item center */}
           <div 
@@ -810,6 +901,19 @@ const StepItem: React.FC<StepItemProps> = ({
               </div>
             );
             })}
+            {/* Locally added activities */}
+            {localSubSteps.map(item => (
+              <div key={item.id} className="relative flex items-center pl-4">
+                <div className="absolute left-0 top-1/2 w-4 h-0.5" style={{ backgroundColor: phaseStyles.strokeColor }} />
+                <div
+                  className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
+                  style={{ backgroundColor: phaseStyles.activityBackgroundColor, border: `1px solid ${phaseStyles.strokeColor}` }}
+                >
+                  <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={16} />
+                  <span className="text-sm font-medium truncate flex-1 min-w-0" style={{ color: phaseStyles.primaryColor }}>{item.title}</span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -829,6 +933,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   onStepClick, 
   onSubStepClick 
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const activitiesCount = useMemo(() => {
     let count = 0;
     subPhase.steps?.forEach(step => {
@@ -849,14 +954,22 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
       {/* SubPhase Badge - positioned on top of the card border */}
       <div className="absolute top-0 left-4 z-10">
         <span 
-          className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded"
+            className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
           style={{ 
-            backgroundColor: 'var(--color-bg-default)',
-            color: phaseStyles.primaryColor,
-            border: `1px solid ${phaseStyles.strokeColor}`,
+              backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+              color: isHovered ? 'white' : phaseStyles.primaryColor,
+              border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           }}
         >
-          <img src="/images/journey-subphase.svg" alt="Sub Phase" className="w-3.5 h-3.5" />
+          <img 
+            src="/images/journey-subphase.svg" 
+            alt="Sub Phase" 
+            className="w-3.5 h-3.5" 
+            style={{ 
+                filter: isHovered ? 'brightness(0) invert(1)' : `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`,
+              transition: 'filter 0.2s ease-in-out'
+            }}
+          />
           Sub Phase {subPhase.order}
         </span>
       </div>
@@ -864,9 +977,14 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
       {/* SubPhase Card */}
       <div 
         className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-visible p-2"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
         style={{ 
           backgroundColor: 'var(--color-bg-default)',
-          border: `1px solid ${phaseStyles.strokeColor}`,
+            border: isHovered ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
+            boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
+            transition: 'all 0.2s ease-in-out',
+            cursor: 'pointer'
         }}
       >
         {/* SubPhase Header */}
@@ -879,11 +997,16 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
           </p>
           <div className="flex items-center gap-4 mt-3 text-xs text-[var(--color-text-muted)]">
             <span className="flex items-center gap-1">
-              <img src="/images/journey-hierarchy.svg" alt="Activities" className="w-3 h-3" />
+              <img 
+                src="/images/journey-hierarchy.svg" 
+                alt="Activities" 
+                className="w-3 h-3" 
+                style={getPhaseIconStyle(phaseIndex)}
+              />
               {activitiesCount} Activities
             </span>
             <span className="flex items-center gap-1">
-              <MdRadioButtonUnchecked size={12} />
+              <MdRadioButtonUnchecked size={12} style={{ filter: getPhaseIconFilter(phaseIndex) }} />
               {statusText}
             </span>
           </div>
@@ -925,6 +1048,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   onStepClick,
   onSubStepClick
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const activitiesCount = useMemo(() => countActivities(phase), [phase]);
   const agentsCount = useMemo(() => countAgents(phase), [phase]);
   const subPhasesCount = phase.subPhases?.length ?? 0;
@@ -941,25 +1065,36 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
       {/* Phase Badge - positioned on top of the card border */}
       <div className="absolute top-0 left-4 z-10">
         <span 
-          className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded"
+          className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
           style={{ 
-            backgroundColor: 'var(--color-bg-default)',
-            color: phaseStyles.primaryColor,
-            border: `1px solid ${phaseStyles.strokeColor}`,
+            backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+            color: isHovered ? 'white' : phaseStyles.primaryColor,
+            border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           }}
         >
-          <img src="/images/journey-phase.svg" alt="Phase" className="w-3.5 h-3.5" />
+          <img 
+            src="/images/journey-phase.svg" 
+            alt="Phase" 
+            className="w-3.5 h-3.5" 
+            style={{ 
+              filter: isHovered ? 'brightness(0) invert(1)' : `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`,
+              transition: 'filter 0.2s ease-in-out'
+            }}
+          />
           Phase {phase.order}
         </span>
       </div>
 
       {/* Phase Card */}
       <div 
-        className="rounded-2xl overflow-hidden transition-shadow"
+        className="rounded-2xl overflow-hidden transition-shadow cursor-pointer"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
         style={{ 
           backgroundColor: phaseStyles.backgroundColor,
-          border: `1px solid ${phaseStyles.strokeColor}`,
-          boxShadow: phaseStyles.selectionShadow,
+          border: isHovered ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
+          boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
+          transition: 'all 0.2s ease-in-out'
         }}
       >
         {/* Phase Header - Title, Stats, and Expand Button on same line */}
@@ -971,12 +1106,12 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
           <div className="flex-1 min-w-0 pr-4">
             <h3 
               className="text-base font-semibold mb-1"
-              style={{ color: phaseStyles.primaryColor }}
+              style={{ color: PHASE_TEXT_COLORS.title }}
             >
               {phase.title}
             </h3>
             {phase.description && (
-              <p className="text-sm text-[var(--color-text-muted)] line-clamp-1">
+              <p className="text-xs font-normal line-clamp-1" style={{ color: PHASE_TEXT_COLORS.muted }}>
                 {phase.description}
               </p>
             )}
@@ -984,18 +1119,36 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
 
           <div className="flex items-center gap-6">
             {/* Stats */}
-            <div className="flex items-center gap-6 text-sm" style={{ color: phaseStyles.nameColor }}>
-              <span className="flex items-center gap-1.5">
-                <img src="/images/journey-subphase.svg" alt="Sub-Phases" className="w-3.5 h-3.5" />
-                {String(subPhasesCount).padStart(2, '0')} Sub-Phases
+            <div className="flex items-center gap-6">
+              <span className="flex items-center gap-1 text-xs">
+                <img 
+                  src="/images/journey-subphase.svg" 
+                  alt="Sub-Phases" 
+                  className="w-3.5 h-3.5" 
+                  style={getPhaseIconStyle(phaseIndex)}
+                />
+                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
+                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Sub-Phases</span>
               </span>
-              <span className="flex items-center gap-1.5">
-                <img src="/images/journey-hierarchy.svg" alt="Activities" className="w-3.5 h-3.5" />
-                {String(activitiesCount).padStart(2, '0')} Activities
+              <span className="flex items-center gap-1 text-xs">
+                <img 
+                  src="/images/journey-hierarchy.svg" 
+                  alt="Activities" 
+                  className="w-3.5 h-3.5" 
+                  style={getPhaseIconStyle(phaseIndex)}
+                />
+                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
+                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Activities</span>
               </span>
-              <span className="flex items-center gap-1.5">
-                <img src="/images/journey-agents.svg" alt="Agents" className="w-3.5 h-3.5" />
-                {agentsCount} Agents
+              <span className="flex items-center gap-1 text-xs">
+                <img 
+                  src="/images/journey-agents.svg" 
+                  alt="Agents" 
+                  className="w-3.5 h-3.5" 
+                  style={getPhaseIconStyle(phaseIndex)}
+                />
+                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{agentsCount}</span>
+                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Agents</span>
               </span>
             </div>
 
