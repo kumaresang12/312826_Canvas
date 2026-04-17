@@ -713,6 +713,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     const projectConfigMode = projectId ? "view" : "save";
+    const shouldOpenProjectConfiguration = !projectId;
 
     setIsCreatingProjectSession(true);
     try {
@@ -730,8 +731,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         state: {
           sessionId: chatId,
           chatInitiator: "journey-page",
-          openProjectConfiguration: true,
-          projectConfigMode,
+          ...(shouldOpenProjectConfiguration
+            ? {
+                openProjectConfiguration: true,
+                projectConfigMode,
+              }
+            : {}),
           // Add this only for create-new (no existing projectId):
           ...(projectId
             ? { projectId, project_id: projectId }
