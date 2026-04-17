@@ -33,7 +33,9 @@ export interface McpFormProps {
   /** Called when a card action button is clicked (e.g. "View", "Dismiss") */
   onCardAction?: (action: string, cardTitle: string, value?: string) => void;
   /** Called when a button with action=view/continue is clicked; triggers MCP UI flow */
-  onButtonViewAction?: (label: string) => void;
+  onButtonViewAction?: (label: string, value?: string) => void;
+  /** Called when a button with action=select is clicked (e.g. workbench selection) */
+  onButtonSelect?: (value?: string, label?: string) => void;
   /** Inline field-level validation errors keyed by field label */
   fieldErrors?: Record<string, string>;
 }
@@ -46,7 +48,8 @@ type FieldRenderContext = {
   onButtonInvoke?: (toolName?: string) => void;
   onButtonRefresh?: (value: string) => void;
   onCardAction?: (action: string, cardTitle: string, value?: string) => void;
-  onButtonViewAction?: (label: string) => void;
+  onButtonViewAction?: (label: string, value?: string) => void;
+  onButtonSelect?: (value?: string, label?: string) => void;
 };
 
 /**
@@ -108,6 +111,7 @@ function getFieldRenderers(): Record<
           onInvokeTool={ctx.onButtonInvoke}
           onRefresh={ctx.onButtonRefresh}
           onViewAction={ctx.onButtonViewAction}
+          onSelect={ctx.onButtonSelect}
         />
       );
     },
@@ -215,6 +219,7 @@ export const McpForm: React.FC<McpFormProps> = ({
   onButtonRefresh,
   onCardAction,
   onButtonViewAction,
+  onButtonSelect,
   fieldErrors = {},
 }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
@@ -244,6 +249,7 @@ export const McpForm: React.FC<McpFormProps> = ({
     onButtonRefresh,
     onCardAction,
     onButtonViewAction,
+    onButtonSelect,
   };
 
   // Group consecutive card fields into grid segments; other fields render standalone.
