@@ -42,6 +42,7 @@ import ProjectGeneral, {
 import type { ProjectPropertiesData } from './ProjectProperties';
 import ProjectProperties from './ProjectProperties';
 import ProjectTeamMembers from './ProjectTeamMembers';
+import { emitCustomChatMessage } from '@/utils/customMessageUtils';
 
 type TabId = 'general' | 'context' | 'team-members' | 'properties' | 'activity-log';
 
@@ -824,15 +825,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
   const handleCloseClick = () => {
     onClose?.();
-    // Notify app to send this message to chat (render in UI + stream API)
-    window.dispatchEvent(
-      new CustomEvent('project-saved-send-to-chat', {
-        detail: {
-          message: 'No changes have been made to the project',
-          chatSessionId,
-        },
-      })
-    );
+    // Store a history-only message; do not trigger stream.
+    emitCustomChatMessage('No changes have been made to the project', {
+      addToChat: true,
+    });
     resetActivityLogState();
   };
 
