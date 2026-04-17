@@ -5,7 +5,7 @@ import difflib
 import httpx
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
@@ -25,6 +25,7 @@ from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
     create_journey,
     create_journey_template_for_user,
+    delete_template,
     get_journey_for_user,
     get_journey_draft_for_user,
     get_journey_template_for_user,
@@ -932,6 +933,32 @@ async def api_draft_for_journey_template(
             detail="Failed to create journey draft from template",
         ) from e
 
+@router.delete("/template/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_journey_template(template_id: UUID, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Delete a journey template by its ID."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        delete_template(template_id=str(template_id))
+
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except DatabaseError as e:
+        logger.error("Database error deleting journey template: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error deleting journey template: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete journey template",
+        ) from e
 
 async def call_create_journey_api_with_template(
     template: dict,
