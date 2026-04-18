@@ -843,9 +843,67 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
     if not flow_json:
         flow_json = {"steps": []}
 
-    # Pass through documents that are already in v2.5 format unchanged.
+    def _flatten_steps_for_compat(phases: list[Any]) -> list[dict]:
+        """Build a legacy-compatible top-level steps array from v2.5 phases/subPhases."""
+        flat_steps: list[dict] = []
+        global_index = 0
+
+        for phase in list(phases or []):
+            if not isinstance(phase, dict):
+                continue
+            phase_id = phase.get("id")
+            phase_title = phase.get("title") or ""
+            phase_num = _to_int_or_none(phase.get("phaseIndex") or phase.get("order"))
+
+            for subphase in list(phase.get("subPhases") or []):
+                if not isinstance(subphase, dict):
+                    continue
+                for step in list(subphase.get("steps") or []):
+                    if not isinstance(step, dict):
+                        continue
+
+                    global_index += 1
+                    compat = copy.deepcopy(step)
+                    step_number = _to_int_or_none(compat.get("stepNumber") or compat.get("step_number"))
+                    if step_number is None:
+                        parsed_step_no = str(compat.get("Step No.") or compat.get("step_id") or "").strip()
+                        m = re.search(r"(\d+)", parsed_step_no)
+                        step_number = _to_int_or_none(m.group(1)) if m else None
+                    if step_number is None:
+                        step_number = global_index
+
+                    compat["order"] = _to_int_or_none(compat.get("order")) or global_index
+                    compat["stepIndex"] = _to_int_or_none(compat.get("stepIndex")) or global_index
+                    compat["stepNumber"] = step_number
+                    compat["stepName"] = compat.get("stepName") or compat.get("title") or f"Step {global_index}"
+                    compat["Step Name"] = compat.get("Step Name") or compat["stepName"]
+                    compat["stepDescription"] = (
+                        compat.get("stepDescription")
+                        or compat.get("step_description")
+                        or compat.get("description")
+                        or ""
+                    )
+                    compat["description"] = compat.get("description") or compat["stepDescription"]
+                    compat["Step No."] = compat.get("Step No.") or f"Step: {step_number}"
+                    compat["step_id"] = compat.get("step_id") or compat["Step No."]
+                    compat["phaseId"] = compat.get("phaseId") or phase_id
+                    compat["phaseTitle"] = compat.get("phaseTitle") or phase_title
+                    compat["phase"] = compat.get("phase") or {
+                        "phaseNum": phase_num,
+                        "phaseName": phase_title,
+                    }
+
+                    flat_steps.append(compat)
+
+        return flat_steps
+
+    # Pass through documents that are already in v2.5 format, but ensure
+    # backward-compatible top-level `steps` exists for legacy status/update paths.
     if isinstance(flow_json, dict) and flow_json.get("$schema") == "workflow-definition-v2.5":
-        return flow_json
+        flow_copy = copy.deepcopy(flow_json)
+        if not isinstance(flow_copy.get("steps"), list) or not flow_copy.get("steps"):
+            flow_copy["steps"] = _flatten_steps_for_compat(list(flow_copy.get("phases") or []))
+        return flow_copy
 
     incoming_title = (
         title
@@ -905,10 +963,18 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             or s.get("description")
             or ""
         )
+        step_number = _to_int_or_none(s.get("stepNumber") or s.get("step_number"))
+        if step_number is None:
+            parsed_step_no = str(s.get("Step No.") or s.get("step_id") or "").strip()
+            m = re.search(r"(\d+)", parsed_step_no)
+            step_number = _to_int_or_none(m.group(1)) if m else None
+        if step_number is None:
+            step_number = seq
 
         mapped_step = {
             "id": step_id,
             "order": seq,
+            "stepNumber": step_number,
             "title": step_title,
             "status": s.get("status") or "pending",
             "stepType": s.get("stepType") or s.get("type") or "task",
@@ -960,7 +1026,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             "subPhases": [subphase],
         })
 
-    return {
+    workflow_def = {
         "$schema": "workflow-definition-v2.5",
         "version": "2.5",
         "workflow": {
@@ -981,6 +1047,9 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             },
         },
     }
+
+    workflow_def["steps"] = _flatten_steps_for_compat(list(workflow_def.get("phases") or []))
+    return workflow_def
 
 
 def append_or_create_draft(
