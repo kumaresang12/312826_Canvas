@@ -1246,7 +1246,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         step = {
             "id": step_id,
             "order": subphase_step_sequence,
-            "stepNumber": step_order,
+            "step_id": f"Step: {step_order}",
             "title": step_title,
             "status": "pending",
             "stepType": "task",

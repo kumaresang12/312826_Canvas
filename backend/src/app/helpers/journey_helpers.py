@@ -975,7 +975,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         mapped_step = {
             "id": step_id,
             "order": seq,
-            "stepNumber": step_number,
+            "step_id": f"Step: {step_number}",
             "title": step_title,
             "status": s.get("status") or "pending",
             "stepType": s.get("stepType") or s.get("type") or "task",
