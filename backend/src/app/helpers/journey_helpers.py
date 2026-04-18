@@ -901,6 +901,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
     # backward-compatible top-level `steps` exists for legacy status/update paths.
     if isinstance(flow_json, dict) and flow_json.get("$schema") == "workflow-definition-v2.5":
         flow_copy = copy.deepcopy(flow_json)
+        flow_copy.pop("edges", None)
         if not isinstance(flow_copy.get("steps"), list) or not flow_copy.get("steps"):
             flow_copy["steps"] = _flatten_steps_for_compat(list(flow_copy.get("phases") or []))
         return flow_copy
@@ -1035,7 +1036,6 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             "description": "",
         },
         "phases": final_phases,
-        "edges": list(flow_json.get("edges") or []),
         "execution": {
             "status": "idle",
             "progress": {

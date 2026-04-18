@@ -1301,7 +1301,6 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             "description": "",
         },
         "phases": phases,
-        "edges": [],
         "execution": {
             "status": "idle",
             "progress": {
