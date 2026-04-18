@@ -427,6 +427,31 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                         }),
                       );
                     }
+                    // When a tool_result carries a file to download, dispatch mcp-file-download
+                    // so ChatPanel shows a download bubble.
+                    if (
+                      raw.eventName === 'tool_result' &&
+                      raw.tool_name === 'download_craft_proposition_template' &&
+                      typeof raw.tool_output === 'string'
+                    ) {
+                      try {
+                        const output = JSON.parse(raw.tool_output as string) as Record<string, unknown>;
+                        const wf = output.workflow as Record<string, unknown> | undefined;
+                        if (wf) {
+                          window.dispatchEvent(
+                            new CustomEvent('mcp-file-download', {
+                              detail: {
+                                fileName:   wf.fileName   as string | undefined,
+                                mimeType:   wf.contentType as string | undefined,
+                                base64Data: wf.data       as string | undefined,
+                              },
+                            }),
+                          );
+                        }
+                      } catch {
+                        // malformed tool_output — skip silently
+                      }
+                    }
                     continue;
                   }
 
