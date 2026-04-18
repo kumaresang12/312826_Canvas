@@ -388,12 +388,9 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   }
 
   const p = parsed as Record<string, unknown>;
-  // Treat as file-upload when either:
-  // a) scenario is explicitly "file_upload", OR
-  // b) tool_name is "craft_proposition_file_upload" (LLM sometimes outputs "missing_input")
-  const isFileUploadScenario =
-    (p.scenario as string | undefined) === "file_upload" ||
-    (p.tool_name as string | undefined) === "craft_proposition_file_upload";
+  // Treat as file-upload when scenario is explicitly "file_upload".
+  // tool_name is dynamic (any tool can request a file upload) so we don't hardcode it.
+  const isFileUploadScenario = (p.scenario as string | undefined) === "file_upload";
 
   // When a file_upload HITL arrives, broadcast the HITL metadata to ChatPanel
   // so the + button file picker can POST the file to the HITL upload endpoint.

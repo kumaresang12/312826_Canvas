@@ -405,6 +405,31 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     continue;
                   }
 
+                  // Handle raw IH events (type: "event") — e.g. HITL_request.
+                  // These are not typed in SSEMessage but we still need to react to them.
+                  if ((data as { type: string }).type === 'event') {
+                    const raw = data as Record<string, unknown>;
+                    // When a tool is awaiting a file upload, broadcast the HITL context
+                    // so ChatPanel can enable the upload button even during streaming.
+                    if (
+                      raw.eventName === 'HITL_request' &&
+                      (raw.input_type === 'tool_awaiting_file_upload' || raw.scenario === 'file_upload')
+                    ) {
+                      window.dispatchEvent(
+                        new CustomEvent('hitl-file-upload-request', {
+                          detail: {
+                            workflow_id: raw.workflow_id,
+                            request_id:  raw.request_id,
+                            step_id:     raw.step_id,
+                            tool_name:   raw.tool_name,
+                            scenario:    (raw.scenario as string | undefined) ?? 'file_upload',
+                          },
+                        }),
+                      );
+                    }
+                    continue;
+                  }
+
                   // Handle stream_end (normalize backend typo "strem_end" at runtime)
                   const rawType = (data as { type: string }).type;
                   const endType = rawType === 'strem_end' ? 'stream_end' : rawType;

@@ -2104,7 +2104,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onChange={handleFileSelect}
             accept="*/*"
             aria-label="File upload"
-            disabled={isLoading || isActivelyStreaming || isToolLockActive}
+            disabled={(isLoading || isActivelyStreaming || isToolLockActive) && !hitlFileUploadCtx}
           />
           {selectedFiles.length > 0 && (
             <div className="filePreviewContainer">
@@ -2181,7 +2181,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 className="bubbleIcon"
                 aria-label="Attach file"
                 onClick={handleFileUploadClick}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={(isLoading || isActivelyStreaming || isToolLockActive) && !hitlFileUploadCtx}
               >
                 <img src={plusIcon} alt="" width="18" height="18" />
               </button>
