@@ -5,21 +5,31 @@
  * and BPMN preview toggle. Resets state when capability changes (keyed by capability.id).
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from "react";
 
-import BpmnDiagramViewer from '../../components/BpmnDiagramViewer';
-import type { Capability } from '../focus-area/types';
-import type { UploadError, UploadState } from '../focus-area/types';
+import BpmnDiagramViewer from "../../components/BpmnDiagramViewer";
+import type { Capability } from "../focus-area/types";
+import type { UploadError, UploadState } from "../focus-area/types";
 
-const ACCEPTED_EXTENSIONS = ['.bpmn', '.png', '.jpg', '.jpeg', '.xlsx', '.vsdx', '.pdf', '.ppt', '.pptx'];
-const BPMN_PREVIEW_EXTENSION = '.bpmn';
+const ACCEPTED_EXTENSIONS = [
+  ".bpmn",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".xlsx",
+  ".vsdx",
+  ".pdf",
+  ".ppt",
+  ".pptx",
+];
+const BPMN_PREVIEW_EXTENSION = ".bpmn";
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function getUploadError(file: File): UploadError {
-  if (file.size > MAX_FILE_SIZE_BYTES) return 'size-exceeded';
+  if (file.size > MAX_FILE_SIZE_BYTES) return "size-exceeded";
   const nameLower = file.name.toLowerCase();
   const isValid = ACCEPTED_EXTENSIONS.some((ext) => nameLower.endsWith(ext));
-  if (!isValid) return 'invalid-type';
+  if (!isValid) return "invalid-type";
   return null;
 }
 
@@ -27,7 +37,9 @@ export interface McpFocusAreaUploadProps {
   capability: Capability;
 }
 
-const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) => {
+const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({
+  capability,
+}) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [upload, setUpload] = useState<UploadState>({
@@ -52,7 +64,7 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
       reader.onload = () => {
         setUpload({
           file,
-          xmlContent: typeof reader.result === 'string' ? reader.result : null,
+          xmlContent: typeof reader.result === "string" ? reader.result : null,
           error: null,
           showPreview: false,
         });
@@ -70,7 +82,7 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
       const file = e.dataTransfer.files[0];
       if (file) processFile(file);
     },
-    [processFile]
+    [processFile],
   );
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -83,13 +95,18 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) processFile(file);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const handleBrowseClick = () => fileInputRef.current?.click();
 
   const handleReset = () => {
-    setUpload({ file: null, xmlContent: null, error: null, showPreview: false });
+    setUpload({
+      file: null,
+      xmlContent: null,
+      error: null,
+      showPreview: false,
+    });
   };
 
   const handleTogglePreview = () => {
@@ -99,18 +116,21 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex-1 p-8 overflow-y-auto bg-[#f8fafc]">
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 max-w-3xl">
-
+    <div className="flex-1 p-8 overflow-y-auto bg-bg-default">
+      <div className="bg-bg-white rounded-2xl shadow-sm border border-border-light p-8 max-w-3xl">
         {/* Header */}
-        <h2 className="text-[18px] font-semibold text-gray-900 mb-1 leading-snug">Upload Process Maps</h2>
-        <p className="text-[13px] text-gray-500 mb-5">{capability.name}</p>
+        <h2 className="text-body-md-large font-semibold text-text-primary mb-1 leading-snug">
+          Upload Process Maps
+        </h2>
+        <p className="text-body-sm text-text-secondary mb-5">
+          {capability.name}
+        </p>
 
         {/* Download reference template */}
         <a
           href="#"
           onClick={(e) => e.preventDefault()}
-          className="inline-flex items-center gap-1.5 text-[13px] text-violet-600 hover:text-violet-700 transition-colors mb-6"
+          className="inline-flex items-center gap-1.5 text-body-sm text-primary hover:text-primary-hover transition-colors mb-6"
           aria-label="Download reference template (xlsx format)"
         >
           <svg
@@ -138,11 +158,11 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             className={[
-              'border border-dashed rounded-xl flex flex-col items-center justify-center py-14 px-8 transition-all duration-150 cursor-default',
+              "border border-dashed rounded-xl flex flex-col items-center justify-center py-14 px-8 transition-all duration-150 cursor-default",
               dragOver
-                ? 'border-violet-400 bg-violet-50'
-                : 'border-[#d1d5db] bg-[#fafafa] hover:border-violet-300',
-            ].join(' ')}
+                ? "border-primary bg-bg-default"
+                : "border-border-default bg-bg-muted hover:border-primary",
+            ].join(" ")}
           >
             {/* Cloud upload icon */}
             <svg
@@ -150,11 +170,11 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
               height="44"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#8b5cf6"
+              stroke="currentColor"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="mb-4"
+              className="mb-4 text-primary"
               aria-hidden="true"
             >
               <polyline points="16 16 12 12 8 16" />
@@ -162,23 +182,23 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
               <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
             </svg>
 
-            <p className="text-[14px] font-medium text-gray-700 mb-2">
-              Drag and drop files here or{' '}
+            <p className="text-body-md font-medium text-text-primary mb-2">
+              Drag and drop files here or{" "}
               <button
                 type="button"
                 onClick={handleBrowseClick}
-                className="text-violet-600 hover:text-violet-700 underline underline-offset-2 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+                className="text-primary hover:text-primary-hover underline underline-offset-2 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded"
               >
                 Browse
               </button>
             </p>
-            <p className="text-[12px] text-[#9ca3af] mt-1 text-center">
-              Allowed format is .xlsx, .bpmn, .png, .jpg, .jpeg, .vsdx, .pdf, .ppt or .pptx –
-              maximum file size is 5MB.
+            <p className="text-caption text-text-caption mt-1 text-center">
+              Allowed format is .xlsx, .bpmn, .png, .jpg, .jpeg, .vsdx, .pdf,
+              .ppt or .pptx – maximum file size is 5MB.
             </p>
-            <p className="text-[12px] text-amber-500 mt-2 text-center">
-              <span className="font-medium">Note:</span> Please ensure to upload process map with
-              valid Start and End nodes.
+            <p className="text-caption text-warning mt-2 text-center">
+              <span className="font-medium">Note:</span> Please ensure to upload
+              process map with valid Start and End nodes.
             </p>
           </div>
         )}
@@ -186,9 +206,11 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
         {/* OR divider */}
         {!upload.file && (
           <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 h-px bg-gray-200" />
-            <span className="text-[12px] font-medium text-[#9ca3af] tracking-wide">OR</span>
-            <div className="flex-1 h-px bg-gray-200" />
+            <div className="flex-1 h-px bg-bg-muted" />
+            <span className="text-caption font-medium text-text-caption tracking-wide">
+              OR
+            </span>
+            <div className="flex-1 h-px bg-bg-muted" />
           </div>
         )}
 
@@ -197,7 +219,7 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
           <div className="flex justify-center">
             <button
               type="button"
-              className="inline-flex items-center gap-2 text-[13px] text-gray-500 hover:text-violet-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+              className="inline-flex items-center gap-2 text-body-sm text-text-secondary hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded"
             >
               <svg
                 width="14"
@@ -223,7 +245,7 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
         <input
           ref={fileInputRef}
           type="file"
-          accept={ACCEPTED_EXTENSIONS.join(',')}
+          accept={ACCEPTED_EXTENSIONS.join(",")}
           className="hidden"
           onChange={handleFileInputChange}
           aria-label="Upload process map file"
@@ -233,7 +255,7 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
         {upload.error && (
           <div
             role="alert"
-            className="mt-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-[13px] text-red-700 flex items-start gap-2.5"
+            className="mt-5 rounded-xl bg-danger-light border border-danger px-4 py-3 text-body-sm text-danger-text flex items-start gap-2.5"
           >
             <svg
               width="15"
@@ -252,14 +274,14 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
             <span className="flex-1">
-              {upload.error === 'size-exceeded'
-                ? 'File exceeds the 5MB size limit. Please choose a smaller file.'
-                : 'Invalid file type. Allowed formats: .bpmn, .png, .jpg, .xlsx, .vsdx, .pdf, .ppt, .pptx'}
+              {upload.error === "size-exceeded"
+                ? "File exceeds the 5MB size limit. Please choose a smaller file."
+                : "Invalid file type. Allowed formats: .bpmn, .png, .jpg, .xlsx, .vsdx, .pdf, .ppt, .pptx"}
             </span>
             <button
               type="button"
               onClick={handleReset}
-              className="ml-auto text-red-400 hover:text-red-600 transition-colors focus:outline-none shrink-0"
+              className="ml-auto text-danger hover:text-danger-text transition-colors focus:outline-none shrink-0"
               aria-label="Dismiss error"
             >
               ✕
@@ -270,30 +292,34 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
         {/* Success state */}
         {upload.file && !upload.error && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-xl bg-green-50 border border-green-200 px-4 py-3.5 flex items-center gap-3">
+            <div className="rounded-xl bg-success-light border border-success px-4 py-3.5 flex items-center gap-3">
               <svg
                 width="18"
                 height="18"
                 viewBox="0 0 24 24"
                 fill="none"
-                stroke="#16a34a"
+                stroke="currentColor"
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="shrink-0"
+                className="shrink-0 text-success"
                 aria-hidden="true"
               >
                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
                 <polyline points="22 4 12 14.01 9 11.01" />
               </svg>
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-medium text-green-800 truncate">{upload.file.name}</p>
-                <p className="text-[12px] text-green-600 mt-0.5">Upload successful</p>
+                <p className="text-body-sm font-medium text-success-text truncate">
+                  {upload.file.name}
+                </p>
+                <p className="text-caption text-success mt-0.5">
+                  Upload successful
+                </p>
               </div>
               <button
                 type="button"
                 onClick={handleReset}
-                className="text-green-500 hover:text-green-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 rounded shrink-0"
+                className="text-success hover:text-success-text transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded shrink-0"
                 aria-label="Remove uploaded file"
               >
                 <svg
@@ -318,9 +344,9 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
               <button
                 type="button"
                 onClick={handleTogglePreview}
-                className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-[13px] font-medium text-violet-700 hover:bg-violet-100 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                className="inline-flex items-center gap-2 rounded-lg border border-border-special bg-bg-elevated px-4 py-2 text-body-sm font-medium text-text-primary hover:bg-primary-light/80 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
               >
-                {upload.showPreview ? 'Hide Preview' : 'Show Preview'}
+                {upload.showPreview ? "Hide Preview" : "Show Preview"}
                 <svg
                   width="13"
                   height="13"
@@ -331,7 +357,7 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
-                  className={`transition-transform duration-150 ${upload.showPreview ? 'rotate-180' : ''}`}
+                  className={`transition-transform duration-150 ${upload.showPreview ? "rotate-180" : ""}`}
                 >
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
@@ -340,8 +366,14 @@ const McpFocusAreaUpload: React.FC<McpFocusAreaUploadProps> = ({ capability }) =
 
             {/* BPMN Preview */}
             {upload.showPreview && upload.xmlContent && (
-              <div className="rounded-xl border border-gray-200 overflow-hidden" style={{ height: 400 }}>
-                <BpmnDiagramViewer xml={upload.xmlContent} className="h-full w-full" />
+              <div
+                className="rounded-xl border border-border-light overflow-hidden"
+                style={{ height: 400 }}
+              >
+                <BpmnDiagramViewer
+                  xml={upload.xmlContent}
+                  className="h-full w-full"
+                />
               </div>
             )}
           </div>

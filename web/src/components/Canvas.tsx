@@ -1816,6 +1816,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   {ActiveMcpComponent && mcpData ? (
                     <ActiveMcpComponent
                       uiKind={mcpData.uiKind}
+                      title={activeTab?.title}
                       data={mcpData.data}
                       onConfirmSubmit={async (responseText: string) => {
                         if (responseText.trim()) {
