@@ -1819,7 +1819,13 @@ export const useSession = (
           // For canvas-targeted components, route through the orchestrator so
           // Canvas.tsx renders them in the tabbed canvas area.
           if (renderTarget === 'canvas' && session) {
-            const parsedData = parsed?.data ?? parsed ?? {};
+            // For focus-area, pass the full parsed object so workflow_id / step_id
+            // reach McpFocusArea for file-upload API calls. All other uiKinds keep
+            // the existing behaviour of forwarding only the inner `data` field.
+            const parsedData =
+              uiKind === 'focus-area'
+                ? (parsed ?? {})
+                : (parsed?.data ?? parsed ?? {});
             const stepKey = useStepProgressStore.getState().currentStartedStepKey ?? undefined;
             handleCanvasPayload(session.sessionId, {
               uiKind: uiKind ?? 'unknown',

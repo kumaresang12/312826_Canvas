@@ -143,26 +143,6 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [],
   );
 
-  const handleConfirmDetails = useCallback(() => {
-    const isValid = validate(formDataRef.current);
-    if (!isValid) {
-      return;
-    }
-
-    const readableText = serializeFormDataToResponse(formDataRef.current);
-
-    if (!onConfirmSubmit) {
-      console.warn('[McpRenderer] onConfirmSubmit is undefined — no handler wired');
-      return;
-    }
-    if (!readableText.trim()) {
-      console.warn('[McpRenderer] readableText is empty after serialization');
-      return;
-    }
-
-    void Promise.resolve(onConfirmSubmit(readableText));
-  }, [onConfirmSubmit, onAddUserMessageOnly, validate]);
-
   /** Extract HITL correlation fields from the parsed MCP-UI payload, if present. */
   const hitlFields = useCallback(() => {
     if (!parsed) return null;
@@ -195,6 +175,35 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     },
     [hitlFields, chatSessionId, onAddUserMessageOnly],
   );
+
+  /** Submits the input-form — routes to HITL response endpoint when correlation fields are present,
+   *  otherwise falls back to the stream/chat path via onConfirmSubmit. */
+  const handleConfirmDetails = useCallback(() => {
+    const isValid = validate(formDataRef.current);
+    if (!isValid) return;
+
+    const readableText = serializeFormDataToResponse(formDataRef.current);
+    if (!readableText.trim()) {
+      console.warn('[McpRenderer] readableText is empty after serialization');
+      return;
+    }
+
+    // When HITL correlation fields are present (workflow_id / request_id), the form
+    // submission must go to the HITL response endpoint — NOT the stream/chat endpoint.
+    // This is the case for any inputForm rendered inside a HITL flow (e.g. ambition
+    // statement, process selection, etc.).
+    if (hitlFields()) {
+      void handleHitlDecision(readableText);
+      return;
+    }
+
+    // No HITL context — fall back to sending as a new chat message (stream).
+    if (!onConfirmSubmit) {
+      console.warn('[McpRenderer] onConfirmSubmit is undefined — no handler wired');
+      return;
+    }
+    void Promise.resolve(onConfirmSubmit(readableText));
+  }, [onConfirmSubmit, hitlFields, handleHitlDecision, validate]);
 
   /** Handles "No, Thanks" / Skip / Reject (action=refresh): HITL decision when correlation fields
    *  are present, otherwise falls back to posting a custom chat message. */

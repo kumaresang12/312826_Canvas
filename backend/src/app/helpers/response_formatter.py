@@ -917,6 +917,62 @@ RULES
 """
 
 # ---------------------------------------------------------------------------
+# Tool-result size caps for LLM context
+# ---------------------------------------------------------------------------
+# Before any tool_result is included in an LLM prompt we check its serialised
+# size.  Two thresholds:
+#
+#   _MAX_TOOL_RESULT_CHARS  — soft cap: truncate the JSON to this length and
+#                             add a sentinel note so the LLM knows it was cut.
+#   _SKIP_TOOL_RESULT_CHARS — hard cap: skip the result entirely (e.g. a tool
+#                             that returned a large base64-encoded file).  The
+#                             LLM receives no data for that tool and should
+#                             derive the UI purely from the HITL request.
+#
+# These thresholds apply in both the HITL+tool_results path and the standalone
+# tool_result path.  They do NOT affect what IH / the mock server sends over
+# SSE — full responses are always stored; only what goes into the LLM prompt
+# is capped.
+_MAX_TOOL_RESULT_CHARS: int  = 100_000  # truncate above this
+_SKIP_TOOL_RESULT_CHARS: int = 150_000  # skip entirely above this
+
+
+def _size_gate_tool_result(data: object, tool_name: str) -> object | None:
+    """Return *data* safe for LLM inclusion, or None to skip the tool result.
+
+    - Below _MAX_TOOL_RESULT_CHARS  → returned as-is.
+    - Between max and skip threshold → serialised string is truncated; a
+      ``_truncated`` flag is injected so the LLM knows the payload is partial.
+    - Above _SKIP_TOOL_RESULT_CHARS → returns None (caller must skip).
+    """
+    serialised = json.dumps(data, ensure_ascii=False)
+    length = len(serialised)
+
+    if length <= _MAX_TOOL_RESULT_CHARS:
+        return data  # fits — return unchanged
+
+    if length > _SKIP_TOOL_RESULT_CHARS:
+        logger.info(
+            "[size_gate] tool_result for '%s' is %s chars — skipping (above hard cap %s)",
+            tool_name, f"{length:,}", f"{_SKIP_TOOL_RESULT_CHARS:,}",
+        )
+        return None  # caller skips this tool result
+
+    # Soft truncation — keep a readable prefix
+    truncated_str = serialised[:_MAX_TOOL_RESULT_CHARS]
+    logger.info(
+        "[size_gate] tool_result for '%s' truncated %s → %s chars",
+        tool_name, f"{length:,}", f"{_MAX_TOOL_RESULT_CHARS:,}",
+    )
+    return {
+        "_tool_name": tool_name,
+        "_truncated": True,
+        "_note": f"Response truncated from {length} to {_MAX_TOOL_RESULT_CHARS} chars for LLM context.",
+        "data": truncated_str,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Standalone tool-result -> MCP UI (no HITL_request required)
 # ---------------------------------------------------------------------------
 # Tools whose results should be rendered directly as MCP UI without waiting
@@ -925,6 +981,7 @@ TOOL_RESULT_RENDER_DIRECT: frozenset[str] = frozenset({
     "propositions",
     "craft_propositions_template",
     "retrieve_vd_vl_metric_details",
+    "get_focus_area",
 })
 
 _MCP_UI_TOOLRESULT_ONLY_PROMPT = """\
@@ -1050,11 +1107,41 @@ Map each metric item to a row object using the column names as keys.
   }
 }
 
+TOOL 4 -- get_focus_area (tool_result contains focusAreaList[])
+-----------------------------------------------------------------
+Component: uiKind "focus-area". This renders in the canvas panel, not the
+chat bubble. data must be a flat JSON array — NOT wrapped in {fields:[]}.
+
+Rules:
+  - Sort focusAreaList by displayOrder ascending.
+  - Exclude any item whose name or displayName equals "Unmapped".
+  - Map each focusArea to { processName, processId, capablityList } — note the
+    intentional spelling "capablityList" (no 'i' between 'capab' and 'lity').
+  - capablityList: only include { name, id } per capability — omit all other fields.
+
+{
+  "responseType": "ui",
+  "uiKind": "focus-area",
+  "tool_name": "get_focus_area",
+  "scenario": "tool_result_display",
+  "title": "Focus Areas & Processes",
+  "data": [
+    {
+      "processName": "<focusArea.displayName>",
+      "processId": "<focusArea.id>",
+      "capablityList": [
+        { "name": "<capability.name>", "id": "<capability.id>" }
+      ]
+    }
+  ]
+}
+
 DATA REFERENCE
 ==============
   getWorkbenchResponse[] -- workbenchUId, workbenchName, dimensionName, clientName
   valueDriverList[]      -- valueDriverUid, valueDriverName, valueDriverMetricsList
   valueLeverList[]       -- valueLeverUid, valueLeverName, valueLeverMetricsList
+  focusAreaList[]        -- id, name, displayName, displayOrder, description, capabilityList[{name, id, ...}]
   download_url / fileUrl / base64 -- look for any URL or base64 key in tool_result root
 
 RULES
@@ -1104,24 +1191,34 @@ def _transform_propositions_to_value_drivers_flow(tool_result: dict) -> str | No
 
     Returns None when propositionDetails is absent or contains no VD entities.
     """
-    # Locate propositionDetails -- top-level or under "workflow" wrapper
+    # Locate propositionDetails -- checked in multiple possible locations:
+    #   1. tool_result.propositionDetails                        (top-level)
+    #   2. tool_result.workflow.propositionDetails               (workflow wrapper)
+    #   3. tool_result.value.responseData.propositionDetails     (IH API response wrapper)
     workflow = tool_result.get("workflow")
+    value_obj = tool_result.get("value")
+    response_data = (value_obj.get("responseData") if isinstance(value_obj, dict) else None)
     logger.info(
-        "[propositions_transform] tool_result top-level keys=%s, has_workflow=%s",
+        "[propositions_transform] tool_result top-level keys=%s, has_workflow=%s, has_value=%s",
         list(tool_result.keys()),
         isinstance(workflow, dict),
+        isinstance(value_obj, dict),
     )
     if isinstance(workflow, dict):
         logger.info("[propositions_transform] workflow keys=%s", list(workflow.keys()))
+    if isinstance(response_data, dict):
+        logger.info("[propositions_transform] responseData keys=%s", list(response_data.keys()))
     details = (
         tool_result.get("propositionDetails")
         or (workflow.get("propositionDetails") if isinstance(workflow, dict) else None)
+        or (response_data.get("propositionDetails") if isinstance(response_data, dict) else None)
     )
     if not isinstance(details, list) or not details:
         logger.warning(
-            "[propositions_transform] propositionDetails not found or empty (tool_result keys=%s, workflow keys=%s)",
+            "[propositions_transform] propositionDetails not found or empty (tool_result keys=%s, workflow keys=%s, responseData keys=%s)",
             list(tool_result.keys()),
             list(workflow.keys()) if isinstance(workflow, dict) else None,
+            list(response_data.keys()) if isinstance(response_data, dict) else None,
         )
         return None
 
@@ -1207,17 +1304,21 @@ async def transform_standalone_tool_result_to_mcp_ui(tool_name: str, tool_result
     without waiting for an accompanying HITL_request event.
 
     For the ``propositions`` tool the transformation is deterministic (Python) and
-    runs first -- the LLM is only called as a fallback if the deterministic path
-    returns nothing.
+    runs without any LLM call — it produces a ``valueDriversFlow`` payload that
+    the CanvasValueDriversFlowAdapter / ValueDriversFlow component can render directly.
+
+    For all other TOOL_RESULT_RENDER_DIRECT tools the result is sent to the LLM
+    which maps it to the appropriate canvas component shape.
+
     Returns (emit_bool, mcp_ui_json_string | None).
     """
     if not tool_name or not isinstance(tool_result, dict):
         return False, None
 
-    # --- Deterministic fast-path for propositions ---
-    # Build the valueDriversFlow JSON directly in Python without an LLM call.
-    # If the transform returns something, we're done; otherwise fall through to
-    # the LLM path as a safety net.
+    # --- Deterministic fast-path for propositions (no LLM) ---
+    # Builds the valueDriversFlow JSON directly in Python.
+    # uiKind "valueDriversFlow" is registered in mcpComponentRegistry →
+    # CanvasValueDriversFlowAdapter → ValueDriversFlow component.
     if tool_name == "propositions":
         deterministic = _transform_propositions_to_value_drivers_flow(tool_result)
         if deterministic:
@@ -1226,7 +1327,16 @@ async def transform_standalone_tool_result_to_mcp_ui(tool_name: str, tool_result
         logger.warning("propositions: deterministic transform returned nothing, skipping")
         return False, None
 
-    payload = {"tool_name": tool_name, "tool_result": tool_result}
+    # Apply size gate before sending to LLM — large tool results are truncated
+    # or dropped entirely so they don't overflow the context window.
+    gated_result = _size_gate_tool_result(tool_result, tool_name)
+    if gated_result is None:
+        logger.info(
+            "standalone tool_result for '%s' exceeded hard cap — skipping LLM call", tool_name
+        )
+        return False, None
+
+    payload = {"tool_name": tool_name, "tool_result": gated_result}
     client = LLMClient()
     try:
         raw = await client.complete(
@@ -1292,17 +1402,23 @@ async def transform_tool_results_and_hitl_request_to_mcp_ui(blocks: list) -> tup
         # causes the LLM to treat those wrapper keys as UI field type identifiers.
         if t == "tool_result":
             output = b.get("tool_output")
-            tool_name = b.get("tool_name")
+            tool_name = b.get("tool_name") or ""
             if isinstance(output, dict):
                 entry = dict(output)
                 if tool_name:
                     entry.setdefault("_tool_name", tool_name)
-                tool_results.append(entry)
             elif isinstance(output, list):
-                tool_results.append({"_tool_name": tool_name, "results": output})
+                entry = {"_tool_name": tool_name, "results": output}
             elif output is not None:
-                tool_results.append({"_tool_name": tool_name, "output": str(output)})
-            # skip empty/None tool outputs
+                entry = {"_tool_name": tool_name, "output": str(output)}
+            else:
+                continue  # skip empty/None tool outputs
+
+            # Apply size gate — large tool results are truncated or dropped
+            # entirely so they don't flood the LLM context window.
+            gated = _size_gate_tool_result(entry, tool_name)
+            if gated is not None:
+                tool_results.append(gated)
             continue
 
         # For any other block type, pass it through but strip the confusing 'type' wrapper

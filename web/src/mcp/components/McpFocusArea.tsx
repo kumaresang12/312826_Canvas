@@ -8,13 +8,13 @@
  * Layout: fixed-width sidebar (McpFocusAreaSidebar) + flexible upload panel (McpFocusAreaUpload).
  */
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 import { FOCUS_AREA_MOCK_DATA } from "../focus-area/data";
-import type { FocusArea, Capability } from "../focus-area/types";
-import { normalizeFocusArea, FocusAreaListResponse } from "../focus-area/types";
+import { normalizeFocusArea } from "../focus-area/types";
+import type { FocusArea, Capability, McpPayloadProcess } from "../focus-area/types";
 import McpFocusAreaSidebar from "./McpFocusAreaSidebar";
-import McpFocusAreaUpload from "./McpFocusAreaUpload";
+import McpFocusAreaUpload, { type HitlUploadFields } from "./McpFocusAreaUpload";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -36,7 +36,12 @@ function getDefaultSelection(
 // ---------------------------------------------------------------------------
 
 export interface McpFocusAreaProps {
-  /** MCP data: Array of processes from the new MCP payload format. */
+  /**
+   * MCP data — two accepted shapes:
+   *   1. Legacy: a plain array of McpPayloadProcess (direct `data` field from mcp-ui)
+   *   2. Current: the full parsed mcp-ui object `{ uiKind, data: [...], workflow_id, step_id, ... }`
+   *      useSession.ts now passes the full object for focus-area so workflow_id is not lost.
+   */
   data?: unknown;
   uiKind?: string;
   title?: string;
@@ -47,20 +52,43 @@ export interface McpFocusAreaProps {
 // ---------------------------------------------------------------------------
 
 const McpFocusArea: React.FC<McpFocusAreaProps> = ({ data, title }) => {
+  // Resolve the raw items array from either shape:
+  //   - plain array  (legacy)
+  //   - full parsed object { data: [...], workflow_id, ... }  (current)
+  const rawItems: unknown[] | null = useMemo(() => {
+    if (Array.isArray(data)) return data as unknown[];
+    if (data && typeof data === "object") {
+      const inner = (data as Record<string, unknown>).data;
+      if (Array.isArray(inner)) return inner as unknown[];
+    }
+    return null;
+  }, [data]);
+
+  // Extract workflow_id from the full parsed object (present when useSession passes the
+  // complete mcp-ui payload instead of just the inner data array).
+  const workflowId = useMemo<string | undefined>(() => {
+    if (!data || Array.isArray(data) || typeof data !== "object") return undefined;
+    return (data as Record<string, unknown>).workflow_id as string | undefined;
+  }, [data]);
+
+  const stepId = useMemo<string | undefined>(() => {
+    if (!data || Array.isArray(data) || typeof data !== "object") return undefined;
+    return (data as Record<string, unknown>).step_id as string | undefined;
+  }, [data]);
+
   // Convert data to internal FocusArea type and filter out unmapped
   const focusAreas = useMemo(() => {
     let areas: FocusArea[];
 
-    // Check if data is an array (new MCP format)
-    if (Array.isArray(data)) {
-      areas = data.map(normalizeFocusArea);
+    if (rawItems) {
+      areas = rawItems.map((item) => normalizeFocusArea(item as McpPayloadProcess));
     } else {
       // Fallback to mock data if data is not provided or not in expected format
       areas = FOCUS_AREA_MOCK_DATA.focusAreaList;
     }
 
     return areas.filter((fa) => fa.name.trim().toLowerCase() !== "unmapped");
-  }, [data]);
+  }, [rawItems]);
 
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<
     string | null
@@ -68,8 +96,26 @@ const McpFocusArea: React.FC<McpFocusAreaProps> = ({ data, title }) => {
   const [selectedCapability, setSelectedCapability] =
     useState<Capability | null>(null);
 
+  // ── HITL upload correlation fields ────────────────────────────────────────
+  // Lifted here so they survive capability switches (McpFocusAreaUpload is
+  // remounted when the selected capability changes, so a listener inside it
+  // would miss events that fired before the new instance mounted).
+  const [hitlUploadFields, setHitlUploadFields] = useState<HitlUploadFields>({
+    workflow_id: workflowId,
+    step_id:     stepId,
+  });
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<HitlUploadFields>).detail;
+      if (detail) setHitlUploadFields((prev) => ({ ...prev, ...detail }));
+    };
+    window.addEventListener("hitl-file-upload-request", handler);
+    return () => window.removeEventListener("hitl-file-upload-request", handler);
+  }, []);
+
   // Auto-select first capability on mount
-  React.useEffect(() => {
+  useEffect(() => {
     const defaultSelection = getDefaultSelection(focusAreas);
     if (defaultSelection) {
       setSelectedCapabilityId(defaultSelection.capability.id);
@@ -103,6 +149,9 @@ const McpFocusArea: React.FC<McpFocusAreaProps> = ({ data, title }) => {
           <McpFocusAreaUpload
             key={selectedCapability.id}
             capability={selectedCapability}
+            workflowId={hitlUploadFields.workflow_id}
+            stepId={hitlUploadFields.step_id}
+            hitlUploadFields={hitlUploadFields}
           />
         ) : (
           <div className="flex-1 flex items-center justify-center text-sm text-text-secondary">

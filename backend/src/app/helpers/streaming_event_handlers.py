@@ -1593,8 +1593,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
                     logger.info("Buffered tool_result: tool_name=%s tool_index=%s buffer_len=%d", block.get("tool_name"), block.get("tool_index"), len(buf))
                 except Exception:
                     logger.exception("Failed to log buffered tool_result")
-                # keep last 10
-                state["recent_tool_results"] = buf[-10:]
+                # Keep only the most recent tool result — the HITL UI only ever
+                # needs the immediately preceding tool call, not a full history.
+                state["recent_tool_results"] = buf[-1:]
                 # Emit the original tool_result event unchanged
                 return [_make_sse(work_data)], state
             except Exception:
