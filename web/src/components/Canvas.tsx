@@ -21,7 +21,10 @@ import {
   useStrategyFlowChannel,
   useStrategyFlowStore,
   useTabContentStore,
+  useBpmnStore,
+  MOCK_BPMN_XML,
 } from "../stores";
+import { useCanvasTabStore } from '../stores/useCanvasTabStore';
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
@@ -38,6 +41,10 @@ import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurati
 import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
 import StepsList from "./StepsList";
 import Worklist from "./WorklistView";
+import BpmnDiagramViewer from "./BpmnDiagramViewer";
+import { McpMetricsTable } from "../mcp/components/McpMetricsTable";
+import ValueDriversFlow, { type ValueDriversData } from "../mcp/components/ValueDriversFlow";
+import { resolveCanvasComponent } from "../mcp/utils/mcpComponentRegistry";
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -1853,12 +1860,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={handleTogglePreview}
                         onShare={handleShare}
-                        onOpenProjectConfig={
-                          openProjectConfigurationForActiveChat
-                        }
-                        onOpenProjectConfig={
-                          openProjectConfigurationForActiveChat
-                        }
+                        onOpenProjectConfig={openProjectConfigurationForActiveChat}
                         isReadOnly={isReadOnly}
                       />
                       {/* Project Configuration Panel */}
@@ -1898,14 +1900,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   onSave={handleProjectSave}
                                   onClose={handleProjectClose}
                                   existingProjectId={resolvedProjectId}
-                                  onProjectSaveLoadingChange={(
-                                    loading,
-                                    mode,
-                                  ) => {
-                                  onProjectSaveLoadingChange={(
-                                    loading,
-                                    mode,
-                                  ) => {
+                                  onProjectSaveLoadingChange={(loading, mode) => {
                                     if (loading && mode) {
                                       setCanvasProjectSaveOverlay({ mode });
                                     } else if (!loading) {
@@ -1921,12 +1916,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                 projectId={resolvedProjectId}
                                 onClose={handleProjectClose}
                                 isReadOnly={isReadOnly}
-                                onEdit={() =>
-                                  openProjectConfigurationForActiveChat("save")
-                                }
-                                onEdit={() =>
-                                  openProjectConfigurationForActiveChat("save")
-                                }
+                                onEdit={() => openProjectConfigurationForActiveChat("save")}
                               />
                             );
                           })()}
