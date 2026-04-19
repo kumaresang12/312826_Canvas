@@ -736,6 +736,8 @@ def update_journey_step_status(
                     continue
 
                 step_id_values = [
+                    step.get("stepNumber"),
+                    step.get("step_number"),
                     step.get("step_id"),
                     step.get("Step No."),
                     step.get("step_full_name"),
@@ -751,7 +753,13 @@ def update_journey_step_status(
                     break
 
                 if numeric_identifier is not None:
-                    existing_index = step.get("stepIndex") if step.get("stepIndex") is not None else step.get("order")
+                    existing_index = (
+                        step.get("stepNumber")
+                        if step.get("stepNumber") is not None
+                        else step.get("stepIndex")
+                        if step.get("stepIndex") is not None
+                        else step.get("order")
+                    )
                     try:
                         if existing_index is not None and int(existing_index) == int(numeric_identifier):
                             matched_step = step
