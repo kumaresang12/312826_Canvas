@@ -16,6 +16,7 @@ export interface TabContentState {
   journeyId: string | null;
   title: string | null;
   journeyStatus: string | null;
+  historyAgentValue: 'Agent' | 'Ask' | null;
   /** True after chat history for this tab has been loaded at least once (API or local bootstrap). */
   historyHydrated: boolean;
   /** True after journey draft for this tab has been loaded or explicitly restored from cache. */
@@ -39,6 +40,7 @@ export interface TabSessionSnapshot {
   journeyId?: string | null;
   title?: string | null;
   journeyStatus?: string | null;
+  historyAgentValue?: 'Agent' | 'Ask' | null;
   historyHydrated?: boolean;
   draftHydrated?: boolean;
 }
@@ -91,6 +93,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   journeyId: null,
   title: null,
   journeyStatus: null,
+  historyAgentValue: null,
   historyHydrated: false,
   draftHydrated: false,
   canvasDocument: null,
@@ -188,6 +191,10 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
               snapshot.journeyStatus !== undefined
                 ? snapshot.journeyStatus
                 : existing.journeyStatus,
+            historyAgentValue:
+              snapshot.historyAgentValue !== undefined
+                ? snapshot.historyAgentValue
+                : existing.historyAgentValue,
             historyHydrated:
               snapshot.historyHydrated !== undefined
                 ? snapshot.historyHydrated
@@ -211,6 +218,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
       journeyId: existing.journeyId,
       title: existing.title,
       journeyStatus: existing.journeyStatus,
+      historyAgentValue: existing.historyAgentValue,
       historyHydrated: existing.historyHydrated,
       draftHydrated: existing.draftHydrated,
     };

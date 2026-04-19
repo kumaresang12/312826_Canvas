@@ -327,7 +327,8 @@ export function useListProjects() {
 /** Plain async fetch for GET /v1/projects/archived — usable from Zustand and hooks. */
 export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   const token = getAccessToken();
-  if (!token || !getCurrentUser()) {
+  const currentUser = getCurrentUser();
+  if (!token || !currentUser) {
     throw new Error("User not authenticated");
   }
 
@@ -351,7 +352,34 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   }
 
   const data: ListProjectItem[] = await response.json();
-  return data;
+
+  const normalizedUserId = currentUser.id.trim().toLowerCase();
+
+  // Visibility rule: archived projects are only shown to team members and project owner.
+  const visibleArchivedProjects = data.filter((project) => {
+    const isTeamMember =
+      project.team_members?.some(
+        (member) => member.id?.trim().toLowerCase() === normalizedUserId,
+      ) ?? false;
+
+    const rawProject = project as ListProjectItem & {
+      user_id?: string | null;
+      created_by?: string | null;
+      owner_id?: string | null;
+    };
+    const ownerId =
+      rawProject.user_id ??
+      rawProject.created_by ??
+      rawProject.owner_id ??
+      null;
+    const isOwner =
+      typeof ownerId === "string" &&
+      ownerId.trim().toLowerCase() === normalizedUserId;
+
+    return isTeamMember || isOwner;
+  });
+
+  return visibleArchivedProjects;
 }
 
 /**
@@ -603,7 +631,10 @@ export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
   /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] → ?project_ids=id1,id2 */
-  project_ids?: string[];
+  /** Use `project_titles` query param name (backend expects alias `project_titles`) — values are project names */
+  project_titles?: string[];
+  /** Comma-separated client names to filter by, e.g. ["Acme","Globex"] → ?clients=Acme,Globex */
+  clients?: string[];
   /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
   task_types?: string[];
   /** Full-text search query → ?q=atlas */
@@ -630,8 +661,12 @@ export async function fetchListWorklistTasks(
   if (typeof params?.offset === "number") {
     searchParams.set("offset", String(params.offset));
   }
-  if (params?.project_ids && params.project_ids.length > 0) {
-    searchParams.set("project_ids", params.project_ids.join(","));
+  if (params?.project_titles && params.project_titles.length > 0) {
+    // Backend expects query param name `project_titles`
+    searchParams.set("project_titles", params.project_titles.join(","));
+  }
+  if (params?.clients && params.clients.length > 0) {
+    searchParams.set("clients", params.clients.join(","));
   }
   if (params?.task_types && params.task_types.length > 0) {
     searchParams.set("task_types", params.task_types.join(","));
@@ -699,36 +734,45 @@ export function useListWorklistTasks() {
 export function useUpdateWorklistTask() {
   const { user } = useAuth();
 
-  return useCallback(async (taskId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
-        const token = getAccessToken();
-        if (!token || !user) {
-          throw new Error('User not authenticated');
-        }
+  return useCallback(
+    async (
+      taskId: string,
+      payload: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
 
-        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`, {
-          method: 'PATCH',
+      const response = await fetch(
+        `${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`,
+        {
+          method: "PATCH",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(payload),
-        });
+        },
+      );
 
-        if (!response.ok) {
-          let errorMessage = `HTTP error ${response.status}`;
-          try {
-            const errorData = await response.json();
-            errorMessage = errorData.detail || errorData.message || errorMessage;
-          } catch {
-            errorMessage = response.statusText || errorMessage;
-          }
-          throw new Error(errorMessage);
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
         }
+        throw new Error(errorMessage);
+      }
 
-        const data = await response.json();
-        return data;
-  }, [user]);
+      const data = await response.json();
+      return data;
+    },
+    [user],
+  );
 }
 
 /* ── Create Worklist Task ── */
@@ -1541,6 +1585,49 @@ export function useGetChatSessionById() {
   };
 }
 
+/**
+ * Get archived chat session by id. Returns full chat session details.
+ * GET /v1/chat-sessions/archived/{chat_id}
+ */
+export function useGetArchivedChatSessionById() {
+  const { user } = useAuth();
+
+  return async (chatSessionId: string): Promise<ChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error("User not authenticated");
+    }
+
+    const url = `${API_BASE_URL}/v1/chat-sessions/archived/${encodeURIComponent(chatSessionId)}`;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      console.error("[API] GET /v1/chat-sessions/archived/:id -> failed", {
+        status: response.status,
+        chatId: chatSessionId,
+        message: errorMessage,
+      });
+      throw new Error(errorMessage);
+    }
+
+    const data: ChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
 export interface RenameChatSessionRequest {
   title: string;
 }
@@ -1660,6 +1747,9 @@ export interface ChatSessionHistoryMessage {
   /** For type "document": path in bucket (e.g. "eng-sandbox1/.../file.xlsx"); file name is last segment */
   document_path?: string;
   system_event?: Record<string, unknown>;
+  ask_mode?: boolean | null;
+  /** Legacy field retained for backward compatibility with older history rows. */
+  chatMode?: string | null;
   model_used?: string | null;
   token_count?: number | null;
   /** Legacy key name; backend now stores elapsed time in seconds. */
@@ -1702,6 +1792,49 @@ export function useGetChatSessionHistory() {
 
       const response = await fetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionHistoryResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Get archived chat session history (messages) by chat id.
+ * GET /v1/chat-sessions/archived/{chat_id}/history
+ */
+export function useGetArchivedChatSessionHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string): Promise<ChatSessionHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/archived/${encodeURIComponent(chatId)}/history`,
         {
           method: "GET",
           headers: {
@@ -2428,6 +2561,52 @@ export function useListChatSessions() {
   }, [user]);
 }
 
+/** Plain async fetch for GET /v1/chat-sessions/archived — usable from Zustand and hooks. */
+export async function fetchArchivedChatSessions(): Promise<ChatSessionListResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/chat-sessions/archived`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ChatSessionListResponse = await response.json();
+  return data;
+}
+
+/**
+ * List archived chat sessions
+ * GET /v1/chat-sessions/archived
+ */
+export function useListArchivedChatSessions() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ChatSessionListResponse> => {
+    if (!user) {
+      throw new Error("User not authenticated");
+    }
+
+    return fetchArchivedChatSessions();
+  }, [user]);
+}
+
 // ============================================================================
 // CHAT HISTORY API
 // ============================================================================
@@ -2503,6 +2682,126 @@ export function useGetChatHistory() {
 // ============================================================================
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
+
+export interface AgentSkillResponse {
+  id?: string;
+  name?: string;
+  description?: string;
+  inputModes?: string[];
+  outputModes?: string[];
+  examples?: string[];
+}
+
+export interface AgentCardResponse {
+  name?: string;
+  description?: string;
+  provider?: string;
+  version?: string;
+  model?: {
+    name?: string;
+    version?: string;
+    type?: string;
+    contextWindow?: number;
+    maxOutputTokens?: number;
+    supportedLanguages?: string[];
+  };
+  capabilities?: Record<string, boolean>;
+  pricing?: {
+    model?: string;
+    currency?: string;
+    ratePerRequest?: number;
+    ratePerToken?: number;
+    freeTrialAvailable?: boolean;
+    [key: string]: unknown;
+  };
+  industry?: string[];
+  region?: string[];
+  skills?: AgentSkillResponse[];
+  defaultInputModes?: string[];
+  defaultOutputModes?: string[];
+  [key: string]: unknown;
+}
+
+/** Response shape from GET /v1/integration-hub/agents/{agent_id} (agent details). */
+export interface AgentDetailsResponse {
+  agent_id: string;
+  agent_name?: string;
+  display_name?: string;
+  agent_type?: string;
+  provider?: string;
+  description?: string;
+  version?: string;
+  tags?: string[];
+  skills?: AgentSkillResponse[];
+  supported_input_modes?: string[];
+  supported_output_modes?: string[];
+  agent_card?: AgentCardResponse;
+  marketplace_info?: {
+    description?: string;
+    capabilities?: string[];
+    integration?: string[];
+    roiAndValue?: Record<string, unknown>;
+    usecases?: Array<{ title?: string; description?: string }>;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch agent details by id.
+ * GET /v1/integration-hub/agents/{agent_id}
+ */
+export async function fetchAgentById(
+  agentId: string,
+): Promise<AgentDetailsResponse> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error("User not authenticated");
+  }
+
+  const trimmedAgentId = agentId.trim();
+  if (!trimmedAgentId) {
+    throw new Error("Agent id is required");
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/v1/integration-hub/agents/${encodeURIComponent(trimmedAgentId)}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as AgentDetailsResponse;
+}
+
+export function useGetAgentById() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (agentId: string): Promise<AgentDetailsResponse> => {
+      if (!user) {
+        throw new Error("User not authenticated");
+      }
+      return fetchAgentById(agentId);
+    },
+    [user],
+  );
+}
 
 /** Response shape from GET /v1/journeys/{journey_id}/draft */
 export interface JourneyDraftApiResponse {

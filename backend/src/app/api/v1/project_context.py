@@ -173,6 +173,16 @@ def _normalize_context_attachments(attachments: object) -> dict[str, dict]:
 	return normalized
 
 
+def _humanize_error_detail(detail: object) -> object:
+	if not isinstance(detail, str):
+		return detail
+
+	normalized = detail.replace("_", " ").strip()
+	if not normalized:
+		return detail
+	return normalized[0].upper() + normalized[1:]
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -372,10 +382,18 @@ async def create_batch_contexts(
 	
 	except ValidationError as e:
 		logger.warning("Validation error in batch context creation: %s", e.message)
-		raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_400_BAD_REQUEST,
+			detail=_humanize_error_detail(
+				e.message if hasattr(e, "message") else str(e)
+			),
+		) from e
 	except NotFoundError as e:
 		logger.warning("Not found error in batch context creation: %s", e.message)
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Project not found.",
+		) from e
 	except HTTPException:
 		raise
 	except Exception as e:
@@ -423,7 +441,10 @@ async def get_contexts_by_project(
 		contexts = list_project_contexts(tenant_id=tenant_id, project_id=project_id)
 		return [ProjectContextResponse.model_validate(context) for context in contexts]
 	except NotFoundError as e:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Project not found.",
+		) from e
 	except HTTPException:
 		raise
 	except Exception as e:
@@ -453,7 +474,10 @@ async def get_context_by_id(
 		)
 		return ProjectContextResponse.model_validate(context)
 	except NotFoundError as e:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Project context not found.",
+		) from e
 	except HTTPException:
 		raise
 	except Exception as e:
@@ -682,13 +706,15 @@ async def edit_context(
         logger.warning("Validation error in edit context: %s", e.message)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message
+			detail=_humanize_error_detail(
+				e.message if hasattr(e, "message") else str(e)
+			)
         ) from e
 
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=e.message
+			detail="Project context not found."
         ) from e
 
     except HTTPException:

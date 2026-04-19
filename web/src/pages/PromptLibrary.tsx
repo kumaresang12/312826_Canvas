@@ -1,6 +1,6 @@
 import { Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
-import { LuArrowLeft, LuListFilter, LuSearch } from "react-icons/lu";
+import { LuArrowLeft, LuChevronDown, LuSearch, LuX } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
@@ -11,226 +11,550 @@ import "../styles/prompt-library.scss";
 
 type PromptLibraryItem = {
   id: number;
-  title: string;
-  category:
-    | "CALs"
+  industry:
+    | "Communications & Media"
+    | "Software & Platforms"
+    | "Banking"
+    | "Capital Markets"
+    | "Insurance"
+    | "Health"
+    | "Public Service"
+    | "Aerospace & Defense"
+    | "Automotive & Mobility"
+    | "Industrial Equipment, Infrastructure & Services"
+    | "Consumer Goods & Services"
+    | "Retail"
+    | "Travel"
+    | "Life Sciences"
+    | "Chemicals"
+    | "Natural Resources"
+    | "Energy"
+    | "Utilities"
+    | "Others";
+  buyerPersona:
+    | "HR Leader"
+    | "Finance Leader"
+    | "Marketing Leader"
+    | "Operations Leader"
+    | "Technology Leader"
+    | "Business Leader";
+  sellerRole:
+    | "CAL"
     | "Sales"
     | "Solution Architect"
     | "Consulting"
     | "Technology"
     | "Operations";
+  prompt: string;
 };
 
-type PromptTab =
-  | "ALL"
-  | "CALs"
+type IndustryFilter =
+  | "Communications & Media"
+  | "Software & Platforms"
+  | "Banking"
+  | "Capital Markets"
+  | "Insurance"
+  | "Health"
+  | "Public Service"
+  | "Aerospace & Defense"
+  | "Automotive & Mobility"
+  | "Industrial Equipment, Infrastructure & Services"
+  | "Consumer Goods & Services"
+  | "Retail"
+  | "Travel"
+  | "Life Sciences"
+  | "Chemicals"
+  | "Natural Resources"
+  | "Energy"
+  | "Utilities"
+  | "Others";
+
+type BuyerPersonaFilter =
+  | "HR Leader"
+  | "Finance Leader"
+  | "Marketing Leader"
+  | "Operations Leader"
+  | "Technology Leader"
+  | "Business Leader";
+
+type SellerRoleFilter =
+  | "CAL"
   | "Sales"
   | "Solution Architect"
-  | "Multi-Service Delivery";
+  | "Consulting"
+  | "Technology"
+  | "Operations";
 
-const MULTI_SERVICE_CATEGORIES: PromptLibraryItem["category"][] = [
+type MultiSelectOption<T extends string> = { value: T; label: string };
+
+const JOURNEY_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
+  "CAL",
+  "Sales",
+  "Solution Architect",
+];
+
+const PROMPT_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
   "Consulting",
   "Technology",
   "Operations",
 ];
 
-const promptLibraryData: PromptLibraryItem[] = [
+const industries: IndustryFilter[] = [
+  "Communications & Media",
+  "Software & Platforms",
+  "Banking",
+  "Capital Markets",
+  "Insurance",
+  "Health",
+  "Public Service",
+  "Aerospace & Defense",
+  "Automotive & Mobility",
+  "Industrial Equipment, Infrastructure & Services",
+  "Consumer Goods & Services",
+  "Retail",
+  "Travel",
+  "Life Sciences",
+  "Chemicals",
+  "Natural Resources",
+  "Energy",
+  "Utilities",
+  "Others",
+];
+
+const buyerPersonas: BuyerPersonaFilter[] = [
+  "HR Leader",
+  "Finance Leader",
+  "Marketing Leader",
+  "Operations Leader",
+  "Technology Leader",
+  "Business Leader",
+];
+
+// Prompt templates based on buyer persona and seller role
+const promptTemplates: Record<
+  BuyerPersonaFilter,
+  Record<SellerRoleFilter, string>
+> = {
+  "HR Leader": {
+    CAL: "Identify workforce challenges, improve employee experience, and recommend actions to strengthen talent strategy.",
+    Sales:
+      "Highlight workforce challenges, improve employee experience, and suggest deal-oriented actions to strengthen talent strategy.",
+    "Solution Architect":
+      "Identify workforce challenges, improve employee experience, and define solution approach and architecture to strengthen talent strategy.",
+    Consulting:
+      "Identify workforce challenges, improve employee experience, and define strategic recommendations and roadmap to strengthen talent strategy.",
+    Technology:
+      "Identify workforce challenges, improve employee experience, and define technology implementation approach to strengthen talent strategy.",
+    Operations:
+      "Identify workforce challenges, improve employee experience, and define execution and delivery improvements to strengthen talent strategy.",
+  },
+  "Finance Leader": {
+    CAL: "Identify cost, margin, and financial planning improvements, and recommend actions to increase profitability.",
+    Sales:
+      "Highlight cost, margin, and financial planning improvements, and suggest deal-oriented actions to increase profitability.",
+    "Solution Architect":
+      "Identify cost, margin, and financial planning improvements, and define solution approach and architecture to increase profitability.",
+    Consulting:
+      "Identify cost, margin, and financial planning improvements, and define strategic recommendations and roadmap to increase profitability.",
+    Technology:
+      "Identify cost, margin, and financial planning improvements, and define technology implementation approach to increase profitability.",
+    Operations:
+      "Identify cost, margin, and financial planning improvements, and define execution and delivery improvements to increase profitability.",
+  },
+  "Marketing Leader": {
+    CAL: "Identify customer growth opportunities, improve engagement, and recommend actions to increase market impact.",
+    Sales:
+      "Highlight customer growth opportunities, improve engagement, and suggest deal-oriented actions to increase market impact.",
+    "Solution Architect":
+      "Identify customer growth opportunities, improve engagement, and define solution approach and architecture to increase market impact.",
+    Consulting:
+      "Identify customer growth opportunities, improve engagement, and define strategic recommendations and roadmap to increase market impact.",
+    Technology:
+      "Identify customer growth opportunities, improve engagement, and define technology implementation approach to increase market impact.",
+    Operations:
+      "Identify customer growth opportunities, improve engagement, and define execution and delivery improvements to increase market impact.",
+  },
+  "Operations Leader": {
+    CAL: "Identify efficiency gaps, improve processes, and recommend actions to enhance operational performance.",
+    Sales:
+      "Highlight efficiency gaps, improve processes, and suggest deal-oriented actions to enhance operational performance.",
+    "Solution Architect":
+      "Identify efficiency gaps, improve processes, and define solution approach and architecture to enhance operational performance.",
+    Consulting:
+      "Identify efficiency gaps, improve processes, and define strategic recommendations and roadmap to enhance operational performance.",
+    Technology:
+      "Identify efficiency gaps, improve processes, and define technology implementation approach to enhance operational performance.",
+    Operations:
+      "Identify efficiency gaps, improve processes, and define execution and delivery improvements to enhance operational performance.",
+  },
+  "Technology Leader": {
+    CAL: "Identify technology gaps, improve systems, and recommend actions to modernize platforms and architecture.",
+    Sales:
+      "Highlight technology gaps, improve systems, and suggest deal-oriented actions to modernize platforms and architecture.",
+    "Solution Architect":
+      "Identify technology gaps, improve systems, and define solution approach and architecture to modernize platforms and architecture.",
+    Consulting:
+      "Identify technology gaps, improve systems, and define strategic recommendations and roadmap to modernize platforms and architecture.",
+    Technology:
+      "Identify technology gaps, improve systems, and define technology implementation approach to modernize platforms and architecture.",
+    Operations:
+      "Identify technology gaps, improve systems, and define execution and delivery improvements to modernize platforms and architecture.",
+  },
+  "Business Leader": {
+    CAL: "Identify growth opportunities, improve business performance, and recommend actions to drive enterprise value.",
+    Sales:
+      "Highlight growth opportunities, improve business performance, and suggest deal-oriented actions to drive enterprise value.",
+    "Solution Architect":
+      "Identify growth opportunities, improve business performance, and define solution approach and architecture to drive enterprise value.",
+    Consulting:
+      "Identify growth opportunities, improve business performance, and define strategic recommendations and roadmap to drive enterprise value.",
+    Technology:
+      "Identify growth opportunities, improve business performance, and define technology implementation approach to drive enterprise value.",
+    Operations:
+      "Identify growth opportunities, improve business performance, and define execution and delivery improvements to drive enterprise value.",
+  },
+};
+
+const journeyTemplatesSeed: Omit<PromptLibraryItem, "id">[] = [
   {
-    id: 1,
-    title:
-      "Identify workforce transformation opportunities aligned to business strategy",
-    category: "CALs",
+    industry: "Communications & Media",
+    buyerPersona: "HR Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify workforce challenges, improve employee experience, and recommend actions to strengthen talent strategy.",
   },
   {
-    id: 2,
-    title: "Identify margin improvement opportunities",
-    category: "CALs",
+    industry: "Software & Platforms",
+    buyerPersona: "Technology Leader",
+    sellerRole: "Solution Architect",
+    prompt:
+      "Identify technology gaps, improve systems, and define solution approach and architecture to modernize platforms and architecture.",
   },
   {
-    id: 3,
-    title: "Identify customer growth opportunities",
-    category: "CALs",
+    industry: "Banking",
+    buyerPersona: "Finance Leader",
+    sellerRole: "Sales",
+    prompt:
+      "Highlight cost, margin, and financial planning improvements, and suggest deal-oriented actions to increase profitability.",
   },
   {
-    id: 4,
-    title: "Identify operational efficiency opportunities",
-    category: "CALs",
+    industry: "Capital Markets",
+    buyerPersona: "Operations Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify efficiency gaps, improve processes, and recommend actions to enhance operational performance.",
   },
   {
-    id: 5,
-    title: "Identify digital transformation opportunities",
-    category: "CALs",
+    industry: "Insurance",
+    buyerPersona: "Business Leader",
+    sellerRole: "Solution Architect",
+    prompt:
+      "Identify growth opportunities, improve business performance, and define solution approach and architecture to drive enterprise value.",
   },
   {
-    id: 6,
-    title: "Identify growth opportunities across business units",
-    category: "CALs",
+    industry: "Health",
+    buyerPersona: "Marketing Leader",
+    sellerRole: "Sales",
+    prompt:
+      "Highlight customer growth opportunities, improve engagement, and suggest deal-oriented actions to increase market impact.",
   },
   {
-    id: 7,
-    title:
-      "Qualify HR transformation opportunity and define talent-related buying triggers",
-    category: "Sales",
+    industry: "Public Service",
+    buyerPersona: "Finance Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify cost, margin, and financial planning improvements, and recommend actions to increase profitability.",
   },
   {
-    id: 8,
-    title: "Develop a finance transformation value proposition",
-    category: "Sales",
+    industry: "Aerospace & Defense",
+    buyerPersona: "Technology Leader",
+    sellerRole: "CAL",
+    prompt:
+      "Identify technology gaps, improve systems, and recommend actions to modernize platforms and architecture.",
   },
   {
-    id: 9,
-    title: "Develop targeted marketing strategy",
-    category: "Sales",
+    industry: "Retail",
+    buyerPersona: "Operations Leader",
+    sellerRole: "Solution Architect",
+    prompt:
+      "Identify efficiency gaps, improve processes, and define solution approach and architecture to enhance operational performance.",
   },
   {
-    id: 10,
-    title: "Position operations transformation",
-    category: "Sales",
-  },
-  {
-    id: 11,
-    title: "Develop platform transformation strategy",
-    category: "Sales",
-  },
-  {
-    id: 12,
-    title: "Develop a deal strategy",
-    category: "Sales",
-  },
-  {
-    id: 13,
-    title: "Design AI-led workforce planning solution",
-    category: "Solution Architect",
-  },
-  {
-    id: 14,
-    title: "Design intelligent finance architecture",
-    category: "Solution Architect",
-  },
-  {
-    id: 15,
-    title: "Design market architecture",
-    category: "Solution Architect",
-  },
-  {
-    id: 16,
-    title: "Design intelligent supply chain architecture",
-    category: "Solution Architect",
-  },
-  {
-    id: 17,
-    title: "Design cloud-native architecture",
-    category: "Solution Architect",
-  },
-  {
-    id: 18,
-    title: "Design end-to-end transformation",
-    category: "Solution Architect",
-  },
-  {
-    id: 19,
-    title: "Define HR transformation roadmap",
-    category: "Consulting",
-  },
-  {
-    id: 20,
-    title: "Build finance transformation business case",
-    category: "Consulting",
-  },
-  {
-    id: 21,
-    title: "Redesign customer engagement model",
-    category: "Consulting",
-  },
-  {
-    id: 22,
-    title: "Conduct operations assessment",
-    category: "Consulting",
-  },
-  {
-    id: 23,
-    title: "Define enterprise architecture roadmap",
-    category: "Consulting",
-  },
-  {
-    id: 24,
-    title: "Define enterprise transformation roadmap",
-    category: "Consulting",
-  },
-  {
-    id: 25,
-    title: "Build AI-driven talent analytics platform",
-    category: "Technology",
-  },
-  {
-    id: 26,
-    title: "Implement AI-enabled financial planning platform",
-    category: "Technology",
-  },
-  {
-    id: 27,
-    title: "Build AI-driven personalization engine",
-    category: "Technology",
-  },
-  {
-    id: 28,
-    title: "Implement AI-driven operations systems",
-    category: "Technology",
-  },
-  {
-    id: 29,
-    title: "Modernize legacy platforms",
-    category: "Technology",
-  },
-  {
-    id: 30,
-    title: "Build digital platforms",
-    category: "Technology",
-  },
-  {
-    id: 31,
-    title: "Optimize HR operations through automation",
-    category: "Operations",
-  },
-  {
-    id: 32,
-    title: "Optimize finance operations",
-    category: "Operations",
-  },
-  {
-    id: 33,
-    title: "Optimize marketing operations",
-    category: "Operations",
-  },
-  {
-    id: 34,
-    title: "Automate operations workflows",
-    category: "Operations",
-  },
-  {
-    id: 35,
-    title: "Manage IT operations with AI",
-    category: "Operations",
-  },
-  {
-    id: 36,
-    title: "Execute transformation programs",
-    category: "Operations",
+    industry: "Energy",
+    buyerPersona: "Business Leader",
+    sellerRole: "Sales",
+    prompt:
+      "Highlight growth opportunities, improve business performance, and suggest deal-oriented actions to drive enterprise value.",
   },
 ];
 
-const tabs: PromptTab[] = [
-  "ALL",
-  "CALs",
-  "Sales",
-  "Solution Architect",
-  "Multi-Service Delivery",
+// Generate all prompt library items
+const generatePromptLibraryData = (): PromptLibraryItem[] => {
+  const data: PromptLibraryItem[] = journeyTemplatesSeed.map(
+    (template, index) => ({
+      id: index + 1,
+      ...template,
+    }),
+  );
+  let id = data.length + 1;
+
+  for (const industry of industries) {
+    for (const buyerPersona of buyerPersonas) {
+      for (const sellerRole of PROMPT_CATEGORIES) {
+        data.push({
+          id,
+          industry,
+          buyerPersona,
+          sellerRole,
+          prompt: promptTemplates[buyerPersona][sellerRole],
+        });
+        id++;
+      }
+    }
+  }
+
+  return data;
+};
+
+const promptLibraryData: PromptLibraryItem[] = generatePromptLibraryData();
+
+type PromptTab = "ALL" | "Journey" | "Prompts";
+
+const tabs: PromptTab[] = ["ALL", "Journey", "Prompts"];
+
+const industryOptions: MultiSelectOption<IndustryFilter>[] = [
+  { value: "Communications & Media", label: "Communications & Media" },
+  { value: "Software & Platforms", label: "Software & Platforms" },
+  { value: "Banking", label: "Banking" },
+  { value: "Capital Markets", label: "Capital Markets" },
+  { value: "Insurance", label: "Insurance" },
+  { value: "Health", label: "Health" },
+  { value: "Public Service", label: "Public Service" },
+  { value: "Aerospace & Defense", label: "Aerospace & Defense" },
+  { value: "Automotive & Mobility", label: "Automotive & Mobility" },
+  {
+    value: "Industrial Equipment, Infrastructure & Services",
+    label: "Industrial Equipment, Infrastructure & Services",
+  },
+  { value: "Consumer Goods & Services", label: "Consumer Goods & Services" },
+  { value: "Retail", label: "Retail" },
+  { value: "Travel", label: "Travel" },
+  { value: "Life Sciences", label: "Life Sciences" },
+  { value: "Chemicals", label: "Chemicals" },
+  { value: "Natural Resources", label: "Natural Resources" },
+  { value: "Energy", label: "Energy" },
+  { value: "Utilities", label: "Utilities" },
+  { value: "Others", label: "Others" },
 ];
+
+const buyerPersonaOptions: MultiSelectOption<BuyerPersonaFilter>[] = [
+  { value: "HR Leader", label: "HR Leader" },
+  { value: "Finance Leader", label: "Finance Leader" },
+  { value: "Marketing Leader", label: "Marketing Leader" },
+  { value: "Operations Leader", label: "Operations Leader" },
+  { value: "Technology Leader", label: "Technology Leader" },
+  { value: "Business Leader", label: "Business Leader" },
+];
+
+const sellerRoleOptions: MultiSelectOption<SellerRoleFilter>[] = [
+  { value: "CAL", label: "CAL" },
+  { value: "Sales", label: "Sales" },
+  { value: "Solution Architect", label: "Solution Architect" },
+  { value: "Consulting", label: "Consulting" },
+  { value: "Technology", label: "Technology" },
+  { value: "Operations", label: "Operations" },
+];
+
+const getPromptCardChips = (item: PromptLibraryItem): string[] => {
+  const chips = [item.buyerPersona, item.sellerRole, item.industry];
+
+  return [...new Set(chips)];
+};
+
+const getPromptVariant = (item: PromptLibraryItem): "journey" | "prompt" => {
+  return JOURNEY_CATEGORIES.includes(item.sellerRole) ? "journey" : "prompt";
+};
+
+type MultiSelectDropdownProps<T extends string> = {
+  label: string;
+  placeholder: string;
+  options: MultiSelectOption<T>[];
+  selectedValues: T[];
+  onApply: (values: T[]) => void;
+};
+
+const MultiSelectDropdown = <T extends string>({
+  label,
+  placeholder,
+  options,
+  selectedValues,
+  onApply,
+}: MultiSelectDropdownProps<T>): React.JSX.Element => {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [draftValues, setDraftValues] = React.useState<T[]>(selectedValues);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const labelByValue = React.useMemo(() => {
+    return options.reduce(
+      (accumulator, option) => {
+        accumulator[option.value] = option.label;
+        return accumulator;
+      },
+      {} as Record<T, string>,
+    );
+  }, [options]);
+
+  React.useEffect(() => {
+    setDraftValues(selectedValues);
+  }, [selectedValues]);
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent): void => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+        setDraftValues(selectedValues);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [selectedValues]);
+
+  const toggleDraftValue = (value: T): void => {
+    setDraftValues((currentValues) =>
+      currentValues.includes(value)
+        ? currentValues.filter((currentValue) => currentValue !== value)
+        : [...currentValues, value],
+    );
+  };
+
+  const removeSelectedValue = (value: T): void => {
+    onApply(selectedValues.filter((selectedValue) => selectedValue !== value));
+  };
+
+  return (
+    <div className="prompt-library-multiselect" ref={containerRef}>
+      <span className="prompt-library-filter-label">{label}</span>
+
+      <button
+        type="button"
+        className={`prompt-library-multiselect-trigger ${isOpen ? "is-open" : ""}`}
+        onClick={() => {
+          setDraftValues(selectedValues);
+          setIsOpen((current) => !current);
+        }}
+        aria-expanded={isOpen}
+      >
+        <span className="prompt-library-multiselect-value-wrap">
+          {selectedValues.length === 0 ? (
+            <span className="prompt-library-multiselect-placeholder">
+              {placeholder}
+            </span>
+          ) : (
+            selectedValues.map((value) => (
+              <span key={value} className="prompt-library-selected-chip">
+                <span>{labelByValue[value]}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="prompt-library-selected-chip-remove"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeSelectedValue(value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      removeSelectedValue(value);
+                    }
+                  }}
+                >
+                  <LuX aria-hidden="true" />
+                </span>
+              </span>
+            ))
+          )}
+        </span>
+        <LuChevronDown className="prompt-library-multiselect-caret" />
+      </button>
+
+      {isOpen && (
+        <div className="prompt-library-multiselect-menu" role="listbox">
+          <div className="prompt-library-multiselect-menu-title">
+            {label.toUpperCase()}
+          </div>
+          <button
+            type="button"
+            className="prompt-library-multiselect-option"
+            onClick={() => setDraftValues([])}
+          >
+            <span
+              className={`prompt-library-option-checkbox ${draftValues.length === 0 ? "is-checked" : ""}`}
+            >
+              {draftValues.length === 0 ? "✓" : ""}
+            </span>
+            <span>All</span>
+          </button>
+
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="prompt-library-multiselect-option"
+              onClick={() => toggleDraftValue(option.value)}
+            >
+              <span
+                className={`prompt-library-option-checkbox ${draftValues.includes(option.value) ? "is-checked" : ""}`}
+              >
+                {draftValues.includes(option.value) ? "✓" : ""}
+              </span>
+              <span>{option.label}</span>
+            </button>
+          ))}
+
+          <div className="prompt-library-multiselect-menu-footer">
+            <button
+              type="button"
+              className="prompt-library-multiselect-clear"
+              onClick={() => setDraftValues([])}
+            >
+              Clear All
+            </button>
+            <button
+              type="button"
+              className="prompt-library-multiselect-apply"
+              onClick={() => {
+                onApply(draftValues);
+                setIsOpen(false);
+              }}
+            >
+              Apply({draftValues.length})
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
+  const [selectedIndustries, setSelectedIndustries] = React.useState<
+    IndustryFilter[]
+  >([]);
+  const [selectedBuyerPersonas, setSelectedBuyerPersonas] = React.useState<
+    BuyerPersonaFilter[]
+  >([]);
+  const [selectedSellerRoles, setSelectedSellerRoles] = React.useState<
+    SellerRoleFilter[]
+  >([]);
   const [searchValue, setSearchValue] = React.useState("");
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   const [errorToast, setErrorToast] = React.useState<{
@@ -241,37 +565,58 @@ const PromptLibrary: React.FC = () => {
   const tabCounts = React.useMemo(() => {
     return {
       ALL: promptLibraryData.length,
-      CALs: promptLibraryData.filter((item) => item.category === "CALs").length,
-      Sales: promptLibraryData.filter((item) => item.category === "Sales")
-        .length,
-      "Solution Architect": promptLibraryData.filter(
-        (item) => item.category === "Solution Architect",
+      Journey: promptLibraryData.filter((item) =>
+        JOURNEY_CATEGORIES.includes(item.sellerRole),
       ).length,
-      "Multi-Service Delivery": promptLibraryData.filter((item) =>
-        MULTI_SERVICE_CATEGORIES.includes(item.category),
+      Prompts: promptLibraryData.filter((item) =>
+        PROMPT_CATEGORIES.includes(item.sellerRole),
       ).length,
     } as Record<PromptTab, number>;
   }, []);
 
   const filteredPrompts = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLowerCase();
-    const multiServiceCategories = MULTI_SERVICE_CATEGORIES;
 
     return promptLibraryData.filter((item) => {
       const matchesTab =
         activeTab === "ALL" ||
-        (activeTab === "Multi-Service Delivery" &&
-          multiServiceCategories.includes(item.category)) ||
-        item.category === activeTab;
+        (activeTab === "Journey" &&
+          JOURNEY_CATEGORIES.includes(item.sellerRole)) ||
+        (activeTab === "Prompts" &&
+          PROMPT_CATEGORIES.includes(item.sellerRole));
+
+      const matchesIndustry =
+        selectedIndustries.length === 0 ||
+        selectedIndustries.includes(item.industry);
+      const matchesBuyerPersona =
+        selectedBuyerPersonas.length === 0 ||
+        selectedBuyerPersonas.includes(item.buyerPersona);
+      const matchesSellerRole =
+        selectedSellerRoles.length === 0 ||
+        selectedSellerRoles.includes(item.sellerRole);
 
       const matchesSearch =
         normalizedSearch.length === 0 ||
-        item.title.toLowerCase().includes(normalizedSearch) ||
-        item.category.toLowerCase().includes(normalizedSearch);
+        item.prompt.toLowerCase().includes(normalizedSearch) ||
+        item.industry.toLowerCase().includes(normalizedSearch) ||
+        item.buyerPersona.toLowerCase().includes(normalizedSearch) ||
+        item.sellerRole.toLowerCase().includes(normalizedSearch);
 
-      return matchesTab && matchesSearch;
+      return (
+        matchesTab &&
+        matchesIndustry &&
+        matchesBuyerPersona &&
+        matchesSellerRole &&
+        matchesSearch
+      );
     });
-  }, [activeTab, searchValue]);
+  }, [
+    activeTab,
+    searchValue,
+    selectedBuyerPersonas,
+    selectedIndustries,
+    selectedSellerRoles,
+  ]);
 
   const handlePromptClick = async (
     prompt: PromptLibraryItem,
@@ -287,7 +632,7 @@ const PromptLibrary: React.FC = () => {
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: {
           sessionId: response.chat_id,
-          initialMessage: prompt.title,
+          initialMessage: prompt.prompt,
         },
       });
     } catch (error) {
@@ -342,19 +687,10 @@ const PromptLibrary: React.FC = () => {
                 className="prompt-library-search-input"
               />
             </label>
-
-            <button
-              type="button"
-              aria-label="Filter prompts"
-              className="prompt-library-filter-btn"
-              title="Filter"
-            >
-              <LuListFilter className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         </header>
 
-        <section
+        {/* <section
           className="prompt-library-tabs"
           aria-label="Prompt library categories"
         >
@@ -377,16 +713,72 @@ const PromptLibrary: React.FC = () => {
               </span>
             </button>
           ))}
-        </section>
+        </section> */}
 
-        <div className="prompt-library-tabs-divider" aria-hidden="true" />
+        {/* <div className="prompt-library-tabs-divider" aria-hidden="true" /> */}
+
+        <div
+          className="prompt-library-filter-bar"
+          role="group"
+          aria-label="Filter prompts"
+        >
+          <div className="prompt-library-filter-group">
+            <span className="prompt-library-filter-label">Select by Type</span>
+            <div className="prompt-library-type-pills">
+              {tabs.map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`prompt-library-type-pill ${activeTab === tab ? "is-active" : ""}`}
+                  aria-current={activeTab === tab ? "page" : undefined}
+                >
+                  {tab === "ALL"
+                    ? `All(${tabCounts[tab]})`
+                    : `${tab}(${tabCounts[tab]})`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="prompt-library-filter-group">
+            <MultiSelectDropdown
+              label="Select by Role"
+              placeholder="Select seller role"
+              options={sellerRoleOptions}
+              selectedValues={selectedSellerRoles}
+              onApply={setSelectedSellerRoles}
+            />
+          </div>
+
+          <div className="prompt-library-filter-group">
+            <MultiSelectDropdown
+              label="Select by Buyer Persona"
+              placeholder="Select buyer persona"
+              options={buyerPersonaOptions}
+              selectedValues={selectedBuyerPersonas}
+              onApply={setSelectedBuyerPersonas}
+            />
+          </div>
+
+          <div className="prompt-library-filter-group">
+            <MultiSelectDropdown
+              label="Select by Industry"
+              placeholder="Select industry"
+              options={industryOptions}
+              selectedValues={selectedIndustries}
+              onApply={setSelectedIndustries}
+            />
+          </div>
+        </div>
 
         <section className="prompt-library-grid" aria-label="Prompt cards">
           {filteredPrompts.map((prompt) => (
             <PromptCard
               key={prompt.id}
-              category={prompt.category}
-              title={prompt.title}
+              variant={getPromptVariant(prompt)}
+              description={prompt.prompt}
+              chips={getPromptCardChips(prompt)}
               onClick={() => handlePromptClick(prompt)}
             />
           ))}

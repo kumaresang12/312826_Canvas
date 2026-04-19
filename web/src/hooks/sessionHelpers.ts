@@ -281,6 +281,35 @@ export function historyApiMessageToChatMessages(
   return [buildChatMessageFromHistoryContent(apiMessage)];
 }
 
+export function getLatestHistoryAgentValue(
+  rawMessages: ChatSessionHistoryMessage[]
+): 'Agent' | 'Ask' | undefined {
+  for (let i = rawMessages.length - 1; i >= 0; i--) {
+    const message = rawMessages[i];
+
+    if (typeof message.ask_mode === 'boolean') {
+      return message.ask_mode ? 'Ask' : 'Agent';
+    }
+
+    if (message.ask_mode == null && message.chatMode == null) {
+      return 'Agent';
+    }
+
+    if (typeof message.chatMode !== 'string') continue;
+
+    const normalizedMode = message.chatMode.trim().toLowerCase();
+    if (!normalizedMode) continue;
+
+    if (normalizedMode === 'ask') {
+      return 'Ask';
+    }
+
+    return 'Agent';
+  }
+
+  return undefined;
+}
+
 /**
  * Scan raw history messages for `system_generated` rows that carry a `chain_of_thought`
  * array and attach those entries as `reasoningThread` on the first assistant ChatMessage

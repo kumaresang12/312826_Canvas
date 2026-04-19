@@ -173,6 +173,7 @@ const JourneyPage: React.FC = () => {
           initialFiles?: File[];
           combinedUserMessage?: boolean;
           chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+          askMode?: boolean | null;
           openProjectConfiguration?: boolean;
           projectConfigMode?: 'save' | 'view';
           isReadOnly?: boolean;
@@ -183,7 +184,6 @@ const JourneyPage: React.FC = () => {
           : latestState?.initialMessage || (latestState?.initialFiles?.length ?? 0) > 0
             ? 'home'
             : 'journey-page';
-          console.log(locationStateRef.current, latestState)
         navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
           replace: true,
           state: {
@@ -199,6 +199,7 @@ const JourneyPage: React.FC = () => {
             project_id: (locationStateRef.current as { project_id?: string } | null)?.project_id,
             journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)
               ?.journey_ids,
+            askMode: latestState?.askMode,
             model: (locationStateRef.current as { model?: string } | null)?.model,
             task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
             step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,

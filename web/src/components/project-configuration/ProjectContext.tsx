@@ -108,13 +108,9 @@ const isContextLimitError = (message: string): boolean => {
 };
 
 export interface ProjectContextPayloadItem {
-  title: string;
-  description: string;
-  attachments: string[];
-  /** Display label for attachment (e.g. "Compliance_guide.pdf (284KB)") */
-  attachmentLabel?: string;
-  em_document_id: string;
-  status: boolean;
+  name: string;
+  desc: string;
+  files: string[];
 }
 
 export interface ProjectContextData {
@@ -194,21 +190,18 @@ const ProjectContext: FC<ProjectContextProps> = ({
       return;
     }
     const sig = JSON.stringify(
-      apiContexts.map((c) => ({ t: c.title, d: c.description, a: c.attachments }))
+      apiContexts.map((c) => ({ t: c.name, d: c.desc, a: c.files }))
     );
     if (lastInitializedContextsRef.current === sig) return;
     lastInitializedContextsRef.current = sig;
 
     const converted: PresetContextItem[] = apiContexts.map(
       (ctx: ProjectContextPayloadItem, index: number) => {
-        const attLabels = [
-          ...(ctx.attachmentLabel ? [ctx.attachmentLabel] : []),
-          ...(Array.isArray(ctx.attachments) ? ctx.attachments : []),
-        ].filter(Boolean);
+        const attLabels = Array.isArray(ctx.files) ? [...ctx.files] : [];
         return {
           id: `api-${index}-${Date.now()}`,
-          title: ctx.title ?? '',
-          description: ctx.description ?? '',
+          title: ctx.name ?? '',
+          description: ctx.desc ?? '',
           dateLabel: '—',
           attachmentLabels: Array.from(new Set(attLabels)),
         };
@@ -284,7 +277,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     setSelectedContexts((prev) => {
       const next: Record<string, boolean> = {};
       allContexts.forEach((context) => {
-        // Default true so new contexts are included in save + POST /v1/projects/context payload
+        // Default false: checkboxes are unchecked; selection is only for bulk actions
         next[context.key] = prev[context.key] ?? false;
       });
       return next;
@@ -318,22 +311,19 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
   const contextPayloadItems = useMemo<ProjectContextPayloadItem[]>(
     () =>
-      selectedContextItems
+      allContexts
         .map((context) => ({
-          title: context.title.trim(),
-          description: context.description.trim(),
-          attachments: normalizeContextAttachments(context.attachmentLabels),
-          em_document_id: data.emDocumentId?.trim() ?? '',
-          status: enabledContexts[context.key] ?? true,
+          name: context.title.trim(),
+          desc: context.description.trim(),
+          files: normalizeContextAttachments(context.attachmentLabels),
         }))
         .filter(
           (context) =>
-            context.title.length > 0 ||
-            context.description.length > 0 ||
-            context.attachments.length > 0 ||
-            context.em_document_id.length > 0
+            context.name.length > 0 ||
+            context.desc.length > 0 ||
+            context.files.length > 0
         ),
-    [data.emDocumentId, enabledContexts, selectedContextItems]
+    [allContexts]
   );
 
   const selectedContextCount = selectedContextItems.length;
@@ -842,7 +832,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
         <button
           type="button"
           onClick={handleOpenAddContextPanel}
-          className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+          disabled={isAddContextPanelOpen}
+          className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <span aria-hidden>+</span>
           <span>Add Context</span>
@@ -1073,6 +1064,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         role="switch"
                         aria-checked={enabled}
                         aria-label={`Toggle ${context.title}`}
+                        disabled
                         onClick={() => handleToggleContext(key, enabled)}
                         className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
                       >
@@ -1094,7 +1086,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                       </button>
                       <button
                         type="button"
-                        disabled={isDisabled}
+                        disabled
                         onClick={() => handleDuplicateContext(context)}
                         className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         aria-label={`Duplicate ${context.title}`}

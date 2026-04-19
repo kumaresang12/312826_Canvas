@@ -1092,6 +1092,78 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         ) from e
 
 
+def list_archived_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
+    """Return archived (soft-deleted) chat sessions for a user, ordered by most-recently deleted first."""
+    try:
+        with Session(engine) as session:
+            chat_stmt = (
+                select(ChatSession)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == True)  # noqa: E712
+                .order_by(
+                    desc(ChatSession.deleted_at),
+                    desc(ChatSession.last_activity_at),
+                    desc(ChatSession.created_at),
+                )
+            )
+            chats = session.exec(chat_stmt).all()
+
+            out: list[dict] = []
+            for chat_session in chats:
+                row = chat_session.model_dump(mode="json")
+                row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+                out.append(row)
+
+            return out
+
+    except Exception as e:
+        logger.error(
+            "Error listing archived chat sessions for tenant %s user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to list archived chat sessions", details=str(e)
+        ) from e
+
+
+def get_archived_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
+    """Retrieve a single archived (soft-deleted) chat session by chat_id, tenant_id, and user_id."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == UUID(chat_id))
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == True)  # noqa: E712
+            )
+            chat_session = session.exec(statement).first()
+
+            if not chat_session:
+                return None
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+            return row
+
+    except Exception as e:
+        logger.error(
+            "Error retrieving archived chat_session %s for tenant %s and user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve archived chat_session", details=str(e)
+        ) from e
+
+
 def get_messages_for_chat(chat_id: str, tenant_id: str, user_id: str | None = None, raw: bool = False) -> list[dict]:
     """Return conversation messages for a chat session.
 
@@ -1466,6 +1538,7 @@ async def stream_and_log_chat_completion(
     user_message_id: str | None = None,
     draft_update_context: dict | None = None,
     model: str | None = None,
+    ask_mode: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1486,6 +1559,7 @@ async def stream_and_log_chat_completion(
         minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
         document_path: Optional path to the document within the MinIO bucket.
         user_message_id: Optional message_id of the user's message to update with IH payload
+        ask_mode: Whether Ask mode is enabled for this stream request
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -1498,7 +1572,7 @@ async def stream_and_log_chat_completion(
 
     # If documents are provided but no message, use a default prompt
     if documents and not message.strip():
-        message = "Here is the document for reference."
+        message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
     # Build messages array from conversation history with robust fallbacks.
     messages = []
@@ -1571,6 +1645,9 @@ async def stream_and_log_chat_completion(
 
     if documents:
         payload["documents"] = documents
+
+    if ask_mode:
+        payload["ask_mode"] = True
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -1903,6 +1980,7 @@ async def stream_and_log_chat_completion(
                                                 mcp_ui_content=_stream_state.get("mcp_ui_content"),
                                                 time_taken_ms=_elapsed_ms,
                                                 pending_chain_events=_stream_state.get("pending_chain_events"),
+                                                ask_mode=ask_mode,
                                             )
 
                                             if journey_id:
@@ -2053,6 +2131,7 @@ async def stream_and_log_chat_completion(
                         mcp_ui_content=_stream_state.get("mcp_ui_content"),
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
+                        ask_mode=ask_mode,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2304,6 +2383,7 @@ async def handleIHResponse(
     mcp_ui_content: str | None = None,
     time_taken_ms: int | None = None,
     pending_chain_events: list | None = None,
+    ask_mode: bool = False,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2322,6 +2402,7 @@ async def handleIHResponse(
         formattedChatResponse: Optional formatted assistant content for FE/history display
         rawChatResponse: Optional raw assistant content for backend context replay
         mcp_ui_content: Serialized MCP UI JSON (same string as SSE mcp-ui ``content``) to store on the assistant chat_message row
+        ask_mode: Whether Ask mode is enabled for this stream request
 
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
@@ -2346,6 +2427,7 @@ async def handleIHResponse(
                 token_count=token_count,
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
+                ask_mode=ask_mode,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -2432,6 +2514,7 @@ async def handleIHResponse(
                     document_path=document_path,
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
+                    ask_mode=ask_mode,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:

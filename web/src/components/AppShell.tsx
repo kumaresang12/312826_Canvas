@@ -405,6 +405,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       model?: string;
     } | null
   )?.model;
+  const initialAskMode = (
+    location.state as {
+      askMode?: boolean | null;
+    } | null
+  )?.askMode;
   const isReadOnly = (
     location.state as {
       isReadOnly?: boolean;
@@ -532,6 +537,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isLoading = activeWorkerData?.isLoading ?? true;
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
+  const historyAgentValue =
+    typeof session?.metadata?.historyAgentValue === "string"
+      ? session.metadata.historyAgentValue
+      : initialAskMode === true
+        ? "Ask"
+        : initialAskMode === false
+          ? "Agent"
+          : undefined;
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -1143,7 +1156,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
-                      initialModel,
+                      initialAgent: historyAgentValue,
+                      initialModel: initialModel,
                       isReadOnly,
                     }}
                   />

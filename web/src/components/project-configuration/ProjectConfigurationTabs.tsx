@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdCheck } from 'react-icons/md';
 
 import {
+  fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
   useGetAgentSelectionPolicies,
@@ -22,6 +23,7 @@ import {
 } from '../../api/session-api';
 import { useAuth } from '../../auth/hooks/useAuth';
 import type { User } from '../../auth/types';
+import DuplicateProjectNameDialog from '../../components/DuplicateProjectNameDialog';
 import { useProjects } from '../../contexts/ProjectsContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
@@ -40,6 +42,7 @@ import ProjectGeneral, {
 import type { ProjectPropertiesData } from './ProjectProperties';
 import ProjectProperties from './ProjectProperties';
 import ProjectTeamMembers from './ProjectTeamMembers';
+import { emitCustomChatMessage } from '@/utils/customMessageUtils';
 
 type TabId = 'general' | 'context' | 'team-members' | 'properties' | 'activity-log';
 
@@ -122,17 +125,23 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
   if (rawContext) {
     const arr = Array.isArray(rawContext) ? rawContext : [rawContext];
     arr.forEach((ctx) => {
-      if (ctx && typeof ctx === 'object' && 'title' in ctx) {
-        const c = ctx as ProjectContextPayloadItem & { attachmentLabel?: string };
-        if (c.title?.trim() || c.description?.trim() || (c.attachments?.length ?? 0) > 0) {
-          items.push({
-            title: c.title ?? '',
-            description: c.description ?? '',
-            attachments: Array.isArray(c.attachments) ? c.attachments : [],
-            attachmentLabel: c.attachmentLabel,
-            em_document_id: c.em_document_id ?? '',
-            status: c.status ?? true,
-          });
+      if (ctx && typeof ctx === 'object') {
+        // API response may use title/description/attachments (old) or name/desc/files (new)
+        const c = ctx as {
+          title?: string; name?: string;
+          description?: string; desc?: string;
+          attachments?: string[]; files?: string[];
+          attachmentLabel?: string;
+        };
+        const name = (c.name ?? c.title ?? '').trim();
+        const desc = (c.desc ?? c.description ?? '').trim();
+        const files = Array.isArray(c.files)
+          ? c.files
+          : Array.isArray(c.attachments)
+            ? c.attachments
+            : [];
+        if (name || desc || files.length > 0) {
+          items.push({ name, desc, files });
         }
       }
     });
@@ -144,40 +153,57 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
     project.attachments.forEach((att) => {
       if (typeof att === 'string') {
         items.push({
-          title: att,
-          description: '',
-          attachments: [att],
-          em_document_id: '',
-          status: true,
+          name: att,
+          desc: '',
+          files: [att],
         });
       } else if (att && typeof att === 'object') {
         const obj = att as Record<string, unknown>;
-        // Rich context item: has title and/or description
-        const hasContextFields = 'title' in obj && (obj.title != null || obj.description != null);
-        const name = (obj.filename ?? obj.name ?? obj.file_name ?? 'Document') as string;
+        // Rich context item: has title/name and/or description/desc
+        const hasContextFields =
+          ('title' in obj || 'name' in obj) &&
+          (obj.title != null || obj.name != null || obj.description != null || obj.desc != null);
+        const fileName = (obj.filename ?? obj.name ?? obj.file_name ?? 'Document') as string;
         const size = obj.size != null ? `${Math.round(Number(obj.size) / 1024)}KB` : '';
-        const attachmentLabel = size && name ? `${name} (${size})` : name || undefined;
-        const dot = name ? name.lastIndexOf('.') : -1;
-        const title =
-          hasContextFields && obj.title
-            ? String(obj.title)
+        const attachmentLabel = size && fileName ? `${fileName} (${size})` : fileName || undefined;
+        const dot = fileName ? fileName.lastIndexOf('.') : -1;
+        const resolvedName =
+          hasContextFields && (obj.title || obj.name)
+            ? String(obj.title ?? obj.name)
             : dot > 0
-              ? name.slice(0, dot)
-              : name || 'Document';
-        const description = hasContextFields && obj.description ? String(obj.description) : '';
+              ? fileName.slice(0, dot)
+              : fileName || 'Document';
+        const resolvedDesc =
+          hasContextFields && (obj.description || obj.desc)
+            ? String(obj.description ?? obj.desc)
+            : '';
         items.push({
-          title: title || 'Document',
-          description,
-          attachments: name ? [name] : [],
-          attachmentLabel: attachmentLabel || undefined,
-          em_document_id: '',
-          status: true,
+          name: resolvedName || 'Document',
+          desc: resolvedDesc,
+          files: fileName ? [attachmentLabel ?? fileName] : [],
         });
       }
     });
   }
 
   return items;
+}
+
+function normalizeNameForComparison(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function buildUniqueProjectName(baseName: string, takenNames: string[]): string {
+  const base = baseName.trim();
+  const taken = new Set(takenNames.map(normalizeNameForComparison));
+  if (!taken.has(normalizeNameForComparison(base))) return base;
+  let idx = 1;
+  let candidate = `${base}_${idx}`;
+  while (taken.has(normalizeNameForComparison(candidate))) {
+    idx += 1;
+    candidate = `${base}_${idx}`;
+  }
+  return candidate;
 }
 
 /** Minimum canvas overlay duration on project update (edit mode) so the spinner is visible. */
@@ -302,6 +328,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const resetActivityLogState = useCanvasSessionStore((s) => s.resetActivityLogState);
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   // --- Edit mode state ---
@@ -312,6 +339,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
   const projectFetchedRef = useRef<string | null>(null);
   const prefillingProjectIdRef = useRef<string | null>(null);
+  const editBaselineRef = useRef<string | null>(null);
 
   // --- Form state (declare before any effect that calls these setters — avoids broken updates / silent save) ---
   const [projectName, setProjectName] = useState('');
@@ -332,6 +360,20 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+
+  // --- Duplicate name modal state ---
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [duplicateEnteredName, setDuplicateEnteredName] = useState('');
+  const [duplicateSuggestedName, setDuplicateSuggestedName] = useState('');
+  const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(null);
+  const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>([]);
+
+  // Fetch archived project names once so duplicate checks include archived projects
+  useEffect(() => {
+    fetchGetArchiveProjects()
+      .then((items) => setArchivedProjectNames(items.map((p) => p.project_name)))
+      .catch(() => { /* best-effort */ });
+  }, []);
 
   // Clear fetch guard when not bound to an existing project (create flow)
   useEffect(() => {
@@ -399,11 +441,16 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         if (isCancelled) return;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
-        setProjectName(project.project_name ?? '');
-        setProjectType(project.project_type ?? '');
-        setDescription(project.description ?? '');
-        setStartDate(isoDateToDdMmYyyy(project.project_start_date));
-        setEndDate(isoDateToDdMmYyyy(project.project_end_date));
+        const nextProjectName = project.project_name ?? '';
+        const nextProjectType = project.project_type ?? '';
+        const nextDescription = project.description ?? '';
+        const nextStartDate = isoDateToDdMmYyyy(project.project_start_date);
+        const nextEndDate = isoDateToDdMmYyyy(project.project_end_date);
+        setProjectName(nextProjectName);
+        setProjectType(nextProjectType);
+        setDescription(nextDescription);
+        setStartDate(nextStartDate);
+        setEndDate(nextEndDate);
         setContextData({
           client: firstStringValue(project.client),
           industry: firstStringValue(project.industry),
@@ -441,10 +488,33 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 });
             })()
           : [];
-        setTeamMembers(fromApi.length > 0 ? fromApi : user ? [teamMemberFromAuthUser(user)] : []);
+        const resolvedTeamMembers = fromApi.length > 0 ? fromApi : user ? [teamMemberFromAuthUser(user)] : [];
+        setTeamMembers(resolvedTeamMembers);
         setPropertiesData({
           models: firstStringValue(project.models),
           agentSelectionPolicy: firstStringValue(project.agent_selection_policy),
+        });
+        editBaselineRef.current = JSON.stringify({
+          projectName: (nextProjectName ?? '').trim(),
+          projectType: (nextProjectType ?? '').trim(),
+          description: (nextDescription ?? '').trim(),
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          client: (firstStringValue(project.client) ?? '').trim(),
+          industry: (firstStringValue(project.industry) ?? '').trim(),
+          models: (firstStringValue(project.models) ?? '').trim(),
+          agentSelectionPolicy: (firstStringValue(project.agent_selection_policy) ?? '').trim(),
+          teamMembers: (Array.isArray(resolvedTeamMembers) ? resolvedTeamMembers : [])
+            .map((member) =>
+              [
+                (member.id ?? '').trim().toLowerCase(),
+                (member.first_name ?? '').trim(),
+                (member.last_name ?? '').trim(),
+                (member.role ?? '').trim(),
+                (member.email ?? '').trim().toLowerCase(),
+              ].join('|')
+            )
+            .sort(),
         });
         setGeneralErrors({});
         setActiveTab('general');
@@ -478,6 +548,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     if (existingProjectId) return;
     projectFetchedRef.current = null;
     prefillingProjectIdRef.current = null;
+    editBaselineRef.current = null;
     setEditProjectId(null);
     setIsEditMode(false);
     setProjectName('');
@@ -506,17 +577,18 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   }, [user, existingProjectId, loadingProject]);
 
   const validate = (): boolean => {
-    // In edit mode, skip duplicate-name check for the current project's own name
-    const existingProjectNames = isEditMode
-      ? projects.filter((p) => p.project_id !== editProjectId).map((p) => p.project_name)
-      : projects.map((p) => p.project_name);
+    // Duplicate detection is handled in handleSaveClick (modal + auto-suffix),
+    // so validation here checks only field format/rules.
+    const existingProjectNames: string[] = [];
     const errors = validateProjectGeneral(
       { projectName, description, startDate, endDate },
       existingProjectNames
     );
     setGeneralErrors(errors);
     if (Object.keys(errors).length > 0) {
-      const msg = [errors.projectName, errors.startDate, errors.endDate].filter(Boolean).join(' ');
+      const msg = [errors.projectName, errors.description, errors.startDate, errors.endDate]
+        .filter(Boolean)
+        .join(' ');
       setSaveError(msg || 'Please fix the fields on the General tab.');
       setActiveTab('general');
       return false;
@@ -556,6 +628,62 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
 
+    if (isEditMode && editBaselineRef.current) {
+      const current = JSON.stringify({
+        projectName: (formData.projectName ?? '').trim(),
+        projectType: (formData.projectType ?? '').trim(),
+        description: (formData.description ?? '').trim(),
+        startDate: formData.startDate || '',
+        endDate: formData.endDate || '',
+        client: (formData.client ?? '').trim(),
+        industry: (formData.industry ?? '').trim(),
+        models: (formData.models ?? '').trim(),
+        agentSelectionPolicy: (formData.agentSelectionPolicy ?? '').trim(),
+        teamMembers: (Array.isArray(formData.teamMembers) ? formData.teamMembers : [])
+          .map((member) =>
+            [
+              (member.id ?? '').trim().toLowerCase(),
+              (member.first_name ?? '').trim(),
+              (member.last_name ?? '').trim(),
+              (member.role ?? '').trim(),
+              (member.email ?? '').trim().toLowerCase(),
+            ].join('|')
+          )
+          .sort(),
+      });
+
+      if (current === editBaselineRef.current) {
+        return;
+      }
+    }
+
+    // --- Duplicate name check (create + edit, includes archived projects) ---
+    let finalProjectName = formData.projectName;
+    {
+      const activeTakenNames = projects
+        .filter((p) => !(isEditMode && p.project_id === editProjectId))
+        .map((p) => p.project_name);
+      const allTakenNames = [...activeTakenNames, ...archivedProjectNames];
+      const isDuplicate = allTakenNames.some(
+        (n) => normalizeNameForComparison(n) === normalizeNameForComparison(finalProjectName)
+      );
+      if (isDuplicate) {
+        const suggested = buildUniqueProjectName(finalProjectName, allTakenNames);
+        setDuplicateEnteredName(finalProjectName);
+        setDuplicateSuggestedName(suggested);
+        setShowDuplicateModal(true);
+        const shouldProceed = await new Promise<boolean>((resolve) => {
+          duplicateNameResolveRef.current = resolve;
+        });
+        duplicateNameResolveRef.current = null;
+        if (!shouldProceed) {
+          setActiveTab('general');
+          return;
+        }
+        finalProjectName = suggested;
+      }
+    }
+
     let endCanvasSaveLoading = false;
     let enforceMinLoadingForEdit = false;
     let saveStartedAt = 0;
@@ -581,7 +709,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           : [];
 
         await updateProject(editProjectId, {
-          project_name: formData.projectName,
+          project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
           industry: industryArray.length > 0 ? industryArray : null,
@@ -592,7 +720,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             role: m.role,
             email: m.email
           })),
-          context: formData.context,
           models: modelsArray.length > 0 ? modelsArray : null,
           agent_selection_policy: formData.agentSelectionPolicy || null,
           description: formData.description || null,
@@ -603,7 +730,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         const previousProjectName =
           projects.find((project) => project.project_id === editProjectId)?.project_name?.trim() ??
           '';
-        const nextProjectName = formData.projectName.trim();
+        const nextProjectName = finalProjectName.trim();
         if (nextProjectName && nextProjectName !== previousProjectName) {
           markProjectUpdated({
             projectId: editProjectId,
@@ -639,7 +766,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           : [];
 
         const res = await createProjectCreate({
-          project_name: formData.projectName,
+          project_name: finalProjectName,
           project_type: formData.projectType ?? '',
           chat_session_id: resolvedChatSessionId,
           client: formData.client,
@@ -651,7 +778,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             role: m.role,
             email:m.email
           })),
-          context: formData.context,
           models: modelsArray.length > 0 ? modelsArray.join(',') : formData.models,
           agent_selection_policy: formData.agentSelectionPolicy,
           description: formData.description,
@@ -661,13 +787,13 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           files: contextData.attachments ?? [],
         });
 
-        addProject(formData.projectName, res.project_id);
+        addProject(finalProjectName, res.project_id);
 
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
         const attachments = contextData.attachments ?? [];
         const contextsWithAttachments = formData.context.filter(
-          (ctx) => ctx.attachments && ctx.attachments.length > 0
+          (ctx) => ctx.files && ctx.files.length > 0
         );
 
         const buildBatchContextsPayload = (): {
@@ -679,7 +805,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
           for (const ctx of contextsWithAttachments) {
             const indices: number[] = [];
-            for (const att of ctx.attachments) {
+            for (const att of ctx.files) {
               const fileName = typeof att === 'string' ? att.trim() : String(att).trim();
               const file = attachments.find(
                 (f) =>
@@ -694,8 +820,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             }
             if (indices.length > 0) {
               contextsPayload.push({
-                name: ctx.title || 'Context',
-                desc: ctx.description ?? '',
+                name: ctx.name || 'Context',
+                desc: ctx.desc ?? '',
                 files: indices.join(','),
               });
             }
@@ -705,7 +831,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           if (contextsPayload.length === 0 && attachments.length > 0) {
             const indices = attachments.map((_, i) => i);
             contextsPayload.push({
-              name: formData.projectName || 'Project context',
+              name: finalProjectName || 'Project context',
               desc: formData.description || '',
               files: indices.join(','),
             });
@@ -754,22 +880,27 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         onProjectSaveLoadingChange?.(false);
       }
     }
-
+    resetActivityLogState();
     console.info(JSON.stringify(formData, null, 2));
   };
 
   const handleCloseClick = () => {
     onClose?.();
-    // Notify app to send this message to chat (render in UI + stream API)
-    window.dispatchEvent(
-      new CustomEvent('project-saved-send-to-chat', {
-        detail: {
-          message: 'No changes have been made to the project',
-          chatSessionId,
-        },
-      })
-    );
+    // Store a history-only message; do not trigger stream.
+    emitCustomChatMessage('No changes have been made to the project', {
+      addToChat: true,
+    });
+    resetActivityLogState();
   };
+
+  const focusProjectNameInput = useCallback(() => {
+    // Input is rendered in the General tab and identified by id in ProjectGeneral.
+    requestAnimationFrame(() => {
+      const input = document.getElementById('project-name') as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }, []);
 
   // Custom scroll indicator (same as StepsList)
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -859,6 +990,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       document.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [handlePointerMove, handlePointerUp]);
+
+  const duplicateContinueActionLabel = isEditMode ? 'save the project as' : 'create the project as';
 
   return (
     <div
@@ -1031,7 +1164,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
             {activeTab === 'activity-log' && (
-              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} showTitle={true} />
+              <ProjectActivityLog
+                projectId={existingProjectId}
+                projectName={projectName}
+                isEmpty={!isEditMode}
+                showTitle={true}
+              />
             )}
           </div>
           <div
@@ -1044,6 +1182,23 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           />
         </div>
       </div>
+
+      <DuplicateProjectNameDialog
+        isOpen={showDuplicateModal}
+        enteredName={duplicateEnteredName}
+        suggestedName={duplicateSuggestedName}
+        continueLabelPrefix={duplicateContinueActionLabel}
+        onEditName={() => {
+          duplicateNameResolveRef.current?.(false);
+          setShowDuplicateModal(false);
+          setActiveTab('general');
+          focusProjectNameInput();
+        }}
+        onContinue={() => {
+          duplicateNameResolveRef.current?.(true);
+          setShowDuplicateModal(false);
+        }}
+      />
 
       {/* Loading Overlay */}
       {isSaving && (

@@ -86,7 +86,7 @@ function formatVersionDate(dateStr: string): string {
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Agent", label: "Agent", value: "Agent" },
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
-  { id: "Ask", label: "Ask", value: "Ask", disabled: true },
+  { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
 function getFileTypeLabel(ext: string): string {
@@ -333,7 +333,11 @@ interface ChatPanelProps {
   isLoading?: boolean;
   isStreaming?: boolean;
   activeStreams?: number;
-  onSendMessage?: (content: string, model?: string) => Promise<void>;
+  onSendMessage?: (
+    content: string,
+    model?: string,
+    options?: { askMode?: boolean | null },
+  ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
@@ -346,6 +350,7 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
+    options?: { askMode?: boolean | null },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
@@ -355,6 +360,8 @@ interface ChatPanelProps {
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
+  /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
+  initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
   initialModel?: string;
   /** Canvas read-only mode: block all chat interactions. */
@@ -391,6 +398,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
+  initialAgent,
   initialModel,
   isReadOnly = false,
 }) => {
@@ -461,7 +469,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Agent");
+  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(
     initialModel || "auto",
   );
@@ -476,6 +484,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+  const setTabSelectedAgent = useTabUiStore((s) => s.setSelectedAgent);
+  const getTabSelectedAgent = useTabUiStore((s) => s.getSelectedAgent);
   const getMetadataFormValues = useTabContentStore(
     (s) => s.getMetadataFormValues,
   );
@@ -491,6 +501,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
   }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+
+  useEffect(() => {
+    const nextAgent = initialAgent?.trim() || "Ask";
+    if (!chatSessionId) {
+      setSelectedAgent(nextAgent);
+      return;
+    }
+    const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
+    setSelectedAgent(persistedAgent || nextAgent);
+  }, [chatSessionId, initialAgent, getTabSelectedAgent]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      return;
+    }
+    setTabSelectedAgent(chatSessionId, selectedAgent);
+  }, [chatSessionId, selectedAgent, setTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -890,6 +917,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+  const streamOptions = { askMode: selectedAgent === "Ask" } as const;
 
   const handleSend = async () => {
     if (isReadOnly) return;
@@ -926,7 +954,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           })();
         };
-        startTextStreamOnly(content, runUploadAfterStream);
+        startTextStreamOnly(content, runUploadAfterStream, streamOptions);
       }
       return;
     }
@@ -990,7 +1018,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel);
+      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
       setInputText("");
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
@@ -1311,7 +1339,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               if (isReadOnly) return;
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText, selectedModel);
+                  await onSendMessage(responseText, selectedModel, streamOptions);
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1474,7 +1502,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
               try {
-                await onSendMessage(responseText, selectedModel);
+                await onSendMessage(responseText, selectedModel, streamOptions);
               } catch (error) {
                 console.error("Failed to send form response:", error);
               }
@@ -1568,7 +1596,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       if (isReadOnly) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText, selectedModel);
+                          await onSendMessage(responseText, selectedModel, streamOptions);
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1614,7 +1642,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   if (isReadOnly) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText, selectedModel);
+                      await onSendMessage(responseText, selectedModel, streamOptions);
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1702,7 +1730,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           // Don't display in input box, just send it
           if (onSendMessage && responseText.trim()) {
             try {
-              await onSendMessage(responseText, selectedModel);
+              await onSendMessage(responseText, selectedModel, streamOptions);
             } catch (error) {
               console.error("Failed to send form response:", error);
             }
@@ -2054,7 +2082,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
                 size="sm"
                 dropdownDirection="auto"
-                className="w-auto"
+                className="!w-auto"
               />
               <BrainModelMenu
                 value={selectedModel}
@@ -2064,7 +2092,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
-                className="w-auto"
                 dropdownDirection="auto"
               />
             </div>

@@ -93,3 +93,14 @@ class JourneyVersionResponse(BaseModel):
     created_by: str | None = None
     created_at: datetime
     
+class JourneyTemplateRequest(BaseModel):
+    draft_id: UUID
+    template_title: str
+    template_prompt: str
+    role: list[str]
+    function: list[str]
+    industry: list[str]
+
+class JourneyTemplateDraftRequest(BaseModel):
+    template_id: UUID
+    chat_id: UUID

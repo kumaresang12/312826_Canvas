@@ -21,6 +21,8 @@ import type {
   UpdateProjectRequest,
 } from '../api/session-api';
 import {
+  fetchGetArchiveProjects,
+  fetchListProjects,
   useDeleteProject,
   useGetArchivedProjectDetail,
   useGetProject,
@@ -33,9 +35,11 @@ import {
   useEditProjectContext,
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
@@ -583,6 +587,26 @@ function normalizeEditDate(value: string | null | undefined): string {
   return value ? String(value).slice(0, 10) : '';
 }
 
+function normalizeProjectNameForComparison(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase();
+}
+
+function buildUniqueProjectName(baseName: string, takenNames: string[]): string {
+  const base = baseName.trim();
+  const normalizedTaken = new Set(takenNames.map((name) => normalizeProjectNameForComparison(name)));
+  if (!normalizedTaken.has(normalizeProjectNameForComparison(base))) {
+    return base;
+  }
+
+  let suffix = 1;
+  let candidate = `${base}_${suffix}`;
+  while (normalizedTaken.has(normalizeProjectNameForComparison(candidate))) {
+    suffix += 1;
+    candidate = `${base}_${suffix}`;
+  }
+  return candidate;
+}
+
 function normalizeTeamMembersForComparison(members: TeamMember[]): string[] {
   return members
     .map((member) => {
@@ -623,10 +647,12 @@ interface GeneralEditForm {
 
 interface ProjectDetailLocationState {
   shouldEditOnLoad?: boolean;
+  restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
 }
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const getProject = useGetProject();
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
@@ -639,6 +665,7 @@ export default function ProjectDetailPage() {
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
+  const { user } = useAuth();
   const { favoritedProjectIds, favoritedChatSessionIds, hydrateFavorites, toggleFavorite } =
     useFavoriteActions();
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
@@ -698,12 +725,29 @@ export default function ProjectDetailPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [activeProjectNameEntries, setActiveProjectNameEntries] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>([]);
+  const [showDuplicateNameModal, setShowDuplicateNameModal] = useState(false);
+  const [duplicateEnteredName, setDuplicateEnteredName] = useState('');
+  const [duplicateSuggestedName, setDuplicateSuggestedName] = useState('');
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
+  const projectNameInputRef = useRef<HTMLInputElement>(null);
+  const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(null);
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
-
+  const locationState = (location as unknown as { state?: ProjectDetailLocationState | null })
+    .state;
+  const isCurrentUserProjectOwner = useMemo(() => {
+    const currentUserId = (user?.id ?? '').trim();
+    if (!currentUserId) return false;
+    return teamMembers.some(
+      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
+    );
+  }, [teamMembers, user?.id]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const closeAddContextModal = useCallback(() => {
@@ -716,9 +760,31 @@ export default function ProjectDetailPage() {
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
-    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
     const pid = api?.project_id ?? "";
-    const incoming = api?.team_members ?? [];
+    const incoming: {
+      user_id: string;
+      role?: string;
+      name?: string;
+      email?: string;
+    }[] = (api?.team_members ?? []).reduce((acc, member) => {
+          const user_id = (member.user_id ?? member.id ?? '').trim();
+          if (!user_id) return acc;
+          const first = (member.first_name ?? '').trim();
+          const last = (member.last_name ?? '').trim();
+          const name = [first, last].filter(Boolean).join(' ') || undefined;
+          acc.push({
+            user_id,
+            role: member.role ?? undefined,
+            name,
+            email: member.email ?? undefined,
+          });
+          return acc;
+        }, [] as {
+          user_id: string;
+          role?: string;
+          name?: string;
+          email?: string;
+        }[]);
     try {
       const existing = useCanvasSessionStore.getState().projectTeamMembers?.[pid] ?? null;
       const same = existing && JSON.stringify(existing) === JSON.stringify(incoming);
@@ -776,6 +842,27 @@ export default function ProjectDetailPage() {
   }, []);
 
   useEffect(() => {
+    if (!user) return;
+    let isCancelled = false;
+
+    Promise.all([fetchListProjects(), fetchGetArchiveProjects()])
+      .then(([activeProjects, archivedProjects]) => {
+        if (isCancelled) return;
+        setActiveProjectNameEntries(
+          activeProjects.all.map((item) => ({ id: item.project_id, name: item.project_name }))
+        );
+        setArchivedProjectNames(archivedProjects.map((item) => item.project_name));
+      })
+      .catch((err) => {
+        console.warn('[ProjectDetailPage] Failed to fetch project names for duplicate check', err);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
     if (!isMenuOpen) return;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeMenu();
@@ -801,11 +888,7 @@ export default function ProjectDetailPage() {
   }, [isReadOnlyArchive]);
 
   useEffect(() => {
-    const state = location.state as
-      | {
-          restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
-        }
-      | null;
+    const state = locationState;
 
     if (!state?.restoreToast) return;
     setFavoriteToast(state.restoreToast);
@@ -814,7 +897,7 @@ export default function ProjectDetailPage() {
       replace: true,
       state: {},
     });
-  }, [location.pathname, location.state, navigate]);
+  }, [location.pathname, locationState, navigate]);
 
 
   useEffect(() => {
@@ -851,7 +934,7 @@ export default function ProjectDetailPage() {
   ]);
 
   useEffect(() => {
-    if (!loading && project && (location.state as ProjectDetailLocationState)?.shouldEditOnLoad) {
+    if (!loading && project && locationState?.shouldEditOnLoad) {
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? '',
@@ -879,7 +962,7 @@ export default function ProjectDetailPage() {
         /* ignore */
       }
     }
-  }, [loading, project, teamMembers, location.state]);
+  }, [loading, project, teamMembers, locationState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -916,14 +999,7 @@ export default function ProjectDetailPage() {
 
   if (!isRestoredCurrentArchivedProject) return;
 
-  navigate(`${ROUTE_PATHS.HOME}/projects`, {
-    state: {
-      archiveToast: {
-        title: `${project?.title ?? 'Project'} restored successfully.`,
-        variant: 'success',
-      },
-    },
-  });
+  navigate(`${ROUTE_PATHS.HOME}/projects`);
 }, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
@@ -1197,6 +1273,40 @@ export default function ProjectDetailPage() {
       payload.project_name = nextProjectName;
     }
 
+    if (payload.project_name !== undefined) {
+      const activeTakenNames = activeProjectNameEntries
+        .filter((entry) => entry.id !== projectId)
+        .map((entry) => entry.name);
+      const allTakenNames = [...activeTakenNames, ...archivedProjectNames];
+      const hasDuplicateName = allTakenNames.some(
+        (name) =>
+          normalizeProjectNameForComparison(name) ===
+          normalizeProjectNameForComparison(payload.project_name)
+      );
+
+      if (hasDuplicateName) {
+        const suggestedName = buildUniqueProjectName(payload.project_name, allTakenNames);
+        setDuplicateEnteredName(payload.project_name);
+        setDuplicateSuggestedName(suggestedName);
+        setShowDuplicateNameModal(true);
+
+        const shouldProceed = await new Promise<boolean>((resolve) => {
+          duplicateNameResolveRef.current = resolve;
+        });
+        duplicateNameResolveRef.current = null;
+
+        if (!shouldProceed) {
+          requestAnimationFrame(() => {
+            projectNameInputRef.current?.focus();
+            projectNameInputRef.current?.select();
+          });
+          return;
+        }
+
+        payload.project_name = suggestedName;
+      }
+    }
+
     const nextProjectType = normalizeEditText(editForm.projectType);
     const previousProjectType = normalizeEditText(baseline.projectType);
     if (nextProjectType !== previousProjectType) {
@@ -1288,6 +1398,8 @@ export default function ProjectDetailPage() {
       setIsSaving(false);
     }
   }, [
+    activeProjectNameEntries,
+    archivedProjectNames,
     projectId,
     project,
     editForm,
@@ -1363,7 +1475,7 @@ export default function ProjectDetailPage() {
   );
 
   const handleRestoreProject = useCallback(async () => {
-    if (!projectId || isRestoringProject) return;
+    if (!projectId || isRestoringProject || !isCurrentUserProjectOwner) return;
 
     const displayProjectName = project?.title?.trim() || 'Untitled';
     try {
@@ -1568,10 +1680,13 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    disabled={isGeneralEditing}
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleEditClick();
+                      if (!isGeneralEditing) {
+                        handleEditClick();
+                      }
                     }}
                   >
                     Edit
@@ -1711,6 +1826,8 @@ export default function ProjectDetailPage() {
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
+                                    ref={projectNameInputRef}
+                                    id="project-detail-project-name"
                                     type="text"
                                     value={editForm.title}
                                     onChange={(e) =>
@@ -2167,8 +2284,13 @@ export default function ProjectDetailPage() {
                           </div>
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
-                        {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId} showTitle={false}/>
+                        {section === 'activity-log' && (                          
+                          <ProjectActivityLog
+                            projectId={projectId}
+                            projectName={project?.title}
+                            showTitle={false}
+                            isReadOnly={isReadOnlyArchive}
+                          />
                         )}
                       </div>
                     )}
@@ -2244,6 +2366,25 @@ export default function ProjectDetailPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <DuplicateProjectNameDialog
+        isOpen={showDuplicateNameModal}
+        enteredName={duplicateEnteredName}
+        suggestedName={duplicateSuggestedName}
+        continueLabelPrefix="save the project as"
+        onEditName={() => {
+          duplicateNameResolveRef.current?.(false);
+          setShowDuplicateNameModal(false);
+          requestAnimationFrame(() => {
+            projectNameInputRef.current?.focus();
+            projectNameInputRef.current?.select();
+          });
+        }}
+        onContinue={() => {
+          duplicateNameResolveRef.current?.(true);
+          setShowDuplicateNameModal(false);
+        }}
+      />
 
       <ProjectDeleteConfirmationDialog
         isOpen={isProjectDeleteDialogOpen}
@@ -2370,6 +2511,7 @@ function ChatSessionsList({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {!readOnly && (<>
               <button
                 type="button"
                 className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
@@ -2392,6 +2534,7 @@ function ChatSessionsList({
               >
                 <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
               </button>
+              </>)}
               <button
                 type="button"
                 onClick={() => handleOpenChat(session.chat_id)}

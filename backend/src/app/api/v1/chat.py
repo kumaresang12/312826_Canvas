@@ -22,9 +22,11 @@ from app.models.chat import (
 from app.services.chat_service import (
     delete_chat_session,
     get_chat_session_by_id,
+    get_archived_chat_session_by_id,
     get_conversation_history,
     reorder_user_document_then_chat_message,
     list_chat_sessions_for_user,
+    list_archived_chat_sessions_for_user,
     log_conversation_message,
     rename_chat_session_title,
     stream_and_log_chat_completion,
@@ -156,7 +158,10 @@ async def create_chat_session_handler(
             event_data={
                 "session_context": "project_linked_on_create"
                 if row.get("project_id")
-                else "created"
+                else "created",
+                "message": "Chat session created and linked to project."
+                if row.get("project_id")
+                else "Chat session created.",
             },
         )
 
@@ -278,6 +283,9 @@ async def update_chat_session_handler(
             event_data={
                 "session_context": "project_linked" if payload.project_id else "updated",
                 "changed_fields": changed_fields,
+                "message": "Chat session linked to project."
+                if payload.project_id
+                else "Chat session updated.",
             },
         )
 
@@ -357,6 +365,191 @@ async def list_chat_sessions_handler(
             detail=f"Chat sessions list failed: {exc!s}",
         ) from exc
 
+
+@router.get(
+    "/archived",
+    status_code=status.HTTP_200_OK,
+)
+async def list_archived_chat_sessions_handler(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return all archived (soft-deleted) chat sessions for the authenticated user."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        rows = list_archived_chat_sessions_for_user(tenant_id=tenant_id, user_id=user_id)
+
+        return [
+            ChatSessionResponse(
+                chat_id=row["chat_id"],
+                project_id=row["project_id"],
+                tenant_id=row["tenant_id"],
+                user_id=row["user_id"],
+                title=row.get("title"),
+                status=row["status"],
+                memory_id=row["memory_id"],
+                journey_ids=row.get("journey_ids", []),
+                journey_status=row.get("journey_status"),
+                journey_step_statuses=row.get("journey_step_statuses", []),
+                created_at=row["created_at"],
+                last_activity_at=row["last_activity_at"],
+            )
+            for row in rows
+        ]
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Failed to list archived chat sessions: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Archived chat sessions list failed: {exc!s}",
+        ) from exc
+
+
+@router.get(
+    "/archived/{chat_id}",
+    response_model=ChatSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_archived_chat_session_by_id_handler(
+    chat_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Retrieve a single archived chat session by ID for the authenticated user."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        row = get_archived_chat_session_by_id(str(chat_id), tenant_id, user_id)
+
+        if not row:
+            logger.warning(
+                "Archived chat session %s not found for tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Archived chat session not found",
+            )
+
+        return ChatSessionResponse(
+            chat_id=row["chat_id"],
+            project_id=row["project_id"],
+            tenant_id=row["tenant_id"],
+            user_id=row["user_id"],
+            title=row.get("title"),
+            status=row["status"],
+            memory_id=row["memory_id"],
+            journey_ids=row.get("journey_ids", []),
+            journey_status=row.get("journey_status"),
+            journey_step_statuses=row.get("journey_step_statuses", []),
+            created_at=row["created_at"],
+            last_activity_at=row["last_activity_at"],
+        )
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to retrieve archived chat session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Archived chat session retrieval failed: {exc!s}",
+        ) from exc
+
+
+@router.get(
+    "/archived/{chat_id}/history",
+    response_model=ConversationHistoryResponse,
+    response_model_by_alias=True,
+    status_code=status.HTTP_200_OK,
+)
+async def get_archived_chat_history_handler(
+    chat_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Retrieve conversation history for an archived chat session.
+
+    Verifies the session is archived and belongs to the authenticated user,
+    then returns all non-deleted messages ordered by creation time.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        archived_session = get_archived_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not archived_session:
+            logger.warning(
+                "Archived chat session %s not found for history: tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Archived chat session not found",
+            )
+
+        messages_data = get_conversation_history(
+            str(chat_id),
+            str(tenant_id),
+            user_id=user_id,
+        )
+
+        messages_data = reorder_user_document_then_chat_message(messages_data)
+
+        messages = [
+            ConversationMessage(
+                message_id=msg["message_id"],
+                chat_id=msg["chat_id"],
+                project_id=msg["project_id"],
+                tenant_id=msg["tenant_id"],
+                user_id=msg["user_id"],
+                role=msg["role"],
+                content=msg["content"],
+                type=msg["type"],
+                source=msg["source"],
+                system_event=msg["system_event"],
+                model_used=msg["model_used"],
+                token_count=msg["token_count"],
+                minio_bucket_name=msg["minio_bucket_name"],
+                document_path=msg["document_path"],
+                mcp_ui=msg.get("mcp_ui"),
+                time_taken_ms=msg.get("time_taken_ms"),
+                created_at=msg["created_at"],
+                chain_of_thought=msg.get("chain_of_thought", []),
+                ask_mode=msg.get("mode") == "ask",
+            )
+            for msg in messages_data
+        ]
+
+        return ConversationHistoryResponse(messages=messages)
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to retrieve archived conversation history: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Archived conversation history retrieval failed: {exc!s}",
+        ) from exc
 
 
 @router.get(
@@ -494,7 +687,8 @@ async def stream_chat_handler(
         
         # Extract project_id from chat session (can be None)
         project_id = chat_session.get("project_id")
-        
+        ask_mode = bool(payload.ask_mode)
+
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -521,6 +715,7 @@ async def stream_chat_handler(
             raw_message=payload.message,
             role="User",
             message_type="chat_message",
+            ask_mode=ask_mode,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -529,6 +724,7 @@ async def stream_chat_handler(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
+                ask_mode=ask_mode,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
@@ -628,6 +824,7 @@ async def get_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                ask_mode=msg.get("mode") == "ask",
             )
             for msg in messages_data
         ]
