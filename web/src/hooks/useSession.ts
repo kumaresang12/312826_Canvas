@@ -181,6 +181,8 @@ interface UseSessionReturn {
   addUserMessageOnly: (content: string) => void;
   /** Add an assistant message to chat without calling stream (e.g. system/agent notifications) */
   addAssistantMessageOnly: (content: string) => void;
+  /** Update the session's journeyId (e.g. when journey event is received from stream) */
+  setSessionJourneyId: (journeyId: string) => void;
 }
 
 /**
@@ -2293,6 +2295,19 @@ export const useSession = (
     });
   }, []);
 
+  /**
+   * Update the session's journeyId (e.g. when journey event is received from stream)
+   */
+  const setSessionJourneyId = useCallback((journeyId: string) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, journeyId };
+      storeSessionData(updated.sessionId, updated);
+      console.log('[useSession] Updated session journeyId:', journeyId);
+      return updated;
+    });
+  }, []);
+
   // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
   const previousSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -2646,5 +2661,6 @@ export const useSession = (
     appendPPTArtifactMessage,
     addUserMessageOnly,
     addAssistantMessageOnly,
+    setSessionJourneyId,
   };
 };

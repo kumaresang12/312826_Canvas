@@ -2883,7 +2883,7 @@ const journeyDraftRequestInFlight = new Map<
 export function useGetJourneyDraft() {
   const { user } = useAuth();
 
-  return async (journeyId: string): Promise<StrategyFlowDocument> => {
+  return useCallback(async (journeyId: string): Promise<StrategyFlowDocument> => {
     const existingRequest = journeyDraftRequestInFlight.get(journeyId);
     if (existingRequest) {
       return existingRequest;
@@ -2935,7 +2935,7 @@ export function useGetJourneyDraft() {
     } finally {
       journeyDraftRequestInFlight.delete(journeyId);
     }
-  };
+  }, [user]);
 }
 
 /**

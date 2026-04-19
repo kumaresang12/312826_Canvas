@@ -278,6 +278,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const resetActivityLogState = useCanvasSessionStore(
     (s) => s.resetActivityLogState,
   );
+  const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -293,14 +294,35 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
+  
+  // Check if location state targets the active chat session
+  const locationStateTargetsActiveChat = 
+    !requestedSidebarChatId || 
+    requestedSidebarChatId === activeChatSessionId;
 
-  // Load hierarchical journey data (V3) - always enabled, replaces React Flow canvas
+  const resolvedJourneyId = sessionJourneyId ?? persistedJourneyId ?? undefined;
+
+  // Load hierarchical journey data (V3) from /drafts API only
+  // Don't show anything until API response is received
   const { 
     document: hierarchicalDocument, 
     isLoading: isHierarchicalLoading 
   } = useHierarchicalJourneyFlow({ 
-    useSampleData: true 
+    journeyId: resolvedJourneyId,
+    useSampleData: false  // Never use sample data - wait for API response only
   });
+
+  // Debug logging
+  useEffect(() => {
+    console.log('[Canvas] Journey state:', {
+      sessionJourneyId,
+      persistedJourneyId,
+      resolvedJourneyId,
+      hierarchicalDocument: hierarchicalDocument ? 'present' : 'null',
+      isHierarchicalLoading,
+      phasesCount: hierarchicalDocument?.phases?.length ?? 0
+    });
+  }, [sessionJourneyId, persistedJourneyId, resolvedJourneyId, hierarchicalDocument, isHierarchicalLoading]);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -1701,10 +1723,6 @@ const Canvas: React.FC<CanvasProps> = ({
                               journeyId: sessionJourneyId ?? undefined,
                               step: panelStep,
                             });
-                          }}
-                          onFileExplorerClick={() => {
-                            console.log('[Canvas] File Explorer clicked');
-                            openProjectConfigurationForActiveChat('view');
                           }}
                           onFileExplorerClick={() => {
                             console.log('[Canvas] File Explorer clicked');

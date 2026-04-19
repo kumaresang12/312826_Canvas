@@ -13,7 +13,9 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import type { StrategyFlowDocumentV3, JourneyFlowV3 } from '../utils/journeyFlowTypesV3';
+import type { StrategyFlowDocument as FlatStrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { migrateToV3, type StrategyFlowDocumentV3, type JourneyFlowV3 } from '../utils/journeyFlowTypesV3';
+import { useGetJourneyDraft } from '../api/session-api';
 
 // Sample V2.5 data: phases → subPhases → steps (no subSteps)
 const SAMPLE_V3_JOURNEY: JourneyFlowV3 = {
@@ -178,33 +180,79 @@ interface UseHierarchicalJourneyFlowResult {
 export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {
-  const { journeyId, useSampleData = true } = options;
+  const { journeyId, useSampleData = false } = options;
   const [document, setDocument] = useState<StrategyFlowDocumentV3 | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const getJourneyDraft = useGetJourneyDraft();
 
   const loadData = useCallback(async () => {
+    // Don't load anything if no journeyId and not using sample data
+    if (!journeyId && !useSampleData) {
+      console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - staying in loading state');
+      setIsLoading(true);
+      setDocument(null);
+      setError(null);
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
 
     try {
-      if (useSampleData || !journeyId) {
-        // Use sample data for demo
-        await new Promise(resolve => setTimeout(resolve, 500)); // Simulate loading
+      if (useSampleData) {
+        // Use sample data for demo/development (only when explicitly requested)
+        console.log('[useHierarchicalJourneyFlow] Loading sample data');
         setDocument(SAMPLE_V3_JOURNEY.flow_json);
-      } else {
-        // TODO: Fetch from API when journeyId is provided
-        // const response = await fetch(`/api/v1/journeys/${journeyId}`);
-        // const data = await response.json();
-        // setDocument(data.flow_json);
-        setDocument(SAMPLE_V3_JOURNEY.flow_json);
+        setIsLoading(false);
+      } else if (journeyId) {
+        // Fetch from /v1/journeys/{journeyId}/draft API
+        console.log('[useHierarchicalJourneyFlow] Fetching from API for journeyId:', journeyId);
+        const flowDocument = await getJourneyDraft(journeyId);
+        console.log('[useHierarchicalJourneyFlow] API response received:', {
+          hasDocument: !!flowDocument,
+          hasPhases: flowDocument && 'phases' in flowDocument && Array.isArray(flowDocument.phases),
+          phasesCount: flowDocument?.phases?.length ?? 0,
+          firstPhase: flowDocument?.phases?.[0]
+        });
+        
+        // Check if response has hierarchical structure (V3) or flat structure
+        const hasPhases = flowDocument && 
+          'phases' in flowDocument && 
+          Array.isArray(flowDocument.phases);
+        
+        if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
+          console.warn('[useHierarchicalJourneyFlow] No phases in response, using sample data');
+          setDocument(SAMPLE_V3_JOURNEY.flow_json);
+          setIsLoading(false);
+          return;
+        }
+        
+        const hasHierarchicalStructure = 'subPhases' in (flowDocument.phases[0] || {});
+        
+        console.log('[useHierarchicalJourneyFlow] Has hierarchical structure:', hasHierarchicalStructure);
+        console.log('[useHierarchicalJourneyFlow] Setting document with', flowDocument.phases.length, 'phases');
+        
+        const migrationSource: FlatStrategyFlowDocument = flowDocument as unknown as FlatStrategyFlowDocument;
+        const documentV3 = hasHierarchicalStructure
+          ? (flowDocument as unknown as StrategyFlowDocumentV3)
+          : migrateToV3({
+              phases: migrationSource.phases?.map((phase) => ({ ...phase })),
+              steps: migrationSource.steps?.map((step) => ({ ...step })),
+              edges: migrationSource.edges,
+              workflow: migrationSource.workflow,
+              execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
+            });
+
+        setDocument(documentV3);
+        setIsLoading(false);
       }
     } catch (err) {
+      console.error('[useHierarchicalJourneyFlow] Error loading data:', err);
       setError(err instanceof Error ? err : new Error('Failed to load journey'));
-    } finally {
       setIsLoading(false);
     }
-  }, [journeyId, useSampleData]);
+  }, [journeyId, useSampleData, getJourneyDraft]);
 
   useEffect(() => {
     loadData();
