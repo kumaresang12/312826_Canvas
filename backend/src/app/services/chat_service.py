@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Tenant, JourneyChatSession
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -615,6 +615,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
+    journey_source_type = None
+    journey_repo_config = None
     step_statuses: list[dict] = []
 
     latest_journey_id = unique_journey_ids[0] if unique_journey_ids else None
@@ -624,6 +626,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             journey = session.exec(select(Journey).where(Journey.journey_id == journey_uuid)).first()
             if journey:
                 journey_status = getattr(journey, "status", None)
+                journey_source_type = getattr(journey, "source_type", None)
+                journey_repo_config = getattr(journey, "repo_config", None)
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -647,6 +651,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
+        "journey_source_type": journey_source_type,
+        "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
     }
 
@@ -1773,7 +1779,7 @@ async def stream_and_log_chat_completion(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=300.0) as client:
+        async with httpx.AsyncClient(timeout=900.0) as client:
             async with client.stream(
                 "POST", url, json=payload, headers=headers
             ) as response:
@@ -2822,6 +2828,17 @@ def delete_chat_session(
                     ConversationHistory.is_deleted == False,  # noqa: E712
                 )
                 .values(is_deleted=True, deleted_at=now)
+            )
+
+            # Unlink any project that still points at this chat as its primary session.
+            session.exec(
+                update(Project)
+                .where(
+                    Project.chat_session_id == chat_uuid,
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at == None,  # noqa: E712
+                )
+                .values(chat_session_id=None, updated_at=now)
             )
 
             # Soft-delete the chat session itself
