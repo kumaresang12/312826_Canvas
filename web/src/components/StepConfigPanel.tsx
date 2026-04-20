@@ -52,6 +52,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     getInitialStepOverviewFormData
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
@@ -94,48 +95,76 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     [step?.id, updateDocument],
   );
 
-    const handleApproveStep = useCallback(() => {
-      // Handler for approving/accepting step configuration
-      // Can be extended with validation and status updates
-      const stepId = step?.id;
-      if (stepId) {
-        updateDocument((prev) => ({
-          ...prev,
-          steps: prev.steps.map((s) =>
-            s.id === stepId ? { ...s, status: 'ready' } : s,
-          ),
-        }));
-      }
-    }, [step?.id, updateDocument]);
+  const handleApproveStep = useCallback(() => {
+    const stepId = step?.id;
+    if (!stepId) return;
 
-    const handleSaveStep = useCallback(async () => {
-      // Save the current step configuration
-      const stepId = step?.id;
-      if (!stepId || !step) return;
+    updateDocument((prev) => ({
+      ...prev,
+      steps: prev.steps.map((s) =>
+        s.id === stepId ? { ...s, status: 'ready' } : s,
+      ),
+    }));
+  }, [step?.id, updateDocument]);
 
-      const nextDoc = storeDocument
-        ? {
-            ...storeDocument,
-            steps: storeDocument.steps.map((s) =>
-              s.id === stepId
-                ? {
-                    ...s,
-                    title: overviewFormData.stepName,
-                    description: overviewFormData.description,
-                    stepType: overviewFormData.stepType,
-                    execution_mode: overviewFormData.execution_mode,
-                    mapStepId: overviewFormData.mappedStepId || null,
-                    users: stepUsers ?? [],
-                  }
-                : s,
-            ),
-          }
-        : null;
+  const handleSaveStep = useCallback(async () => {
+    const stepId = step?.id;
+    if (!stepId || !step || !storeDocument) {
+      onClose?.();
+      return;
+    }
 
-      if (nextDoc) {
-        updateDocument(() => nextDoc);
-      }
-    }, [step, storeDocument, overviewFormData, stepUsers, updateDocument]);
+    const resolvedMapStepId = overviewFormData.mappedStepId ?? step.mapStepId ?? null;
+    const hasDescription = overviewFormData.description.trim().length > 0;
+    const hasMappedStep =
+      resolvedMapStepId != null && String(resolvedMapStepId).trim().length > 0;
+    const isManuallyAddedStep =
+      step.mapStepId === null || step.mapStepId === undefined;
+    const hasDefinitionDetails = hasDescription && (isManuallyAddedStep || hasMappedStep);
+    const nextDefinitionStatus =
+      typeof step.definitionStatus === 'string' || isManuallyAddedStep
+        ? hasDefinitionDetails
+          ? 'defined'
+          : 'draft'
+        : undefined;
+    const nextStatus = step.agent ? 'ready' : 'review';
+
+    const nextDoc = {
+      ...storeDocument,
+      steps: storeDocument.steps.map((s) =>
+        s.id === stepId
+          ? {
+              ...s,
+              title: overviewFormData.stepName,
+              description: overviewFormData.description,
+              stepType: overviewFormData.stepType,
+              execution_mode: overviewFormData.execution_mode,
+              mapStepId: isManuallyAddedStep ? null : resolvedMapStepId,
+              users: stepUsers ?? [],
+              status: nextStatus,
+              ...(nextDefinitionStatus !== undefined
+                ? { definitionStatus: nextDefinitionStatus }
+                : {}),
+            }
+          : s,
+      ),
+    };
+
+    setIsSaving(true);
+    try {
+      updateDocument(() => nextDoc);
+      onClose?.();
+    } finally {
+      setIsSaving(false);
+    }
+  }, [
+    step,
+    storeDocument,
+    overviewFormData,
+    stepUsers,
+    updateDocument,
+    onClose,
+  ]);
 
   // Get all top-level steps for the Map Step dropdown from central store only
   const availableSteps: Step[] = useMemo(() => {
@@ -294,8 +323,9 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSaveStep()}
-            aria-label="Save step"
-            className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+            disabled={isSaving}
+            aria-label={isSaving ? 'Saving step' : 'Save step'}
+            className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <img
               src={correctIcon}
@@ -307,7 +337,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onClose?.()}
             aria-label="Close step configuration"
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
