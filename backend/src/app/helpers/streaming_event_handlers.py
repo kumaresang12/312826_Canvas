@@ -1246,6 +1246,187 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
     }
 
 
+def _ask_mode_context_to_markdown(event_data: Dict[str, Any]) -> str:
+    """Generate rich Markdown from the full IH ask_mode_context event payload.
+
+    Sections produced:
+        # Ask Mode Context
+        ## Retrieval Summary      — answer_source, search_attempted, sources, similarities, chunks
+        ## Entities               — each entity: name (###), type, slug, confidence, description
+        ## Entity Overview Table  — summary + best-entity details as a MD table
+        #### Links                — from best entity's components (type=link)
+        #### Contacts             — from best entity's components (type=contact) or contacts array
+        #### Client Stories       — from best entity's components (type=client_story) or client_stories array
+    """
+    md_lines: list[str] = []
+
+    # ── Summary stats ──────────────────────────────────────────────────────
+    answer_source = str(event_data.get("answer_source") or "").strip()
+    search_attempted = event_data.get("search_attempted")
+    sources = event_data.get("sources") or []
+    avg_similarity = event_data.get("avg_similarity")
+    max_similarity = event_data.get("max_similarity")
+    total_chunks = event_data.get("total_chunks")
+    entities: list = event_data.get("entities") or []
+
+    # ── Title ──────────────────────────────────────────────────────────────
+    md_lines.append("# Ask Mode Context")
+    md_lines.append("")
+
+    # ── Retrieval Summary ──────────────────────────────────────────────────
+    md_lines.append("## Retrieval Summary")
+    md_lines.append("")
+    if answer_source:
+        md_lines.append(f"- **Answer Source:** {answer_source}")
+    if search_attempted is not None:
+        md_lines.append(f"- **Search Attempted:** {'Yes' if search_attempted else 'No'}")
+    if sources:
+        md_lines.append(f"- **Sources:** {', '.join(str(s) for s in sources)}")
+    if avg_similarity is not None:
+        md_lines.append(f"- **Average Similarity:** {avg_similarity}")
+    if max_similarity is not None:
+        md_lines.append(f"- **Max Similarity:** {max_similarity}")
+    if total_chunks is not None:
+        md_lines.append(f"- **Total Chunks:** {total_chunks}")
+    md_lines.append("")
+
+    if not entities:
+        return "\n".join(md_lines).strip()
+
+    # ── Entities ───────────────────────────────────────────────────────────
+    md_lines.append("## Entities")
+    md_lines.append("")
+    for entity in entities:
+        name = str(entity.get("name") or "").strip()
+        if not name:
+            continue
+        entity_type = str(entity.get("entity_type") or "").strip()
+        slug = str(entity.get("slug") or "").strip()
+        confidence = entity.get("confidence")
+        description = str(entity.get("description") or "").strip()
+
+        md_lines.append(f"### {name}")
+        if entity_type:
+            md_lines.append(f"- **Type:** {entity_type}")
+        if slug:
+            md_lines.append(f"- **Slug:** {slug}")
+        if confidence is not None:
+            try:
+                md_lines.append(f"- **Confidence:** {float(confidence):.2f}%")
+            except (TypeError, ValueError):
+                pass
+        md_lines.append("")
+        if description:
+            md_lines.append(description)
+            md_lines.append("")
+
+    # ── Entity Overview Table (best / first entity) ────────────────────────
+    best = entities[0]
+    best_name = str(best.get("name") or "").strip()
+    best_type = str(best.get("entity_type") or "").strip()
+    best_confidence = best.get("confidence")
+
+    md_lines.append("## Entity Overview Table")
+    md_lines.append("")
+    md_lines.append("| Field | Value |")
+    md_lines.append("| --- | --- |")
+    if answer_source:
+        md_lines.append(f"| Answer Source | {answer_source} |")
+    if search_attempted is not None:
+        md_lines.append(f"| Search Attempted | {'Yes' if search_attempted else 'No'} |")
+    if sources:
+        md_lines.append(f"| Sources | {', '.join(str(s) for s in sources)} |")
+    if avg_similarity is not None:
+        md_lines.append(f"| Average Similarity | {avg_similarity} |")
+    if max_similarity is not None:
+        md_lines.append(f"| Max Similarity | {max_similarity} |")
+    if total_chunks is not None:
+        md_lines.append(f"| Total Chunks | {total_chunks} |")
+    if best_name:
+        md_lines.append(f"| Asset Name | {best_name} |")
+    if best_type:
+        md_lines.append(f"| Asset Type | {best_type} |")
+    if best_confidence is not None:
+        try:
+            md_lines.append(f"| Asset Confidence | {float(best_confidence):.2f}% |")
+        except (TypeError, ValueError):
+            pass
+    md_lines.append("")
+
+    # ── Links, Contacts, Client Stories from best entity ──────────────────
+    components: list = best.get("components") or []
+
+    links = [
+        (str(c.get("label") or "Link").strip(), str(c.get("url") or "").strip())
+        for c in components
+        if c.get("type") == "link" and c.get("url")
+    ]
+    contacts = [c for c in components if c.get("type") == "contact"] or (best.get("contacts") or [])
+    client_stories = [c for c in components if c.get("type") == "client_story"] or (best.get("client_stories") or [])
+
+    if links:
+        md_lines.append("#### Links")
+        for label, url in links:
+            md_lines.append(f"- [{label}]({url})")
+        md_lines.append("")
+
+    if contacts:
+        md_lines.append("#### Contacts")
+        for contact in contacts:
+            role = str(contact.get("role") or "POC").strip().title()
+            email = str(contact.get("email") or contact.get("name") or "").strip()
+            if email:
+                md_lines.append(f"- **{role}:** [{email}](mailto:{email})")
+        md_lines.append("")
+
+    if client_stories:
+        md_lines.append("#### Client Stories")
+        for story in client_stories:
+            story_name = str(story.get("name") or story.get("title") or "").strip()
+            story_desc = str(story.get("description") or story.get("content") or "").strip()
+            if story_name and story_desc:
+                md_lines.append(f"- **{story_name}**: {story_desc}")
+            elif story_desc:
+                md_lines.append(f"- {story_desc}")
+        md_lines.append("")
+
+    return "\n".join(md_lines).strip()
+
+
+def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Convert IH ask_mode_context event to a rich mcp-ui Markdown event for the UI.
+
+    Emits:
+        {"type": "mcp-ui", "content": "<json-string>"}
+    where content (JSON-encoded string) contains:
+        {"responseType": "ui", "uiKind": "form", "title": "Ask Mode Context",
+         "data": {"markdown": "<md-string>"}}
+
+    Nothing is emitted when IH returns no entities (conversational answer).
+    """
+    events: List[str] = []
+    try:
+        entities = event_data.get("entities") or []
+        if not entities:
+            return [], state
+
+        md_content = _ask_mode_context_to_markdown(event_data)
+        if not md_content:
+            return [], state
+
+        mcp_ui_content = json.dumps({
+            "responseType": "ui",
+            "uiKind": "form",
+            "title": "Ask Mode Context",
+            "data": {"markdown": md_content},
+        })
+        events.append(_make_sse({"type": "mcp-ui", "content": mcp_ui_content}))
+    except Exception:
+        logger.exception("handle_ask_mode_context: failed to process event")
+
+    return events, state
+
+
 def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Forward IH ``agent_activity`` to the client as ``system_generated`` (same shape as other system events)."""
     events: List[str] = []
@@ -1561,6 +1742,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     # handle raw chat.completion.chunk objects if present
     if work_data.get("object") == "chat.completion.chunk":
         return handle_chat_completion_chunk(event_data, state, context)
+
+    if event_name_lc == "ask_mode_context":
+        return handle_ask_mode_context(work_data, state, context)
 
     # default: no events, return state unchanged
     return [], state

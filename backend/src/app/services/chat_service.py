@@ -338,6 +338,8 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
         return True
     if name_lc == "project_init_response":
         return True
+    if name_lc == "ask_mode_context":
+        return True
     if name_lc.startswith("step"):
         return True
     return False
