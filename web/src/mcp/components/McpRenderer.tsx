@@ -160,7 +160,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const uiKind = parsed.uiKind;
   const isInputForm = uiKind === "inputForm";
   const isButtonOnly = uiKind === "button";
-  const isMarkdownForm = uiKind === "form";
+  const isMarkdownForm = uiKind === "mdRenderer";
 
   if (isMarkdownForm) {
     const markdown = (parsed as { markdown?: string }).markdown ?? "";
