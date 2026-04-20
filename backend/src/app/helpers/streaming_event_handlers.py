@@ -1269,10 +1269,6 @@ def _ask_mode_context_to_markdown(event_data: Dict[str, Any]) -> str:
     total_chunks = event_data.get("total_chunks")
     entities: list = event_data.get("entities") or []
 
-    # ── Title ──────────────────────────────────────────────────────────────
-    md_lines.append("# Ask Mode Context")
-    md_lines.append("")
-
     # ── Retrieval Summary ──────────────────────────────────────────────────
     md_lines.append("## Retrieval Summary")
     md_lines.append("")
@@ -1410,14 +1406,16 @@ def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Di
         if not entities:
             return [], state
 
+        answer_source = str(event_data.get("answer_source") or "").strip()
         md_content = _ask_mode_context_to_markdown(event_data)
         if not md_content:
             return [], state
 
+        dynamic_title = str(entities[0].get("name") or "Ask Mode Context").strip() if entities else "Ask Mode Context"
         mcp_ui_content = json.dumps({
             "responseType": "ui",
             "uiKind": "form",
-            "title": "Ask Mode Context",
+            "title": dynamic_title,
             "data": {"markdown": md_content},
         })
         events.append(_make_sse({"type": "mcp-ui", "content": mcp_ui_content}))
