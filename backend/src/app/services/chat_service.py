@@ -1928,8 +1928,8 @@ async def stream_and_log_chat_completion(
                                                 dedupe_adjacent=True,
                                             )
 
-                                            # For ask_mode: LLM generates rich canvas MD + concise chat response
-                                            if _stream_state.get("ask_mode_context_data"):
+                                            # For ask_mode only: LLM generates rich canvas MD + concise chat response
+                                            if ask_mode and _stream_state.get("ask_mode_context_data"):
                                                 chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
                                                     message, chat_response_for_formatting
                                                 )
@@ -2094,8 +2094,8 @@ async def stream_and_log_chat_completion(
                         dedupe_adjacent=True,
                     )
 
-                    # For ask_mode: LLM generates rich canvas MD + concise chat response
-                    if _stream_state.get("ask_mode_context_data"):
+                    # For ask_mode only: LLM generates rich canvas MD + concise chat response
+                    if ask_mode and _stream_state.get("ask_mode_context_data"):
                         chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
                             message, chat_response_for_formatting
                         )
@@ -2114,7 +2114,7 @@ async def stream_and_log_chat_completion(
                             + json.dumps({"type": "content", "content": chunk})
                             + "\n\n"
                         )
-                    if _mcp_src:
+                    if _mcp_src and not _stream_state.get("ask_mode_context_data"):
                         _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
                         if _mcp_emit and _mcp_ui:
                             _stream_state["mcp_ui_content"] = _mcp_ui

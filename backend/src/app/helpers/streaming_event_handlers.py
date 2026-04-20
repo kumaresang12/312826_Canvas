@@ -1253,13 +1253,11 @@ def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Di
     the assembled IH *content* text so the canvas shows the full IH response as
     Markdown rather than structured entity data.
 
-    Nothing is stored when IH returns no entities (conversational answer).
+    Stored for both entity-found and AI-generated paths (entities may be empty when
+    answer_source == 'ai_generated', i.e. user clicked Yes on the inputForm).
     """
     try:
-        entities = event_data.get("entities") or []
-        if not entities:
-            return [], state
-        # Only store — canvas emission deferred to stream finalization
+        # Always store — handles entity-found AND ai_generated paths
         state["ask_mode_context_data"] = event_data
     except Exception:
         logger.exception("handle_ask_mode_context: failed to store event data")
@@ -1337,6 +1335,15 @@ Extract all relevant detail from the retrieved information."""
     return chat_text, canvas_md
 
 
+def _extract_heading_title(md: str) -> str:
+    """Return text of the first # or ## heading in the markdown, stripped of hashes."""
+    for line in md.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            return stripped.lstrip("#").strip()
+    return ""
+
+
 def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
     """Wrap a canvas Markdown string into a mcp-ui SSE event for the Canvas panel."""
     try:
@@ -1345,8 +1352,8 @@ def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
         md = canvas_markdown.strip()
         if not md:
             return None
-        first = _extract_first_sentence(md)
-        title = _extract_canvas_subject(first) or "Details"
+        # Prefer the first markdown heading as the title; fall back to subject extraction
+        title = _extract_heading_title(md) or _extract_canvas_subject(_extract_first_sentence(md)) or "Details"
         payload = json.dumps({
             "responseType": "ui",
             "uiKind": "mdRenderer",
