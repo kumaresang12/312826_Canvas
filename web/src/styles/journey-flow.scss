@@ -12,6 +12,7 @@
   flex-direction: column;
   align-items: stretch;
   overflow: visible;
+  position: relative; /* needed for ask-mode-panel absolute overlay */
   /* do not clip so edges (inside flow) are not displaced */
 }
 
