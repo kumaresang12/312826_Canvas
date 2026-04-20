@@ -39,8 +39,10 @@ INGESTION_POLL_INTERVAL = 5  # fixed interval between consecutive requests when 
 # Allowed MIME types for upload validation
 ALLOWED_CONTENT_TYPES: set[str] = {
     "application/pdf",
+    "application/msword",
     "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "text/csv",
 }
 
@@ -429,136 +431,6 @@ class ArtifactService:
             filename,
         )
         return response_data
-
-
-    async def _wait_for_ingestion_ready(
-        self,
-        ingestion_id: str,
-        access_token: str | None = None,
-        timeout: int = 60,
-        start_delay: float = 0,
-        initial_interval: float = 1.0,
-        max_interval: float = 8.0,
-        fixed_attempts: int = 0,
-        fixed_interval: float = 5.0,
-        trace_id: str | None = None,
-    ) -> dict | None:
-        """Poll the EM ingestion status until it's no longer PENDING or until timeout.
-
-        Returns the final EM response dict or None on timeout/failure.
-        """
-        url = f"{settings.em_api_url}/v1/ingestions/{ingestion_id}"
-        start = asyncio.get_event_loop().time()
-        interval = initial_interval
-
-        em_access_token = None
-        if access_token:
-            try:
-                em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
-            except Exception:
-                logger.debug("Failed to exchange token for EM access during polling", exc_info=True)
-
-        headers: dict[str, str] = {
-            "classification-context": "sop",
-            "language": "en",
-            "tenant-id": settings.em_tenant_id,
-            "x-productcaller": "canvas-backend",
-        }
-
-        if em_access_token:
-            headers["authorization"] = f"Bearer {em_access_token}"
-        if trace_id:
-            headers["trace_id"] = trace_id
-
-        # seconds to wait specifically after a 404 response before retrying
-        _WAIT_AFTER_404 = 3
-
-        # If fixed_attempts > 0, use fixed attempts with fixed interval
-        if fixed_attempts and fixed_attempts > 0:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                for attempt in range(fixed_attempts):
-                    try:
-                        resp = await client.get(url, headers=headers)
-                        resp.raise_for_status()
-                        data = resp.json()
-                        logger.info("EM ingestion poll response for %s (attempt %d/%d): %s", ingestion_id, attempt+1, INGESTION_POLL_ATTEMPTS, data)
-                        status = data.get("ingestion_status") or data.get("status")
-                        if status and status.upper() != "PENDING":
-                            logger.info("Ingestion %s status=%s", ingestion_id, status)
-                            return data
-                        documents = data.get("documents", [])
-                        if documents:
-                            all_done = all(
-                                d.get("status") and d.get("status").upper() not in ("PENDING", "PROCESSING")
-                                for d in documents
-                            )
-                            if all_done:
-                                logger.info("Ingestion %s documents finished", ingestion_id)
-                                return data
-                    except httpx.HTTPStatusError as exc:
-                        status_code = getattr(exc.response, "status_code", None)
-                        if status_code == 404:
-                            logger.info("EM ingestion status returned 404 for %s (may not be available yet); waiting %ds before retrying", ingestion_id, _WAIT_AFTER_404)
-                            await asyncio.sleep(_WAIT_AFTER_404)
-                            # proceed to next attempt without consuming extra wait
-                        else:
-                            logger.debug("Polling EM ingestion returned HTTP error: %s", exc)
-                    except Exception as exc:
-                        logger.debug("Error polling EM ingestion: %s", exc)
-
-                    # if not returned, wait fixed interval before next attempt (unless last)
-                    if attempt < fixed_attempts - 1:
-                        await asyncio.sleep(fixed_interval)
-
-            # exhausted attempts
-            logger.debug("Exhausted %d polling attempts for ingestion %s", fixed_attempts, ingestion_id)
-            return None
-
-        # fallback: fixed-interval polling (default 5s between consecutive requests)
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            while True:
-                try:
-                    resp = await client.get(url, headers=headers)
-                    resp.raise_for_status()
-                    data = resp.json()
-                    logger.info("EM ingestion poll response for %s: %s", ingestion_id, data)
-                    status = data.get("ingestion_status") or data.get("status")
-                    # Consider ready if status is not PENDING
-                    if status and status.upper() != "PENDING":
-                        logger.info("Ingestion %s status=%s", ingestion_id, status)
-                        return data
-                    # Also check documents list for non-pending statuses
-                    documents = data.get("documents", [])
-                    if documents:
-                        all_done = all(
-                            d.get("status") and d.get("status").upper() not in ("PENDING", "PROCESSING")
-                            for d in documents
-                        )
-                        if all_done:
-                            logger.info("Ingestion %s documents finished", ingestion_id)
-                            return data
-                except httpx.HTTPStatusError as exc:
-                    # Log 404s as info and wait a short period before retrying
-                    status_code = getattr(exc.response, "status_code", None)
-                    if status_code == 404:
-                        logger.info("EM ingestion status returned 404 for %s (may not be available yet); waiting %ds before retrying", ingestion_id, _WAIT_AFTER_404)
-                        await asyncio.sleep(_WAIT_AFTER_404)
-                        # continue to next iteration without applying exponential backoff
-                        continue
-                    else:
-                        logger.debug("Polling EM ingestion returned HTTP error: %s", exc)
-                except Exception as exc:
-                    logger.debug("Error polling EM ingestion: %s", exc)
-
-                now = asyncio.get_event_loop().time()
-                # If timeout is <= 0, treat as no timeout (poll indefinitely)
-                if timeout > 0 and (now - start) > timeout:
-                    logger.debug("Timeout waiting for ingestion %s after %ds", ingestion_id, timeout)
-                    return None
-
-                # maintain fixed interval between consecutive requests
-                await asyncio.sleep(fixed_interval)
-
 
     async def generate_presigned_url(
         self, bucket_name: str, object_name: str
