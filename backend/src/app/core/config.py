@@ -1,5 +1,6 @@
 """Application configuration with environment-based settings."""
 
+import json
 from enum import Enum
 
 from pydantic import Field, field_validator
@@ -158,6 +159,25 @@ class Settings(BaseSettings):
         if isinstance(v, Environment):
             return v
         return Environment(v.lower())
+
+    @field_validator("notification_kafka_brokers", mode="before")
+    @classmethod
+    def validate_notification_kafka_brokers(cls, value: object) -> list[str] | object:
+        """Accept Kafka brokers as JSON arrays or comma-separated strings."""
+        if isinstance(value, str):
+            normalized = value.strip()
+            if not normalized:
+                return []
+            try:
+                parsed_value = json.loads(normalized)
+            except json.JSONDecodeError:
+                return [item.strip() for item in normalized.split(",") if item.strip()]
+            if isinstance(parsed_value, list):
+                return [str(item).strip() for item in parsed_value if str(item).strip()]
+            return [str(parsed_value).strip()] if str(parsed_value).strip() else []
+        if isinstance(value, (list, tuple, set)):
+            return [str(item).strip() for item in value if str(item).strip()]
+        return value
 
     @property
     def is_prod(self) -> bool:
