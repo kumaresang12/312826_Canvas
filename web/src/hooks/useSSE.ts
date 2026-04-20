@@ -47,7 +47,7 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; askMode?: boolean | null }
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
   ) => void;
   stopStream: () => void;
 }
@@ -87,7 +87,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; askMode?: boolean | null }
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
     ) => {
       // Close any existing stream
       stopStream();
@@ -123,7 +123,15 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
-        const streamUrl = `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const streamUrl = options?.overrideUrl || `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const requestBody = options?.overrideBody
+          ? JSON.stringify(options.overrideBody)
+          : JSON.stringify({
+              message: userMessage,
+              model: model || 'sonnet-4-5',
+              ...(options?.askMode === true && { ask_mode: true }),
+              ...(options?.shareProjectContext === true && { share_project_context: true }),
+            });
         const response = await fetch(streamUrl, {
           method: 'POST',
           headers: {
@@ -131,12 +139,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
             Accept: 'text/event-stream',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            message: userMessage,
-            model: model || 'sonnet-4-5',
-            ...(options?.askMode === true && { ask_mode: true }),
-            ...(options?.shareProjectContext === true && { share_project_context: true }),
-          }),
+          body: requestBody,
           signal: controller.signal,
         });
 

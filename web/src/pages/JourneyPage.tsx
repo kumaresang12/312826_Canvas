@@ -205,6 +205,7 @@ const JourneyPage: React.FC = () => {
             step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,
             step_name: (locationStateRef.current as { step_name?: string } | null)?.step_name,
             isReadOnly: latestState?.isReadOnly,
+            templateId: (locationStateRef.current as { templateId?: string } | null)?.templateId,
           },
         });
 
