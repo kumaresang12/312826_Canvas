@@ -2,11 +2,22 @@ import type { EdgeProps } from '@xyflow/react';
 import { Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+	MdCheck,
+	MdDrafts,
+	MdFactCheck,
+	MdInfo,
+	MdOutlineRefresh,
+	MdPriorityHigh,
+} from 'react-icons/md';
 
+import { useStepProgress } from '../../stores/stepProgressStore';
+import agentIcon from '../../icons/agent.svg';
 import botIcon from '../../icons/bot.svg';
 import gitMergeIcon from '../../icons/git-merge.svg';
 import layersIcon from '../../icons/layers.svg';
 import plusIcon from '../../icons/plus.svg';
+import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import rowsIcon from '../../icons/rows-01.svg';
 import type {
 	StrategyFlowDocumentV3,
@@ -398,6 +409,9 @@ interface JourneyInfoCardProps {
 	onClick?: () => void;
 	variant?: 'phase' | 'sub';
 	badgeIcon?: string;
+	status?: string;
+	definitionStatus?: string;
+	hasAgent?: boolean;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	onAddActivity?: () => void;
 }
@@ -412,6 +426,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	onClick,
 	variant = 'sub',
 	badgeIcon,
+	status,
+	definitionStatus,
+	hasAgent,
 	colorWithOpacityFn,
 	onAddActivity,
 }) => {
@@ -425,6 +442,26 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const badgeTextColor = isHovered ? '#FFFFFF' : color;
 	const badgeBackgroundColor = isHovered ? color : 'var(--color-bg-default)';
 	const badgeBorderColor = isHovered ? color : colorWithOpacityFn(color, 0.45);
+
+	// Determine status badge properties (matching DiagramStepNode / StepNode logic)
+	const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
+	const normalizedDefStatus = typeof definitionStatus === 'string' ? definitionStatus.trim().toLowerCase() : '';
+	const isDraftDefinition = normalizedDefStatus === 'draft';
+	const isDefinedDefinition = normalizedDefStatus === 'defined';
+	const isCompleted = normalizedStatus === 'completed';
+	const isInProgress = normalizedStatus === 'active' || normalizedStatus === 'running' || normalizedStatus === 'in_progress' || normalizedStatus === 'started';
+	const isReady = normalizedStatus === 'ready';
+	const isReview = normalizedStatus === 'review';
+	const isUnderReview = normalizedStatus === 'under_review' || normalizedStatus === 'under review';
+	const isFailed = normalizedStatus === 'failed' || (normalizedStatus.length > 0 && normalizedStatus.endsWith('_failed'));
+	const hasStatusBadge =
+		(isCompleted && !isFailed) ||
+		(!isCompleted && isInProgress && !isFailed) ||
+		(!isCompleted && !isInProgress && isReady && !isFailed) ||
+		(!isCompleted && !isInProgress && isReview && !isFailed) ||
+		isFailed ||
+		isUnderReview;
+	const BADGE_ICON_SIZE = 14;
 
 	useEffect(() => {
 		if (!isAddMenuOpen) return;
@@ -513,6 +550,118 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					{labelPrefix} {order}
 				</span>
 			</div>
+
+			{/* Status badge in top-right corner for Activity cards - matching DiagramStepNode */}
+			{labelPrefix === 'Activity' && isCompleted && !isFailed && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
+					aria-label="Execution Completed"
+					title="Execution Completed"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
+					<MdCheck size={BADGE_ICON_SIZE} />
+				</div>
+			)}
+			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && !isFailed && isDraftDefinition && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-brand-gold)', color: 'var(--color-white)' }}
+					aria-label="Draft Step"
+					title="Draft Step"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
+					<MdDrafts size={BADGE_ICON_SIZE} />
+				</div>
+			)}
+			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && !isFailed && !isDraftDefinition && isDefinedDefinition && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
+					aria-label="Defined Step"
+					title="Defined Step"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
+					<MdFactCheck size={BADGE_ICON_SIZE} />
+				</div>
+			)}
+			{labelPrefix === 'Activity' && !isCompleted && isInProgress && !isFailed && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-brand-gold)', color: 'var(--color-white)' }}
+					aria-label="Execution in Progress"
+					title="Execution in Progress"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Execution in Progress</span>
+					<MdOutlineRefresh size={BADGE_ICON_SIZE} />
+				</div>
+			)}
+			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && isReady && !isFailed && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
+					aria-label="Ready for Execution"
+					title="Ready for Execution"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
+					<img
+						src={readyforexecutionIcon}
+						alt=""
+						width={BADGE_ICON_SIZE}
+						height={BADGE_ICON_SIZE}
+						className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+					/>
+				</div>
+			)}
+			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && isReview && !isFailed && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-error, #dc2626)', color: 'var(--color-white)' }}
+					aria-label="Agent Missing"
+					title="Agent Missing"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
+					<img
+						src={agentIcon}
+						alt=""
+						width={BADGE_ICON_SIZE}
+						height={BADGE_ICON_SIZE}
+						className="journey-flow-step-node__badge-icon"
+					/>
+				</div>
+			)}
+			{labelPrefix === 'Activity' && isFailed && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-error, #dc2626)', color: 'var(--color-white)' }}
+					aria-label="Cannot Be Executed"
+					title="Cannot Be Executed"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
+					<MdPriorityHigh size={BADGE_ICON_SIZE} />
+				</div>
+			)}
+			{labelPrefix === 'Activity' && isUnderReview && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)' }}
+					aria-label="Under Review"
+					title="Under Review"
+				>
+					<span className="journey-flow-step-node__badge-tooltip">Under Review</span>
+					<MdInfo size={BADGE_ICON_SIZE} />
+				</div>
+			)}
+			{labelPrefix === 'Activity' && !hasStatusBadge && !isDraftDefinition && !isDefinedDefinition && (
+				<div
+					className="journey-flow-step-node__badge"
+					style={{ top: 4, right: -4, background: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)' }}
+					aria-label="Info"
+					title="Info"
+				>
+					<MdInfo size={BADGE_ICON_SIZE} />
+				</div>
+			)}
 
 			<button
 				type="button"
@@ -603,6 +752,8 @@ interface ActivityCardData {
 	description?: string;
 	subActivityCount: number;
 	status?: string;
+	definitionStatus?: string;
+	hasAgent?: boolean;
 	onClick?: () => void;
 }
 
@@ -691,9 +842,10 @@ interface PhaseRowProps {
 	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
+	liveStatusByStepId: Map<string, string>;
 }
 
-const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, onStepClick, onSubStepClick, colorWithOpacityFn }) => {
+const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const firstSubPhase = phase.subPhases?.[0];
@@ -711,7 +863,9 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 					title: subStep.title,
 					description: subStep.description ?? step.description,
 					subActivityCount: 0,
-					status: subStep.status,
+					status: liveStatusByStepId.get(subStep.id) ?? subStep.status,
+					definitionStatus: (subStep as Record<string, unknown>).definition_status as string | undefined ?? (subStep as Record<string, unknown>).definitionStatus as string | undefined,
+					hasAgent: Boolean(subStep.agent?.name),
 					onClick: () => onSubStepClick?.(subStep, step),
 				}));
 			}
@@ -721,13 +875,15 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 				title: step.title,
 				description: step.description,
 				subActivityCount: step.subSteps?.length ?? 0,
-				status: step.status,
+				status: liveStatusByStepId.get(step.id) ?? step.status,
+				definitionStatus: (step as Record<string, unknown>).definition_status as string | undefined ?? (step as Record<string, unknown>).definitionStatus as string | undefined,
+				hasAgent: Boolean(step.agent?.name),
 				onClick: () => onStepClick?.(step, firstSubPhase as StrategyFlowSubPhase, phase),
 			}];
 		});
 
 		return cards;
-	}, [firstSubPhase, onStepClick, onSubStepClick, phase]);
+	}, [firstSubPhase, onStepClick, onSubStepClick, phase, liveStatusByStepId]);
 
 	useEffect(() => {
 		setLocalActivities(baseActivityCards);
@@ -817,6 +973,9 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 									color={color}
 									variant="sub"
 									labelPrefix="Activity"
+									status={activity.status}
+									definitionStatus={activity.definitionStatus}
+									hasAgent={activity.hasAgent}
 									colorWithOpacityFn={colorWithOpacityFn}
 									order={activityIndex + 1}
 									onClick={activity.onClick}
@@ -848,6 +1007,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 								color={color}
 								variant="sub"
 								labelPrefix="Activity"
+								status={phase.status}
 								colorWithOpacityFn={colorWithOpacityFn}
 								order={1}
 								onAddActivity={() => handleOpenAddActivityDraft(0)}
@@ -884,6 +1044,55 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	colorWithOpacity,
 }) => {
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
+
+	// Subscribe to live execution status from the step progress store
+	const { completedSteps, failedSteps, currentStartedStepKey } = useStepProgress();
+
+	// Build a map from step/subStep ID → live execution status
+	// Replicates the same step-N numbering used by strategyFlowToDiagramFlow
+	const liveStatusByStepId = useMemo(() => {
+		const completedSet = new Set(completedSteps);
+		const failedSet = new Set(failedSteps);
+		const statusMap = new Map<string, string>();
+		let globalStepIndex = 0;
+
+		for (const phase of phases) {
+			for (const subPhase of phase.subPhases ?? []) {
+				for (const step of (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
+					globalStepIndex++;
+					const stepKey = `step-${globalStepIndex}`;
+					const subSteps = step.subSteps ?? [];
+					const isContainer = step.stepType === 'container' && subSteps.length > 0;
+
+					if (!isContainer) {
+						if (failedSet.has(stepKey)) {
+							statusMap.set(step.id, 'failed');
+						} else if (currentStartedStepKey === stepKey) {
+							statusMap.set(step.id, 'active');
+						} else if (completedSet.has(stepKey)) {
+							statusMap.set(step.id, 'completed');
+						}
+					}
+
+					if (isContainer) {
+						for (const subStep of subSteps) {
+							globalStepIndex++;
+							const childKey = `step-${globalStepIndex}`;
+							if (failedSet.has(childKey)) {
+								statusMap.set(subStep.id, 'failed');
+							} else if (currentStartedStepKey === childKey) {
+								statusMap.set(subStep.id, 'active');
+							} else if (completedSet.has(childKey)) {
+								statusMap.set(subStep.id, 'completed');
+							}
+						}
+					}
+				}
+			}
+		}
+
+		return statusMap;
+	}, [phases, completedSteps, failedSteps, currentStartedStepKey]);
 
 	// View options state
 	const [isViewOptionsOpen, setIsViewOptionsOpen] = useState(false);
@@ -943,6 +1152,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 								onStepClick={onStepClick}
 								onSubStepClick={onSubStepClick}
 								colorWithOpacityFn={colorWithOpacity}
+								liveStatusByStepId={liveStatusByStepId}
 							/>
 						))}
 					</div>

@@ -79,7 +79,13 @@ import { createPortal } from 'react-dom';
 import { 
   MdExpandMore, 
   MdExpandLess,
+  MdCheck,
   MdCheckCircle,
+  MdDrafts,
+  MdFactCheck,
+  MdInfo,
+  MdOutlineRefresh,
+  MdPriorityHigh,
   MdRadioButtonUnchecked,
   MdPending,
   MdError,
@@ -98,6 +104,9 @@ import type {
 import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
+import agentIcon from '../../icons/agent.svg';
+import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import { useStepProgress } from '../../stores/stepProgressStore';
 
 const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
@@ -124,6 +133,7 @@ interface PhaseCardProps {
   onToggleExpand: () => void;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  liveStatusByStepId: Map<string, string>;
 }
 
 interface SubPhaseCardProps {
@@ -132,6 +142,7 @@ interface SubPhaseCardProps {
   phaseIndex: number;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  liveStatusByStepId: Map<string, string>;
 }
 
 interface ActivityItemProps {
@@ -148,6 +159,7 @@ interface StepItemProps {
   phaseIndex: number;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  liveStatusByStepId: Map<string, string>;
 }
 
 // =============================================================================
@@ -553,6 +565,60 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
 };
 
 // =============================================================================
+// Step Status Badge Component (matches DiagramStepNode / HierarchicalJourneyFlowMode badges)
+// =============================================================================
+
+const STEP_BADGE_ICON_SIZE = 14;
+
+const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; hasAgent?: boolean }> = ({ status, definitionStatus }) => {
+  const ns = typeof status === 'string' ? status.trim().toLowerCase() : '';
+  const nds = typeof definitionStatus === 'string' ? definitionStatus.trim().toLowerCase() : '';
+
+  const isCompleted = ns === 'completed';
+  const isInProgress = ns === 'active' || ns === 'running' || ns === 'in_progress' || ns === 'started';
+  const isReady = ns === 'ready';
+  const isReview = ns === 'review';
+  const isUnderReview = ns === 'under_review' || ns === 'under review';
+  const isFailed = ns === 'failed' || (ns.length > 0 && ns.endsWith('_failed'));
+  const isDraft = nds === 'draft';
+  const isDefined = nds === 'defined';
+
+  let badge: { bg: string; color: string; label: string; icon: React.ReactNode } | null = null;
+
+  if (isCompleted && !isFailed) {
+    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Execution Completed', icon: <MdCheck size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isFailed) {
+    badge = { bg: 'var(--color-error, #dc2626)', color: 'var(--color-white)', label: 'Cannot Be Executed', icon: <MdPriorityHigh size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isInProgress) {
+    badge = { bg: 'var(--color-brand-gold)', color: 'var(--color-white)', label: 'Execution in Progress', icon: <MdOutlineRefresh size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isReady) {
+    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Ready for Execution', icon: <img src={readyforexecutionIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
+  } else if (isReview) {
+    badge = { bg: 'var(--color-error, #dc2626)', color: 'var(--color-white)', label: 'Agent Missing', icon: <img src={agentIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon" /> };
+  } else if (isUnderReview) {
+    badge = { bg: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)', label: 'Under Review', icon: <MdInfo size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isDraft) {
+    badge = { bg: 'var(--color-brand-gold)', color: 'var(--color-white)', label: 'Draft Step', icon: <MdDrafts size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isDefined) {
+    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Defined Step', icon: <MdFactCheck size={STEP_BADGE_ICON_SIZE} /> };
+  } else {
+    badge = { bg: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)', label: 'Info', icon: <MdInfo size={STEP_BADGE_ICON_SIZE} /> };
+  }
+
+  return (
+    <div
+      className="journey-flow-step-node__badge"
+      style={{ top: -6, right: -6, background: badge.bg, color: badge.color }}
+      aria-label={badge.label}
+      title={badge.label}
+    >
+      <span className="journey-flow-step-node__badge-tooltip">{badge.label}</span>
+      {badge.icon}
+    </div>
+  );
+};
+
+// =============================================================================
 // Step Item Component (Expandable with SubSteps)
 // =============================================================================
 
@@ -562,7 +628,8 @@ const StepItem: React.FC<StepItemProps> = ({
   phase, 
   phaseIndex, 
   onStepClick, 
-  onSubStepClick 
+  onSubStepClick,
+  liveStatusByStepId
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isStepSelected, setIsStepSelected] = useState(false);
@@ -574,12 +641,17 @@ const StepItem: React.FC<StepItemProps> = ({
   
   const subStepsCount = 0; // No subSteps in V2.5 structure
   const hasSubSteps = false;
-  
-  const statusText = step.status === 'active' || step.status === 'running' ? 'In Progress' : 
-                     step.status === 'completed' ? 'Completed' : 'Yet to start';
 
-  const phaseState: PhaseState = step.status === 'completed' ? 'completed' : 
-                                  step.status === 'active' || step.status === 'running' ? 'active' : 'default';
+  // Resolve live execution status (overrides static status during execution)
+  const effectiveStatus = liveStatusByStepId.get(step.id) ?? step.status;
+  const definitionStatus = (step as Record<string, unknown>).definition_status as string | undefined ?? (step as Record<string, unknown>).definitionStatus as string | undefined;
+  const hasAgent = Boolean(step.agent?.name);
+  
+  const statusText = effectiveStatus === 'active' || effectiveStatus === 'running' ? 'In Progress' : 
+                     effectiveStatus === 'completed' ? 'Completed' : 'Yet to start';
+
+  const phaseState: PhaseState = effectiveStatus === 'completed' ? 'completed' : 
+                                  effectiveStatus === 'active' || effectiveStatus === 'running' ? 'active' : 'default';
   const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
 
   useEffect(() => {
@@ -692,6 +764,7 @@ const StepItem: React.FC<StepItemProps> = ({
           onBlur={() => setIsStepFocused(false)}
           tabIndex={0}
         >
+          <StepStatusBadge status={effectiveStatus} definitionStatus={definitionStatus} hasAgent={hasAgent} />
           <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
           <span 
             className="text-sm font-medium truncate flex-1"
@@ -765,6 +838,7 @@ const StepItem: React.FC<StepItemProps> = ({
         }}
         tabIndex={0}
       >
+        <StepStatusBadge status={effectiveStatus} definitionStatus={definitionStatus} hasAgent={hasAgent} />
         {/* Title row with collapse icon, drag handle and menu */}
         <div className="flex items-center gap-2 p-3 pb-0" onClick={handleStepClick}>
           <MdExpandLess style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
@@ -950,7 +1024,8 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   phase,
   phaseIndex,
   onStepClick, 
-  onSubStepClick 
+  onSubStepClick,
+  liveStatusByStepId
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const activitiesCount = useMemo(() => {
@@ -1029,6 +1104,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
               phaseIndex={phaseIndex}
               onStepClick={onStepClick}
               onSubStepClick={onSubStepClick}
+              liveStatusByStepId={liveStatusByStepId}
             />
           ))}
           {(!subPhase.steps || subPhase.steps.length === 0) && (
@@ -1052,7 +1128,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   isExpanded, 
   onToggleExpand,
   onStepClick,
-  onSubStepClick
+  onSubStepClick,
+  liveStatusByStepId
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const activitiesCount = useMemo(() => countActivities(phase), [phase]);
@@ -1184,6 +1261,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   phaseIndex={phaseIndex}
                   onStepClick={onStepClick}
                   onSubStepClick={onSubStepClick}
+                  liveStatusByStepId={liveStatusByStepId}
                 />
               ))}
             </div>
@@ -1431,6 +1509,54 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   const [activeTab, setActiveTab] = useState('Journey');
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
 
+  // Subscribe to live execution status from step progress store
+  const { completedSteps, failedSteps, currentStartedStepKey } = useStepProgress();
+
+  // Build a map from step ID → live execution status
+  const liveStatusByStepId = useMemo(() => {
+    const completedSet = new Set(completedSteps);
+    const failedSet = new Set(failedSteps);
+    const statusMap = new Map<string, string>();
+    let globalStepIndex = 0;
+
+    for (const phase of document.phases) {
+      for (const subPhase of phase.subPhases ?? []) {
+        for (const step of (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
+          globalStepIndex++;
+          const stepKey = `step-${globalStepIndex}`;
+          const subSteps = step.subSteps ?? [];
+          const isContainer = step.stepType === 'container' && subSteps.length > 0;
+
+          if (!isContainer) {
+            if (failedSet.has(stepKey)) {
+              statusMap.set(step.id, 'failed');
+            } else if (currentStartedStepKey === stepKey) {
+              statusMap.set(step.id, 'active');
+            } else if (completedSet.has(stepKey)) {
+              statusMap.set(step.id, 'completed');
+            }
+          }
+
+          if (isContainer) {
+            for (const subStep of subSteps) {
+              globalStepIndex++;
+              const childKey = `step-${globalStepIndex}`;
+              if (failedSet.has(childKey)) {
+                statusMap.set(subStep.id, 'failed');
+              } else if (currentStartedStepKey === childKey) {
+                statusMap.set(subStep.id, 'active');
+              } else if (completedSet.has(childKey)) {
+                statusMap.set(subStep.id, 'completed');
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return statusMap;
+  }, [document.phases, completedSteps, failedSteps, currentStartedStepKey]);
+
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
@@ -1452,15 +1578,15 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               type="button"
               className="app-canvas__view-toggle-pill"
               role="switch"
-              aria-checked={activeTab === 'Outcomes'}
+              aria-checked={activeTab === 'Deliverables'}
               aria-label="Toggle between Preview and Journey"
-              title={activeTab === 'Outcomes' ? 'Preview (click for Journey)' : 'Journey (click for Preview)'}
+              title={activeTab === 'Deliverables' ? 'Preview (click for Journey)' : 'Journey (click for Preview)'}
               disabled={!journeyRunStarted}
               onClick={() => {
-                if (activeTab === 'Outcomes') {
+                if (activeTab === 'Deliverables') {
                   setActiveTab('Journey');
                 } else {
-                  setActiveTab('Outcomes');
+                  setActiveTab('Deliverables');
                 }
               }}
             >
@@ -1468,22 +1594,22 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
                 <span
                   className="app-canvas__view-toggle-thumb"
                   style={{
-                    transform: activeTab === 'Outcomes'
+                    transform: activeTab === 'Deliverables'
                       ? 'translateY(-50%) translateX(0)'
                       : 'translateY(-50%) translateX(34px)',
                   }}
                 >
                   <img
-                    src={activeTab === 'Outcomes' ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON}
+                    src={activeTab === 'Deliverables' ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON}
                     alt=""
                     className="app-canvas__view-toggle-thumb-icon"
                     aria-hidden
                   />
                 </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left" style={{ opacity: activeTab === 'Outcomes' ? 0 : 1 }}>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left" style={{ opacity: activeTab === 'Deliverables' ? 0 : 1 }}>
                   <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
                 </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right" style={{ opacity: activeTab === 'Outcomes' ? 1 : 0 }}>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right" style={{ opacity: activeTab === 'Deliverables' ? 1 : 0 }}>
                   <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
                 </span>
               </span>
@@ -1532,8 +1658,8 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       {/* Tab Navigation Bar - Transparent */}
       <div className="bg-transparent border-b border-[var(--color-border-default)]">
         <div className="flex items-center gap-8 px-6">
-          {['Journey', 'Solution', 'Outcomes', 'Architecture', 'Roadmap', 'Dashboard'].map((tab) => {
-            const isDisabled = tab === 'Outcomes' && !journeyRunStarted;
+          {['Journey', 'Deliverables', 'Dashboard'].map((tab) => {
+            const isDisabled = tab === 'Deliverables' && !journeyRunStarted;
             return (
             <button
               key={tab}
@@ -1563,13 +1689,20 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         </div>
       </div>
 
-      {/* Outcomes tab - FullScreenMarkdownPreview */}
-      {activeTab === 'Outcomes' && journeyRunStarted && (
+      {/* Deliverables tab - FullScreenMarkdownPreview */}
+      {activeTab === 'Deliverables' && journeyRunStarted && (
         <div className="flex-1 overflow-hidden relative">
           <FullScreenMarkdownPreview
             chatSessionId={chatSessionId}
             onClose={() => setActiveTab('Journey')}
           />
+        </div>
+      )}
+
+      {/* Dashboard tab - Coming soon */}
+      {activeTab === 'Dashboard' && (
+        <div className="flex-1 flex items-center justify-center">
+          <p className="text-lg text-[var(--color-text-muted)]">Coming soon</p>
         </div>
       )}
 
@@ -1611,6 +1744,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               onToggleExpand={() => togglePhaseExpand(phase.id)}
               onStepClick={onStepClick}
               onSubStepClick={onSubStepClick}
+              liveStatusByStepId={liveStatusByStepId}
             />
           ))}
         </div>
