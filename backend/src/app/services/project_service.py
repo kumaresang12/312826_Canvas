@@ -68,6 +68,7 @@ LEFT JOIN LATERAL (
                 FROM chat_session cs
                 WHERE cs.project_id = p.project_id
                   AND cs.tenant_id = %s
+                  AND cs.is_deleted = FALSE
             ) x
         ),
         '[]'::jsonb
@@ -95,6 +96,7 @@ LEFT JOIN LATERAL (
                 WHERE cs.project_id = p.project_id
                   AND cs.tenant_id = %s
                   AND cs.user_id = %s
+                  AND cs.is_deleted = FALSE
             ) x
         ),
         '[]'::jsonb
@@ -392,7 +394,7 @@ def get_chat_sessions_for_project(
                     SELECT
                         chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                     FROM chat_session
-                    WHERE project_id = %s AND user_id = %s
+                    WHERE project_id = %s AND user_id = %s AND is_deleted = FALSE
                     ORDER BY created_at DESC
                     """,
                     (str(project_id), user_id),
@@ -403,7 +405,7 @@ def get_chat_sessions_for_project(
                     SELECT
                         chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                     FROM chat_session
-                    WHERE project_id = %s
+                    WHERE project_id = %s AND is_deleted = FALSE
                     ORDER BY created_at DESC
                     """,
                     (str(project_id),),
@@ -445,7 +447,7 @@ def get_chat_sessions_detail_for_project(
                         cs.title,
                         (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
                     FROM chat_session cs
-                    WHERE cs.project_id = %s AND cs.user_id = %s
+                    WHERE cs.project_id = %s AND cs.user_id = %s AND cs.is_deleted = FALSE
                     ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
                     """,
                     (str(project_id), user_id),
@@ -458,7 +460,7 @@ def get_chat_sessions_detail_for_project(
                         cs.title,
                         (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
                     FROM chat_session cs
-                    WHERE cs.project_id = %s
+                    WHERE cs.project_id = %s AND cs.is_deleted = FALSE
                     ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
                     """,
                     (str(project_id),),
