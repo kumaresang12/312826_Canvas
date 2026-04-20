@@ -10,6 +10,8 @@ from sqlalchemy import engine_from_config, pool, text
 from ..config import settings
 
 logger = logging.getLogger(__name__)
+ALEMBIC_VERSION_TABLE = "alembic_version_notification"
+LEGACY_ALEMBIC_VERSION_TABLE = "alembic_version"
 
 
 def _with_connect_timeout(database_url: str, timeout_seconds: int = 5) -> str:
@@ -52,9 +54,17 @@ def get_current_alembic_version() -> str | None:
     
     try:
         with engine.connect() as conn:
-            result = conn.execute(text("SELECT version_num FROM alembic_version ORDER BY version_num DESC LIMIT 1"))
-            row = result.fetchone()
-            return row[0] if row else None
+            for table_name in (ALEMBIC_VERSION_TABLE, LEGACY_ALEMBIC_VERSION_TABLE):
+                try:
+                    result = conn.execute(
+                        text(f"SELECT version_num FROM {table_name} ORDER BY version_num DESC LIMIT 1")
+                    )
+                    row = result.fetchone()
+                except Exception:
+                    continue
+                if row:
+                    return row[0]
+            return None
     except Exception:
         return None
     finally:
