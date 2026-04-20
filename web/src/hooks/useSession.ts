@@ -11,6 +11,7 @@ import {
   useGetArchivedChatSessionHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
+  getDraftFromTemplateUrl,
 } from "../api/session-api";
 import {
   createMetadataDetector,
@@ -137,6 +138,8 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  overrideUrl?: string;
+  overrideBody?: Record<string, unknown>;
 }
 
 interface UseSessionOptions {
@@ -300,6 +303,7 @@ export const useSession = (
     model?: string;
     askMode?: boolean | null;
     isReadOnly?: boolean;
+    templateId?: string;
   } | null;
   const projectId =
     params.projectId ||
@@ -2470,10 +2474,23 @@ export const useSession = (
         (msg) => msg.role === "user" && msg.content === initialMessage,
       );
       if (!messageExists) {
+        // If a templateId is present (Prompt Library card from API), call /draft instead of /stream
+        const templateId = (location.state as { templateId?: string } | null)?.templateId;
+        const draftOverrides = templateId
+          ? {
+              overrideUrl: getDraftFromTemplateUrl(),
+              overrideBody: {
+                template_id: templateId,
+                chat_id: session.sessionId,
+              },
+            }
+          : {};
+
         sendMessageWithStream(initialMessage ?? "", initialModel, {
           ...(typeof initialAskMode === "boolean" && {
             askMode: initialAskMode,
           }),
+          ...draftOverrides,
         }).catch((err) => {
           console.error("Failed to send initial message:", err);
           initialMessageTriggeredRef.current = false;

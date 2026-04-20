@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Tuple, cast
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
+from app.helpers.tool_response_handlers import handle_tool_response
 
 logger = logging.getLogger(__name__)
 
@@ -847,7 +848,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
     return events, state
 
 
-def handle_step_completed_visualization(
+async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
     state: Dict,
     context: Dict,
@@ -855,6 +856,7 @@ def handle_step_completed_visualization(
 ) -> Tuple[List[str], Dict]:
     events: List[str] = []
     emitted_completion_event = False
+    event_data = await handle_tool_response(event_data)
     _persist_step_execution_status(
         event_type=event_name or event_data.get("type") or event_data.get("event"),
         event_data=event_data,
@@ -1246,6 +1248,258 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
     }
 
 
+def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Store ask_mode_context metadata in state for later use at stream finalization.
+
+    The canvas mcp-ui event is NOT emitted here — it is emitted at stream end using
+    the assembled IH *content* text so the canvas shows the full IH response as
+    Markdown rather than structured entity data.
+
+    Stored for both entity-found and AI-generated paths (entities may be empty when
+    answer_source == 'ai_generated', i.e. user clicked Yes on the inputForm).
+    """
+    try:
+        # Always store — handles entity-found AND ai_generated paths
+        state["ask_mode_context_data"] = event_data
+    except Exception:
+        logger.exception("handle_ask_mode_context: failed to store event data")
+
+    return [], state
+
+
+async def generate_ask_mode_output(
+    user_question: str,
+    ih_content: str,
+) -> tuple[str, str]:
+    """Call LLM to generate a concise chat response and a rich canvas Markdown document.
+
+    Returns:
+        (chat_text, canvas_markdown)  — falls back to plain extraction if LLM fails.
+    """
+    from app.core.llm_client import LLMClient  # local import avoids circular deps
+
+    system_prompt = (
+        "You are a business intelligence assistant for Accenture's sales and advisory teams. "
+        "You present Accenture capabilities clearly, professionally, and concisely."
+    )
+
+    user_prompt = f"""Given the user's question and the retrieved information below, generate two outputs.
+
+USER QUESTION:
+{user_question}
+
+RETRIEVED INFORMATION:
+{ih_content}
+
+---
+
+OUTPUT FORMAT — reply with EXACTLY these two sections, nothing else:
+
+CHAT_RESPONSE:
+<2-4 line response for the chat box>
+Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
+Line 3: EXACTLY this text: "👉 I've added more details about its capabilities and related platforms in the left Canvas (Markdown panel) — you'll find a structured breakdown there."
+Line 4: A thoughtful follow-up question that explores the user's intent (business capability vs. technical implementation, use case, scale, etc.)
+
+CANVAS_MARKDOWN:
+<comprehensive structured Markdown document>
+Include: main title (#), Overview, Key Positioning, What [topic] Supports, Related Platforms/Assets, Ecosystem Context, Additional Information.
+Use ## for sections, --- as dividers, bullet points, and bold for key terms.
+Extract all relevant detail from the retrieved information."""
+
+    client = LLMClient()
+    result = await client.complete(
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+    )
+
+    # Parse LLM output — split on section headers
+    chat_text = ""
+    canvas_md = ""
+    if result:
+        try:
+            parts = result.split("CANVAS_MARKDOWN:", 1)
+            if len(parts) == 2:
+                chat_raw = parts[0].replace("CHAT_RESPONSE:", "").strip()
+                canvas_md = parts[1].strip()
+                chat_text = chat_raw
+        except Exception:
+            logger.exception("generate_ask_mode_output: failed to parse LLM response")
+
+    # Fallback: plain extraction if LLM failed or returned nothing
+    if not chat_text:
+        chat_text = condense_ask_mode_chat_response(ih_content, {})
+    if not canvas_md:
+        canvas_md = ih_content.strip()
+
+    return chat_text, canvas_md
+
+
+def _extract_heading_title(md: str) -> str:
+    """Return text of the first # or ## heading in the markdown, stripped of hashes."""
+    for line in md.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            return stripped.lstrip("#").strip()
+    return ""
+
+
+def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
+    """Wrap a canvas Markdown string into a mcp-ui SSE event for the Canvas panel."""
+    try:
+        if not state.get("ask_mode_context_data"):
+            return None
+        md = canvas_markdown.strip()
+        if not md:
+            return None
+        # Prefer the first markdown heading as the title; fall back to subject extraction
+        title = _extract_heading_title(md) or _extract_canvas_subject(_extract_first_sentence(md)) or "Details"
+        payload = json.dumps({
+            "responseType": "ui",
+            "uiKind": "mdRenderer",
+            "title": title,
+            "data": {"markdown": md},
+        })
+        return _make_sse({"type": "mcp-ui", "content": payload})
+    except Exception:
+        logger.exception("build_ask_mode_canvas_sse: failed")
+        return None
+
+
+def _extract_first_sentence(text: str) -> str:
+    """Return the first meaningful sentence (skips blank lines, headings, and list items)."""
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("-") or line.startswith("*"):
+            continue
+        match = re.search(r"(?<=[.!?])(?:\s|$)", line)
+        if match:
+            return line[: match.start() + 1].strip()
+        return line
+    return text.strip()[:300]
+
+
+def _extract_last_question(text: str) -> str | None:
+    """Return the last sentence ending with '?' from *text*, or None if not found."""
+    for line in reversed(text.split("\n")):
+        line = line.strip()
+        if line.endswith("?"):
+            return line
+    for sentence in reversed(re.split(r"(?<=[.!?])\s+", text.strip())):
+        s = sentence.strip()
+        if s.endswith("?"):
+            return s
+    return None
+
+
+def _extract_first_url_from_content(text: str) -> tuple[str, str] | tuple[None, None]:
+    """Find the first HTTP URL embedded in the IH content text.
+
+    Tries to derive a human-friendly label from the same line or the preceding line
+    (e.g. '**Demo Video:**' → 'Demo Video').
+    Returns (label, url) or (None, None).
+    """
+    _URL_RE = re.compile(r"https?://\S+")
+    _LABEL_CLEAN = re.compile(r"[\*\#\-\[\]]")
+
+    lines = text.split("\n")
+    prev_non_empty = ""
+    for line in lines:
+        stripped = line.strip()
+        url_match = _URL_RE.search(stripped)
+        if not url_match:
+            if stripped:
+                prev_non_empty = stripped
+            continue
+
+        url = url_match.group(0).rstrip(".,)")
+
+        # Label from text before the URL on the same line (e.g. "- Product Page: https://...")
+        before = stripped[: url_match.start()].strip()
+        before = _LABEL_CLEAN.sub("", before).strip().rstrip(":").strip()
+
+        # Fallback: label from the previous non-empty line (e.g. "**Demo Video:**")
+        if not before and prev_non_empty:
+            before = _LABEL_CLEAN.sub("", prev_non_empty).strip().rstrip(":").strip()
+
+        label = before if before else "View Resource"
+        return label, url
+
+    return None, None
+
+
+def _extract_canvas_subject(first_sentence: str) -> str:
+    """Pull the main topic phrase from the yes/no sentence for the canvas hint line."""
+    s = re.sub(
+        r"^(Based on (the )?(retrieved )?information[,.]?\s*)", "", first_sentence, flags=re.IGNORECASE
+    )
+    s = re.sub(r"^(yes|no)[,.]?\s*", "", s, flags=re.IGNORECASE).strip()
+
+    _STOP_VERBS = re.compile(
+        r"\b(has|have|does|is|are|was|were|can|will|would|don'?t|doesn'?t|had|could)\b",
+        re.IGNORECASE,
+    )
+    match = _STOP_VERBS.search(s)
+    if match and match.start() > 4:
+        subject = s[: match.start()].strip().rstrip(",")
+        if subject:
+            return subject
+
+    words = s.split()[:5]
+    return " ".join(words).rstrip(".,") if words else ""
+
+
+def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
+    """Condense the verbose IH chat response to a short Markdown summary for the chat box.
+
+    Built entirely from the IH content text — no ask_mode_context entity data used.
+
+    Structure (all lines are dynamic):
+      1. Yes/no answer  — first sentence of the IH response
+      2. Main link      — first URL found in the IH text (skipped if none)
+      3. Canvas hint    — references the subject extracted from line 1
+      4. Follow-up      — last question sentence from the IH response (skipped if none)
+    """
+    try:
+        lines: List[str] = []
+
+        # 1 — yes/no answer (first meaningful sentence)
+        first_sentence = _extract_first_sentence(full_response)
+        lines.append(first_sentence)
+
+        # 2 — main link from IH content text (if any URL is present)
+        link_label, link_url = _extract_first_url_from_content(full_response)
+        if link_label and link_url:
+            lines.append(f"[{link_label}]({link_url})")
+
+        # 3 — dynamic canvas hint
+        subject = _extract_canvas_subject(first_sentence)
+        if subject:
+            lines.append(f"I've added more details about {subject} in the Canvas panel on the left.")
+        else:
+            lines.append("I've added more details in the Canvas panel on the left.")
+
+        # 4 — follow-up question: use IH's own question if present,
+        #     otherwise generate one from the topic so this line is always shown
+        last_q = _extract_last_question(full_response)
+        if last_q and last_q.strip() != first_sentence.strip():
+            lines.append(last_q)
+        else:
+            # IH didn't end with a question — generate a contextual one from the topic
+            q_subject = subject if subject else "this"
+            lines.append(
+                f"Are you exploring {q_subject} from a business capability perspective "
+                f"or a technical/implementation angle?"
+            )
+
+        return "\n\n".join(lines)
+    except Exception:
+        logger.exception("condense_ask_mode_chat_response: failed, returning original")
+        return full_response
+
+
 def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Forward IH ``agent_activity`` to the client as ``system_generated`` (same shape as other system events)."""
     events: List[str] = []
@@ -1414,7 +1668,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
-def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
 
     Returns a list of SSE event strings to yield and the updated state.
@@ -1475,7 +1729,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
                 return handle_step_started(work_data, state, context, event_name=canon)
             if ih_estatus == "completed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "completed")
-                return handle_step_completed_visualization(work_data, state, context, event_name=canon)
+                return await handle_step_completed_visualization(work_data, state, context, event_name=canon)
             if ih_estatus == "failed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
@@ -1553,7 +1807,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     # Accept flexible completed variants including "Step: X_completed" and
     # payload-driven "<step-id>_completed".
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="completed"):
-        return handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
+        return await handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="failed"):
         return handle_step_failed(work_data, state, context, event_name=event_name_str)
@@ -1561,6 +1815,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     # handle raw chat.completion.chunk objects if present
     if work_data.get("object") == "chat.completion.chunk":
         return handle_chat_completion_chunk(event_data, state, context)
+
+    if event_name_lc == "ask_mode_context":
+        return handle_ask_mode_context(work_data, state, context)
 
     # default: no events, return state unchanged
     return [], state

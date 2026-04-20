@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from "react";
 
 import { API_BASE_URL } from "../../api/session-api";
 import { getAccessToken } from "../../auth/authUtils";
+import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
 import {
   emitAssistantThinkingStart,
@@ -159,6 +160,16 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const uiKind = parsed.uiKind;
   const isInputForm = uiKind === "inputForm";
   const isButtonOnly = uiKind === "button";
+  const isMarkdownForm = uiKind === "mdRenderer";
+
+  if (isMarkdownForm) {
+    const markdown = (parsed as { markdown?: string }).markdown ?? "";
+    return (
+      <div className="mcp-markdown-form">
+        <MarkdownRenderer content={markdown} />
+      </div>
+    );
+  }
 
   if (isInputForm || isButtonOnly) {
     return (

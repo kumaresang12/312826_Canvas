@@ -1,14 +1,9 @@
 import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { MdAdd, MdClose, MdDescription } from "react-icons/md";
-import {
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { MdAdd, MdClose } from "react-icons/md";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { useGetJourneyDetails } from "../api/session-api";
+import { useGetJourneyDetails, type PublishedCodeSource } from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
@@ -27,10 +22,12 @@ import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import { parseAndValidateStrategyFlow } from "../utils/journeyFlowTypes";
 
+import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
+import MonacoExplorer from "./MonacoExplorer";
 import JourneyFlowDiagramReactFlowView from "./journey-flow/JourneyFlowDiagramReactFlowView";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
@@ -38,6 +35,15 @@ import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurati
 import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
 import StepsList from "./StepsList";
 import Worklist from "./WorklistView";
+
+interface PublishedCodeLaunchRequest {
+  source: PublishedCodeSource;
+  folderPath?: string;
+  repoId?: string;
+  ref?: string;
+  phaseTitle: string;
+  stepTitle: string;
+}
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -130,12 +136,24 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
-  const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(
-    BOTTOM_PANEL_HEIGHT_DEFAULT_VH,
-  );
-  const [contentPanelHeightVh, setContentPanelHeightVh] = useState(
-    CONTENT_PANEL_HEIGHT_DEFAULT_VH,
-  );
+  const [isMonacoExplorerOpenByChatSessionId, setIsMonacoExplorerOpenByChatSessionId] = useState<
+    Record<string, boolean>
+  >({});
+  const [monacoExplorerSourceByChatSessionId, _setMonacoExplorerSourceByChatSessionId] = useState<
+    Record<string, 'local' | 'published'>
+  >({});
+  const [previewPublishedCodeSourceByChatSessionId, setPreviewPublishedCodeSourceByChatSessionId] =
+    useState<Record<string, PublishedCodeSource | null>>({});
+  const [previewPublishedCodeLabelByChatSessionId, setPreviewPublishedCodeLabelByChatSessionId] =
+    useState<Record<string, { phaseTitle: string; stepTitle: string } | null>>({});
+  const [previewPublishedCodeRequestByChatSessionId, setPreviewPublishedCodeRequestByChatSessionId] =
+    useState<Record<string, PublishedCodeLaunchRequest | null>>({});
+  const [publishedExplorerSourceByChatSessionId, _setPublishedExplorerSourceByChatSessionId] = useState<
+    Record<string, PublishedCodeSource>
+  >({});
+  const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
+  const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
+  const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
@@ -224,6 +242,29 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
+  const isMonacoExplorerOpen = activeChatSessionId
+    ? isMonacoExplorerOpenByChatSessionId[activeChatSessionId] === true
+    : false;
+  const monacoExplorerSource = activeChatSessionId
+    ? monacoExplorerSourceByChatSessionId[activeChatSessionId] ?? 'local'
+    : 'local';
+  const previewPublishedCodeSource = activeChatSessionId
+    ? previewPublishedCodeSourceByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const previewPublishedCodeLabel = activeChatSessionId
+    ? previewPublishedCodeLabelByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const previewPublishedCodeRequest = activeChatSessionId
+    ? previewPublishedCodeRequestByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const publishedExplorerSource = activeChatSessionId
+    ? publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? 'minio'
+    : 'minio';
+  const publishedJourneyId =
+    sessionJourneyId ??
+    (activeChatSessionId ? getCachedSessionSnapshot(activeChatSessionId)?.journeyId : undefined) ??
+    undefined;
+  const publishedFolderPath = publishedJourneyId ? `source-code/${publishedJourneyId}` : undefined;
   const locationStateTargetsActiveChat =
     !locationState?.sessionId ||
     locationState.sessionId === activeChatSessionId;
@@ -296,6 +337,14 @@ const Canvas: React.FC<CanvasProps> = ({
   const handlePanelPointerUp = useCallback(() => {
     dragStartRef.current = null;
   }, []);
+
+  const toggleMonacoExplorer = useCallback(() => {
+    if (!activeChatSessionId) return;
+    setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: !prev[activeChatSessionId],
+    }));
+  }, [activeChatSessionId]);
 
   useEffect(() => {
     document.addEventListener("pointermove", handlePanelPointerMove);
@@ -567,9 +616,6 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat =
     activeStepConfigForCurrentChat?.stepId ?? undefined;
-  const activeProjectIdForPanel = activeChatSessionId
-    ? (activeTabSessionSnapshot?.projectId ?? null)
-    : (effectiveProjectId ?? sessionProjectId ?? null);
 
   useEffect(() => {
     if (!activeChatSessionId) return;
@@ -657,10 +703,56 @@ const Canvas: React.FC<CanvasProps> = ({
         setContentPanelOnly(isOpen);
         return;
       }
+      if (!isOpen) {
+        setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+        setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+        setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+      }
       setPreviewPanelOpen(activeChatSessionId, isOpen);
       setContentPanelOnly(isOpen);
     },
-    [activeChatSessionId, setPreviewPanelOpen],
+    [
+      activeChatSessionId,
+      setPreviewPanelOpen,
+      setPreviewPublishedCodeSourceByChatSessionId,
+      setPreviewPublishedCodeLabelByChatSessionId,
+      setPreviewPublishedCodeRequestByChatSessionId,
+    ]
+  );
+
+  const openPublishedCodeInPreviewPanel = useCallback(
+    (request: PublishedCodeLaunchRequest) => {
+      if (!activeChatSessionId) return;
+      if (request.source === 'minio' && !request.folderPath && !publishedFolderPath) return;
+
+      setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: request.source,
+      }));
+      setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: { phaseTitle: request.phaseTitle, stepTitle: request.stepTitle },
+      }));
+      setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: request,
+      }));
+      setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: false,
+      }));
+      setPreviewPanelForActiveChat(true);
+    },
+    [activeChatSessionId, publishedFolderPath, setPreviewPanelForActiveChat]
   );
 
   useEffect(() => {
@@ -769,155 +861,183 @@ const Canvas: React.FC<CanvasProps> = ({
   const { loadStrategyFlowFromChat, setDocumentFreeze } =
     useStrategyFlowChannel();
 
-  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const meta = (
-        e as CustomEvent<{
-          event?: string;
-          chatSessionId?: string;
-          chat_id?: string;
-          title?: string;
-          journey_id?: string;
-          journeyId?: string;
-          step_uuid?: string;
-          stepUuid?: string;
-          project_id?: string;
-          projectId?: string;
-          message?: string;
-        }>
-      ).detail;
+  // Keep a ref to the latest handler logic so the event listener never needs to be
+  // re-registered when dependencies (e.g. activeChatSessionId) change.
+  // Re-registering the listener caused a brief gap where events fired between the
+  // removeEventListener / addEventListener calls were silently dropped — this was
+  // the root cause of the one-prompt lag on the canvas.
+  const llmSystemEventHandlerRef = useRef<(e: Event) => void>(() => {});
 
-      if (!meta?.event) {
-        return;
-      }
+  // Assign on every render so the ref always closes over the latest values.
+  llmSystemEventHandlerRef.current = (e: Event) => {
+    const meta = (
+      e as CustomEvent<{
+        event?: string;
+        chatSessionId?: string;
+        chat_id?: string;
+        title?: string;
+        journey_id?: string;
+        journeyId?: string;
+        step_uuid?: string;
+        stepUuid?: string;
+        project_id?: string;
+        projectId?: string;
+        message?: string;
+        markdown?: string;
+      }>
+    ).detail;
 
-      // Handle conversation_title from system_generated (backend extracts from stream)
-      if (meta.event === "conversation_title" && meta.title) {
-        const targetChatSessionId =
-          meta.chatSessionId ?? meta.chat_id ?? activeChatSessionId;
-        const titleStr = meta.title.trim();
-        setConversationTitle(titleStr, targetChatSessionId ?? undefined);
-        if (targetChatSessionId) {
-          setDocTabs((prev) =>
-            prev.map((tab) =>
-              tab.chatSessionId === targetChatSessionId
-                ? { ...tab, title: titleStr }
-                : tab,
-            ),
-          );
-        }
-        return;
-      }
+    if (!meta?.event) {
+      return;
+    }
 
-      const isJourneyEvent =
-        meta.event === "journey_created" || meta.event === "journey_updated";
-      const isChatMismatch =
-        meta.chatSessionId != null &&
-        activeChatSessionId != null &&
-        meta.chatSessionId !== activeChatSessionId;
-
-      if (isChatMismatch && !isJourneyEvent) {
-        return;
-      }
-
-      // Handle journey events
-      if (meta.event === "journey_run_started") {
-        setJourneyRunStarted(true);
-        // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
-        setDocumentFreeze(true);
-      }
-
-      // Load journey document when journey_created or journey_updated
-      if (
-        meta.event === "journey_created" ||
-        meta.event === "journey_updated"
-      ) {
-        const journeyId = meta.journey_id ?? meta.journeyId;
-        const effectiveProjectId =
-          meta.project_id ?? meta.projectId ?? sessionProjectId;
-        const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
-        const shouldRenderInActiveCanvas =
-          targetChatSessionId == null ||
-          targetChatSessionId === activeChatSessionId;
-
-        if (shouldRenderInActiveCanvas) {
-          setDocumentFreeze(false);
-        }
-
-        if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
-          // Always reset journeyRunStarted for a newly created journey.
-          // The journey_run_started event (which follows later) will set it back to true.
-          // Keeping it true here caused cross-tab state collision: tab 1's completed
-          // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
-          setJourneyRunStarted(false);
-          // Reset progress for new journey to clear badges/localStorage from previous journey
-          resetProgress();
-        }
-
-        if (
-          journeyId &&
-          typeof journeyId === "string" &&
-          journeyId.length > 0
-        ) {
-          // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
-          useCanvasSessionStore.getState().setJourneyId(journeyId);
-          getJourneyDetails(journeyId, effectiveProjectId)
-            .then((doc) => {
-              const parsed = parseAndValidateStrategyFlow(doc);
-              if (parsed) {
-                if (targetChatSessionId) {
-                  setCanvasDocument(targetChatSessionId, parsed);
-                }
-                if (shouldRenderInActiveCanvas) {
-                  loadStrategyFlowFromChat(parsed);
-                }
-              }
-            })
-            .catch((err) => {
-              console.warn(
-                "[Canvas] llm-system-event: failed to fetch journey:",
-                err,
-              );
-            });
-        }
-      }
-
-      // Handle project-related events
-      if (
-        meta.event === "project_init_response" ||
-        meta.event === "project_created" ||
-        meta.event === "project_updated" ||
-        meta.event === "project_configuration_requested" ||
-        meta.event === "show_project_configuration"
-      ) {
-        const eventProjectId = meta.project_id ?? meta.projectId;
-        setShowProjectConfigurationForActiveChat(
-          true,
-          eventProjectId ? "view" : "save",
+    // Handle ask_mode_context: render entity markdown in the left canvas panel
+    if (meta.event === "ask_mode_context" && meta.markdown) {
+      setAskModeMarkdown(meta.markdown);
+      // Update the active tab title dynamically from the first entity name
+      if (meta.title) {
+        const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.chatSessionId === targetSessionId
+              ? { ...tab, title: meta.title! }
+              : tab,
+          ),
         );
       }
+      return;
+    }
 
-      // Handle project save/close events
-      if (
-        meta.event === "project_saved" ||
-        meta.event === "project_configuration_closed"
-      ) {
-        setShowProjectConfigurationForActiveChat(false);
+    // Handle conversation_title from system_generated (backend extracts from stream)
+    if (meta.event === "conversation_title" && meta.title) {
+      const targetChatSessionId =
+        meta.chatSessionId ?? meta.chat_id ?? activeChatSessionId;
+      const titleStr = meta.title.trim();
+      setConversationTitle(titleStr, targetChatSessionId ?? undefined);
+      if (targetChatSessionId) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.chatSessionId === targetChatSessionId
+              ? { ...tab, title: titleStr }
+              : tab,
+          ),
+        );
       }
-    };
-    window.addEventListener("llm-system-event", handler);
-    return () => window.removeEventListener("llm-system-event", handler);
-  }, [
-    getJourneyDetails,
-    loadStrategyFlowFromChat,
-    setDocumentFreeze,
-    setCanvasDocument,
-    sessionProjectId,
-    activeChatSessionId,
-    setConversationTitle,
-    setDocTabs,
-  ]);
+      return;
+    }
+
+    const isJourneyEvent =
+      meta.event === "journey_created" || meta.event === "journey_updated";
+    const isChatMismatch =
+      meta.chatSessionId != null &&
+      activeChatSessionId != null &&
+      meta.chatSessionId !== activeChatSessionId;
+
+    if (isChatMismatch && !isJourneyEvent) {
+      return;
+    }
+
+    // Handle journey events
+    if (meta.event === "journey_run_started") {
+      setJourneyRunStarted(true);
+      // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
+      setDocumentFreeze(true);
+    }
+
+    // Load journey document when journey_created or journey_updated
+    if (
+      meta.event === "journey_created" ||
+      meta.event === "journey_updated"
+    ) {
+      const journeyId = meta.journey_id ?? meta.journeyId;
+      const effectiveProjectId =
+        meta.project_id ?? meta.projectId ?? sessionProjectId;
+      const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
+      const shouldRenderInActiveCanvas =
+        targetChatSessionId == null ||
+        targetChatSessionId === activeChatSessionId;
+
+      if (shouldRenderInActiveCanvas) {
+        setDocumentFreeze(false);
+      }
+
+      if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
+        // Always reset journeyRunStarted for a newly created journey.
+        // The journey_run_started event (which follows later) will set it back to true.
+        // Keeping it true here caused cross-tab state collision: tab 1's completed
+        // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
+        setJourneyRunStarted(false);
+        // Reset progress for new journey to clear badges/localStorage from previous journey
+        resetProgress();
+        // Clear ask-mode markdown so the journey flow is visible (user may have switched
+        // from ask mode to agent mode within the same chat session)
+        setAskModeMarkdown(null);
+      }
+
+      if (
+        journeyId &&
+        typeof journeyId === "string" &&
+        journeyId.length > 0
+      ) {
+        // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+        useCanvasSessionStore.getState().setJourneyId(journeyId);
+        getJourneyDetails(journeyId, effectiveProjectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) {
+              if (targetChatSessionId) {
+                setCanvasDocument(targetChatSessionId, parsed);
+              }
+              if (shouldRenderInActiveCanvas) {
+                loadStrategyFlowFromChat(parsed);
+              }
+            }
+          })
+          .catch((err) => {
+            console.warn(
+              "[Canvas] llm-system-event: failed to fetch journey:",
+              err,
+            );
+          });
+      }
+    }
+
+    // Handle project-related events
+    if (
+      meta.event === "project_init_response" ||
+      meta.event === "project_created" ||
+      meta.event === "project_updated" ||
+      meta.event === "project_configuration_requested" ||
+      meta.event === "show_project_configuration"
+    ) {
+      const eventProjectId = meta.project_id ?? meta.projectId;
+      setShowProjectConfigurationForActiveChat(
+        true,
+        eventProjectId ? "view" : "save",
+      );
+    }
+
+    // Handle project save/close events
+    if (
+      meta.event === "project_saved" ||
+      meta.event === "project_configuration_closed"
+    ) {
+      setShowProjectConfigurationForActiveChat(false);
+    }
+  };
+
+  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
+  // Registered once on mount and never torn down — the ref above always holds the latest logic.
+  useEffect(() => {
+    const stableHandler = (e: Event) => llmSystemEventHandlerRef.current(e);
+    window.addEventListener("llm-system-event", stableHandler);
+    return () => window.removeEventListener("llm-system-event", stableHandler);
+  }, []); // empty — listener is stable; latest handler logic lives in the ref above
+
+  // Clear ask-mode markdown when the user switches to a different chat tab
+  useEffect(() => {
+    setAskModeMarkdown(null);
+  }, [activeChatSessionId]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
@@ -1467,6 +1587,19 @@ const Canvas: React.FC<CanvasProps> = ({
               </button>
             </div>
           </div>
+          {/* Local folder explorer button — commented out intentionally
+          <div className="app-canvas__topbar-right flex items-center gap-spacing-8 pr-spacing-16">
+            <button
+              type="button"
+              className="app-canvas__doc-tab-new"
+              aria-label="Open local Monaco explorer"
+              title="Open local folder explorer"
+              onClick={openLocalMonacoExplorer}
+            >
+              <MdFolderOpen aria-hidden />
+            </button>
+          </div>
+          */}
         </div>
 
         {/* Main content area */}
@@ -1544,201 +1677,199 @@ const Canvas: React.FC<CanvasProps> = ({
                 </div>
               ) : (
                 <div className="app-canvas__content-body">
-                  <div
-                    className="app-canvas__flow-and-detail"
-                    style={{
-                      display:
-                        viewTab === "journey-canvas" &&
-                        !(journeyRunStarted && contentPanelOnly)
-                          ? "flex"
-                          : "none",
-                    }}
-                  >
-                    <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowDiagramReactFlowView
-                        enableAddPhase={false}
-                        journeyRunStarted={journeyRunStarted}
-                        isPreviewSelected={isPreviewSelected}
-                        onTogglePreview={handleTogglePreview}
-                        onShare={handleShare}
-                        onOpenProjectConfig={
-                          openProjectConfigurationForActiveChat
-                        }
-                        isReadOnly={isReadOnly}
+                  {isMonacoExplorerOpen && activeChatSessionId ? (
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                      <MonacoExplorer
+                        key={`${activeChatSessionId}:${monacoExplorerSource}`}
+                        className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                        source={monacoExplorerSource}
+                        publishedFolderPath={publishedFolderPath}
+                        publishedSource={publishedExplorerSource}
+                        sessionKey={activeChatSessionId}
+                        onClose={toggleMonacoExplorer}
                       />
-                      {/* Project Configuration Panel */}
-                      {showProjectConfiguration && (
-                        <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
-                          {(() => {
-                            const requestedProjectIdFromLocation =
-                              locationStateTargetsActiveChat
-                                ? (locationState?.projectId ??
-                                  locationState?.project_id)
-                                : undefined;
-                            const isForcedCreateFromNavigation =
-                              locationState?.openProjectConfiguration ===
-                                true &&
-                              (locationState?.projectConfigMode ?? "save") ===
-                                "save" &&
-                              !requestedProjectIdFromLocation;
-                            const resolvedProjectId =
-                              isForcedCreateFromNavigation
+                    </div>
+                  ) : (
+                    <div
+                      className="app-canvas__flow-and-detail"
+                      style={{
+                        display:
+                          viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
+                            ? 'flex'
+                            : 'none',
+                      }}
+                    >
+                      <div className="app-canvas__journey-flow-wrapper">
+                        {askModeMarkdown && (
+                          <div className="app-canvas__ask-mode-panel">
+                            <div className="app-canvas__ask-mode-panel-body">
+                              <MarkdownRenderer content={askModeMarkdown} />
+                            </div>
+                          </div>
+                        )}
+                        <JourneyFlowDiagramReactFlowView
+                          enableAddPhase={false}
+                          journeyRunStarted={journeyRunStarted}
+                          isPreviewSelected={isPreviewSelected}
+                          onTogglePreview={handleTogglePreview}
+                          onShare={handleShare}
+                          onOpenProjectConfig={openProjectConfigurationForActiveChat}
+                          isReadOnly={isReadOnly}
+                        />
+                        {/* Project Configuration Panel */}
+                        {showProjectConfiguration && (
+                          <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
+                            {(() => {
+                              const requestedProjectIdFromLocation =
+                                locationState?.projectId ?? locationState?.project_id;
+                              const isForcedCreateFromNavigation =
+                                locationState?.openProjectConfiguration === true &&
+                                (locationState?.projectConfigMode ?? 'save') === 'save' &&
+                                !requestedProjectIdFromLocation;
+                              const resolvedProjectId = isForcedCreateFromNavigation
                                 ? undefined
-                                : (activeProjectIdForPanel ??
-                                  requestedProjectIdFromLocation ??
-                                  undefined);
-                            const shouldShowDetailsPanel =
-                              projectConfigurationMode === "view" &&
-                              Boolean(resolvedProjectId);
+                                : (effectiveProjectId ?? requestedProjectIdFromLocation ?? undefined);
+                              const shouldShowDetailsPanel =
+                                projectConfigurationMode === 'view' && Boolean(resolvedProjectId);
 
-                            if (!shouldShowDetailsPanel) {
+                              if (!shouldShowDetailsPanel) {
+                                return (
+                                  <ProjectConfigurationTabs
+                                    chatSessionId={activeChatSessionId}
+                                    onSave={handleProjectSave}
+                                    onClose={handleProjectClose}
+                                    existingProjectId={resolvedProjectId}
+                                    onProjectSaveLoadingChange={(loading, mode) => {
+                                      if (loading && mode) {
+                                        setCanvasProjectSaveOverlay({ mode });
+                                      } else if (!loading) {
+                                        setCanvasProjectSaveOverlay(null);
+                                      }
+                                    }}
+                                  />
+                                );
+                              }
+
                               return (
-                                <ProjectConfigurationTabs
-                                  chatSessionId={activeChatSessionId}
-                                  onSave={handleProjectSave}
+                                <ProjectDetailsPanel
+                                  projectId={resolvedProjectId}
                                   onClose={handleProjectClose}
-                                  existingProjectId={resolvedProjectId}
-                                  onProjectSaveLoadingChange={(
-                                    loading,
-                                    mode,
-                                  ) => {
-                                    if (loading && mode) {
-                                      setCanvasProjectSaveOverlay({ mode });
-                                    } else if (!loading) {
-                                      setCanvasProjectSaveOverlay(null);
-                                    }
-                                  }}
+                                  isReadOnly={isReadOnly}
+                                  onEdit={() => openProjectConfigurationForActiveChat('save')}
                                 />
                               );
-                            }
-
-                            return (
-                              <ProjectDetailsPanel
-                                projectId={resolvedProjectId}
-                                onClose={handleProjectClose}
-                                isReadOnly={isReadOnly}
-                                onEdit={() =>
-                                  openProjectConfigurationForActiveChat("save")
-                                }
-                              />
-                            );
-                          })()}
-                        </div>
-                      )}
-                      {journeyDocument !== null && (
-                        <>
-                          {/* Preview mode: only content panel (no step configuration) */}
-                          {contentPanelOnly && (
-                            <div
-                              className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                              style={{
-                                height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
-                                minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
-                                maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
-                              }}
-                            >
-                              <div
-                                role="separator"
-                                aria-label="Resize content panel"
-                                tabIndex={0}
-                                onPointerDown={handleContentPanelDrag}
-                                className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
-                              />
-                              <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
-                                <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                                  <div className="flex items-center gap-spacing-8">
-                                    <MdDescription
-                                      className="w-size-20 h-size-20 shrink-0 text-[var(--color-text-secondary)]"
-                                      aria-hidden
-                                    />
-                                    <Typography
-                                      variant="body-md"
-                                      as="h3"
-                                      className="text-base font-bold text-[var(--color-text-primary)]"
-                                    >
-                                      Content
-                                    </Typography>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewPanelForActiveChat(false)
-                                    }
-                                    aria-label="Close content panel"
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
-                                  >
-                                    <MdClose className="w-5 h-5" aria-hidden />
-                                  </button>
-                                </div>
-                                <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
-                                  <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
-                                    <PreviewMarkdown
-                                      chatSessionId={activeChatSessionId}
-                                    />
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {/* Journey mode: only step configuration panel when a step is selected */}
-                          {!contentPanelOnly &&
-                            activeChatSessionId &&
-                            activeStepIdForCurrentChat && (
+                            })()}
+                          </div>
+                        )}
+                        {journeyDocument !== null && (
+                          <>
+                            {/* Preview mode: only content panel (no step configuration) */}
+                            {contentPanelOnly && (
                               <div
                                 className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                                 style={{
-                                  height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
-                                  minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
-                                  maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                  height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
+                                  minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
+                                  maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
                                 }}
                               >
                                 <div
                                   role="separator"
-                                  aria-label="Resize step configuration panel"
+                                  aria-label="Resize content panel"
                                   tabIndex={0}
-                                  onPointerDown={handleBottomPanelDrag}
-                                  className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  onPointerDown={handleContentPanelDrag}
+                                  className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
                                 />
-                                <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                  <StepsList
-                                    collapsed={false}
-                                    selectedStepId={activeStepIdForCurrentChat}
-                                    chatSessionId={activeChatSessionId}
-                                  />
+                                <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
+                                  <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+                                    <div className="flex items-center gap-spacing-8">
+                                      <Typography
+                                        variant="body-md"
+                                        as="h3"
+                                        className="text-base font-bold text-[var(--color-text-primary)]"
+                                      >
+                                        Content
+                                      </Typography>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewPanelForActiveChat(false)}
+                                      aria-label="Close content panel"
+                                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
+                                    >
+                                      <MdClose className="w-5 h-5" aria-hidden />
+                                    </button>
+                                  </div>
+                                  <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
+                                    <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
+                                      <PreviewMarkdown
+                                        chatSessionId={activeChatSessionId}
+                                      />
+                                    </div>
+                                  </div>
                                 </div>
                               </div>
                             )}
-                        </>
+                            {/* Journey mode: only step configuration panel when a step is selected */}
+                            {!contentPanelOnly &&
+                              activeChatSessionId &&
+                              activeStepIdForCurrentChat && (
+                                <div
+                                  className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                  style={{
+                                    height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                    minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                    maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                  }}
+                                >
+                                  <div
+                                    role="separator"
+                                    aria-label="Resize step configuration panel"
+                                    tabIndex={0}
+                                    onPointerDown={handleBottomPanelDrag}
+                                    className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  />
+                                  <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                    <StepsList
+                                      collapsed={false}
+                                      selectedStepId={activeStepIdForCurrentChat}
+                                      chatSessionId={activeChatSessionId}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                          </>
+                        )}
+                      </div>
+                      {(isLoading || canvasProjectSaveOverlay) && (
+                        <div
+                          className="app-canvas__content-loading-overlay"
+                          aria-busy="true"
+                          aria-label={
+                            canvasProjectSaveOverlay
+                              ? canvasProjectSaveOverlay.mode === 'edit'
+                                ? 'Saving project details'
+                                : 'Creating project'
+                              : 'Loading session'
+                          }
+                        >
+                          <div className="flex flex-col items-center gap-4">
+                            <EllipseLoader size={102} speed={2} />
+                            {canvasProjectSaveOverlay && (
+                              <Typography
+                                variant="body-lg"
+                                className="text-[color:var(--color-text-primary)]"
+                              >
+                                {canvasProjectSaveOverlay.mode === 'edit'
+                                  ? 'Saving project details...'
+                                  : 'Creating project...'}
+                              </Typography>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
-                    {(isLoading || canvasProjectSaveOverlay) && (
-                      <div
-                        className="app-canvas__content-loading-overlay"
-                        aria-busy="true"
-                        aria-label={
-                          canvasProjectSaveOverlay
-                            ? canvasProjectSaveOverlay.mode === "edit"
-                              ? "Saving project details"
-                              : "Creating project"
-                            : "Loading session"
-                        }
-                      >
-                        <div className="flex flex-col items-center gap-4">
-                          <EllipseLoader size={102} speed={2} />
-                          {canvasProjectSaveOverlay && (
-                            <Typography
-                              variant="body-lg"
-                              className="text-[color:var(--color-text-primary)]"
-                            >
-                              {canvasProjectSaveOverlay.mode === "edit"
-                                ? "Saving project details..."
-                                : "Creating project..."}
-                            </Typography>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  )}
                   {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
                   <div
                     className="app-canvas__preview"
@@ -1762,10 +1893,41 @@ const Canvas: React.FC<CanvasProps> = ({
                         zIndex: 10,
                       }}
                     >
-                      <FullScreenMarkdownPreview
-                        chatSessionId={activeChatSessionId}
-                        onClose={() => setPreviewPanelForActiveChat(false)}
-                      />
+                      {previewPublishedCodeSource && activeChatSessionId ? (
+                        <MonacoExplorer
+                          key={`${activeChatSessionId}:preview:${previewPublishedCodeSource}`}
+                          className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                          source="published"
+                          publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
+                          publishedSource={previewPublishedCodeSource}
+                          publishedRepoId={previewPublishedCodeRequest?.repoId}
+                          publishedRef={previewPublishedCodeRequest?.ref}
+                          publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
+                          publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
+                          sessionKey={activeChatSessionId}
+                          onClose={() => {
+                            setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+                              ...prev,
+                              [activeChatSessionId]: null,
+                            }));
+                            setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+                              ...prev,
+                              [activeChatSessionId]: null,
+                            }));
+                            setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
+                              ...prev,
+                              [activeChatSessionId]: null,
+                            }));
+                            setPreviewPanelForActiveChat(true);
+                          }}
+                        />
+                      ) : (
+                        <FullScreenMarkdownPreview
+                          chatSessionId={activeChatSessionId}
+                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                          onClose={() => setPreviewPanelForActiveChat(false)}
+                        />
+                      )}
                     </div>
                   )}
                 </div>
@@ -1787,3 +1949,5 @@ const Canvas: React.FC<CanvasProps> = ({
 };
 
 export default Canvas;
+
+
