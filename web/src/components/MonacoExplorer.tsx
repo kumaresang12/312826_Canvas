@@ -45,9 +45,8 @@ const getMonacoLanguage = (fileName: string): string => {
 };
 
 interface MonacoExplorerProps {
-  canvas?: UseCanvasReturn;
+  _canvas?: UseCanvasReturn;
   className?: string;
-  showStats?: boolean;
   onClose?: () => void;
   sessionKey?: string;
   source?: 'local' | 'published';
@@ -288,7 +287,7 @@ const verifyFilePermission = async (handle: FileSystemFileHandle): Promise<boole
 };
 
 const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
-  canvas,
+  _canvas,
   className = '',
   onClose,
   sessionKey,
@@ -461,16 +460,16 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     input.click();
   };
 
-  const loadDirectoryTree = async (dirHandle: FileSystemDirectoryHandle, options?: { preserveOpenFiles?: boolean }) => {
+  const _loadDirectoryTree = async (_dirHandle: FileSystemDirectoryHandle, options?: { preserveOpenFiles?: boolean }) => {
     console.log('[MonacoExplorer] loadDirectoryTree start', {
-      folderName: dirHandle.name,
+      folderName: _dirHandle.name,
       currentPath: '',
       preserveOpenFiles: options?.preserveOpenFiles === true,
     });
     setIsLoadingTree(true);
     setStatusText('Loading folder structure...');
     try {
-      const tree = await buildShallowLocalFolderTreeFromDirectoryHandle(dirHandle);
+      const tree = await buildShallowLocalFolderTreeFromDirectoryHandle(_dirHandle);
       console.log('[MonacoExplorer] loadDirectoryTree result', {
         rootName: tree.rootName,
         nodeCount: tree.nodes.length,
