@@ -116,13 +116,16 @@ export async function fetchPublishedCodeTree(
     ? normalizePublishedCodePath(requestConfig.folderPath)
     : "";
   const normalizedRepoId = requestConfig.repoId?.trim() ?? "";
-  const normalizedRef = requestConfig.ref?.trim() || "build-20260415095331-8494b7";
+  const normalizedRef = requestConfig.ref?.trim() ?? "";
 
   if (normalizedSource === "minio" && !normalizedFolderPath) {
     throw new Error("folderPath is required when source=minio");
   }
   if (normalizedSource === "gitlab" && !normalizedRepoId) {
     throw new Error("repoId is required when source=gitlab");
+  }
+  if (normalizedSource === "gitlab" && !normalizedRef) {
+    throw new Error("ref is required when source=gitlab");
   }
 
   const cacheKey =
@@ -213,8 +216,11 @@ export async function fetchPublishedCodeFileContent(
     if (!requestConfig.repoId?.trim()) {
       throw new Error("repoId is required when source=gitlab");
     }
+    if (!requestConfig.ref?.trim()) {
+      throw new Error("ref is required when source=gitlab");
+    }
     params.set("repo_id", requestConfig.repoId.trim());
-    params.set("ref", requestConfig.ref?.trim() || "build-20260415095331-8494b7");
+    params.set("ref", requestConfig.ref.trim());
   }
 
   const response = await fetch(`${API_BASE_URL}/v1/files/content?${params.toString()}`, {

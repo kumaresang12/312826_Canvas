@@ -35,8 +35,6 @@ import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView'
 import StepsList from './StepsList';
 import Worklist from './WorklistView';
 
-const DEFAULT_GITLAB_REPO_ID = '81322095';
-
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
   folderPath?: string;
@@ -1698,7 +1696,6 @@ const Canvas: React.FC<CanvasProps> = ({
                         source={monacoExplorerSource}
                         publishedFolderPath={publishedFolderPath}
                         publishedSource={publishedExplorerSource}
-                        publishedRepoId={DEFAULT_GITLAB_REPO_ID}
                         sessionKey={activeChatSessionId}
                         onClose={toggleMonacoExplorer}
                       />
@@ -1908,7 +1905,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           source="published"
                           publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
                           publishedSource={previewPublishedCodeSource}
-                          publishedRepoId={previewPublishedCodeRequest?.repoId ?? DEFAULT_GITLAB_REPO_ID}
+                          publishedRepoId={previewPublishedCodeRequest?.repoId}
                           publishedRef={previewPublishedCodeRequest?.ref}
                           publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
                           publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}

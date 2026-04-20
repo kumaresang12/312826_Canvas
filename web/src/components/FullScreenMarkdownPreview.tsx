@@ -110,17 +110,33 @@ function buildPublishedCodeLaunchRequest(
       ? response.journey_id.trim()
       : '';
 
+  const normalizedRepoId =
+    gitlabProjectId == null || String(gitlabProjectId).trim().length === 0
+      ? undefined
+      : String(gitlabProjectId).trim();
+  const normalizedRef =
+    typeof gitlabBranch === 'string' && gitlabBranch.trim().length > 0
+      ? gitlabBranch.trim()
+      : undefined;
+  const normalizedFolderPath = gitlabEnabled
+    ? undefined
+    : journeyId
+      ? `source-code/${journeyId}`
+      : undefined;
+
+  if (gitlabEnabled && (!normalizedRepoId || !normalizedRef)) {
+    return null;
+  }
+
+  if (!gitlabEnabled && !normalizedFolderPath) {
+    return null;
+  }
+
   return {
     source: gitlabEnabled ? 'gitlab' : 'minio',
-    folderPath: gitlabEnabled ? undefined : journeyId ? `source-code/${journeyId}` : undefined,
-    repoId:
-      gitlabProjectId == null || String(gitlabProjectId).trim().length === 0
-        ? undefined
-        : String(gitlabProjectId).trim(),
-    ref:
-      typeof gitlabBranch === 'string' && gitlabBranch.trim().length > 0
-        ? gitlabBranch.trim()
-        : undefined,
+    folderPath: normalizedFolderPath,
+    repoId: normalizedRepoId,
+    ref: normalizedRef,
     phaseTitle: phaseTitle.trim() || 'Phase',
     stepTitle: stepTitle.trim() || 'Step',
   };
@@ -887,9 +903,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepUuidByStepKey,
   ]);
 
-  const shouldShowSourceCodeBanner = Boolean(sourceCodeLaunchRequest);
-  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest);
-
   const workflowTitle = 'Preview';
 
   const badgeLabel =
@@ -904,6 +917,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const shouldShowLoadingState =
     isFetching || (selectedStepStatus === 'in_progress' && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
+  const shouldShowSourceCodeBanner =
+    Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
+  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
