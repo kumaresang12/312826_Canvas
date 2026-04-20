@@ -1,5 +1,5 @@
 
-from typing import Optional
+from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
 from sqlalchemy import desc
@@ -13,7 +13,7 @@ class VisualizationService:
     def store_visual_output(
         self,
         step_id: UUID,
-        visualization_output: str,
+        visualization_output: str | dict,
         journey_id: Optional[UUID] = None,
         raw_output: Optional[dict] = None,
         visualization_type: str = "markdown",
@@ -40,18 +40,16 @@ class VisualizationService:
         if step_id is None:
             raise ValueError("step_id must be provided and cannot be None.")
 
-        try:
-                from app.helpers.visualization_helpers import infer_visualization_type as _infer
-
-                # For now, force all visualizations to be stored as markdown.
-                visualization_type = "markdown"
-        except Exception:
-            pass
+        data_payload: dict[str, Any]
+        if isinstance(visualization_output, dict):
+            data_payload = visualization_output
+        else:
+            data_payload = {"visualization_output": visualization_output}
 
         visualization = Visualization(
             message_id=message_id,
             visualization_type=visualization_type,
-            data={"visualization_output": visualization_output},
+            data=data_payload,
             raw_output=raw_output or {},
             step_id=step_id,
             journey_id=journey_id,

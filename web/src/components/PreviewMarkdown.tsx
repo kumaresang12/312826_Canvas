@@ -70,6 +70,7 @@ function getMarkdownFromPreviewResponse(
   return '';
 }
 
+
 const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
