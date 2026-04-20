@@ -97,19 +97,6 @@ const getExplorerSessionKey = (
   return [sessionKey, source, publishedSource ?? '', publishedResourceId ?? '', publishedRef ?? ''].join(':');
 };
 
-const createSessionSnapshot = (statusText: string): ExplorerSessionSnapshot => ({
-  folderName: '',
-  folderTree: [],
-  expandedPaths: new Set<string>(),
-  loadingDirectoryPath: null,
-  fileCount: 0,
-  openFiles: {},
-  activePath: null,
-  isLoadingTree: false,
-  isLoadingFile: false,
-  statusText,
-});
-
 interface TreeNodeViewProps {
   node: LocalFolderTreeNode;
   expandedPaths: Set<string>;
@@ -303,7 +290,6 @@ const verifyFilePermission = async (handle: FileSystemFileHandle): Promise<boole
 const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   canvas,
   className = '',
-  showStats = true,
   onClose,
   sessionKey,
   source = 'local',
@@ -683,15 +669,6 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       };
     });
   };
-
-  const stats = useMemo(
-    () => [
-      { label: 'Engine', value: canvas ? 'Ready' : '—' },
-      { label: 'Nodes', value: canvas?.nodes.length ?? 0 },
-      { label: 'Files', value: fileCount },
-    ],
-    [canvas, fileCount]
-  );
 
   return (
     <div className={`flex h-full min-h-0 overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-bg-canvas shadow-sm ${className}`.trim()}>

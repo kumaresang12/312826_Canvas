@@ -1,6 +1,6 @@
 import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { MdAdd, MdClose, MdDescription, MdFolderOpen } from "react-icons/md";
+import { MdAdd, MdClose } from "react-icons/md";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useGetJourneyDetails, type PublishedCodeSource } from "../api/session-api";
@@ -346,43 +346,6 @@ const Canvas: React.FC<CanvasProps> = ({
     }));
   }, [activeChatSessionId]);
 
-  const openPublishedCodeExplorer = useCallback(
-    (nextSource: PublishedCodeSource = publishedExplorerSource) => {
-      if (!activeChatSessionId) return;
-      if (nextSource === 'minio' && !publishedFolderPath) return;
-
-      setPublishedExplorerSourceByChatSessionId((prev) => ({
-        ...prev,
-        [activeChatSessionId]: nextSource,
-      }));
-      setMonacoExplorerSourceByChatSessionId((prev) => ({
-        ...prev,
-        [activeChatSessionId]: 'published',
-      }));
-      setIsMonacoExplorerOpenByChatSessionId((prev) => ({
-        ...prev,
-        [activeChatSessionId]: true,
-      }));
-    },
-    [
-      activeChatSessionId,
-      publishedExplorerSource,
-      publishedFolderPath,
-    ]
-  );
-
-  const openLocalMonacoExplorer = useCallback(() => {
-    if (!activeChatSessionId) return;
-    setMonacoExplorerSourceByChatSessionId((prev) => ({
-      ...prev,
-      [activeChatSessionId]: 'local',
-    }));
-    setIsMonacoExplorerOpenByChatSessionId((prev) => ({
-      ...prev,
-      [activeChatSessionId]: true,
-    }));
-  }, [activeChatSessionId]);
-
   useEffect(() => {
     document.addEventListener("pointermove", handlePanelPointerMove);
     document.addEventListener("pointerup", handlePanelPointerUp);
@@ -653,9 +616,6 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat =
     activeStepConfigForCurrentChat?.stepId ?? undefined;
-  const activeProjectIdForPanel = activeChatSessionId
-    ? (activeTabSessionSnapshot?.projectId ?? null)
-    : (effectiveProjectId ?? sessionProjectId ?? null);
 
   useEffect(() => {
     if (!activeChatSessionId) return;
