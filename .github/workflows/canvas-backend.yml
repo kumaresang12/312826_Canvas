@@ -191,7 +191,6 @@ jobs:
         REDIRECT_URI=/riai/canvas/external_url
         POST_LOGOUT_REDIRECT_URI=/riai/canvas/external_url
         DB_HOST=/riai/aurora/cluster_endpoint
-        DB_NAME=/riai/aurora/database_name
         DB_USER=/riai/aurora/master_username
         DB_PASSWORD=/riai/aurora/master_password
         DB_PORT=/riai/aurora/port

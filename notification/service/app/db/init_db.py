@@ -7,6 +7,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import engine_from_config, pool, text
 
+from ..models.notification import Base
 from ..config import settings
 
 logger = logging.getLogger(__name__)
@@ -73,24 +74,42 @@ def get_current_alembic_version() -> str | None:
 
 def init_db() -> None:
     """
-    Initialize the database by running Alembic migrations.
+    Initialize the database:
+    1. Create base tables from SQLAlchemy models using create_all()
+    2. Run Alembic migrations to apply incremental schema changes
+    
     This is a synchronous function meant to run in a thread pool via asyncio.to_thread().
     """
-    logger.info("Initializing database with Alembic migrations...")
+    logger.info("Initializing database with SQLAlchemy metadata...")
 
     try:
+        # Step 1: Create base tables from models (idempotent)
+        sync_url = settings.database_url.replace("+asyncpg", "+psycopg")
+        sync_url = _with_connect_timeout(sync_url)
+        
+        engine = engine_from_config(
+            {"sqlalchemy.url": sync_url},
+            prefix="sqlalchemy.",
+            poolclass=pool.NullPool,
+        )
+        
+        logger.info("Creating base tables from SQLAlchemy models...")
+        Base.metadata.create_all(engine)
+        logger.info("Base tables created/verified successfully")
+        engine.dispose()
+        
+        # Step 2: Run Alembic migrations for incremental changes
+        logger.info("Running Alembic migrations...")
         current_version = get_current_alembic_version()
         if current_version:
-            logger.info("Database already initialized at version %s", current_version)
-            return
+            logger.info("Database already at migration version %s", current_version)
         
         config = get_alembic_config()
-        # Run Alembic upgrade to apply all pending migrations
-        logger.info("Running Alembic upgrade head...")
         command.upgrade(config, "head")
-        logger.info("Database migrations completed successfully")
+        logger.info("Alembic migrations completed successfully")
+        
     except Exception as exc:
-        logger.error("Failed to run database migrations: %s", exc, exc_info=True)
+        logger.error("Failed to initialize database: %s", exc, exc_info=True)
         raise
 
 
