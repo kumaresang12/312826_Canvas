@@ -4,9 +4,9 @@ run-name: Notification Service Build and Deploy | env=${{ github.event.inputs.en
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
-  push:
-   branches:
-     - feat/RIAI-3373-notification-service
+  # push:
+  #  branches:
+  #    - feat/RIAI-3373-notification-service
   #     - main
   #     - dev
   workflow_dispatch:
