@@ -1029,7 +1029,7 @@ const Canvas: React.FC<CanvasProps> = ({
     const stableHandler = (e: Event) => llmSystemEventHandlerRef.current(e);
     window.addEventListener("llm-system-event", stableHandler);
     return () => window.removeEventListener("llm-system-event", stableHandler);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // empty — listener is stable; latest handler logic lives in the ref above
 
   // Clear ask-mode markdown when the user switches to a different chat tab
   useEffect(() => {
