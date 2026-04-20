@@ -5,8 +5,8 @@ run-name: Notification Service Build and Deploy | env=${{ github.event.inputs.en
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
   push:
-   branches:
-     - feat/RIAI-3373-notification-service
+    branches:
+      - feat/RIAI-3373-notification-service
   #     - main
   #     - dev
   workflow_dispatch:
@@ -55,7 +55,8 @@ jobs:
       dockerfile: service/Dockerfile
       docker-context: "."
       image-tag: ${{ github.sha }}
-      deploy: ${{ inputs.deploy }}
+      #deploy: ${{ inputs.deploy }}
+      deploy: false
       k8s-namespace: "canvas"
       k8s-manifests-path: k8s/
       k8s-deployment-name: notification-service
