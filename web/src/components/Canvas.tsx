@@ -139,7 +139,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const [isMonacoExplorerOpenByChatSessionId, setIsMonacoExplorerOpenByChatSessionId] = useState<
     Record<string, boolean>
   >({});
-  const [monacoExplorerSourceByChatSessionId, setMonacoExplorerSourceByChatSessionId] = useState<
+  const [monacoExplorerSourceByChatSessionId, _setMonacoExplorerSourceByChatSessionId] = useState<
     Record<string, 'local' | 'published'>
   >({});
   const [previewPublishedCodeSourceByChatSessionId, setPreviewPublishedCodeSourceByChatSessionId] =
@@ -148,7 +148,7 @@ const Canvas: React.FC<CanvasProps> = ({
     useState<Record<string, { phaseTitle: string; stepTitle: string } | null>>({});
   const [previewPublishedCodeRequestByChatSessionId, setPreviewPublishedCodeRequestByChatSessionId] =
     useState<Record<string, PublishedCodeLaunchRequest | null>>({});
-  const [publishedExplorerSourceByChatSessionId, setPublishedExplorerSourceByChatSessionId] = useState<
+  const [publishedExplorerSourceByChatSessionId, _setPublishedExplorerSourceByChatSessionId] = useState<
     Record<string, PublishedCodeSource>
   >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
@@ -1677,7 +1677,6 @@ const Canvas: React.FC<CanvasProps> = ({
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                       <MonacoExplorer
                         key={`${activeChatSessionId}:${monacoExplorerSource}`}
-                        showStats={false}
                         className="min-h-0 flex-1 rounded-none border-0 shadow-none"
                         source={monacoExplorerSource}
                         publishedFolderPath={publishedFolderPath}
@@ -1893,7 +1892,6 @@ const Canvas: React.FC<CanvasProps> = ({
                       {previewPublishedCodeSource && activeChatSessionId ? (
                         <MonacoExplorer
                           key={`${activeChatSessionId}:preview:${previewPublishedCodeSource}`}
-                          showStats={false}
                           className="min-h-0 flex-1 rounded-none border-0 shadow-none"
                           source="published"
                           publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
