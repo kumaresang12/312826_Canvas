@@ -324,10 +324,7 @@ async def api_create_journey(
             flow_json=request.flow_json,
             tenant_id=tenant_id,
             source_type="gitlab",
-            repo_config={
-                "repo_id": "81322095",
-                "ref": "build-20260415095331-8494b7"
-            },
+            repo_config=None
         )
 
         journey_id = journey.get("journey_id") if isinstance(journey, dict) else None

@@ -795,10 +795,7 @@ def persist_flow_json_and_emit_event(
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
             source_type="gitlab",
-            repo_config={
-                "repo_id": "81322095",
-                "ref": "build-20260415095331-8494b7"
-            },
+            repo_config=None,
         )
 
         new_jid = UUID(journey_dict["journey_id"])
@@ -829,10 +826,7 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         project_id=str(project_id) if project_id else None,
         tenant_id=tenant_id,
         source_type="gitlab",
-        repo_config={
-            "repo_id": "81322095",
-            "ref": "build-20260415095331-8494b7"
-        },
+        repo_config=None,
     )
     return UUID(journey_dict["journey_id"])
 def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None = None, title: str | None = None) -> dict:
