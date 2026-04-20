@@ -39,6 +39,7 @@ import loaderIcon from "../icons/loader.svg";
 import plusIcon from "../icons/plus.svg";
 import sendIcon from "../icons/send.svg";
 // import sendIcon from '../icons/send.svg';
+import chatIcon from "../icons/chat.svg";
 import timeIcon from "../icons/time.svg";
 import { LLMFormProvider, useLLMForm } from "../llm-form-engine";
 import { DynamicFormRenderer } from "../llm-form-engine/DynamicFormRenderer";
@@ -470,9 +471,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
-  const [selectedModel, setSelectedModel] = useState(
-    initialModel || "auto",
-  );
+  const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
@@ -1339,7 +1338,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               if (isReadOnly) return;
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText, selectedModel, streamOptions);
+                  await onSendMessage(
+                    responseText,
+                    selectedModel,
+                    streamOptions,
+                  );
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1596,7 +1599,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       if (isReadOnly) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText, selectedModel, streamOptions);
+                          await onSendMessage(
+                            responseText,
+                            selectedModel,
+                            streamOptions,
+                          );
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1642,7 +1649,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   if (isReadOnly) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText, selectedModel, streamOptions);
+                      await onSendMessage(
+                        responseText,
+                        selectedModel,
+                        streamOptions,
+                      );
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1883,7 +1894,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               void handleToggleVersionHistory();
             }}
           >
-            <img src={timeIcon} alt="" width="18" height="18" />
+            <img
+              src={showVersionHistory ? chatIcon : timeIcon}
+              alt=""
+              width="18"
+              height="18"
+            />
           </button>
           <button
             type="button"

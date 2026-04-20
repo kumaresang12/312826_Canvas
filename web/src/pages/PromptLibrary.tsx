@@ -87,6 +87,15 @@ type SellerRoleFilter =
 
 type MultiSelectOption<T extends string> = { value: T; label: string };
 
+type PromptLibraryCardItem = {
+  id: string;
+  prompt: string;
+  industries: IndustryFilter[];
+  buyerPersonas: BuyerPersonaFilter[];
+  sellerRoles: SellerRoleFilter[];
+  variant: "journey" | "prompt";
+};
+
 const JOURNEY_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
   "CAL",
   "Sales",
@@ -215,92 +224,14 @@ const promptTemplates: Record<
   },
 };
 
-const journeyTemplatesSeed: Omit<PromptLibraryItem, "id">[] = [
-  {
-    industry: "Communications & Media",
-    buyerPersona: "HR Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify workforce challenges, improve employee experience, and recommend actions to strengthen talent strategy.",
-  },
-  {
-    industry: "Software & Platforms",
-    buyerPersona: "Technology Leader",
-    sellerRole: "Solution Architect",
-    prompt:
-      "Identify technology gaps, improve systems, and define solution approach and architecture to modernize platforms and architecture.",
-  },
-  {
-    industry: "Banking",
-    buyerPersona: "Finance Leader",
-    sellerRole: "Sales",
-    prompt:
-      "Highlight cost, margin, and financial planning improvements, and suggest deal-oriented actions to increase profitability.",
-  },
-  {
-    industry: "Capital Markets",
-    buyerPersona: "Operations Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify efficiency gaps, improve processes, and recommend actions to enhance operational performance.",
-  },
-  {
-    industry: "Insurance",
-    buyerPersona: "Business Leader",
-    sellerRole: "Solution Architect",
-    prompt:
-      "Identify growth opportunities, improve business performance, and define solution approach and architecture to drive enterprise value.",
-  },
-  {
-    industry: "Health",
-    buyerPersona: "Marketing Leader",
-    sellerRole: "Sales",
-    prompt:
-      "Highlight customer growth opportunities, improve engagement, and suggest deal-oriented actions to increase market impact.",
-  },
-  {
-    industry: "Public Service",
-    buyerPersona: "Finance Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify cost, margin, and financial planning improvements, and recommend actions to increase profitability.",
-  },
-  {
-    industry: "Aerospace & Defense",
-    buyerPersona: "Technology Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify technology gaps, improve systems, and recommend actions to modernize platforms and architecture.",
-  },
-  {
-    industry: "Retail",
-    buyerPersona: "Operations Leader",
-    sellerRole: "Solution Architect",
-    prompt:
-      "Identify efficiency gaps, improve processes, and define solution approach and architecture to enhance operational performance.",
-  },
-  {
-    industry: "Energy",
-    buyerPersona: "Business Leader",
-    sellerRole: "Sales",
-    prompt:
-      "Highlight growth opportunities, improve business performance, and suggest deal-oriented actions to drive enterprise value.",
-  },
-];
-
 // Generate all prompt library items
 const generatePromptLibraryData = (): PromptLibraryItem[] => {
-  const data: PromptLibraryItem[] = journeyTemplatesSeed.map(
-    (template, index) => ({
-      id: index + 1,
-      ...template,
-    }),
-  );
-  let id = data.length + 1;
+  const data: PromptLibraryItem[] = [];
+  let id = 1;
 
   for (const industry of industries) {
     for (const buyerPersona of buyerPersonas) {
-      for (const sellerRole of PROMPT_CATEGORIES) {
+      for (const sellerRole of [...JOURNEY_CATEGORIES, ...PROMPT_CATEGORIES]) {
         data.push({
           id,
           industry,
@@ -321,6 +252,12 @@ const promptLibraryData: PromptLibraryItem[] = generatePromptLibraryData();
 type PromptTab = "ALL" | "Journey" | "Prompts";
 
 const tabs: PromptTab[] = ["ALL", "Journey", "Prompts"];
+
+const promptTabLabel: Record<PromptTab, string> = {
+  ALL: "All",
+  Journey: "Journey",
+  Prompts: "Prompt",
+};
 
 const industryOptions: MultiSelectOption<IndustryFilter>[] = [
   { value: "Communications & Media", label: "Communications & Media" },
@@ -365,19 +302,66 @@ const sellerRoleOptions: MultiSelectOption<SellerRoleFilter>[] = [
   { value: "Operations", label: "Operations" },
 ];
 
-const getPromptCardChips = (item: PromptLibraryItem): string[] => {
-  const chips = [item.buyerPersona, item.sellerRole, item.industry];
+const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
+  const chips = [
+    ...item.buyerPersonas,
+    ...item.sellerRoles,
+    ...item.industries,
+  ];
 
   return [...new Set(chips)];
 };
 
-const getPromptVariant = (item: PromptLibraryItem): "journey" | "prompt" => {
-  return JOURNEY_CATEGORIES.includes(item.sellerRole) ? "journey" : "prompt";
+const groupPromptLibraryItems = (
+  items: PromptLibraryItem[],
+): PromptLibraryCardItem[] => {
+  const groupedItems = new Map<
+    string,
+    {
+      prompt: string;
+      industries: Set<IndustryFilter>;
+      buyerPersonas: Set<BuyerPersonaFilter>;
+      sellerRoles: Set<SellerRoleFilter>;
+      variant: "journey" | "prompt";
+    }
+  >();
+
+  for (const item of items) {
+    const existingItem = groupedItems.get(item.prompt);
+    if (existingItem) {
+      existingItem.industries.add(item.industry);
+      existingItem.buyerPersonas.add(item.buyerPersona);
+      existingItem.sellerRoles.add(item.sellerRole);
+      continue;
+    }
+
+    groupedItems.set(item.prompt, {
+      prompt: item.prompt,
+      industries: new Set([item.industry]),
+      buyerPersonas: new Set([item.buyerPersona]),
+      sellerRoles: new Set([item.sellerRole]),
+      variant: JOURNEY_CATEGORIES.includes(item.sellerRole)
+        ? "journey"
+        : "prompt",
+    });
+  }
+
+  return Array.from(groupedItems.values()).map((item) => ({
+    id: item.prompt,
+    prompt: item.prompt,
+    industries: industries.filter((industry) => item.industries.has(industry)),
+    buyerPersonas: buyerPersonas.filter((persona) =>
+      item.buyerPersonas.has(persona),
+    ),
+    sellerRoles: sellerRoleOptions
+      .map((option) => option.value)
+      .filter((role) => item.sellerRoles.has(role)),
+    variant: item.variant,
+  }));
 };
 
 type MultiSelectDropdownProps<T extends string> = {
   label: string;
-  placeholder: string;
   options: MultiSelectOption<T>[];
   selectedValues: T[];
   onApply: (values: T[]) => void;
@@ -385,27 +369,12 @@ type MultiSelectDropdownProps<T extends string> = {
 
 const MultiSelectDropdown = <T extends string>({
   label,
-  placeholder,
   options,
   selectedValues,
   onApply,
 }: MultiSelectDropdownProps<T>): React.JSX.Element => {
   const [isOpen, setIsOpen] = React.useState(false);
-  const [draftValues, setDraftValues] = React.useState<T[]>(selectedValues);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
-  const labelByValue = React.useMemo(() => {
-    return options.reduce(
-      (accumulator, option) => {
-        accumulator[option.value] = option.label;
-        return accumulator;
-      },
-      {} as Record<T, string>,
-    );
-  }, [options]);
-
-  React.useEffect(() => {
-    setDraftValues(selectedValues);
-  }, [selectedValues]);
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent): void => {
@@ -414,7 +383,6 @@ const MultiSelectDropdown = <T extends string>({
         !containerRef.current.contains(event.target as Node)
       ) {
         setIsOpen(false);
-        setDraftValues(selectedValues);
       }
     };
 
@@ -422,120 +390,46 @@ const MultiSelectDropdown = <T extends string>({
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [selectedValues]);
+  }, []);
 
-  const toggleDraftValue = (value: T): void => {
-    setDraftValues((currentValues) =>
-      currentValues.includes(value)
-        ? currentValues.filter((currentValue) => currentValue !== value)
-        : [...currentValues, value],
-    );
-  };
-
-  const removeSelectedValue = (value: T): void => {
-    onApply(selectedValues.filter((selectedValue) => selectedValue !== value));
+  const toggleValue = (value: T): void => {
+    const nextValues = selectedValues.includes(value)
+      ? selectedValues.filter((currentValue) => currentValue !== value)
+      : [...selectedValues, value];
+    onApply(nextValues);
   };
 
   return (
     <div className="prompt-library-multiselect" ref={containerRef}>
-      <span className="prompt-library-filter-label">{label}</span>
-
       <button
         type="button"
         className={`prompt-library-multiselect-trigger ${isOpen ? "is-open" : ""}`}
         onClick={() => {
-          setDraftValues(selectedValues);
           setIsOpen((current) => !current);
         }}
         aria-expanded={isOpen}
       >
-        <span className="prompt-library-multiselect-value-wrap">
-          {selectedValues.length === 0 ? (
-            <span className="prompt-library-multiselect-placeholder">
-              {placeholder}
-            </span>
-          ) : (
-            selectedValues.map((value) => (
-              <span key={value} className="prompt-library-selected-chip">
-                <span>{labelByValue[value]}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="prompt-library-selected-chip-remove"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    removeSelectedValue(value);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      removeSelectedValue(value);
-                    }
-                  }}
-                >
-                  <LuX aria-hidden="true" />
-                </span>
-              </span>
-            ))
-          )}
-        </span>
+        <span className="prompt-library-multiselect-label">{label}</span>
         <LuChevronDown className="prompt-library-multiselect-caret" />
       </button>
 
       {isOpen && (
         <div className="prompt-library-multiselect-menu" role="listbox">
-          <div className="prompt-library-multiselect-menu-title">
-            {label.toUpperCase()}
-          </div>
-          <button
-            type="button"
-            className="prompt-library-multiselect-option"
-            onClick={() => setDraftValues([])}
-          >
-            <span
-              className={`prompt-library-option-checkbox ${draftValues.length === 0 ? "is-checked" : ""}`}
-            >
-              {draftValues.length === 0 ? "✓" : ""}
-            </span>
-            <span>All</span>
-          </button>
-
           {options.map((option) => (
             <button
               key={option.value}
               type="button"
               className="prompt-library-multiselect-option"
-              onClick={() => toggleDraftValue(option.value)}
+              onClick={() => toggleValue(option.value)}
             >
               <span
-                className={`prompt-library-option-checkbox ${draftValues.includes(option.value) ? "is-checked" : ""}`}
+                className={`prompt-library-option-checkbox ${selectedValues.includes(option.value) ? "is-checked" : ""}`}
               >
-                {draftValues.includes(option.value) ? "✓" : ""}
+                {selectedValues.includes(option.value) ? "✓" : ""}
               </span>
               <span>{option.label}</span>
             </button>
           ))}
-
-          <div className="prompt-library-multiselect-menu-footer">
-            <button
-              type="button"
-              className="prompt-library-multiselect-clear"
-              onClick={() => setDraftValues([])}
-            >
-              Clear All
-            </button>
-            <button
-              type="button"
-              className="prompt-library-multiselect-apply"
-              onClick={() => {
-                onApply(draftValues);
-                setIsOpen(false);
-              }}
-            >
-              Apply({draftValues.length})
-            </button>
-          </div>
         </div>
       )}
     </div>
@@ -562,22 +456,10 @@ const PromptLibrary: React.FC = () => {
     message: string;
   } | null>(null);
 
-  const tabCounts = React.useMemo(() => {
-    return {
-      ALL: promptLibraryData.length,
-      Journey: promptLibraryData.filter((item) =>
-        JOURNEY_CATEGORIES.includes(item.sellerRole),
-      ).length,
-      Prompts: promptLibraryData.filter((item) =>
-        PROMPT_CATEGORIES.includes(item.sellerRole),
-      ).length,
-    } as Record<PromptTab, number>;
-  }, []);
-
-  const filteredPrompts = React.useMemo(() => {
+  const filteredPromptCards = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLowerCase();
 
-    return promptLibraryData.filter((item) => {
+    const matchingItems = promptLibraryData.filter((item) => {
       const matchesTab =
         activeTab === "ALL" ||
         (activeTab === "Journey" &&
@@ -610,6 +492,10 @@ const PromptLibrary: React.FC = () => {
         matchesSearch
       );
     });
+
+    const grouped = groupPromptLibraryItems(matchingItems);
+
+    return grouped;
   }, [
     activeTab,
     searchValue,
@@ -619,7 +505,7 @@ const PromptLibrary: React.FC = () => {
   ]);
 
   const handlePromptClick = async (
-    prompt: PromptLibraryItem,
+    prompt: PromptLibraryCardItem,
   ): Promise<void> => {
     if (isCreatingSession) {
       return;
@@ -646,7 +532,7 @@ const PromptLibrary: React.FC = () => {
   };
 
   return (
-    <div className="home-page prompt-library-page relative w-full h-full min-h-0 overflow-y-auto">
+    <div className="home-page prompt-library-page relative w-full h-full min-h-0">
       <div className="prompt-library-container mx-auto w-full">
         <header className="prompt-library-header">
           <div className="prompt-library-title-row">
@@ -668,26 +554,6 @@ const PromptLibrary: React.FC = () => {
           </div>
 
           <div className="prompt-library-title-divider" aria-hidden="true" />
-
-          <div className="prompt-library-toolbar mt-spacing-lg">
-            <label
-              htmlFor="prompt-library-search"
-              className="prompt-library-search-field"
-            >
-              <LuSearch
-                className="prompt-library-search-icon"
-                aria-hidden="true"
-              />
-              <input
-                id="prompt-library-search"
-                type="text"
-                value={searchValue}
-                onChange={(event) => setSearchValue(event.target.value)}
-                placeholder="Search"
-                className="prompt-library-search-input"
-              />
-            </label>
-          </div>
         </header>
 
         {/* <section
@@ -717,72 +583,101 @@ const PromptLibrary: React.FC = () => {
 
         {/* <div className="prompt-library-tabs-divider" aria-hidden="true" /> */}
 
-        <div
-          className="prompt-library-filter-bar"
-          role="group"
-          aria-label="Filter prompts"
-        >
-          <div className="prompt-library-filter-group">
-            <span className="prompt-library-filter-label">Select by Type</span>
-            <div className="prompt-library-type-pills">
-              {tabs.map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActiveTab(tab)}
-                  className={`prompt-library-type-pill ${activeTab === tab ? "is-active" : ""}`}
-                  aria-current={activeTab === tab ? "page" : undefined}
-                >
-                  {tab === "ALL"
-                    ? `All(${tabCounts[tab]})`
-                    : `${tab}(${tabCounts[tab]})`}
-                </button>
-              ))}
+        <div className="prompt-library-layout">
+          <aside className="prompt-library-sidebar" aria-label="Filter library">
+            <div className="prompt-library-sidebar-header">
+              <Typography className="prompt-library-sidebar-title">
+                Filter Library
+              </Typography>
             </div>
-          </div>
 
-          <div className="prompt-library-filter-group">
-            <MultiSelectDropdown
-              label="Select by Role"
-              placeholder="Select seller role"
-              options={sellerRoleOptions}
-              selectedValues={selectedSellerRoles}
-              onApply={setSelectedSellerRoles}
-            />
-          </div>
+            <div
+              className="prompt-library-filter-bar"
+              role="group"
+              aria-label="Filter prompts"
+            >
+              <div className="prompt-library-filter-group">
+                <span className="prompt-library-filter-label">
+                  Library Type
+                </span>
+                <div className="prompt-library-type-pills">
+                  {tabs.map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setActiveTab(tab)}
+                      className={`prompt-library-type-pill ${activeTab === tab ? "is-active" : ""}`}
+                      aria-current={activeTab === tab ? "page" : undefined}
+                    >
+                      {promptTabLabel[tab]}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="prompt-library-filter-group">
-            <MultiSelectDropdown
-              label="Select by Buyer Persona"
-              placeholder="Select buyer persona"
-              options={buyerPersonaOptions}
-              selectedValues={selectedBuyerPersonas}
-              onApply={setSelectedBuyerPersonas}
-            />
-          </div>
+              <div className="prompt-library-filter-group">
+                <MultiSelectDropdown
+                  label="Persona"
+                  options={buyerPersonaOptions}
+                  selectedValues={selectedBuyerPersonas}
+                  onApply={setSelectedBuyerPersonas}
+                />
+              </div>
 
-          <div className="prompt-library-filter-group">
-            <MultiSelectDropdown
-              label="Select by Industry"
-              placeholder="Select industry"
-              options={industryOptions}
-              selectedValues={selectedIndustries}
-              onApply={setSelectedIndustries}
-            />
+              <div className="prompt-library-filter-group">
+                <MultiSelectDropdown
+                  label="Roles"
+                  options={sellerRoleOptions}
+                  selectedValues={selectedSellerRoles}
+                  onApply={setSelectedSellerRoles}
+                />
+              </div>
+
+              <div className="prompt-library-filter-group">
+                <MultiSelectDropdown
+                  label="Industry"
+                  options={industryOptions}
+                  selectedValues={selectedIndustries}
+                  onApply={setSelectedIndustries}
+                />
+              </div>
+            </div>
+          </aside>
+
+          <div className="prompt-library-main">
+            <div className="prompt-library-main-toolbar">
+              <label
+                htmlFor="prompt-library-search"
+                className="prompt-library-search-field"
+              >
+                <LuSearch
+                  className="prompt-library-search-icon"
+                  aria-hidden="true"
+                />
+                <input
+                  id="prompt-library-search"
+                  type="text"
+                  value={searchValue}
+                  onChange={(event) => setSearchValue(event.target.value)}
+                  placeholder="Search"
+                  className="prompt-library-search-input"
+                />
+              </label>
+            </div>
+
+            <section className="prompt-library-grid" aria-label="Prompt cards">
+              {filteredPromptCards.map((prompt) => (
+                <PromptCard
+                  key={prompt.id}
+                  variant={prompt.variant}
+                  description={prompt.prompt}
+                  chips={getPromptCardChips(prompt)}
+                  onClick={() => handlePromptClick(prompt)}
+                />
+              ))}
+            </section>
           </div>
         </div>
-
-        <section className="prompt-library-grid" aria-label="Prompt cards">
-          {filteredPrompts.map((prompt) => (
-            <PromptCard
-              key={prompt.id}
-              variant={getPromptVariant(prompt)}
-              description={prompt.prompt}
-              chips={getPromptCardChips(prompt)}
-              onClick={() => handlePromptClick(prompt)}
-            />
-          ))}
-        </section>
 
         {errorToast && (
           <Toast
