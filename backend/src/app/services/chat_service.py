@@ -486,11 +486,11 @@ def _join_chat_response_parts(
     return "".join(merged)
 
 
-async def _iter_formatted_chat_chunks(formatter_input: str):
+async def _iter_formatted_chat_chunks(formatter_input: str, journey_plan_json: str | None = None):
     """Yield markdown formatter chunks when input is non-empty."""
     if not formatter_input or not formatter_input.strip():
         return
-    async for chunk in stream_formatted_response(formatter_input):
+    async for chunk in stream_formatted_response(formatter_input, journey_plan_json=journey_plan_json):
         if chunk:
             yield chunk
 
@@ -1938,10 +1938,10 @@ async def stream_and_log_chat_completion(
                                                     yield canvas_sse
 
                                             formatted_chat_response = ""
-                                            _fmt_in, _mcp_src = extract_standalone_json_fences(
+                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
-                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in):
+                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
                                                 formatted_chat_response += chunk
                                                 yield (
                                                     "data: "
@@ -2104,10 +2104,10 @@ async def stream_and_log_chat_completion(
                             yield canvas_sse
 
                     formatted_chat_response = ""
-                    _fmt_in, _mcp_src = extract_standalone_json_fences(
+                    _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
-                    async for chunk in _iter_formatted_chat_chunks(_fmt_in):
+                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
                         formatted_chat_response += chunk
                         yield (
                             "data: "

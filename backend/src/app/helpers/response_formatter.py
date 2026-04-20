@@ -25,17 +25,22 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Any follow-up question or new ask must start on its own next line, never appended to the previous sentence. "
     "When a response transitions into a follow-up question, place the transition cue on its own line before the question block. "
     "For long or compound transition cues, you may render the cue as a single bullet if that improves readability; otherwise keep it as a paragraph. "
-    "For phase/step plans, keep each phase and each step on separate lines. "
+    "For phase/subphase/step plans, keep each phase, subphase, and step on separate lines. "
+    "The bullet hierarchy is strictly: Phase (top-level bullet) → SubPhase (indented italic bullet, one level in) → Step (indented bullet, one level under SubPhase). "
+    "A SubPhase is italic text that groups steps under a phase. Always render it as *Subphase: <name>* (prefix 'Subphase: ' before the name). Always place it on its own indented bullet line immediately after the Phase line. "
+    "Always start any 'Phase X:' marker on a new top-level bullet point. "
+    "Always start any SubPhase (italic grouping label) on its own indented bullet line under the Phase, never inline with the Phase or a Step. "
+    "Always start any 'Step X:' marker on a new indented bullet point under its SubPhase (or Phase if no SubPhase), never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet on a new line. "
     "If a step or phase contains a title and explanation separated by a dash or em dash (e.g., --, —, –), keep the title on one line; put the explanation on the next line only inside <des>...</des> tags—do not use nested '- ' bullet lines for the explanation. "
     "Preserve a clear separator between step/phase title and explanation: the explanation must start on a new line after the title, wrapped in <des>...</des>. "
     "Never leave step explanation as plain unmarked text directly under the step title; always wrap it in <des>...</des>. "
-    "Always start any 'Step X:' or 'Phase X:' marker on a new bullet point, never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet on a new line. "
     "Never add markdown headings of any level (no lines starting with '#'). "
     "Do not add titles, section labels, summaries, or any other extra content. "
     "Do not add new content or commentary. "
     "Do not include the phrase 'Stream ended' in the response. "
     "Return only corrected markdown text."
-    "If there is no assistant message to format (empty input), output absolutely nothing—zero characters, no apologies, no instructions."
+    "If there is no assistant message to format (empty input, or input that contains only machine metadata / HTML comments), output absolutely nothing—zero characters. "
+    "Do NOT explain that the input was empty or metadata-only. Do NOT say 'I output nothing', 'per the instructions', 'I notice the text contains only...', or any similar self-referential statement. Silence is the correct and complete response. "
     "Omit HTML comments used as machine metadata (execution payload markers, workflow id comments, and similar); never describe removing them or say text was stripped—if after removal there is no user-facing prose, output nothing."
 )
 
@@ -88,6 +93,8 @@ _JSON_FENCE_RE = re.compile(
     r"```json\s*(.+?)\s*```",
     flags=re.IGNORECASE | re.DOTALL,
 )
+_PHASE_LINE_RE = re.compile(r"^\s*\*\*Phase\s+\d+", re.IGNORECASE)
+_STEP_LINE_RE = re.compile(r"^\s*-\s+Step\s+\d+[:.]\s+", re.IGNORECASE)
 
 # Model meta-replies when user payload is missing — never stream these to clients
 _FORMATTER_REFUSAL_PATTERNS = re.compile(
@@ -251,15 +258,25 @@ def _parse_mcp_transform_llm_output(raw: str | None) -> tuple[bool, dict | None]
     return False, None
 
 
-def extract_standalone_json_fences(raw: str) -> tuple[str, str | None]:
+def _is_journey_plan_steps(block: object) -> bool:
+    """True if block is a list of journey-plan step dicts containing Phase/SubPhase/Step info."""
+    if not isinstance(block, list) or not block:
+        return False
+    first = block[0]
+    return isinstance(first, dict) and all(
+        k in first for k in ("Phase", "SubPhase", "Step No.", "Step Name")
+    )
+
+
+def extract_standalone_json_fences(raw: str) -> tuple[str, str | None, str | None]:
     """Strip execution-payload comments and JSON fences from markdown.
 
-    Returns (text_for_markdown_formatter, json_string_for_mcp_or_none).
-    Second value is json.dumps({"blocks": [...]}) with every parseable standalone
-    ```json``` body (excluding EXECUTION_PAYLOAD), order preserved. No filtering.
+    Returns (text_for_markdown_formatter, mcp_source_or_none, journey_plan_json_or_none).
+    mcp_source: json.dumps({"blocks": [...]}) for all parseable standalone ```json``` bodies.
+    journey_plan_json: serialized first block when it is a journey-plan steps array, else None.
     """
     if not raw or not raw.strip():
-        return "", None
+        return "", None, None
 
     text = strip_metadata_markup(raw)
     exec_spans = [
@@ -285,7 +302,12 @@ def extract_standalone_json_fences(raw: str) -> tuple[str, str | None]:
     out = _EXECUTION_PAYLOAD_COMMENT_RE.sub("", text)
     out = re.sub(r"```json\s*.*?\s*```", "", out, flags=re.DOTALL | re.IGNORECASE)
     out = re.sub(r"\n{3,}", "\n\n", out)
-    return out.strip(), mcp_source
+
+    journey_plan_json: str | None = None
+    if blocks and _is_journey_plan_steps(blocks[0]):
+        journey_plan_json = json.dumps(blocks[0], ensure_ascii=False)
+
+    return out.strip(), mcp_source, journey_plan_json
 
 
 def strip_metadata_markup(text: str) -> str:
@@ -338,6 +360,7 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
 async def stream_formatted_response(
     raw_text: str,
     use_html: bool = False,
+    journey_plan_json: str | None = None,
 ) -> AsyncIterator[str]:
     """Yield formatted response chunks for SSE delivery, streaming from LLM.
 
@@ -364,11 +387,16 @@ async def stream_formatted_response(
                         "Always move any follow-up question or new ask to its own next line. "
                         "Apply readability formatting semantically: improve line breaks around transition cues into follow-up questions, "
                         "and use bulleting only when a long lead-in is easier to read that way. "
-                        "For phase/step plans, keep each step title and step description on separate lines. "
+                        "For phase/subphase/step plans, keep each phase, subphase, and step on separate lines. "
+                        "The bullet hierarchy is: Phase (top-level bullet) → SubPhase (indented italic bullet) → Step (indented bullet under SubPhase). "
+                        "A SubPhase is an italic grouping label (e.g. *Application Development*) that sits between a Phase and its Steps. "
+                        "Always place a SubPhase on its own indented bullet line immediately after the Phase. "
                         "If a step or phase contains a title and explanation separated by a dash or em dash (e.g., --, —, –), keep the title on one line; put the explanation on the next line only inside <des>...</des> tags—do not use nested '- ' bullet lines for the explanation. "
                         "Keep a visible separator: step/phase description must start on a new line after the title, wrapped in <des>...</des>. "
                         "Do not leave step explanation as plain unmarked text directly under step title; always wrap it in <des>...</des>. "
                         "Always start any 'Step X:' or 'Phase X:' marker on a new bullet point, never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet on a new line. "
+                        "INCORRECT: **Phase 1: Design & Build**\n  - Step 1: Title — explanation\n"
+                        "CORRECT: - **Phase 1: Design & Build**\n  - *Subphase: Application Development*\n    - Step 1: Title\n<des>\nexplanation\n</des>\n"
                         "INCORRECT: Develop a prioritized opportunity matrix with business case justification for each initiative.- Step 4: Strategic Engagement Roadmap\n"
                         "CORRECT: Develop a prioritized opportunity matrix with business case justification for each initiative.\n- Step 4: Strategic Engagement Roadmap\n"
                         "INCORRECT: Step 3: Title -- explanation continues inline\n"
@@ -376,7 +404,20 @@ async def stream_formatted_response(
                         "Do not use rigid phrase replacement rules. "
                         "Never add markdown headings (no lines starting with '#'). "
                         "Never add any extra content.\n\n"
-                        "---ASSISTANT_TEXT_START---\n"
+                        + (
+                            "The following JSON array is the authoritative journey plan data. "
+                            "Use it to reconstruct the Phase → SubPhase → Step section in the text above: "
+                            "each Phase groups one or more SubPhases, each SubPhase groups its Steps. "
+                            "Render them as: top-level bullet for the Phase, indented italic bullet for the SubPhase prefixed with 'Subphase: ' (e.g. *Subphase: Research & Assessment*), "
+                            "further indented bullet for each Step (with description in <des>...</des>). "
+                            "Also find the journey plan summary line in the text (e.g. 'Here is your indicative journey plan — X phases, Y steps:') "
+                            "and update its counts using the JSON: count unique Phase values for phases, count unique (Phase, SubPhase) pairs for subphases, count total entries for steps. "
+                            "Rewrite the summary line as '... — <phases> phases, <subphases> subphases, <steps> steps:'. Keep the rest of the sentence unchanged. "
+                            "Do not output the raw JSON.\n"
+                            f"---JOURNEY_PLAN_JSON---\n{journey_plan_json}\n---JOURNEY_PLAN_JSON_END---\n\n"
+                            if journey_plan_json else ""
+                        )
+                        + "---ASSISTANT_TEXT_START---\n"
                         f"{stripped}\n"
                         "---ASSISTANT_TEXT_END---"
                     ),
