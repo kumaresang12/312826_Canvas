@@ -1158,18 +1158,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             selectedStepStatus === 'in_progress' ? (
               <div className="fmp-state-error" aria-live="polite">
                 <h4>Execution in progress</h4>
-                <p>Please wait, the markdown will be available in a while.</p>
+                <p>Please wait while this step is being executed. The output will be displayed here shortly.</p>
               </div>
             ) : (
               <div className="fmp-loading" aria-live="polite">
-                Loading markdown…
+                Loading content, please wait...
               </div>
             )
           ) : shouldShowErrorState ? (
             <div className="fmp-state-error">
-              <h4>Markdown failed</h4>
+              <h4>Failed to load content.</h4>
               <p>{fetchError}</p>
-              <small>Select another step or try again later.</small>
+              <small>Please select another step or try again later.</small>
             </div>
           ) : isSourceCodeVisualization || isAppUrlVisualization ? (
             <></>

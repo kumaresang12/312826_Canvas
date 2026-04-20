@@ -430,6 +430,9 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           setOpenFiles({});
           setActivePath(null);
           setStatusText('Opened published code preview');
+        } catch (error) {
+          console.error('[MonacoExplorer] loadPublishedCode failed', error);
+          setStatusText(error instanceof Error ? error.message : 'Unable to load published code');
         } finally {
           if (!cancelled) {
             setIsLoadingTree(false);
@@ -724,6 +727,10 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
               </button>
             ) : null}
           </div>
+        </div>
+
+        <div className="border-b border-[var(--color-border-default)] px-4 py-2 text-xs text-[var(--color-text-secondary)]">
+          {statusText}
         </div>
 
         <div className="flex min-h-0 flex-1">

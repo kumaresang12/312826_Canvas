@@ -1599,6 +1599,7 @@ const Canvas: React.FC<CanvasProps> = ({
               </button>
             </div>
           </div>
+          {/* Local folder explorer button — commented out intentionally
           <div className="app-canvas__topbar-right flex items-center gap-spacing-8 pr-spacing-16">
             <button
               type="button"
@@ -1610,6 +1611,7 @@ const Canvas: React.FC<CanvasProps> = ({
               <MdFolderOpen aria-hidden />
             </button>
           </div>
+          */}
         </div>
 
         {/* Main content area */}
