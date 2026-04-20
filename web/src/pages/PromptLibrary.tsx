@@ -447,6 +447,9 @@ type MultiSelectDropdownProps<T extends string> = {
   onApply: (values: T[]) => void;
 };
 
+const formatFilterCount = (count: number): string =>
+  count.toString().padStart(2, "0");
+
 const MultiSelectDropdown = <T extends string>({
   label,
   options,
@@ -455,6 +458,7 @@ const MultiSelectDropdown = <T extends string>({
 }: MultiSelectDropdownProps<T>): React.JSX.Element => {
   const [isOpen, setIsOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const selectedCount = selectedValues.length;
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent): void => {
@@ -489,7 +493,17 @@ const MultiSelectDropdown = <T extends string>({
         }}
         aria-expanded={isOpen}
       >
-        <span className="prompt-library-multiselect-label">{label}</span>
+        <span className="prompt-library-multiselect-trigger-content">
+          <span className="prompt-library-multiselect-label">{label}</span>
+          {selectedCount > 0 && (
+            <span
+              className="prompt-library-multiselect-count"
+              aria-hidden="true"
+            >
+              {formatFilterCount(selectedCount)}
+            </span>
+          )}
+        </span>
         <LuChevronDown className="prompt-library-multiselect-caret" />
       </button>
 
@@ -535,6 +549,11 @@ const PromptLibrary: React.FC = () => {
     title: string;
     message: string;
   } | null>(null);
+
+  const totalSelectedFilters =
+    selectedBuyerPersonas.length +
+    selectedSellerRoles.length +
+    selectedIndustries.length;
 
   const [apiTemplates, setApiTemplates] = React.useState<JourneyTemplateItem[]>(
     [],
@@ -653,6 +672,12 @@ const PromptLibrary: React.FC = () => {
     }
   };
 
+  const handleClearAllFilters = (): void => {
+    setSelectedBuyerPersonas([]);
+    setSelectedSellerRoles([]);
+    setSelectedIndustries([]);
+  };
+
   return (
     <div className="home-page prompt-library-page relative w-full h-full min-h-0">
       <div className="prompt-library-container mx-auto w-full">
@@ -711,6 +736,26 @@ const PromptLibrary: React.FC = () => {
               <Typography className="prompt-library-sidebar-title">
                 Filter Library
               </Typography>
+
+              <div className="prompt-library-sidebar-meta">
+                {totalSelectedFilters > 0 && (
+                  <span
+                    className="prompt-library-sidebar-count"
+                    aria-hidden="true"
+                  >
+                    {formatFilterCount(totalSelectedFilters)}
+                  </span>
+                )}
+                {totalSelectedFilters > 0 && (
+                  <button
+                    type="button"
+                    className="prompt-library-clear-all"
+                    onClick={handleClearAllFilters}
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
             </div>
 
             <div

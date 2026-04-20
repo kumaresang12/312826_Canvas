@@ -294,7 +294,7 @@ body:has(.prompt-library-page) {
   min-width: 28px;
   height: 24px;
   padding: 0 6px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-border-light);
   background: var(--color-bg-canvas);
   color: var(--color-text-secondary);
@@ -398,6 +398,13 @@ body:has(.prompt-library-page) {
   gap: 8px;
 }
 
+.prompt-library-multiselect-trigger-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .prompt-library-multiselect-label {
   font-size: 14px;
   line-height: normal;
@@ -405,6 +412,22 @@ body:has(.prompt-library-page) {
   color: var(--color-text-secondary);
   letter-spacing: -0.14px;
   transition: color 150ms ease;
+}
+
+.prompt-library-multiselect-count {
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-light);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .prompt-library-multiselect-trigger.is-open .prompt-library-multiselect-label {
