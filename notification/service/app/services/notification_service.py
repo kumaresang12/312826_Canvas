@@ -87,23 +87,30 @@ class NotificationService:
         logger.info("Created notification %s", notification.id)
         return notification
 
-    async def get_notification(self, notification_id: UUID) -> Optional[Notification]:
-        """Retrieve a single notification with all details."""
-        stmt = (
+    def _notification_lookup_query(
+        self,
+        notification_id: UUID,
+        recipient_user_id: str | None = None,
+        tenant_id: str | None = None,
+    ):
+        """Build a notification lookup query with optional caller scoping."""
+        filters = [
+            Notification.id == notification_id,
+            Notification.deleted_at.is_(None),
+        ]
+        if recipient_user_id:
+            filters.append(Notification.recipient_user_id == recipient_user_id)
+        if tenant_id:
+            filters.append(Notification.org_id == tenant_id)
+
+        return (
             select(Notification)
-            .where(
-                and_(
-                    Notification.id == notification_id,
-                    Notification.deleted_at.is_(None),
-                )
-            )
+            .where(and_(*filters))
             .options(
                 selectinload(Notification.key_details),
                 selectinload(Notification.attachments),
             )
         )
-        result = await self.db.execute(stmt)
-        return result.scalars().first()
 
     async def list_notifications(
         self,
@@ -193,9 +200,33 @@ class NotificationService:
 
         return list(items), total
 
-    async def mark_as_read(self, notification_id: UUID) -> Optional[Notification]:
+    async def get_notification(
+        self,
+        notification_id: UUID,
+        recipient_user_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> Optional[Notification]:
+        """Retrieve a single notification with all details."""
+        stmt = self._notification_lookup_query(
+            notification_id,
+            recipient_user_id=recipient_user_id,
+            tenant_id=tenant_id,
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def mark_as_read(
+        self,
+        notification_id: UUID,
+        recipient_user_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> Optional[Notification]:
         """Mark a notification as read."""
-        notification = await self.get_notification(notification_id)
+        notification = await self.get_notification(
+            notification_id,
+            recipient_user_id=recipient_user_id,
+            tenant_id=tenant_id,
+        )
         if notification:
             notification.read = True
             notification.read_at = datetime.utcnow()
@@ -205,9 +236,18 @@ class NotificationService:
             logger.info("Marked notification %s as read", notification_id)
         return notification
 
-    async def mark_as_unread(self, notification_id: UUID) -> Optional[Notification]:
+    async def mark_as_unread(
+        self,
+        notification_id: UUID,
+        recipient_user_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> Optional[Notification]:
         """Mark a notification as unread."""
-        notification = await self.get_notification(notification_id)
+        notification = await self.get_notification(
+            notification_id,
+            recipient_user_id=recipient_user_id,
+            tenant_id=tenant_id,
+        )
         if notification:
             notification.read = False
             notification.read_at = None
@@ -217,18 +257,21 @@ class NotificationService:
             logger.info("Marked notification %s as unread", notification_id)
         return notification
 
-    async def mark_all_read(self, recipient_user_id: str) -> int:
+    async def mark_all_read(
+        self,
+        recipient_user_id: str,
+        tenant_id: str | None = None,
+    ) -> int:
         """Mark all notifications as read for a user."""
-        stmt = (
-            select(Notification)
-            .where(
-                and_(
-                    Notification.recipient_user_id == recipient_user_id,
-                    Notification.read.is_(False),
-                    Notification.deleted_at.is_(None),
-                )
-            )
-        )
+        filters = [
+            Notification.recipient_user_id == recipient_user_id,
+            Notification.read.is_(False),
+            Notification.deleted_at.is_(None),
+        ]
+        if tenant_id:
+            filters.append(Notification.org_id == tenant_id)
+
+        stmt = select(Notification).where(and_(*filters))
         result = await self.db.execute(stmt)
         notifications = result.scalars().all()
 
@@ -240,25 +283,44 @@ class NotificationService:
         if notifications:
             self.db.add_all(notifications)
             await self.db.commit()
-            logger.info("Marked %d notifications as read for user %s", len(notifications), recipient_user_id)
+            logger.info(
+                "Marked %d notifications as read for user %s",
+                len(notifications),
+                recipient_user_id,
+            )
 
         return len(notifications)
 
-    async def get_unread_count(self, recipient_user_id: str) -> int:
+    async def get_unread_count(
+        self,
+        recipient_user_id: str,
+        tenant_id: str | None = None,
+    ) -> int:
         """Get unread notification count for a user."""
-        stmt = select(func.count()).select_from(Notification).where(
-            and_(
-                Notification.recipient_user_id == recipient_user_id,
-                Notification.read.is_(False),
-                Notification.deleted_at.is_(None),
-            )
-        )
+        filters = [
+            Notification.recipient_user_id == recipient_user_id,
+            Notification.read.is_(False),
+            Notification.deleted_at.is_(None),
+        ]
+        if tenant_id:
+            filters.append(Notification.org_id == tenant_id)
+
+        stmt = select(func.count()).select_from(Notification).where(and_(*filters))
         result = await self.db.execute(stmt)
         return result.scalar() or 0
 
-    async def delete_notification(self, notification_id: UUID) -> bool:
+    async def delete_notification(
+        self,
+        notification_id: UUID,
+        recipient_user_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> bool:
         """Soft-delete a notification."""
-        notification = await self.get_notification(notification_id)
+        notification = await self.get_notification(
+            notification_id,
+            recipient_user_id=recipient_user_id,
+            tenant_id=tenant_id,
+        )
         if notification:
             notification.deleted_at = datetime.utcnow()
             self.db.add(notification)

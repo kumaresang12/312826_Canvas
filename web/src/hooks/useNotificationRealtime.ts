@@ -74,9 +74,27 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   };
 }
 
+function normalizeWsUrl(value: string): string {
+  const normalized = value.trim();
+  if (normalized.startsWith('wss://') || normalized.startsWith('ws://')) {
+    return normalized;
+  }
+  if (normalized.startsWith('https://')) {
+    return `wss://${normalized.slice('https://'.length)}`;
+  }
+  if (normalized.startsWith('http://')) {
+    return `ws://${normalized.slice('http://'.length)}`;
+  }
+  return normalized;
+}
+
 function resolveWsUrl(): string {
   const configured = getConfig('VITE_NOTIFICATION_WS_URL').trim();
-  if (configured) return configured;
+  if (configured) return normalizeWsUrl(configured);
+  const apiBase = getConfig('VITE_NOTIFICATION_API_URL').trim();
+  if (apiBase) {
+    return `${normalizeWsUrl(apiBase)}/ws/v1/notifications`;
+  }
   return 'ws://localhost:8001/ws/v1/notifications';
 }
 
