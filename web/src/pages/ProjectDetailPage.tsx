@@ -738,6 +738,7 @@ export default function ProjectDetailPage() {
   const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(null);
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const hasAppliedEditOnLoadRef = useRef(false);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
   const locationState = (location as unknown as { state?: ProjectDetailLocationState | null })
     .state;
@@ -881,6 +882,10 @@ export default function ProjectDetailPage() {
   }, [isAddContextModalOpen, closeAddContextModal]);
 
   useEffect(() => {
+    hasAppliedEditOnLoadRef.current = false;
+  }, [projectId]);
+
+  useEffect(() => {
     if (!isReadOnlyArchive) return;
     setIsMenuOpen(false);
     setIsGeneralEditing(false);
@@ -934,7 +939,9 @@ export default function ProjectDetailPage() {
   ]);
 
   useEffect(() => {
+    if (hasAppliedEditOnLoadRef.current) return;
     if (!loading && project && locationState?.shouldEditOnLoad) {
+      hasAppliedEditOnLoadRef.current = true;
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? '',
@@ -955,12 +962,6 @@ export default function ProjectDetailPage() {
         'team-members': true,
       }));
       setIsGeneralEditing(true);
-      // Remove state from history so reloading doesn't re-trigger edit mode
-      try {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      } catch {
-        /* ignore */
-      }
     }
   }, [loading, project, teamMembers, locationState]);
 
@@ -1566,7 +1567,6 @@ export default function ProjectDetailPage() {
       </div>
     );
   }
-
   return (
     <>
       <div
