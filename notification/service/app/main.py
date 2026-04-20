@@ -39,10 +39,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         # Start Kafka consumer worker
         worker = await get_worker()
         await worker.start()
-        logger.info("Kafka consumer worker started")
+        if worker.running:
+            logger.info("Kafka consumer worker started")
+        else:
+            logger.warning("Kafka consumer worker is not running; service will continue without Kafka consumption")
     except Exception as exc:
-        logger.error("Failed during startup: %s", exc, exc_info=True)
-        raise
+        logger.error(
+            "Kafka consumer startup failed, but service startup will continue: %s",
+            exc,
+            exc_info=True,
+        )
 
     try:
         yield

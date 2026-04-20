@@ -36,7 +36,6 @@ class KafkaConsumerWorker:
             )
             return
 
-        self.running = True
         self.consumer = NotificationConsumer(
             topics=[settings.kafka_topic],
             config=NotificationConfig(
@@ -45,7 +44,16 @@ class KafkaConsumerWorker:
                 consumer_group_id=settings.kafka_consumer_group,
             ),
         )
-        await self.consumer.start()
+        try:
+            await self.consumer.start()
+        except Exception:
+            # Do not crash API startup if Kafka is unavailable; the service can still serve reads.
+            self.consumer = None
+            self.running = False
+            logger.exception("KafkaConsumerWorker startup failed; worker disabled")
+            return
+
+        self.running = True
         logger.info("KafkaConsumerWorker started")
 
         # Start consuming in background
