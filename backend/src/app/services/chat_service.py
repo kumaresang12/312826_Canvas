@@ -1898,7 +1898,7 @@ async def stream_and_log_chat_completion(
                                 except Exception:
                                     logger.exception("Pre-handler journey_source processing failed")
 
-                                sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
+                                sse_events, _stream_state = await handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
                                     emit_events = _filter_deferred_sse_events(
                                         sse_events,
