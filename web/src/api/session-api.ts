@@ -3435,6 +3435,65 @@ export function useGetMarkdownVisualizationByStepId() {
 }
 
 // ============================================================================
+// JOURNEY TEMPLATES API
+// ============================================================================
+
+export interface JourneyTemplateItem {
+  template_id: string;
+  title: string;
+  template_prompt: string;
+  role: string[];
+  function: string[];
+  industry: string[];
+}
+
+export async function fetchJourneyTemplates(): Promise<JourneyTemplateItem[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/journeys/template`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: JourneyTemplateItem[] = await response.json();
+  return data;
+}
+
+// ============================================================================
+// JOURNEY DRAFT FROM TEMPLATE API
+// ============================================================================
+
+export interface CreateDraftFromTemplateRequest {
+  template_id: string;
+  chat_id: string;
+}
+
+/**
+ * POST /v1/journeys/draft — Create a journey draft from a saved template.
+ * Returns an SSE stream (same format as /stream).
+ */
+export function getDraftFromTemplateUrl(): string {
+  return `${API_BASE_URL}/v1/journeys/draft`;
+}
+
+// ============================================================================
 // LEGACY SESSION API (for backward compatibility)
 // ============================================================================
 
