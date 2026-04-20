@@ -21,6 +21,7 @@ from app.db.models import ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
 from app.utils.keycloak import exchange_token_for_access
+from app.utils.em_poller import wait_for_ingestion_ready_async
 
 logger = logging.getLogger(__name__)
 
@@ -219,8 +220,14 @@ class ArtifactService:
         # on the localized in-file config above. Keep behavior localized
         # so it can be toggled quickly during testing.
         em_trace_id = None
+        em_access_token = None
         if isinstance(em_response, dict):
             em_trace_id = em_response.get("metadata", {}).get("trace_id")
+        if access_token:
+            try:
+                em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
+            except Exception:
+                logger.debug("Failed to exchange token for EM access before polling", exc_info=True)
 
         if INGESTION_WAIT_STRATEGY == "sleep":
             logger.info(
@@ -231,9 +238,11 @@ class ArtifactService:
         elif INGESTION_WAIT_STRATEGY == "poll":
             logger.info("Waiting for ingestion to be ready before starting stream (poll strategy)...")
             try:
-                ready = await self._wait_for_ingestion_ready(
+                ready = await wait_for_ingestion_ready_async(
                     ingestion_id=ingestion_id,
-                    access_token=access_token,
+                    em_api_url=settings.em_api_url,
+                    em_tenant_id=settings.em_tenant_id,
+                    em_access_token=em_access_token,
                     timeout=INGESTION_POLL_TIMEOUT,
                     start_delay=INGESTION_POLL_START_DELAY,
                     initial_interval=INGESTION_POLL_INITIAL_INTERVAL,
