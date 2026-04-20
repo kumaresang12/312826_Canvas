@@ -97,6 +97,7 @@ import type {
 } from '../../utils/journeyFlowTypesV3';
 import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
+import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 
 // =============================================================================
 // Types
@@ -109,6 +110,8 @@ interface HierarchicalJourneyFlowViewProps {
   onRunJourney?: () => void;
   onFileExplorerClick?: () => void;
   isReadOnly?: boolean;
+  journeyRunStarted?: boolean;
+  chatSessionId?: string;
 }
 
 interface PhaseCardProps {
@@ -677,12 +680,10 @@ const StepItem: React.FC<StepItemProps> = ({
           }}
           onMouseLeave={() => {
             setIsStepHovered(false);
+            setShowPlusOnHover(false);
             if (plusHoverTimeoutRef.current) {
               clearTimeout(plusHoverTimeoutRef.current);
             }
-            plusHoverTimeoutRef.current = setTimeout(() => {
-              setShowPlusOnHover(false);
-            }, 1500);
           }}
           onFocus={() => setIsStepFocused(true)}
           onBlur={() => setIsStepFocused(false)}
@@ -748,12 +749,10 @@ const StepItem: React.FC<StepItemProps> = ({
         }}
         onMouseLeave={() => {
           setIsStepHovered(false);
+          setShowPlusOnHover(false);
           if (plusHoverTimeoutRef.current) {
             clearTimeout(plusHoverTimeoutRef.current);
           }
-          plusHoverTimeoutRef.current = setTimeout(() => {
-            setShowPlusOnHover(false);
-          }, 1500);
         }}
         onFocusCapture={() => setIsStepFocused(true)}
         onBlurCapture={(e) => {
@@ -1356,7 +1355,9 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   onSubStepClick,
   onRunJourney,
   onFileExplorerClick,
-  isReadOnly = false
+  isReadOnly = false,
+  journeyRunStarted = false,
+  chatSessionId,
 }) => {
   // Track expanded phases - all expanded by default
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
@@ -1484,29 +1485,46 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       {/* Tab Navigation Bar - Transparent */}
       <div className="bg-transparent border-b border-[var(--color-border-default)]">
         <div className="flex items-center gap-8 px-6">
-          {['Journey', 'Solution', 'Outcomes', 'Architecture', 'Roadmap', 'Dashboard'].map((tab) => (
+          {['Journey', 'Solution', 'Outcomes', 'Architecture', 'Roadmap', 'Dashboard'].map((tab) => {
+            const isDisabled = tab === 'Outcomes' && !journeyRunStarted;
+            return (
             <button
               key={tab}
+              disabled={isDisabled}
               onClick={() => {
+                if (isDisabled) return;
                 setActiveTab(tab);
                 if (tab !== 'Journey') {
                   setIsJourneyModeView(false);
                 }
               }}
               className={`relative py-4 text-base font-medium transition-colors ${
-                activeTab === tab
-                  ? 'text-[var(--color-text-default)]'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]'
+                isDisabled
+                  ? 'text-[var(--color-text-muted)] opacity-40 cursor-not-allowed'
+                  : activeTab === tab
+                    ? 'text-[var(--color-text-default)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]'
               }`}
             >
               {tab}
-              {activeTab === tab && (
+              {activeTab === tab && !isDisabled && (
                 <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
               )}
             </button>
-          ))}
+          );
+          })}
         </div>
       </div>
+
+      {/* Outcomes tab - FullScreenMarkdownPreview */}
+      {activeTab === 'Outcomes' && journeyRunStarted && (
+        <div className="flex-1 overflow-hidden relative">
+          <FullScreenMarkdownPreview
+            chatSessionId={chatSessionId}
+            onClose={() => setActiveTab('Journey')}
+          />
+        </div>
+      )}
 
       {/* Phases List - with zoom transform and dot background */}
       {activeTab === 'Journey' && isJourneyModeView ? (
@@ -1518,7 +1536,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           getPhaseColor={getPhaseColor}
           colorWithOpacity={colorWithOpacity}
         />
-      ) : (
+      ) : activeTab === 'Journey' ? (
       <div
         ref={contentRef}
         className="flex-1 overflow-auto relative"
@@ -1550,10 +1568,10 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           ))}
         </div>
       </div>
-      )}
+      ) : null}
 
       {/* Bottom Toolbar - Zoom Controls */}
-      {!isJourneyModeView && (
+      {activeTab === 'Journey' && !isJourneyModeView && (
       <div className="absolute bottom-6 left-6 flex items-center gap-2">
         {/* Zoom and Pan Controls Group */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">

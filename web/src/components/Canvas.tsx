@@ -1728,6 +1728,8 @@ const Canvas: React.FC<CanvasProps> = ({
                             console.log('[Canvas] File Explorer clicked');
                             openProjectConfigurationForActiveChat('view');
                           }}
+                          journeyRunStarted={journeyRunStarted}
+                          chatSessionId={activeChatSessionId}
                         />
                       ) : null}
                       {/* Project Configuration Panel */}
