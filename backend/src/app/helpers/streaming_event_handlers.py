@@ -1394,6 +1394,18 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
 
         flow = build_flow_json_from_execution_payload(exec_payload)
 
+        # Inject journey description generated from IH response JSON fences
+        _journey_desc = state.get("journey_description")
+        if _journey_desc and isinstance(flow, dict):
+            flow = dict(flow)
+            flow["journey_description"] = _journey_desc
+
+        # Inject journey title extracted from IH stream
+        _journey_title = state.get("journey_title")
+        if _journey_title and isinstance(flow, dict):
+            flow = dict(flow)
+            flow["journey_title"] = _journey_title
+
         # coerce chat_id to UUID when possible
         chat_id_param = _to_uuid(context.get("chat_id"))
 

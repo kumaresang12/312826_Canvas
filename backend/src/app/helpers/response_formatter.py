@@ -299,6 +299,70 @@ def strip_metadata_markup(text: str) -> str:
     return cleaned.strip()
 
 
+_JOURNEY_DESCRIPTION_SYSTEM_PROMPT = (
+    "You receive a JSON object with key \"blocks\": an array of JSON values parsed from an assistant message "
+    "that describes a journey plan (phases, sub-phases, and steps). "
+    "Each step may carry a \"primaryAgent\" object and a \"secondaryAgents\" array. "
+    "Your task: write a single, concise sentence (max 25 words) that describes what this journey accomplishes "
+    "and mentions the number of distinct agents involved across all steps. "
+    "Count unique agent names from primaryAgent.agentName (or primaryAgent.name) and secondaryAgents[].agentName fields. "
+    "Do not list agent names individually. Do not use markdown. Output only the plain-text sentence."
+)
+
+
+async def generate_journey_description(source_json: str) -> str | None:
+    """Generate a short journey description from the ```json``` blocks in an IH response.
+
+    Identifies agent counts from primaryAgent/secondaryAgents fields and produces a
+    one-sentence plain-text description suitable for storing in flow_json.
+
+    Returns:
+        A short description string, or None on failure / no relevant content.
+    """
+    if not source_json or not source_json.strip():
+        return None
+
+    client = LLMClient()
+    try:
+        raw = await client.complete(
+            messages=[
+                {"role": "system", "content": _JOURNEY_DESCRIPTION_SYSTEM_PROMPT},
+                {"role": "user", "content": source_json},
+            ],
+            extra_body={"temperature": 0},
+        )
+    except Exception:
+        logger.exception("Journey description LLM call failed")
+        return None
+
+    description = (raw or "").strip()
+    if not description:
+        return None
+    # Strip any accidental markdown fences
+    description = _strip_wrapping_fence(description)
+    return description or None
+
+
+async def generate_journey_description_from_payload(exec_payload: dict) -> str | None:
+    """Generate a journey description directly from an execution_payload dict.
+
+    Builds the same ``{"blocks": [...]}`` input that the ```json``` fence path uses,
+    sourced from the matches list of the execution payload.  This is the fallback for
+    when the agent/step data is embedded in the EXECUTION_PAYLOAD HTML comment (which
+    is excluded from the normal ```json``` fence extraction path).
+
+    Returns:
+        A short description string, or None on failure / no matches.
+    """
+    if not isinstance(exec_payload, dict):
+        return None
+    matches = exec_payload.get("matches")
+    if not isinstance(matches, list) or not matches:
+        return None
+    source_json = json.dumps({"blocks": matches}, ensure_ascii=False)
+    return await generate_journey_description(source_json)
+
+
 async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
     """LLM decides whether to emit mcp-ui SSE.
 

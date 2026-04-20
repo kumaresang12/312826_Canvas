@@ -654,6 +654,20 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
     flow_out = dict(incoming_flow)
     flow_out["steps"] = merged_steps
 
+    # Carry journey_description: prefer incoming, fall back to existing.
+    incoming_desc = incoming_flow.get("journey_description")
+    existing_desc = existing_flow.get("journey_description") if isinstance(existing_flow, dict) else None
+    resolved_desc = incoming_desc or existing_desc
+    if resolved_desc:
+        flow_out["journey_description"] = resolved_desc
+
+    # Carry journey_title: prefer incoming, fall back to existing.
+    incoming_title_jt = incoming_flow.get("journey_title")
+    existing_title_jt = existing_flow.get("journey_title") if isinstance(existing_flow, dict) else None
+    resolved_title = incoming_title_jt or existing_title_jt
+    if resolved_title:
+        flow_out["journey_title"] = resolved_title
+
     # Preserve existing execution stepStates entries for retained step UUIDs.
     try:
         existing_exec = (existing_flow.get("execution") or {}) if isinstance(existing_flow, dict) else {}
@@ -672,6 +686,68 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
         logger.debug("Failed to merge execution.stepStates for incoming flow", exc_info=True)
 
     return flow_out
+
+
+def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
+    """Patch specific top-level keys into the latest draft's flow_json without touching steps.
+
+    Fetches the latest JourneyDraft, merges the supplied ``fields`` dict into its
+    ``flow_json`` at the top level (only the provided keys are written), and saves a
+    new draft row.  All existing phases/steps/execution data is preserved.
+
+    Returns True on success, False if no draft found or an error occurred.
+    """
+    if not fields:
+        return False
+    try:
+        _jid = UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id
+    except Exception:
+        return False
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .order_by(
+                    desc(JourneyDraft.updated_at),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            draft = session.exec(stmt).first()
+            if not draft:
+                return False
+
+            existing_flow = draft.flow_json or {}
+            if isinstance(existing_flow, str):
+                try:
+                    existing_flow = json.loads(existing_flow)
+                except Exception:
+                    existing_flow = {}
+
+            updated_flow = dict(existing_flow)
+            for k, v in fields.items():
+                if v is not None:
+                    updated_flow[k] = v
+
+            new_draft = JourneyDraft(
+                journey_id=_jid,
+                project_id=draft.project_id,
+                flow_json=updated_flow,
+                execution_payload=draft.execution_payload,
+                flow_metadata=draft.flow_metadata or {},
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
+            logger.debug("patch_draft_top_level_fields: patched journey %s with keys %s", _jid, list(fields.keys()))
+            return True
+    except Exception:
+        logger.debug("patch_draft_top_level_fields failed for journey %s", journey_id, exc_info=True)
+        return False
 
 
 def persist_flow_json_and_emit_event(
@@ -904,6 +980,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         flow_copy.pop("edges", None)
         if not isinstance(flow_copy.get("steps"), list) or not flow_copy.get("steps"):
             flow_copy["steps"] = _flatten_steps_for_compat(list(flow_copy.get("phases") or []))
+        # journey_description is already present in flow_copy if set before conversion
         return flow_copy
 
     incoming_title = (
@@ -1047,6 +1124,14 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             },
         },
     }
+
+    incoming_description = flow_json.get("journey_description") if isinstance(flow_json, dict) else None
+    if incoming_description:
+        workflow_def["journey_description"] = incoming_description
+
+    incoming_jt = flow_json.get("journey_title") if isinstance(flow_json, dict) else None
+    if incoming_jt:
+        workflow_def["journey_title"] = incoming_jt
 
     workflow_def["steps"] = _flatten_steps_for_compat(list(workflow_def.get("phases") or []))
     return workflow_def
