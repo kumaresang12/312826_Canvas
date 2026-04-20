@@ -1,13 +1,13 @@
-import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdDescription, MdFolderOpen } from 'react-icons/md';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MdAdd, MdClose, MdDescription, MdFolderOpen } from "react-icons/md";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { useGetJourneyDetails, type PublishedCodeSource } from '../api/session-api';
-import type { RightPanelContentProps } from '../contexts/RightPanelContext';
-import Collections from '../pages/CollectionsPage';
-import FavoritesPage from '../pages/FavoritesPage';
-import ProjectsPage from '../pages/ProjectsPage';
+import { useGetJourneyDetails, type PublishedCodeSource } from "../api/session-api";
+import type { RightPanelContentProps } from "../contexts/RightPanelContext";
+import Collections from "../pages/CollectionsPage";
+import FavoritesPage from "../pages/FavoritesPage";
+import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
   useConversationTitleStore,
@@ -22,18 +22,19 @@ import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import { parseAndValidateStrategyFlow } from "../utils/journeyFlowTypes";
 
-import AgentMarketplacePanel from './AgentMarketplacePanel';
-import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
-import ErrorState from './ErrorState';
-import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
-import MonacoExplorer from './MonacoExplorer';
-import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
-import Preview from './Preview';
-import PreviewMarkdown from './PreviewMarkdown';
-import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
-import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView';
-import StepsList from './StepsList';
-import Worklist from './WorklistView';
+import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+import AgentMarketplacePanel from "./AgentMarketplacePanel";
+import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
+import ErrorState from "./ErrorState";
+import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
+import MonacoExplorer from "./MonacoExplorer";
+import JourneyFlowDiagramReactFlowView from "./journey-flow/JourneyFlowDiagramReactFlowView";
+import Preview from "./Preview";
+import PreviewMarkdown from "./PreviewMarkdown";
+import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
+import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
+import StepsList from "./StepsList";
+import Worklist from "./WorklistView";
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -152,6 +153,7 @@ const Canvas: React.FC<CanvasProps> = ({
   >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
+  const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
@@ -915,10 +917,28 @@ const Canvas: React.FC<CanvasProps> = ({
           project_id?: string;
           projectId?: string;
           message?: string;
+          markdown?: string;
         }>
       ).detail;
 
       if (!meta?.event) {
+        return;
+      }
+
+      // Handle ask_mode_context: render entity markdown in the left canvas panel
+      if (meta.event === "ask_mode_context" && meta.markdown) {
+        setAskModeMarkdown(meta.markdown);
+        // Update the active tab title dynamically from the first entity name
+        if (meta.title) {
+          const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
+          setDocTabs((prev) =>
+            prev.map((tab) =>
+              tab.chatSessionId === targetSessionId
+                ? { ...tab, title: meta.title! }
+                : tab,
+            ),
+          );
+        }
         return;
       }
 
@@ -1047,7 +1067,13 @@ const Canvas: React.FC<CanvasProps> = ({
     activeChatSessionId,
     setConversationTitle,
     setDocTabs,
+    setAskModeMarkdown,
   ]);
+
+  // Clear ask-mode markdown when the user switches to a different chat tab
+  useEffect(() => {
+    setAskModeMarkdown(null);
+  }, [activeChatSessionId]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
@@ -1711,6 +1737,13 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
+                        {askModeMarkdown && (
+                          <div className="app-canvas__ask-mode-panel">
+                            <div className="app-canvas__ask-mode-panel-body">
+                              <MarkdownRenderer content={askModeMarkdown} />
+                            </div>
+                          </div>
+                        )}
                         <JourneyFlowDiagramReactFlowView
                           enableAddPhase={false}
                           journeyRunStarted={journeyRunStarted}

@@ -270,6 +270,32 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle mcp-ui (dynamic form from API)
                   if ((data as { type: string }).type === 'mcp-ui') {
+                    // uiKind === "form" carries ask-mode-context markdown → route to canvas, not chat
+                    try {
+                      const mcpRaw = (data as { type: string; content?: string }).content;
+                      if (mcpRaw) {
+                        const mcpParsed = JSON.parse(mcpRaw) as {
+                          uiKind?: string;
+                          title?: string;
+                          data?: { markdown?: string };
+                        };
+                        if (mcpParsed.uiKind === 'form' && mcpParsed.data?.markdown) {
+                          window.dispatchEvent(
+                            new CustomEvent('llm-system-event', {
+                              detail: {
+                                event: 'ask_mode_context',
+                                markdown: mcpParsed.data.markdown,
+                                title: mcpParsed.title || 'Ask Mode Context',
+                                chatSessionId,
+                              },
+                            })
+                          );
+                          continue;
+                        }
+                      }
+                    } catch {
+                      // fall through to default mcp-ui handling below
+                    }
                     onMessage?.(data as SSEMessage);
                     continue;
                   }
