@@ -44,7 +44,11 @@ export interface UseSSEOptions {
 export interface UseSSEReturn {
   isStreaming: boolean;
   error: Error | null;
-  startStream: (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => void;
+  startStream: (
+    userMessage: string,
+    model?: string,
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+  ) => void;
   stopStream: () => void;
 }
 
@@ -80,7 +84,11 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
   }, []);
 
   const startStream = useCallback(
-    async (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => {
+    async (
+      userMessage: string,
+      model?: string,
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+    ) => {
       // Close any existing stream
       stopStream();
 
@@ -115,7 +123,15 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
-        const streamUrl = `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const streamUrl = options?.overrideUrl || `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const requestBody = options?.overrideBody
+          ? JSON.stringify(options.overrideBody)
+          : JSON.stringify({
+              message: userMessage,
+              model: model || 'sonnet-4-5',
+              ...(options?.askMode === true && { ask_mode: true }),
+              ...(options?.shareProjectContext === true && { share_project_context: true }),
+            });
         const response = await fetch(streamUrl, {
           method: 'POST',
           headers: {
@@ -123,11 +139,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
             Accept: 'text/event-stream',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            message: userMessage,
-            model: model || 'sonnet-4-5',
-            ...(options?.shareProjectContext === true && { share_project_context: true }),
-          }),
+          body: requestBody,
           signal: controller.signal,
         });
 
@@ -258,6 +270,32 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle mcp-ui (dynamic form from API)
                   if ((data as { type: string }).type === 'mcp-ui') {
+                    // uiKind === "form" carries ask-mode-context markdown → route to canvas, not chat
+                    try {
+                      const mcpRaw = (data as { type: string; content?: string }).content;
+                      if (mcpRaw) {
+                        const mcpParsed = JSON.parse(mcpRaw) as {
+                          uiKind?: string;
+                          title?: string;
+                          data?: { markdown?: string };
+                        };
+                        if (mcpParsed.uiKind === 'form' && mcpParsed.data?.markdown) {
+                          window.dispatchEvent(
+                            new CustomEvent('llm-system-event', {
+                              detail: {
+                                event: 'ask_mode_context',
+                                markdown: mcpParsed.data.markdown,
+                                title: mcpParsed.title || 'Ask Mode Context',
+                                chatSessionId,
+                              },
+                            })
+                          );
+                          continue;
+                        }
+                      }
+                    } catch {
+                      // fall through to default mcp-ui handling below
+                    }
                     onMessage?.(data as SSEMessage);
                     continue;
                   }

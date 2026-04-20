@@ -158,7 +158,10 @@ async def create_chat_session_handler(
             event_data={
                 "session_context": "project_linked_on_create"
                 if row.get("project_id")
-                else "created"
+                else "created",
+                "message": "Chat session created and linked to project."
+                if row.get("project_id")
+                else "Chat session created.",
             },
         )
 
@@ -280,6 +283,9 @@ async def update_chat_session_handler(
             event_data={
                 "session_context": "project_linked" if payload.project_id else "updated",
                 "changed_fields": changed_fields,
+                "message": "Chat session linked to project."
+                if payload.project_id
+                else "Chat session updated.",
             },
         )
 
@@ -343,6 +349,8 @@ async def list_chat_sessions_handler(
                 journey_ids=row.get("journey_ids", []),
                 journey_status=row.get("journey_status"),
                 journey_step_statuses=row.get("journey_step_statuses", []),
+                journey_source_type=row.get("journey_source_type"),
+                journey_repo_config=row.get("journey_repo_config"),
                 created_at=row["created_at"],
                 last_activity_at=row["last_activity_at"],
             )
@@ -385,6 +393,8 @@ async def list_archived_chat_sessions_handler(
                 journey_ids=row.get("journey_ids", []),
                 journey_status=row.get("journey_status"),
                 journey_step_statuses=row.get("journey_step_statuses", []),
+                journey_source_type=row.get("journey_source_type"),
+                journey_repo_config=row.get("journey_repo_config"),
                 created_at=row["created_at"],
                 last_activity_at=row["last_activity_at"],
             )
@@ -440,6 +450,8 @@ async def get_archived_chat_session_by_id_handler(
             journey_ids=row.get("journey_ids", []),
             journey_status=row.get("journey_status"),
             journey_step_statuses=row.get("journey_step_statuses", []),
+            journey_source_type=row.get("journey_source_type"),
+            journey_repo_config=row.get("journey_repo_config"),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -521,6 +533,7 @@ async def get_archived_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                ask_mode=msg.get("mode") == "ask",
             )
             for msg in messages_data
         ]
@@ -603,6 +616,8 @@ async def get_chat_session_by_id_handler(
             journey_ids=row.get("journey_ids", []),
             journey_status=row.get("journey_status"),
             journey_step_statuses=row.get("journey_step_statuses", []),
+            journey_source_type=row.get("journey_source_type"),
+            journey_repo_config=row.get("journey_repo_config"),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -680,7 +695,8 @@ async def stream_chat_handler(
         
         # Extract project_id from chat session (can be None)
         project_id = chat_session.get("project_id")
-        
+        ask_mode = bool(payload.ask_mode)
+
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -707,6 +723,7 @@ async def stream_chat_handler(
             raw_message=payload.message,
             role="User",
             message_type="chat_message",
+            ask_mode=ask_mode,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -715,6 +732,7 @@ async def stream_chat_handler(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
+                ask_mode=ask_mode,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
@@ -814,6 +832,7 @@ async def get_chat_history_handler(
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
+                ask_mode=msg.get("mode") == "ask",
             )
             for msg in messages_data
         ]

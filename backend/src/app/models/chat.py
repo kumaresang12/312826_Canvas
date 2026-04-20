@@ -30,6 +30,10 @@ class ChatSessionResponse(BaseModel):
     journey_status: str | None = None
     """Per-step execution statuses from the latest journey draft flow_json."""
     journey_step_statuses: list[dict[str, Any]] = Field(default_factory=list)
+    """Source type of the most recent linked journey (e.g., 'gitlab', 'minio')."""
+    journey_source_type: str | None = None
+    """Repository configuration of the most recent linked journey."""
+    journey_repo_config: dict | None = None
     created_at: datetime
     last_activity_at: datetime
 
@@ -54,9 +58,12 @@ class ChatSessionUpdateRequest(BaseModel):
 class ChatStreamRequest(BaseModel):
     """Request model for chat streaming."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     message: str
     share_project_context: bool = False
     model: str | None = None
+    ask_mode: bool = False
 
 
 class ChatStreamEvent(BaseModel):
@@ -89,6 +96,7 @@ class ConversationMessage(BaseModel):
     time_taken_ms: int | None = None
     created_at: datetime
     chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
+    ask_mode: bool = False
 
 
 class ConversationHistoryResponse(BaseModel):

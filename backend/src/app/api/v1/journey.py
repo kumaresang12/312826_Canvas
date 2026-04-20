@@ -2,17 +2,21 @@
 import logging
 import json
 import difflib
+import httpx
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
+    JourneyTemplateRequest,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
+    JourneyTemplateDraftRequest
 )
+from app.core.config import settings
 
 from app.api.exceptions import NotFoundError, DatabaseError
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
@@ -20,8 +24,12 @@ from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
     create_journey,
+    create_journey_template_for_user,
+    delete_template,
     get_journey_for_user,
     get_journey_draft_for_user,
+    get_journey_template_for_user,
+    get_journey_template_details,
     update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
@@ -31,7 +39,7 @@ from app.services.journey_service import (
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion
 from app.helpers.journey_helpers import format_flow_changes_plain_english
-
+from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -315,6 +323,8 @@ async def api_create_journey(
             chat_id=request.chat_id,
             flow_json=request.flow_json,
             tenant_id=tenant_id,
+            source_type="gitlab",
+            repo_config=None
         )
 
         journey_id = journey.get("journey_id") if isinstance(journey, dict) else None
@@ -363,6 +373,44 @@ async def api_create_journey(
             detail="Failed to create journey",
         ) from e
 
+@router.get("/template", response_model=list[dict])
+async def api_get_journey_template(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Get all journey templates."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        templates = get_journey_template_for_user()
+
+        return templates
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error fetching journey template: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error fetching journey template: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get journey template",
+        ) from e
 
 @router.get("/{journey_id}", response_model=dict)
 async def api_get_journey(
@@ -749,3 +797,247 @@ async def api_get_journey_version(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get journey version",
         ) from e
+
+
+@router.post("/save/template")
+async def api_save_journey_template(
+    request: JourneyTemplateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Save a journey as a template for reuse."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        template = create_journey_template_for_user(
+            draft_id=str(request.draft_id),
+            template_title=request.template_title,
+            template_prompt=request.template_prompt,
+            role=request.role,
+            function=request.function,
+            industry=request.industry,
+        )
+
+        template_id = template.get("template_id") if isinstance(template, dict) else None
+        if template_id is not None:
+            emit_audit_event(
+                event_type="journey_template.created",
+                resource_type="journey_template",
+                resource_id=str(template_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                event_data={
+                    "fields_audited": {
+                        "template_title": request.template_title,
+                    },
+                    "message": f"{actor_name} created a journey template",
+                },
+            )
+
+        return {
+            "template_id": template.get("template_id") if isinstance(template, dict) else None,
+        }
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error saving journey template: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error saving journey template: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save journey template",
+        ) from e       
+
+@router.post("/draft")
+async def api_draft_for_journey_template(
+    request: JourneyTemplateDraftRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> StreamingResponse:
+    """Create a new journey draft from existing template."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        template = get_journey_template_details(template_id=str(request.template_id))
+        if not template:
+            raise NotFoundError(
+                message=f"Journey template {request.template_id} not found",
+                resource="journey_template",
+            )
+
+        # Validate if chat session exists and belongs to the user before proceeding with journey creation
+        chat_session = get_chat_session_by_id(str(request.chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise NotFoundError(
+                message=f"Chat session {request.chat_id} not found",
+                resource="chat_session",
+            )
+
+        # TODO: Call POST /v1/journeys API and create local journey draft.
+        # journey_id_from_ih = await call_create_journey_api_with_template(
+        #     template=template,
+        #     access_token=credentials.credentials,
+        # )   
+        journey_id_from_ih = "j-c266ade2bec6" 
+        logger.info("api_draft_for_journey_template: journey_id_from_ih=%s", journey_id_from_ih)
+
+        if not journey_id_from_ih:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to create journey from IH",
+            )
+        
+        # If Journey creation in IH is successful, we have to create a payload as message and send it to stream_log_chat_completion
+        message = f"<!-- workflow_id: `{journey_id_from_ih}` -->\n {template.get('execution_payload', {})}"
+        logger.info("Streaming journey template execution with message: %s", message)
+        
+        stream = stream_and_log_chat_completion(
+            message=message,
+            access_token=credentials.credentials,
+            chat_id=request.chat_id,
+            project_id=None,
+            tenant_id=tenant_id,
+            user_id=user_id
+        )
+        
+        return StreamingResponse(stream, media_type="text/event-stream")
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error creating draft from template: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create journey draft from template",
+        ) from e
+
+@router.delete("/template/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_journey_template(template_id: UUID, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Delete a journey template by its ID."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        delete_template(template_id=str(template_id))
+
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except DatabaseError as e:
+        logger.error("Database error deleting journey template: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error deleting journey template: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete journey template",
+        ) from e
+
+async def call_create_journey_api_with_template(
+    template: dict,
+    access_token: str,
+) -> str:
+    """Helper to call the create journey API with template data.
+    
+    Args:
+        template: Template dict containing execution_payload
+        access_token: Access token for authentication
+        
+    Returns:
+        journey_id from the Journey Handler API
+        
+    Raises:
+        HTTPException: If API call fails or no journey_id returned
+    """
+    try:
+        # --- TOKEN EXCHANGE FOR IH ---
+        ih_access_token = None
+        
+        if access_token:
+            ih_access_token = await exchange_token_for_access(access_token,audience=settings.ih_audience)
+        if not ih_access_token:
+            logger.warning("Could not obtain IH access token via token exchange; proceeding without Authorization header.")
+
+        headers = {
+            "accept": "application/json",
+            "tenant-id": settings.ih_tenant_id,
+            "Content-Type": "application/json",
+        }
+        if ih_access_token:
+            headers["Authorization"] = f"Bearer {ih_access_token}"
+
+        # Build Payload
+        payload = {
+            **template.get("execution_payload", {}),
+        }
+
+        base_url = settings.ih_url.rstrip("/")
+        url = f"{base_url}/v1/journeys"
+
+        journey_id_from_ih = None
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                logger.debug("Calling create journey API at %s", url)
+                response = await client.post(
+                    url,
+                    json=payload,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                
+                response_data = response.json() if response.content else {}
+                logger.info("Received response from Journey Handler API: %s", response_data)
+                journey_id_from_ih = response_data.get("journey_id") if isinstance(response_data, dict) else None
+                
+                if not journey_id_from_ih:
+                    logger.error("Journey Handler API response missing journey_id: %s", response_data)
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail="Journey Handler API did not return journey_id",
+                    )
+        except httpx.TimeoutException as e:
+            logger.error("Timeout calling Journey Handler API: %s", e, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Journey Handler API request timeout",
+            ) from e
+        except httpx.HTTPError as e:
+            logger.error("HTTP error calling Journey Handler API: %s", e, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to communicate with Journey Handler API",
+            ) from e
+        return str(journey_id_from_ih)
+
+    except Exception as e:
+        logger.error("Error calling create journey API with template: %s", e, exc_info=True)
+        raise

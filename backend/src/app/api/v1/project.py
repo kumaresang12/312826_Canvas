@@ -483,6 +483,40 @@ def _parse_optional_datetime_form(field_name: str, value: str | None) -> datetim
         raise ValidationError(f"{field_name} must be a valid ISO date or datetime") from e
 
 
+def _humanize_error_detail(detail: object) -> object:
+    if isinstance(detail, dict):
+        nested_detail = detail.get("detail")
+        if isinstance(nested_detail, list) and nested_detail:
+            first_error = nested_detail[0]
+            if isinstance(first_error, dict):
+                msg = first_error.get("msg")
+                loc = first_error.get("loc")
+                if isinstance(msg, str) and isinstance(loc, list) and loc:
+                    field = str(loc[-1]).replace("_", " ").strip().capitalize()
+                    return f"{msg}"
+                if isinstance(msg, str):
+                    return msg
+
+        message = detail.get("message")
+        if isinstance(message, str):
+            detail = message
+        else:
+            return "Invalid request payload."
+
+    if isinstance(detail, list):
+        if detail:
+            return _humanize_error_detail(detail[0])
+        return "Invalid request payload."
+
+    if not isinstance(detail, str):
+        return "Invalid request payload."
+
+    normalized = detail.replace("_", " ").strip()
+    if not normalized:
+        return "Invalid request payload."
+    return normalized[0].upper() + normalized[1:]
+
+
 def _get_minio_client() -> MinioClient:
     return MinioClient(
         endpoint=settings.minio_endpoint,
@@ -931,7 +965,9 @@ async def create_project_handler(
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+            detail=_humanize_error_detail(
+                e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
+            ),
         ) from e
     except HTTPException:
         raise
@@ -1315,17 +1351,19 @@ async def edit_project_handler(
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=e.message if hasattr(e, "message") else str(e),
+            detail="Project not found.",
         ) from e
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message if hasattr(e, "message") else str(e),
+            detail="Access to project denied.",
         ) from e
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+            detail=_humanize_error_detail(
+                e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
+            ),
         ) from e
     except HTTPException:
         raise

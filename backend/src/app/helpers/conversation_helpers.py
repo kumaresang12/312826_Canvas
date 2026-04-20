@@ -53,6 +53,8 @@ def log_conversation_message(
     document_path: str | None = None,
     mcp_ui: str | None = None,
     time_taken_ms: int | None = None,
+    mode: str | None = None,
+    ask_mode: bool | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -68,6 +70,9 @@ def log_conversation_message(
                     message="User ID is required to log conversation history",
                     details=f"chat_id={chat_id}"
                 )
+
+            # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
+            resolved_mode = "ask" if ask_mode is True else mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
@@ -85,6 +90,7 @@ def log_conversation_message(
                 mcp_ui=mcp_ui,
                 time_taken_ms=time_taken_ms,
                 source=source,
+                mode=resolved_mode,
                 created_at=datetime.now(timezone.utc),
             )
 

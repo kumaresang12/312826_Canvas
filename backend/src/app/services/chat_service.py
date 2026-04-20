@@ -338,6 +338,8 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
         return True
     if name_lc == "project_init_response":
         return True
+    if name_lc == "ask_mode_context":
+        return True
     if name_lc.startswith("step"):
         return True
     return False
@@ -613,6 +615,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
+    journey_source_type = None
+    journey_repo_config = None
     step_statuses: list[dict] = []
 
     latest_journey_id = unique_journey_ids[0] if unique_journey_ids else None
@@ -622,6 +626,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             journey = session.exec(select(Journey).where(Journey.journey_id == journey_uuid)).first()
             if journey:
                 journey_status = getattr(journey, "status", None)
+                journey_source_type = getattr(journey, "source_type", None)
+                journey_repo_config = getattr(journey, "repo_config", None)
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -645,6 +651,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
+        "journey_source_type": journey_source_type,
+        "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
     }
 
@@ -1538,6 +1546,7 @@ async def stream_and_log_chat_completion(
     user_message_id: str | None = None,
     draft_update_context: dict | None = None,
     model: str | None = None,
+    ask_mode: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1558,6 +1567,7 @@ async def stream_and_log_chat_completion(
         minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
         document_path: Optional path to the document within the MinIO bucket.
         user_message_id: Optional message_id of the user's message to update with IH payload
+        ask_mode: Whether Ask mode is enabled for this stream request
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -1570,7 +1580,7 @@ async def stream_and_log_chat_completion(
 
     # If documents are provided but no message, use a default prompt
     if documents and not message.strip():
-        message = "Here is the document for reference."
+        message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
     # Build messages array from conversation history with robust fallbacks.
     messages = []
@@ -1643,6 +1653,9 @@ async def stream_and_log_chat_completion(
 
     if documents:
         payload["documents"] = documents
+
+    if ask_mode:
+        payload["ask_mode"] = True
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -1975,6 +1988,7 @@ async def stream_and_log_chat_completion(
                                                 mcp_ui_content=_stream_state.get("mcp_ui_content"),
                                                 time_taken_ms=_elapsed_ms,
                                                 pending_chain_events=_stream_state.get("pending_chain_events"),
+                                                ask_mode=ask_mode,
                                             )
 
                                             if journey_id:
@@ -2125,6 +2139,7 @@ async def stream_and_log_chat_completion(
                         mcp_ui_content=_stream_state.get("mcp_ui_content"),
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
+                        ask_mode=ask_mode,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2376,6 +2391,7 @@ async def handleIHResponse(
     mcp_ui_content: str | None = None,
     time_taken_ms: int | None = None,
     pending_chain_events: list | None = None,
+    ask_mode: bool = False,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2394,6 +2410,7 @@ async def handleIHResponse(
         formattedChatResponse: Optional formatted assistant content for FE/history display
         rawChatResponse: Optional raw assistant content for backend context replay
         mcp_ui_content: Serialized MCP UI JSON (same string as SSE mcp-ui ``content``) to store on the assistant chat_message row
+        ask_mode: Whether Ask mode is enabled for this stream request
 
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
@@ -2418,6 +2435,7 @@ async def handleIHResponse(
                 token_count=token_count,
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
+                ask_mode=ask_mode,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -2504,6 +2522,7 @@ async def handleIHResponse(
                     document_path=document_path,
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
+                    ask_mode=ask_mode,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:

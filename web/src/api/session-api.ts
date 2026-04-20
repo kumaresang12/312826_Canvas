@@ -17,10 +17,55 @@ import {
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import {
+  buildPublishedCodeTree,
+  normalizePublishedCodePath,
+  type PublishedCodeFileContentResponse,
+  type PublishedCodeTreeFileRecord,
+  type PublishedCodeTreeResponse,
+  wrapPublishedCodeTreeUnderTopLevelDirectory,
+} from "../utils/publishedCodeExplorer";
 
 // Get API base URL from runtime config (supports environment-specific deployment)
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
 export const API_BASE_URL = getConfig("VITE_API_BASE_URL");
+
+const publishedCodeTreeResponseCache = new Map<string, ReturnType<typeof buildPublishedCodeTree>>();
+const publishedCodeTreeRequestCache = new Map<string, Promise<ReturnType<typeof buildPublishedCodeTree>>>();
+
+export type PublishedCodeSource = "minio" | "gitlab";
+
+export interface PublishedCodeTreeRequest {
+  source: PublishedCodeSource;
+  folderPath?: string;
+  repoId?: string;
+  ref?: string;
+}
+
+export interface PublishedCodeFileContentRequest {
+  source: PublishedCodeSource;
+  filePath: string;
+  repoId?: string;
+  ref?: string;
+}
+
+const decodeBase64ToText = (value: string): string => {
+  try {
+    const binary = atob(value);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return value;
+  }
+};
+
+const tryParseJson = (value: string): unknown => {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+};
 
 /** Normalize FastAPI/JSON error `detail` (string | validation array | object) for display. */
 export function stringifyApiErrorDetail(detail: unknown): string {
@@ -45,6 +90,188 @@ export function stringifyApiErrorDetail(detail: unknown): string {
   } catch {
     return String(detail);
   }
+}
+
+// ============================================================================
+// PUBLISHED CODE API
+// ============================================================================
+
+export async function fetchPublishedCodeTree(folderPath: string): Promise<ReturnType<typeof buildPublishedCodeTree>>;
+export async function fetchPublishedCodeTree(request: PublishedCodeTreeRequest): Promise<ReturnType<typeof buildPublishedCodeTree>>;
+export async function fetchPublishedCodeTree(
+  folderPathOrRequest: string | PublishedCodeTreeRequest,
+) {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const requestConfig: PublishedCodeTreeRequest =
+    typeof folderPathOrRequest === "string"
+      ? { source: "minio", folderPath: folderPathOrRequest }
+      : folderPathOrRequest;
+
+  const normalizedSource = requestConfig.source;
+  const normalizedFolderPath = requestConfig.folderPath
+    ? normalizePublishedCodePath(requestConfig.folderPath)
+    : "";
+  const normalizedRepoId = requestConfig.repoId?.trim() ?? "";
+  const normalizedRef = requestConfig.ref?.trim() ?? "";
+
+  if (normalizedSource === "minio" && !normalizedFolderPath) {
+    throw new Error("folderPath is required when source=minio");
+  }
+  if (normalizedSource === "gitlab" && !normalizedRepoId) {
+    throw new Error("repoId is required when source=gitlab");
+  }
+  if (normalizedSource === "gitlab" && !normalizedRef) {
+    throw new Error("ref is required when source=gitlab");
+  }
+
+  const cacheKey =
+    normalizedSource === "minio"
+      ? `minio:${normalizedFolderPath}`
+      : `gitlab:${normalizedRepoId}:${normalizedRef}`;
+
+  const cachedResponse = publishedCodeTreeResponseCache.get(cacheKey);
+  if (cachedResponse) {
+    return cachedResponse;
+  }
+
+  const inFlightRequest = publishedCodeTreeRequestCache.get(cacheKey);
+  if (inFlightRequest) {
+    return inFlightRequest;
+  }
+
+  const params = new URLSearchParams();
+  params.set("source", normalizedSource);
+  if (normalizedSource === "minio") {
+    params.set("folder_path", normalizedFolderPath);
+  } else {
+    params.set("repo_id", normalizedRepoId);
+    params.set("ref", normalizedRef);
+  }
+
+  const request = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/v1/files/tree?${params.toString()}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data = (await response.json()) as PublishedCodeTreeResponse | PublishedCodeTreeFileRecord[];
+      const files = Array.isArray(data)
+        ? data
+        : Array.isArray((data as PublishedCodeTreeResponse).files)
+          ? (data as PublishedCodeTreeResponse).files
+          : [];
+      const builtTree = buildPublishedCodeTree(files as PublishedCodeTreeFileRecord[]);
+      const tree = normalizedSource === "gitlab"
+        ? wrapPublishedCodeTreeUnderTopLevelDirectory(builtTree)
+        : builtTree;
+      publishedCodeTreeResponseCache.set(cacheKey, tree);
+      return tree;
+    } finally {
+      publishedCodeTreeRequestCache.delete(cacheKey);
+    }
+  })();
+
+  publishedCodeTreeRequestCache.set(cacheKey, request);
+  return request;
+}
+
+export async function fetchPublishedCodeFileContent(filePath: string): Promise<PublishedCodeFileContentResponse>;
+export async function fetchPublishedCodeFileContent(request: PublishedCodeFileContentRequest): Promise<PublishedCodeFileContentResponse>;
+export async function fetchPublishedCodeFileContent(
+  filePathOrRequest: string | PublishedCodeFileContentRequest,
+): Promise<PublishedCodeFileContentResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const requestConfig: PublishedCodeFileContentRequest =
+    typeof filePathOrRequest === "string"
+      ? { source: "minio", filePath: filePathOrRequest }
+      : filePathOrRequest;
+
+  const params = new URLSearchParams();
+  params.set("source", requestConfig.source);
+  params.set("file_path", normalizePublishedCodePath(requestConfig.filePath));
+  if (requestConfig.source === "gitlab") {
+    if (!requestConfig.repoId?.trim()) {
+      throw new Error("repoId is required when source=gitlab");
+    }
+    if (!requestConfig.ref?.trim()) {
+      throw new Error("ref is required when source=gitlab");
+    }
+    params.set("repo_id", requestConfig.repoId.trim());
+    params.set("ref", requestConfig.ref.trim());
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/files/content?${params.toString()}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const blob = await response.blob();
+  const rawText = await blob.text();
+  const parsed = tryParseJson(rawText);
+
+  if (parsed && typeof parsed === "object") {
+    const responseObject = parsed as {
+      file_name?: unknown;
+      file_path?: unknown;
+      encoding?: unknown;
+      content?: unknown;
+      language?: unknown;
+    };
+    const contentValue = typeof responseObject.content === "string" ? responseObject.content : rawText;
+    const normalizedContent =
+      String(responseObject.encoding ?? "").toLowerCase() === "base64"
+        ? decodeBase64ToText(contentValue)
+        : contentValue;
+
+    return {
+      path: typeof responseObject.file_path === "string" ? responseObject.file_path : normalizePublishedCodePath(requestConfig.filePath),
+      content: normalizedContent,
+      language: typeof responseObject.language === "string" ? responseObject.language : null,
+    };
+  }
+
+  return {
+    path: normalizePublishedCodePath(requestConfig.filePath),
+    content: rawText,
+    language: null,
+  };
 }
 
 // ============================================================================
@@ -368,9 +595,13 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
       owner_id?: string | null;
     };
     const ownerId =
-      rawProject.user_id ?? rawProject.created_by ?? rawProject.owner_id ?? null;
+      rawProject.user_id ??
+      rawProject.created_by ??
+      rawProject.owner_id ??
+      null;
     const isOwner =
-      typeof ownerId === "string" && ownerId.trim().toLowerCase() === normalizedUserId;
+      typeof ownerId === "string" &&
+      ownerId.trim().toLowerCase() === normalizedUserId;
 
     return isTeamMember || isOwner;
   });
@@ -627,7 +858,10 @@ export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
   /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] → ?project_ids=id1,id2 */
-  project_ids?: string[];
+  /** Use `project_titles` query param name (backend expects alias `project_titles`) — values are project names */
+  project_titles?: string[];
+  /** Comma-separated client names to filter by, e.g. ["Acme","Globex"] → ?clients=Acme,Globex */
+  clients?: string[];
   /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
   task_types?: string[];
   /** Full-text search query → ?q=atlas */
@@ -654,8 +888,12 @@ export async function fetchListWorklistTasks(
   if (typeof params?.offset === "number") {
     searchParams.set("offset", String(params.offset));
   }
-  if (params?.project_ids && params.project_ids.length > 0) {
-    searchParams.set("project_ids", params.project_ids.join(","));
+  if (params?.project_titles && params.project_titles.length > 0) {
+    // Backend expects query param name `project_titles`
+    searchParams.set("project_titles", params.project_titles.join(","));
+  }
+  if (params?.clients && params.clients.length > 0) {
+    searchParams.set("clients", params.clients.join(","));
   }
   if (params?.task_types && params.task_types.length > 0) {
     searchParams.set("task_types", params.task_types.join(","));
@@ -723,36 +961,45 @@ export function useListWorklistTasks() {
 export function useUpdateWorklistTask() {
   const { user } = useAuth();
 
-  return useCallback(async (taskId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
-        const token = getAccessToken();
-        if (!token || !user) {
-          throw new Error('User not authenticated');
-        }
+  return useCallback(
+    async (
+      taskId: string,
+      payload: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
 
-        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`, {
-          method: 'PATCH',
+      const response = await fetch(
+        `${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`,
+        {
+          method: "PATCH",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(payload),
-        });
+        },
+      );
 
-        if (!response.ok) {
-          let errorMessage = `HTTP error ${response.status}`;
-          try {
-            const errorData = await response.json();
-            errorMessage = errorData.detail || errorData.message || errorMessage;
-          } catch {
-            errorMessage = response.statusText || errorMessage;
-          }
-          throw new Error(errorMessage);
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
         }
+        throw new Error(errorMessage);
+      }
 
-        const data = await response.json();
-        return data;
-  }, [user]);
+      const data = await response.json();
+      return data;
+    },
+    [user],
+  );
 }
 
 /* ── Create Worklist Task ── */
@@ -1727,6 +1974,9 @@ export interface ChatSessionHistoryMessage {
   /** For type "document": path in bucket (e.g. "eng-sandbox1/.../file.xlsx"); file name is last segment */
   document_path?: string;
   system_event?: Record<string, unknown>;
+  ask_mode?: boolean | null;
+  /** Legacy field retained for backward compatibility with older history rows. */
+  chatMode?: string | null;
   model_used?: string | null;
   token_count?: number | null;
   /** Legacy key name; backend now stores elapsed time in seconds. */
@@ -2660,6 +2910,126 @@ export function useGetChatHistory() {
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
 
+export interface AgentSkillResponse {
+  id?: string;
+  name?: string;
+  description?: string;
+  inputModes?: string[];
+  outputModes?: string[];
+  examples?: string[];
+}
+
+export interface AgentCardResponse {
+  name?: string;
+  description?: string;
+  provider?: string;
+  version?: string;
+  model?: {
+    name?: string;
+    version?: string;
+    type?: string;
+    contextWindow?: number;
+    maxOutputTokens?: number;
+    supportedLanguages?: string[];
+  };
+  capabilities?: Record<string, boolean>;
+  pricing?: {
+    model?: string;
+    currency?: string;
+    ratePerRequest?: number;
+    ratePerToken?: number;
+    freeTrialAvailable?: boolean;
+    [key: string]: unknown;
+  };
+  industry?: string[];
+  region?: string[];
+  skills?: AgentSkillResponse[];
+  defaultInputModes?: string[];
+  defaultOutputModes?: string[];
+  [key: string]: unknown;
+}
+
+/** Response shape from GET /v1/integration-hub/agents/{agent_id} (agent details). */
+export interface AgentDetailsResponse {
+  agent_id: string;
+  agent_name?: string;
+  display_name?: string;
+  agent_type?: string;
+  provider?: string;
+  description?: string;
+  version?: string;
+  tags?: string[];
+  skills?: AgentSkillResponse[];
+  supported_input_modes?: string[];
+  supported_output_modes?: string[];
+  agent_card?: AgentCardResponse;
+  marketplace_info?: {
+    description?: string;
+    capabilities?: string[];
+    integration?: string[];
+    roiAndValue?: Record<string, unknown>;
+    usecases?: Array<{ title?: string; description?: string }>;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch agent details by id.
+ * GET /v1/integration-hub/agents/{agent_id}
+ */
+export async function fetchAgentById(
+  agentId: string,
+): Promise<AgentDetailsResponse> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error("User not authenticated");
+  }
+
+  const trimmedAgentId = agentId.trim();
+  if (!trimmedAgentId) {
+    throw new Error("Agent id is required");
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/v1/integration-hub/agents/${encodeURIComponent(trimmedAgentId)}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as AgentDetailsResponse;
+}
+
+export function useGetAgentById() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (agentId: string): Promise<AgentDetailsResponse> => {
+      if (!user) {
+        throw new Error("User not authenticated");
+      }
+      return fetchAgentById(agentId);
+    },
+    [user],
+  );
+}
+
 /** Response shape from GET /v1/journeys/{journey_id}/draft */
 export interface JourneyDraftApiResponse {
   draft_id: string;
@@ -3160,7 +3530,7 @@ interface VisualizationListApiResponse {
  *
  * The backend endpoint returns a wrapper response containing the latest visualization
  * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the HTML visualization from the list.
+ * This hook extracts and returns only the requested visualization type from the list.
  *
  * Authorization: The step_id must belong to the authenticated user's tenant
  * (enforced on the backend via ConversationHistory join).
@@ -3169,10 +3539,44 @@ interface VisualizationListApiResponse {
  * may include journey_id to load the full journey context if needed.
  *
  */
-export function useGetVisualizationByStepId() {
+function selectVisualizationFromResponse(
+  data: VisualizationApiResponse | VisualizationListApiResponse,
+  preferredType: string,
+): VisualizationApiResponse {
+  const normalizedPreferredType = preferredType.trim().toLowerCase().replace(/_/g, '-');
+  if ("visualizations" in data && Array.isArray(data.visualizations)) {
+    const preferred = data.visualizations.find(
+      (item) =>
+        item?.visualization_type?.trim().toLowerCase().replace(/_/g, '-') === normalizedPreferredType,
+    );
+
+    if (preferred) {
+      return preferred;
+    }
+
+    if (normalizedPreferredType === 'source-code') {
+      const fallback = data.visualizations.find(
+        (item) => {
+          const type = item?.visualization_type?.trim().toLowerCase().replace(/_/g, '-');
+          return type === 'app-url' || type === 'markdown' || type === 'html';
+        },
+      );
+
+      if (fallback) {
+        return fallback;
+      }
+    }
+
+    throw new Error(`No ${preferredType} visualization found in response`);
+  }
+
+  return data as VisualizationApiResponse;
+}
+
+export function useGetVisualizationByStepId(preferredType: string = "html") {
   const { user } = useAuth();
 
-  return async (stepId: string): Promise<VisualizationApiResponse> => {
+  return useCallback(async (stepId: string): Promise<VisualizationApiResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error("User not authenticated");
@@ -3204,23 +3608,8 @@ export function useGetVisualizationByStepId() {
       | VisualizationApiResponse
       | VisualizationListApiResponse;
 
-    // Backend returns a wrapper with list of visualizations (one per type).
-    // Extract and return only the HTML visualization.
-    if ("visualizations" in data && Array.isArray(data.visualizations)) {
-      const htmlVisualization = data.visualizations.find(
-        (item) => item?.visualization_type === "html",
-      );
-
-      if (!htmlVisualization) {
-        throw new Error("No html visualization found in response");
-      }
-
-      return htmlVisualization;
-    }
-
-    // Fallback for legacy single-object response (backward compatibility)
-    return data as VisualizationApiResponse;
-  };
+    return selectVisualizationFromResponse(data, preferredType);
+  }, [preferredType, user]);
 }
 
 /**
@@ -3240,7 +3629,7 @@ export function useGetVisualizationByStepId() {
 export function useGetMarkdownVisualizationByStepId() {
   const { user } = useAuth();
 
-  return async (stepId: string): Promise<VisualizationApiResponse> => {
+  return useCallback(async (stepId: string): Promise<VisualizationApiResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error("User not authenticated");
@@ -3288,7 +3677,66 @@ export function useGetMarkdownVisualizationByStepId() {
 
     // Fallback for legacy single-object response (backward compatibility)
     return data as VisualizationApiResponse;
-  };
+  }, [user]);
+}
+
+// ============================================================================
+// JOURNEY TEMPLATES API
+// ============================================================================
+
+export interface JourneyTemplateItem {
+  template_id: string;
+  title: string;
+  template_prompt: string;
+  role: string[];
+  function: string[];
+  industry: string[];
+}
+
+export async function fetchJourneyTemplates(): Promise<JourneyTemplateItem[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/journeys/template`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: JourneyTemplateItem[] = await response.json();
+  return data;
+}
+
+// ============================================================================
+// JOURNEY DRAFT FROM TEMPLATE API
+// ============================================================================
+
+export interface CreateDraftFromTemplateRequest {
+  template_id: string;
+  chat_id: string;
+}
+
+/**
+ * POST /v1/journeys/draft — Create a journey draft from a saved template.
+ * Returns an SSE stream (same format as /stream).
+ */
+export function getDraftFromTemplateUrl(): string {
+  return `${API_BASE_URL}/v1/journeys/draft`;
 }
 
 // ============================================================================

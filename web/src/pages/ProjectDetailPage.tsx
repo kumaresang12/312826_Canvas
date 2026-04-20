@@ -21,6 +21,8 @@ import type {
   UpdateProjectRequest,
 } from '../api/session-api';
 import {
+  fetchGetArchiveProjects,
+  fetchListProjects,
   useDeleteProject,
   useGetArchivedProjectDetail,
   useGetProject,
@@ -33,6 +35,7 @@ import {
   useEditProjectContext,
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
@@ -584,6 +587,26 @@ function normalizeEditDate(value: string | null | undefined): string {
   return value ? String(value).slice(0, 10) : '';
 }
 
+function normalizeProjectNameForComparison(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase();
+}
+
+function buildUniqueProjectName(baseName: string, takenNames: string[]): string {
+  const base = baseName.trim();
+  const normalizedTaken = new Set(takenNames.map((name) => normalizeProjectNameForComparison(name)));
+  if (!normalizedTaken.has(normalizeProjectNameForComparison(base))) {
+    return base;
+  }
+
+  let suffix = 1;
+  let candidate = `${base}_${suffix}`;
+  while (normalizedTaken.has(normalizeProjectNameForComparison(candidate))) {
+    suffix += 1;
+    candidate = `${base}_${suffix}`;
+  }
+  return candidate;
+}
+
 function normalizeTeamMembersForComparison(members: TeamMember[]): string[] {
   return members
     .map((member) => {
@@ -702,10 +725,20 @@ export default function ProjectDetailPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [activeProjectNameEntries, setActiveProjectNameEntries] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>([]);
+  const [showDuplicateNameModal, setShowDuplicateNameModal] = useState(false);
+  const [duplicateEnteredName, setDuplicateEnteredName] = useState('');
+  const [duplicateSuggestedName, setDuplicateSuggestedName] = useState('');
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
+  const projectNameInputRef = useRef<HTMLInputElement>(null);
+  const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(null);
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const hasAppliedEditOnLoadRef = useRef(false);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
   const locationState = (location as unknown as { state?: ProjectDetailLocationState | null })
     .state;
@@ -810,6 +843,27 @@ export default function ProjectDetailPage() {
   }, []);
 
   useEffect(() => {
+    if (!user) return;
+    let isCancelled = false;
+
+    Promise.all([fetchListProjects(), fetchGetArchiveProjects()])
+      .then(([activeProjects, archivedProjects]) => {
+        if (isCancelled) return;
+        setActiveProjectNameEntries(
+          activeProjects.all.map((item) => ({ id: item.project_id, name: item.project_name }))
+        );
+        setArchivedProjectNames(archivedProjects.map((item) => item.project_name));
+      })
+      .catch((err) => {
+        console.warn('[ProjectDetailPage] Failed to fetch project names for duplicate check', err);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
     if (!isMenuOpen) return;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeMenu();
@@ -826,6 +880,10 @@ export default function ProjectDetailPage() {
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [isAddContextModalOpen, closeAddContextModal]);
+
+  useEffect(() => {
+    hasAppliedEditOnLoadRef.current = false;
+  }, [projectId]);
 
   useEffect(() => {
     if (!isReadOnlyArchive) return;
@@ -881,7 +939,9 @@ export default function ProjectDetailPage() {
   ]);
 
   useEffect(() => {
+    if (hasAppliedEditOnLoadRef.current) return;
     if (!loading && project && locationState?.shouldEditOnLoad) {
+      hasAppliedEditOnLoadRef.current = true;
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? '',
@@ -902,12 +962,6 @@ export default function ProjectDetailPage() {
         'team-members': true,
       }));
       setIsGeneralEditing(true);
-      // Remove state from history so reloading doesn't re-trigger edit mode
-      try {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      } catch {
-        /* ignore */
-      }
     }
   }, [loading, project, teamMembers, locationState]);
 
@@ -1220,6 +1274,40 @@ export default function ProjectDetailPage() {
       payload.project_name = nextProjectName;
     }
 
+    if (payload.project_name !== undefined) {
+      const activeTakenNames = activeProjectNameEntries
+        .filter((entry) => entry.id !== projectId)
+        .map((entry) => entry.name);
+      const allTakenNames = [...activeTakenNames, ...archivedProjectNames];
+      const hasDuplicateName = allTakenNames.some(
+        (name) =>
+          normalizeProjectNameForComparison(name) ===
+          normalizeProjectNameForComparison(payload.project_name)
+      );
+
+      if (hasDuplicateName) {
+        const suggestedName = buildUniqueProjectName(payload.project_name, allTakenNames);
+        setDuplicateEnteredName(payload.project_name);
+        setDuplicateSuggestedName(suggestedName);
+        setShowDuplicateNameModal(true);
+
+        const shouldProceed = await new Promise<boolean>((resolve) => {
+          duplicateNameResolveRef.current = resolve;
+        });
+        duplicateNameResolveRef.current = null;
+
+        if (!shouldProceed) {
+          requestAnimationFrame(() => {
+            projectNameInputRef.current?.focus();
+            projectNameInputRef.current?.select();
+          });
+          return;
+        }
+
+        payload.project_name = suggestedName;
+      }
+    }
+
     const nextProjectType = normalizeEditText(editForm.projectType);
     const previousProjectType = normalizeEditText(baseline.projectType);
     if (nextProjectType !== previousProjectType) {
@@ -1311,6 +1399,8 @@ export default function ProjectDetailPage() {
       setIsSaving(false);
     }
   }, [
+    activeProjectNameEntries,
+    archivedProjectNames,
     projectId,
     project,
     editForm,
@@ -1477,7 +1567,6 @@ export default function ProjectDetailPage() {
       </div>
     );
   }
-
   return (
     <>
       <div
@@ -1591,10 +1680,13 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    disabled={isGeneralEditing}
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleEditClick();
+                      if (!isGeneralEditing) {
+                        handleEditClick();
+                      }
                     }}
                   >
                     Edit
@@ -1734,6 +1826,8 @@ export default function ProjectDetailPage() {
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
+                                    ref={projectNameInputRef}
+                                    id="project-detail-project-name"
                                     type="text"
                                     value={editForm.title}
                                     onChange={(e) =>
@@ -2272,6 +2366,25 @@ export default function ProjectDetailPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <DuplicateProjectNameDialog
+        isOpen={showDuplicateNameModal}
+        enteredName={duplicateEnteredName}
+        suggestedName={duplicateSuggestedName}
+        continueLabelPrefix="save the project as"
+        onEditName={() => {
+          duplicateNameResolveRef.current?.(false);
+          setShowDuplicateNameModal(false);
+          requestAnimationFrame(() => {
+            projectNameInputRef.current?.focus();
+            projectNameInputRef.current?.select();
+          });
+        }}
+        onContinue={() => {
+          duplicateNameResolveRef.current?.(true);
+          setShowDuplicateNameModal(false);
+        }}
+      />
 
       <ProjectDeleteConfirmationDialog
         isOpen={isProjectDeleteDialogOpen}

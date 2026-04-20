@@ -215,6 +215,7 @@ jobs:
         LLM_PROXY_URL=/riai/litellm/external_url
         MP_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_secret
         MP_CLIENT_ID=/riai/marketplace/keycloak/backend_client_id
+        GITLAB_PRIVATE_TOKEN=/riai/gitlab/pat_token
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
