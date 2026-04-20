@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Tenant, JourneyChatSession
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -2811,6 +2811,17 @@ def delete_chat_session(
                     ConversationHistory.is_deleted == False,  # noqa: E712
                 )
                 .values(is_deleted=True, deleted_at=now)
+            )
+
+            # Unlink any project that still points at this chat as its primary session.
+            session.exec(
+                update(Project)
+                .where(
+                    Project.chat_session_id == chat_uuid,
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at == None,  # noqa: E712
+                )
+                .values(chat_session_id=None, updated_at=now)
             )
 
             # Soft-delete the chat session itself

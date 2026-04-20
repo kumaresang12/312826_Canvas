@@ -128,6 +128,7 @@ def list_project_chat_sessions_for_project(
     stmt_cs = select(ChatSession).where(
         ChatSession.project_id == project_id,
         ChatSession.tenant_id == tenant_id,
+        ChatSession.is_deleted == False,  # noqa: E712
     )
     sessions = list(session.exec(stmt_cs).all())
     items: list[ProjectChatSessionInfo] = []
@@ -576,6 +577,10 @@ def get_project_entity(
                 raise ForbiddenError("Access to project denied")
 
             payload = project.model_dump()
+            if project.chat_session_id is not None:
+                linked_chat = session.get(ChatSession, project.chat_session_id)
+                if linked_chat is None or linked_chat.is_deleted:
+                    payload["chat_session_id"] = None
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
             payload["context"] = _build_project_context_entities(session, project)
