@@ -48,6 +48,74 @@ def infer_visualization_type(content: str) -> str:
     return "markdown"
 
 
+_SOURCE_CODE_DATA_FIELDS = (
+    "build_number",
+    "project_name",
+    "gitlab_enabled",
+    "gitlab_project_id",
+    "gitlab_repo_url",
+    "gitlab_branch",
+    "gitlab_namespace",
+    "gitlab_project_url",
+)
+
+_APP_URL_DATA_FIELDS = (
+    "health_check",
+    "message",
+    "app_url",
+)
+
+
+
+def extract_source_code_visualization(parsed: dict) -> dict | None:
+    """If *parsed* contains 'gitlab_enabled': true, return a source-code visualization dict.
+
+    Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``,
+    or None if the payload is not a source-code build result.
+    """
+    if not isinstance(parsed, dict):
+        return None
+    if parsed.get("gitlab_enabled") is not True:
+        return None
+
+    raw_output = copy.deepcopy(parsed)
+    gitlab_project_id = raw_output.get("gitlab_project_id")
+    if gitlab_project_id in (None, ""):
+        raw_output["gitlab_project_id"] = ""
+
+    data = {k: raw_output.get(k) for k in _SOURCE_CODE_DATA_FIELDS}
+    if data.get("gitlab_project_id") is None:
+        data["gitlab_project_id"] = ""
+
+    return {
+        "visualization_type": "source-code",
+        "data": data,
+        "raw_output": raw_output,
+    }
+
+
+def extract_app_url_visualization(parsed: dict) -> dict | None:
+    """If *parsed* contains a non-null 'app_url' key, return an app-url visualization dict.
+
+    Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``,
+    or None if the payload is not an app-url result.
+    """
+    if not isinstance(parsed, dict):
+        return None
+    app_url = parsed.get("app_url")
+    if not app_url:  # None or empty string
+        return None
+
+    raw_output = copy.deepcopy(parsed)
+    data = {k: raw_output.get(k) if raw_output.get(k) is not None else "" for k in _APP_URL_DATA_FIELDS}
+
+    return {
+        "visualization_type": "app-url",
+        "data": data,
+        "raw_output": raw_output,
+    }
+
+
 def extract_visualization_content(visualization_output: str | dict | None) -> dict:
     html_output = None
     md_output = None
@@ -346,65 +414,111 @@ def save_visualization_for_step(
                 image_url = normalize_image_url(image_url)
 
                 if uuid_step is not None:
-                    # If the original event `output` explicitly provided an
-                    # `md_content` key (either as a dict or a JSON string), or
-                    # if extract_visualization_content returned an explicit
-                    # `md_output`, prefer markdown storage and do NOT copy
-                    # html_content into markdown. Otherwise store HTML when
-                    # available.
-                    prefer_markdown = False
-                    wrapper_md_value = None
-                    raw_output_field = event_data.get("output")
-                    try:
-                        if isinstance(raw_output_field, dict):
-                            if "md_content" in raw_output_field:
-                                prefer_markdown = True
-                                wrapper_md_value = raw_output_field.get("md_content")
-                        elif isinstance(raw_output_field, str):
+                    # --- Source-code build result detection ---
+                    # Check top-level step_output (or output) for a build_number key.
+                    _raw_step_output = event_data.get("step_output") or event_data.get("output")
+                    _source_code_viz = None
+                    if isinstance(_raw_step_output, str):
+                        try:
+                            _parsed_step = json.loads(_raw_step_output)
+                            _source_code_viz = extract_source_code_visualization(_parsed_step)
+                        except Exception:
+                            pass
+                    elif isinstance(_raw_step_output, dict):
+                        _source_code_viz = extract_source_code_visualization(_raw_step_output)
+
+                    if _source_code_viz is not None:
+                        vis_service.store_visual_output(
+                            message_id=message_uuid,
+                            visualization_type="source-code",
+                            visualization_output=_source_code_viz["data"],
+                            raw_output=_source_code_viz["raw_output"],
+                            step_id=uuid_step,
+                            journey_id=journey_id_val,
+                        )
+                        visualization_saved = True
+                    else:
+                        # Check for app-url payload
+                        _app_url_viz = None
+                        if isinstance(_raw_step_output, str):
                             try:
-                                parsed = json.loads(raw_output_field)
-                                if isinstance(parsed, dict) and "md_content" in parsed:
-                                    prefer_markdown = True
-                                    wrapper_md_value = parsed.get("md_content")
+                                _parsed_app = json.loads(_raw_step_output)
+                                _app_url_viz = extract_app_url_visualization(_parsed_app)
                             except Exception:
                                 pass
-                    except Exception:
-                        pass
+                        elif isinstance(_raw_step_output, dict):
+                            _app_url_viz = extract_app_url_visualization(_raw_step_output)
 
-                    # Use extracted md_output if present; otherwise use wrapper value
-                    if md_output is not None:
-                        prefer_markdown = True
-                    elif wrapper_md_value is not None and isinstance(wrapper_md_value, str) and wrapper_md_value.strip():
-                        md_output = wrapper_md_value
-                        prefer_markdown = True
+                        if _app_url_viz is not None:
+                            vis_service.store_visual_output(
+                                message_id=message_uuid,
+                                visualization_type="app-url",
+                                visualization_output=_app_url_viz["data"],
+                                raw_output=_app_url_viz["raw_output"],
+                                step_id=uuid_step,
+                                journey_id=journey_id_val,
+                            )
+                            visualization_saved = True
+                        else:
+                            # If the original event `output` explicitly provided an
+                            # `md_content` key (either as a dict or a JSON string), or
+                            # if extract_visualization_content returned an explicit
+                            # `md_output`, prefer markdown storage and do NOT copy
+                            # html_content into markdown. Otherwise store HTML when
+                            # available.
+                            prefer_markdown = False
+                            wrapper_md_value = None
+                            raw_output_field = event_data.get("output")
+                            try:
+                                if isinstance(raw_output_field, dict):
+                                    if "md_content" in raw_output_field:
+                                        prefer_markdown = True
+                                        wrapper_md_value = raw_output_field.get("md_content")
+                                elif isinstance(raw_output_field, str):
+                                    try:
+                                        parsed = json.loads(raw_output_field)
+                                        if isinstance(parsed, dict) and "md_content" in parsed:
+                                            prefer_markdown = True
+                                            wrapper_md_value = parsed.get("md_content")
+                                    except Exception:
+                                        pass
+                            except Exception:
+                                pass
 
-                    if prefer_markdown and md_output:
-                        markdown_raw_output = build_type_specific_raw_output(
-                            event_data=event_data,
-                            visualization_type="markdown",
-                            html_output=html_output,
-                            md_output=md_output,
-                            image_url=image_url,
-                        )
-                        vis_service.store_visual_output(
-                            message_id=message_uuid,
-                            visualization_type="markdown",
-                            visualization_output=md_output,
-                            raw_output=markdown_raw_output,
-                            step_id=uuid_step,
-                            journey_id=journey_id_val,
-                        )
-                        visualization_saved = True
-                    elif html_output:
-                        vis_service.store_visual_output(
-                            message_id=message_uuid,
-                            visualization_type="html",
-                            visualization_output=html_output,
-                            raw_output=event_data,
-                            step_id=uuid_step,
-                            journey_id=journey_id_val,
-                        )
-                        visualization_saved = True
+                            # Use extracted md_output if present; otherwise use wrapper value
+                            if md_output is not None:
+                                prefer_markdown = True
+                            elif wrapper_md_value is not None and isinstance(wrapper_md_value, str) and wrapper_md_value.strip():
+                                md_output = wrapper_md_value
+                                prefer_markdown = True
+
+                            if prefer_markdown and md_output:
+                                markdown_raw_output = build_type_specific_raw_output(
+                                    event_data=event_data,
+                                    visualization_type="markdown",
+                                    html_output=html_output,
+                                    md_output=md_output,
+                                    image_url=image_url,
+                                )
+                                vis_service.store_visual_output(
+                                    message_id=message_uuid,
+                                    visualization_type="markdown",
+                                    visualization_output=md_output,
+                                    raw_output=markdown_raw_output,
+                                    step_id=uuid_step,
+                                    journey_id=journey_id_val,
+                                )
+                                visualization_saved = True
+                            elif html_output:
+                                vis_service.store_visual_output(
+                                    message_id=message_uuid,
+                                    visualization_type="html",
+                                    visualization_output=html_output,
+                                    raw_output=event_data,
+                                    step_id=uuid_step,
+                                    journey_id=journey_id_val,
+                                )
+                                visualization_saved = True
                 else:
                     logger.debug("No step UUID resolved for event step_id=%s; skipping visualization persist", event_step_id)
 

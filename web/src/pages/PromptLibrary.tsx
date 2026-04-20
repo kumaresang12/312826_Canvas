@@ -4,6 +4,10 @@ import { LuArrowLeft, LuChevronDown, LuSearch, LuX } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
+import {
+  fetchJourneyTemplates,
+} from "../api/session-api";
+import type { JourneyTemplateItem } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/routes";
 import "../styles/home-page.scss";
@@ -11,6 +15,7 @@ import "../styles/prompt-library.scss";
 
 type PromptLibraryItem = {
   id: number;
+  templateId?: string;
   industry:
     | "Communications & Media"
     | "Software & Platforms"
@@ -216,76 +221,76 @@ const promptTemplates: Record<
 };
 
 const journeyTemplatesSeed: Omit<PromptLibraryItem, "id">[] = [
-  {
-    industry: "Communications & Media",
-    buyerPersona: "HR Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify workforce challenges, improve employee experience, and recommend actions to strengthen talent strategy.",
-  },
-  {
-    industry: "Software & Platforms",
-    buyerPersona: "Technology Leader",
-    sellerRole: "Solution Architect",
-    prompt:
-      "Identify technology gaps, improve systems, and define solution approach and architecture to modernize platforms and architecture.",
-  },
-  {
-    industry: "Banking",
-    buyerPersona: "Finance Leader",
-    sellerRole: "Sales",
-    prompt:
-      "Highlight cost, margin, and financial planning improvements, and suggest deal-oriented actions to increase profitability.",
-  },
-  {
-    industry: "Capital Markets",
-    buyerPersona: "Operations Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify efficiency gaps, improve processes, and recommend actions to enhance operational performance.",
-  },
-  {
-    industry: "Insurance",
-    buyerPersona: "Business Leader",
-    sellerRole: "Solution Architect",
-    prompt:
-      "Identify growth opportunities, improve business performance, and define solution approach and architecture to drive enterprise value.",
-  },
-  {
-    industry: "Health",
-    buyerPersona: "Marketing Leader",
-    sellerRole: "Sales",
-    prompt:
-      "Highlight customer growth opportunities, improve engagement, and suggest deal-oriented actions to increase market impact.",
-  },
-  {
-    industry: "Public Service",
-    buyerPersona: "Finance Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify cost, margin, and financial planning improvements, and recommend actions to increase profitability.",
-  },
-  {
-    industry: "Aerospace & Defense",
-    buyerPersona: "Technology Leader",
-    sellerRole: "CAL",
-    prompt:
-      "Identify technology gaps, improve systems, and recommend actions to modernize platforms and architecture.",
-  },
-  {
-    industry: "Retail",
-    buyerPersona: "Operations Leader",
-    sellerRole: "Solution Architect",
-    prompt:
-      "Identify efficiency gaps, improve processes, and define solution approach and architecture to enhance operational performance.",
-  },
-  {
-    industry: "Energy",
-    buyerPersona: "Business Leader",
-    sellerRole: "Sales",
-    prompt:
-      "Highlight growth opportunities, improve business performance, and suggest deal-oriented actions to drive enterprise value.",
-  },
+  // {
+  //   industry: "Communications & Media",
+  //   buyerPersona: "HR Leader",
+  //   sellerRole: "CAL",
+  //   prompt:
+  //     "Identify workforce challenges, improve employee experience, and recommend actions to strengthen talent strategy.",
+  // },
+  // {
+  //   industry: "Software & Platforms",
+  //   buyerPersona: "Technology Leader",
+  //   sellerRole: "Solution Architect",
+  //   prompt:
+  //     "Identify technology gaps, improve systems, and define solution approach and architecture to modernize platforms and architecture.",
+  // },
+  // {
+  //   industry: "Banking",
+  //   buyerPersona: "Finance Leader",
+  //   sellerRole: "Sales",
+  //   prompt:
+  //     "Highlight cost, margin, and financial planning improvements, and suggest deal-oriented actions to increase profitability.",
+  // },
+  // {
+  //   industry: "Capital Markets",
+  //   buyerPersona: "Operations Leader",
+  //   sellerRole: "CAL",
+  //   prompt:
+  //     "Identify efficiency gaps, improve processes, and recommend actions to enhance operational performance.",
+  // },
+  // {
+  //   industry: "Insurance",
+  //   buyerPersona: "Business Leader",
+  //   sellerRole: "Solution Architect",
+  //   prompt:
+  //     "Identify growth opportunities, improve business performance, and define solution approach and architecture to drive enterprise value.",
+  // },
+  // {
+  //   industry: "Health",
+  //   buyerPersona: "Marketing Leader",
+  //   sellerRole: "Sales",
+  //   prompt:
+  //     "Highlight customer growth opportunities, improve engagement, and suggest deal-oriented actions to increase market impact.",
+  // },
+  // {
+  //   industry: "Public Service",
+  //   buyerPersona: "Finance Leader",
+  //   sellerRole: "CAL",
+  //   prompt:
+  //     "Identify cost, margin, and financial planning improvements, and recommend actions to increase profitability.",
+  // },
+  // {
+  //   industry: "Aerospace & Defense",
+  //   buyerPersona: "Technology Leader",
+  //   sellerRole: "CAL",
+  //   prompt:
+  //     "Identify technology gaps, improve systems, and recommend actions to modernize platforms and architecture.",
+  // },
+  // {
+  //   industry: "Retail",
+  //   buyerPersona: "Operations Leader",
+  //   sellerRole: "Solution Architect",
+  //   prompt:
+  //     "Identify efficiency gaps, improve processes, and define solution approach and architecture to enhance operational performance.",
+  // },
+  // {
+  //   industry: "Energy",
+  //   buyerPersona: "Business Leader",
+  //   sellerRole: "Sales",
+  //   prompt:
+  //     "Highlight growth opportunities, improve business performance, and suggest deal-oriented actions to drive enterprise value.",
+  // },
 ];
 
 // Generate all prompt library items
@@ -562,22 +567,58 @@ const PromptLibrary: React.FC = () => {
     message: string;
   } | null>(null);
 
+  const [apiTemplates, setApiTemplates] = React.useState<
+    JourneyTemplateItem[]
+  >([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchJourneyTemplates()
+      .then((data) => {
+        if (!cancelled) {
+          setApiTemplates(data);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch journey templates:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const allPrompts: PromptLibraryItem[] = React.useMemo(() => {
+    if (apiTemplates.length === 0) return promptLibraryData;
+
+    const apiItems: PromptLibraryItem[] = apiTemplates.map(
+      (template, index) => ({
+        id: promptLibraryData.length + index + 1,
+        templateId: template.template_id,
+        industry: (template.industry[0] ?? "Others") as PromptLibraryItem["industry"],
+        buyerPersona: (template.function[0] ?? "Business Leader") as PromptLibraryItem["buyerPersona"],
+        sellerRole: (template.role[0] ?? "CAL") as PromptLibraryItem["sellerRole"],
+        prompt: template.template_prompt,
+      }),
+    );
+    return [...promptLibraryData, ...apiItems];
+  }, [apiTemplates]);
+
   const tabCounts = React.useMemo(() => {
     return {
-      ALL: promptLibraryData.length,
-      Journey: promptLibraryData.filter((item) =>
+      ALL: allPrompts.length,
+      Journey: allPrompts.filter((item) =>
         JOURNEY_CATEGORIES.includes(item.sellerRole),
       ).length,
-      Prompts: promptLibraryData.filter((item) =>
+      Prompts: allPrompts.filter((item) =>
         PROMPT_CATEGORIES.includes(item.sellerRole),
       ).length,
     } as Record<PromptTab, number>;
-  }, []);
+  }, [allPrompts]);
 
   const filteredPrompts = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLowerCase();
 
-    return promptLibraryData.filter((item) => {
+    return allPrompts.filter((item) => {
       const matchesTab =
         activeTab === "ALL" ||
         (activeTab === "Journey" &&
@@ -612,6 +653,7 @@ const PromptLibrary: React.FC = () => {
     });
   }, [
     activeTab,
+    allPrompts,
     searchValue,
     selectedBuyerPersonas,
     selectedIndustries,
@@ -629,11 +671,13 @@ const PromptLibrary: React.FC = () => {
     setErrorToast(null);
     try {
       const response = await createChatSession();
+      const navState = {
+        sessionId: response.chat_id,
+        initialMessage: prompt.prompt,
+        ...(prompt.templateId && { templateId: prompt.templateId }),
+      };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
-        state: {
-          sessionId: response.chat_id,
-          initialMessage: prompt.prompt,
-        },
+        state: navState,
       });
     } catch (error) {
       console.error("Failed to create session:", error);
