@@ -55,8 +55,29 @@ spec:
           envFrom:
             - configMapRef:
                 name: notification-service-config
-            - secretRef:
-                name: notification-service-secrets
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: canvas-backend-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: canvas-backend-config
+                  key: DB_PORT
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: canvas-backend-secrets
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: canvas-backend-secrets
+                  key: DB_PASSWORD
+            - name: NOTIF_DATABASE_URL
+              value: postgresql+asyncpg://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/notifications
           livenessProbe:
             httpGet:
               path: /health
