@@ -14,12 +14,8 @@ import {
   useTabContentStore,
 } from '../stores';
 import '../styles/FullScreenMarkdownPreview.scss';
-import { img } from '../utils/assets';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
-
-const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
-const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 interface Heading {
   id: string;
@@ -824,39 +820,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
               />
             </svg>
           </span>
-          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
-            <button
-              type="button"
-              className="app-canvas__view-toggle-pill"
-              role="switch"
-              aria-checked={false}
-              aria-label="Toggle between Preview and Journey"
-              title="Preview (click for Journey)"
-              onClick={onClose}
-            >
-              <span className="app-canvas__view-toggle-track">
-                <span
-                  className="app-canvas__view-toggle-thumb"
-                  style={{
-                    transform: 'translateY(-50%) translateX(0)',
-                  }}
-                >
-                  <img
-                    src={JOURNEY_PREVIEW_ICON}
-                    alt=""
-                    className="app-canvas__view-toggle-thumb-icon"
-                    aria-hidden
-                  />
-                </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
-                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
-                </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
-                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
-                </span>
-              </span>
-            </button>
-          </div>
         </div>
       </header>
 

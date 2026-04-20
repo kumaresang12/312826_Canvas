@@ -99,6 +99,9 @@ import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 
+const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
+const JOURNEY_ROUTE_ICON = img('journey-route.svg');
+
 // =============================================================================
 // Types
 // =============================================================================
@@ -1443,6 +1446,50 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         </div>
 
         <div className="flex items-center gap-3">
+          
+          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+            <button
+              type="button"
+              className="app-canvas__view-toggle-pill"
+              role="switch"
+              aria-checked={activeTab === 'Outcomes'}
+              aria-label="Toggle between Preview and Journey"
+              title={activeTab === 'Outcomes' ? 'Preview (click for Journey)' : 'Journey (click for Preview)'}
+              disabled={!journeyRunStarted}
+              onClick={() => {
+                if (activeTab === 'Outcomes') {
+                  setActiveTab('Journey');
+                } else {
+                  setActiveTab('Outcomes');
+                }
+              }}
+            >
+              <span className="app-canvas__view-toggle-track [--view-toggle-track-width:68px] [--view-toggle-track-height:34px] [--view-toggle-thumb-size:30px]">
+                <span
+                  className="app-canvas__view-toggle-thumb"
+                  style={{
+                    transform: activeTab === 'Outcomes'
+                      ? 'translateY(-50%) translateX(0)'
+                      : 'translateY(-50%) translateX(34px)',
+                  }}
+                >
+                  <img
+                    src={activeTab === 'Outcomes' ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON}
+                    alt=""
+                    className="app-canvas__view-toggle-thumb-icon"
+                    aria-hidden
+                  />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left" style={{ opacity: activeTab === 'Outcomes' ? 0 : 1 }}>
+                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right" style={{ opacity: activeTab === 'Outcomes' ? 1 : 0 }}>
+                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
+                </span>
+              </span>
+            </button>
+          </div>
+
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
             <button
               className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
