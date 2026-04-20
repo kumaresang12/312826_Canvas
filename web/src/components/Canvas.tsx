@@ -771,174 +771,175 @@ const Canvas: React.FC<CanvasProps> = ({
   const { loadStrategyFlowFromChat, setDocumentFreeze } =
     useStrategyFlowChannel();
 
-  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const meta = (
-        e as CustomEvent<{
-          event?: string;
-          chatSessionId?: string;
-          chat_id?: string;
-          title?: string;
-          journey_id?: string;
-          journeyId?: string;
-          step_uuid?: string;
-          stepUuid?: string;
-          project_id?: string;
-          projectId?: string;
-          message?: string;
-          markdown?: string;
-        }>
-      ).detail;
+  // Keep a ref to the latest handler logic so the event listener never needs to be
+  // re-registered when dependencies (e.g. activeChatSessionId) change.
+  // Re-registering the listener caused a brief gap where events fired between the
+  // removeEventListener / addEventListener calls were silently dropped — this was
+  // the root cause of the one-prompt lag on the canvas.
+  const llmSystemEventHandlerRef = useRef<(e: Event) => void>(() => {});
 
-      if (!meta?.event) {
-        return;
-      }
+  // Assign on every render so the ref always closes over the latest values.
+  llmSystemEventHandlerRef.current = (e: Event) => {
+    const meta = (
+      e as CustomEvent<{
+        event?: string;
+        chatSessionId?: string;
+        chat_id?: string;
+        title?: string;
+        journey_id?: string;
+        journeyId?: string;
+        step_uuid?: string;
+        stepUuid?: string;
+        project_id?: string;
+        projectId?: string;
+        message?: string;
+        markdown?: string;
+      }>
+    ).detail;
 
-      // Handle ask_mode_context: render entity markdown in the left canvas panel
-      if (meta.event === "ask_mode_context" && meta.markdown) {
-        setAskModeMarkdown(meta.markdown);
-        // Update the active tab title dynamically from the first entity name
-        if (meta.title) {
-          const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
-          setDocTabs((prev) =>
-            prev.map((tab) =>
-              tab.chatSessionId === targetSessionId
-                ? { ...tab, title: meta.title! }
-                : tab,
-            ),
-          );
-        }
-        return;
-      }
+    if (!meta?.event) {
+      return;
+    }
 
-      // Handle conversation_title from system_generated (backend extracts from stream)
-      if (meta.event === "conversation_title" && meta.title) {
-        const targetChatSessionId =
-          meta.chatSessionId ?? meta.chat_id ?? activeChatSessionId;
-        const titleStr = meta.title.trim();
-        setConversationTitle(titleStr, targetChatSessionId ?? undefined);
-        if (targetChatSessionId) {
-          setDocTabs((prev) =>
-            prev.map((tab) =>
-              tab.chatSessionId === targetChatSessionId
-                ? { ...tab, title: titleStr }
-                : tab,
-            ),
-          );
-        }
-        return;
-      }
-
-      const isJourneyEvent =
-        meta.event === "journey_created" || meta.event === "journey_updated";
-      const isChatMismatch =
-        meta.chatSessionId != null &&
-        activeChatSessionId != null &&
-        meta.chatSessionId !== activeChatSessionId;
-
-      if (isChatMismatch && !isJourneyEvent) {
-        return;
-      }
-
-      // Handle journey events
-      if (meta.event === "journey_run_started") {
-        setJourneyRunStarted(true);
-        // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
-        setDocumentFreeze(true);
-      }
-
-      // Load journey document when journey_created or journey_updated
-      if (
-        meta.event === "journey_created" ||
-        meta.event === "journey_updated"
-      ) {
-        const journeyId = meta.journey_id ?? meta.journeyId;
-        const effectiveProjectId =
-          meta.project_id ?? meta.projectId ?? sessionProjectId;
-        const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
-        const shouldRenderInActiveCanvas =
-          targetChatSessionId == null ||
-          targetChatSessionId === activeChatSessionId;
-
-        if (shouldRenderInActiveCanvas) {
-          setDocumentFreeze(false);
-        }
-
-        if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
-          // Always reset journeyRunStarted for a newly created journey.
-          // The journey_run_started event (which follows later) will set it back to true.
-          // Keeping it true here caused cross-tab state collision: tab 1's completed
-          // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
-          setJourneyRunStarted(false);
-          // Reset progress for new journey to clear badges/localStorage from previous journey
-          resetProgress();
-        }
-
-        if (
-          journeyId &&
-          typeof journeyId === "string" &&
-          journeyId.length > 0
-        ) {
-          // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
-          useCanvasSessionStore.getState().setJourneyId(journeyId);
-          getJourneyDetails(journeyId, effectiveProjectId)
-            .then((doc) => {
-              const parsed = parseAndValidateStrategyFlow(doc);
-              if (parsed) {
-                if (targetChatSessionId) {
-                  setCanvasDocument(targetChatSessionId, parsed);
-                }
-                if (shouldRenderInActiveCanvas) {
-                  loadStrategyFlowFromChat(parsed);
-                }
-              }
-            })
-            .catch((err) => {
-              console.warn(
-                "[Canvas] llm-system-event: failed to fetch journey:",
-                err,
-              );
-            });
-        }
-      }
-
-      // Handle project-related events
-      if (
-        meta.event === "project_init_response" ||
-        meta.event === "project_created" ||
-        meta.event === "project_updated" ||
-        meta.event === "project_configuration_requested" ||
-        meta.event === "show_project_configuration"
-      ) {
-        const eventProjectId = meta.project_id ?? meta.projectId;
-        setShowProjectConfigurationForActiveChat(
-          true,
-          eventProjectId ? "view" : "save",
+    // Handle ask_mode_context: render entity markdown in the left canvas panel
+    if (meta.event === "ask_mode_context" && meta.markdown) {
+      setAskModeMarkdown(meta.markdown);
+      // Update the active tab title dynamically from the first entity name
+      if (meta.title) {
+        const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.chatSessionId === targetSessionId
+              ? { ...tab, title: meta.title! }
+              : tab,
+          ),
         );
       }
+      return;
+    }
 
-      // Handle project save/close events
-      if (
-        meta.event === "project_saved" ||
-        meta.event === "project_configuration_closed"
-      ) {
-        setShowProjectConfigurationForActiveChat(false);
+    // Handle conversation_title from system_generated (backend extracts from stream)
+    if (meta.event === "conversation_title" && meta.title) {
+      const targetChatSessionId =
+        meta.chatSessionId ?? meta.chat_id ?? activeChatSessionId;
+      const titleStr = meta.title.trim();
+      setConversationTitle(titleStr, targetChatSessionId ?? undefined);
+      if (targetChatSessionId) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.chatSessionId === targetChatSessionId
+              ? { ...tab, title: titleStr }
+              : tab,
+          ),
+        );
       }
-    };
-    window.addEventListener("llm-system-event", handler);
-    return () => window.removeEventListener("llm-system-event", handler);
-  }, [
-    getJourneyDetails,
-    loadStrategyFlowFromChat,
-    setDocumentFreeze,
-    setCanvasDocument,
-    sessionProjectId,
-    activeChatSessionId,
-    setConversationTitle,
-    setDocTabs,
-    setAskModeMarkdown,
-  ]);
+      return;
+    }
+
+    const isJourneyEvent =
+      meta.event === "journey_created" || meta.event === "journey_updated";
+    const isChatMismatch =
+      meta.chatSessionId != null &&
+      activeChatSessionId != null &&
+      meta.chatSessionId !== activeChatSessionId;
+
+    if (isChatMismatch && !isJourneyEvent) {
+      return;
+    }
+
+    // Handle journey events
+    if (meta.event === "journey_run_started") {
+      setJourneyRunStarted(true);
+      // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
+      setDocumentFreeze(true);
+    }
+
+    // Load journey document when journey_created or journey_updated
+    if (
+      meta.event === "journey_created" ||
+      meta.event === "journey_updated"
+    ) {
+      const journeyId = meta.journey_id ?? meta.journeyId;
+      const effectiveProjectId =
+        meta.project_id ?? meta.projectId ?? sessionProjectId;
+      const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
+      const shouldRenderInActiveCanvas =
+        targetChatSessionId == null ||
+        targetChatSessionId === activeChatSessionId;
+
+      if (shouldRenderInActiveCanvas) {
+        setDocumentFreeze(false);
+      }
+
+      if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
+        // Always reset journeyRunStarted for a newly created journey.
+        // The journey_run_started event (which follows later) will set it back to true.
+        // Keeping it true here caused cross-tab state collision: tab 1's completed
+        // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
+        setJourneyRunStarted(false);
+        // Reset progress for new journey to clear badges/localStorage from previous journey
+        resetProgress();
+      }
+
+      if (
+        journeyId &&
+        typeof journeyId === "string" &&
+        journeyId.length > 0
+      ) {
+        // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+        useCanvasSessionStore.getState().setJourneyId(journeyId);
+        getJourneyDetails(journeyId, effectiveProjectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) {
+              if (targetChatSessionId) {
+                setCanvasDocument(targetChatSessionId, parsed);
+              }
+              if (shouldRenderInActiveCanvas) {
+                loadStrategyFlowFromChat(parsed);
+              }
+            }
+          })
+          .catch((err) => {
+            console.warn(
+              "[Canvas] llm-system-event: failed to fetch journey:",
+              err,
+            );
+          });
+      }
+    }
+
+    // Handle project-related events
+    if (
+      meta.event === "project_init_response" ||
+      meta.event === "project_created" ||
+      meta.event === "project_updated" ||
+      meta.event === "project_configuration_requested" ||
+      meta.event === "show_project_configuration"
+    ) {
+      const eventProjectId = meta.project_id ?? meta.projectId;
+      setShowProjectConfigurationForActiveChat(
+        true,
+        eventProjectId ? "view" : "save",
+      );
+    }
+
+    // Handle project save/close events
+    if (
+      meta.event === "project_saved" ||
+      meta.event === "project_configuration_closed"
+    ) {
+      setShowProjectConfigurationForActiveChat(false);
+    }
+  };
+
+  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
+  // Registered once on mount and never torn down — the ref above always holds the latest logic.
+  useEffect(() => {
+    const stableHandler = (e: Event) => llmSystemEventHandlerRef.current(e);
+    window.addEventListener("llm-system-event", stableHandler);
+    return () => window.removeEventListener("llm-system-event", stableHandler);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear ask-mode markdown when the user switches to a different chat tab
   useEffect(() => {
