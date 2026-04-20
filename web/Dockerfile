@@ -43,6 +43,7 @@ WORKDIR /app/web/library
 RUN pnpm run build
 
 WORKDIR /app/web
+RUN rm -rf public/vs && cp -R node_modules/monaco-editor/min/vs public/vs
 RUN pnpm run build
 
 # ═══════════════════════════════════════════════════════════════════════════
