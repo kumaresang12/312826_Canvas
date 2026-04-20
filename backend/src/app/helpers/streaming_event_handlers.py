@@ -1246,183 +1246,249 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
     }
 
 
-def _ask_mode_context_to_markdown(event_data: Dict[str, Any]) -> str:
-    """Generate rich Markdown from the full IH ask_mode_context event payload.
-
-    Sections produced:
-        # Ask Mode Context
-        ## Retrieval Summary      — answer_source, search_attempted, sources, similarities, chunks
-        ## Entities               — each entity: name (###), type, slug, confidence, description
-        ## Entity Overview Table  — summary + best-entity details as a MD table
-        #### Links                — from best entity's components (type=link)
-        #### Contacts             — from best entity's components (type=contact) or contacts array
-        #### Client Stories       — from best entity's components (type=client_story) or client_stories array
-    """
-    md_lines: list[str] = []
-
-    # ── Summary stats ──────────────────────────────────────────────────────
-    answer_source = str(event_data.get("answer_source") or "").strip()
-    search_attempted = event_data.get("search_attempted")
-    sources = event_data.get("sources") or []
-    avg_similarity = event_data.get("avg_similarity")
-    max_similarity = event_data.get("max_similarity")
-    total_chunks = event_data.get("total_chunks")
-    entities: list = event_data.get("entities") or []
-
-    # ── Retrieval Summary ──────────────────────────────────────────────────
-    md_lines.append("## Retrieval Summary")
-    md_lines.append("")
-    if answer_source:
-        md_lines.append(f"- **Answer Source:** {answer_source}")
-    if search_attempted is not None:
-        md_lines.append(f"- **Search Attempted:** {'Yes' if search_attempted else 'No'}")
-    if sources:
-        md_lines.append(f"- **Sources:** {', '.join(str(s) for s in sources)}")
-    if avg_similarity is not None:
-        md_lines.append(f"- **Average Similarity:** {avg_similarity}")
-    if max_similarity is not None:
-        md_lines.append(f"- **Max Similarity:** {max_similarity}")
-    if total_chunks is not None:
-        md_lines.append(f"- **Total Chunks:** {total_chunks}")
-    md_lines.append("")
-
-    if not entities:
-        return "\n".join(md_lines).strip()
-
-    # ── Entities ───────────────────────────────────────────────────────────
-    md_lines.append("## Entities")
-    md_lines.append("")
-    for entity in entities:
-        name = str(entity.get("name") or "").strip()
-        if not name:
-            continue
-        entity_type = str(entity.get("entity_type") or "").strip()
-        slug = str(entity.get("slug") or "").strip()
-        confidence = entity.get("confidence")
-        description = str(entity.get("description") or "").strip()
-
-        md_lines.append(f"### {name}")
-        if entity_type:
-            md_lines.append(f"- **Type:** {entity_type}")
-        if slug:
-            md_lines.append(f"- **Slug:** {slug}")
-        if confidence is not None:
-            try:
-                md_lines.append(f"- **Confidence:** {float(confidence):.2f}%")
-            except (TypeError, ValueError):
-                pass
-        md_lines.append("")
-        if description:
-            md_lines.append(description)
-            md_lines.append("")
-
-    # ── Entity Overview Table (best / first entity) ────────────────────────
-    best = entities[0]
-    best_name = str(best.get("name") or "").strip()
-    best_type = str(best.get("entity_type") or "").strip()
-    best_confidence = best.get("confidence")
-
-    md_lines.append("## Entity Overview Table")
-    md_lines.append("")
-    md_lines.append("| Field | Value |")
-    md_lines.append("| --- | --- |")
-    if answer_source:
-        md_lines.append(f"| Answer Source | {answer_source} |")
-    if search_attempted is not None:
-        md_lines.append(f"| Search Attempted | {'Yes' if search_attempted else 'No'} |")
-    if sources:
-        md_lines.append(f"| Sources | {', '.join(str(s) for s in sources)} |")
-    if avg_similarity is not None:
-        md_lines.append(f"| Average Similarity | {avg_similarity} |")
-    if max_similarity is not None:
-        md_lines.append(f"| Max Similarity | {max_similarity} |")
-    if total_chunks is not None:
-        md_lines.append(f"| Total Chunks | {total_chunks} |")
-    if best_name:
-        md_lines.append(f"| Asset Name | {best_name} |")
-    if best_type:
-        md_lines.append(f"| Asset Type | {best_type} |")
-    if best_confidence is not None:
-        try:
-            md_lines.append(f"| Asset Confidence | {float(best_confidence):.2f}% |")
-        except (TypeError, ValueError):
-            pass
-    md_lines.append("")
-
-    # ── Links, Contacts, Client Stories from best entity ──────────────────
-    components: list = best.get("components") or []
-
-    links = [
-        (str(c.get("label") or "Link").strip(), str(c.get("url") or "").strip())
-        for c in components
-        if c.get("type") == "link" and c.get("url")
-    ]
-    contacts = [c for c in components if c.get("type") == "contact"] or (best.get("contacts") or [])
-    client_stories = [c for c in components if c.get("type") == "client_story"] or (best.get("client_stories") or [])
-
-    if links:
-        md_lines.append("#### Links")
-        for label, url in links:
-            md_lines.append(f"- [{label}]({url})")
-        md_lines.append("")
-
-    if contacts:
-        md_lines.append("#### Contacts")
-        for contact in contacts:
-            role = str(contact.get("role") or "POC").strip().title()
-            email = str(contact.get("email") or contact.get("name") or "").strip()
-            if email:
-                md_lines.append(f"- **{role}:** [{email}](mailto:{email})")
-        md_lines.append("")
-
-    if client_stories:
-        md_lines.append("#### Client Stories")
-        for story in client_stories:
-            story_name = str(story.get("name") or story.get("title") or "").strip()
-            story_desc = str(story.get("description") or story.get("content") or "").strip()
-            if story_name and story_desc:
-                md_lines.append(f"- **{story_name}**: {story_desc}")
-            elif story_desc:
-                md_lines.append(f"- {story_desc}")
-        md_lines.append("")
-
-    return "\n".join(md_lines).strip()
-
-
 def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
-    """Convert IH ask_mode_context event to a rich mcp-ui Markdown event for the UI.
+    """Store ask_mode_context metadata in state for later use at stream finalization.
 
-    Emits:
-        {"type": "mcp-ui", "content": "<json-string>"}
-    where content (JSON-encoded string) contains:
-        {"responseType": "ui", "uiKind": "form", "title": "Ask Mode Context",
-         "data": {"markdown": "<md-string>"}}
+    The canvas mcp-ui event is NOT emitted here — it is emitted at stream end using
+    the assembled IH *content* text so the canvas shows the full IH response as
+    Markdown rather than structured entity data.
 
-    Nothing is emitted when IH returns no entities (conversational answer).
+    Nothing is stored when IH returns no entities (conversational answer).
     """
-    events: List[str] = []
     try:
         entities = event_data.get("entities") or []
         if not entities:
             return [], state
-
-        answer_source = str(event_data.get("answer_source") or "").strip()
-        md_content = _ask_mode_context_to_markdown(event_data)
-        if not md_content:
-            return [], state
-
-        dynamic_title = str(entities[0].get("name") or "Ask Mode Context").strip() if entities else "Ask Mode Context"
-        mcp_ui_content = json.dumps({
-            "responseType": "ui",
-            "uiKind": "form",
-            "title": dynamic_title,
-            "data": {"markdown": md_content},
-        })
-        events.append(_make_sse({"type": "mcp-ui", "content": mcp_ui_content}))
+        # Only store — canvas emission deferred to stream finalization
+        state["ask_mode_context_data"] = event_data
     except Exception:
-        logger.exception("handle_ask_mode_context: failed to process event")
+        logger.exception("handle_ask_mode_context: failed to store event data")
 
-    return events, state
+    return [], state
+
+
+async def generate_ask_mode_output(
+    user_question: str,
+    ih_content: str,
+) -> tuple[str, str]:
+    """Call LLM to generate a concise chat response and a rich canvas Markdown document.
+
+    Returns:
+        (chat_text, canvas_markdown)  — falls back to plain extraction if LLM fails.
+    """
+    from app.core.llm_client import LLMClient  # local import avoids circular deps
+
+    system_prompt = (
+        "You are a business intelligence assistant for Accenture's sales and advisory teams. "
+        "You present Accenture capabilities clearly, professionally, and concisely."
+    )
+
+    user_prompt = f"""Given the user's question and the retrieved information below, generate two outputs.
+
+USER QUESTION:
+{user_question}
+
+RETRIEVED INFORMATION:
+{ih_content}
+
+---
+
+OUTPUT FORMAT — reply with EXACTLY these two sections, nothing else:
+
+CHAT_RESPONSE:
+<2-4 line response for the chat box>
+Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
+Line 3: EXACTLY this text: "👉 I've added more details about its capabilities and related platforms in the left Canvas (Markdown panel) — you'll find a structured breakdown there."
+Line 4: A thoughtful follow-up question that explores the user's intent (business capability vs. technical implementation, use case, scale, etc.)
+
+CANVAS_MARKDOWN:
+<comprehensive structured Markdown document>
+Include: main title (#), Overview, Key Positioning, What [topic] Supports, Related Platforms/Assets, Ecosystem Context, Additional Information.
+Use ## for sections, --- as dividers, bullet points, and bold for key terms.
+Extract all relevant detail from the retrieved information."""
+
+    client = LLMClient()
+    result = await client.complete(
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+    )
+
+    # Parse LLM output — split on section headers
+    chat_text = ""
+    canvas_md = ""
+    if result:
+        try:
+            parts = result.split("CANVAS_MARKDOWN:", 1)
+            if len(parts) == 2:
+                chat_raw = parts[0].replace("CHAT_RESPONSE:", "").strip()
+                canvas_md = parts[1].strip()
+                chat_text = chat_raw
+        except Exception:
+            logger.exception("generate_ask_mode_output: failed to parse LLM response")
+
+    # Fallback: plain extraction if LLM failed or returned nothing
+    if not chat_text:
+        chat_text = condense_ask_mode_chat_response(ih_content, {})
+    if not canvas_md:
+        canvas_md = ih_content.strip()
+
+    return chat_text, canvas_md
+
+
+def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
+    """Wrap a canvas Markdown string into a mcp-ui SSE event for the Canvas panel."""
+    try:
+        if not state.get("ask_mode_context_data"):
+            return None
+        md = canvas_markdown.strip()
+        if not md:
+            return None
+        first = _extract_first_sentence(md)
+        title = _extract_canvas_subject(first) or "Details"
+        payload = json.dumps({
+            "responseType": "ui",
+            "uiKind": "mdRenderer",
+            "title": title,
+            "data": {"markdown": md},
+        })
+        return _make_sse({"type": "mcp-ui", "content": payload})
+    except Exception:
+        logger.exception("build_ask_mode_canvas_sse: failed")
+        return None
+
+
+def _extract_first_sentence(text: str) -> str:
+    """Return the first meaningful sentence (skips blank lines, headings, and list items)."""
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("-") or line.startswith("*"):
+            continue
+        match = re.search(r"(?<=[.!?])(?:\s|$)", line)
+        if match:
+            return line[: match.start() + 1].strip()
+        return line
+    return text.strip()[:300]
+
+
+def _extract_last_question(text: str) -> str | None:
+    """Return the last sentence ending with '?' from *text*, or None if not found."""
+    for line in reversed(text.split("\n")):
+        line = line.strip()
+        if line.endswith("?"):
+            return line
+    for sentence in reversed(re.split(r"(?<=[.!?])\s+", text.strip())):
+        s = sentence.strip()
+        if s.endswith("?"):
+            return s
+    return None
+
+
+def _extract_first_url_from_content(text: str) -> tuple[str, str] | tuple[None, None]:
+    """Find the first HTTP URL embedded in the IH content text.
+
+    Tries to derive a human-friendly label from the same line or the preceding line
+    (e.g. '**Demo Video:**' → 'Demo Video').
+    Returns (label, url) or (None, None).
+    """
+    _URL_RE = re.compile(r"https?://\S+")
+    _LABEL_CLEAN = re.compile(r"[\*\#\-\[\]]")
+
+    lines = text.split("\n")
+    prev_non_empty = ""
+    for line in lines:
+        stripped = line.strip()
+        url_match = _URL_RE.search(stripped)
+        if not url_match:
+            if stripped:
+                prev_non_empty = stripped
+            continue
+
+        url = url_match.group(0).rstrip(".,)")
+
+        # Label from text before the URL on the same line (e.g. "- Product Page: https://...")
+        before = stripped[: url_match.start()].strip()
+        before = _LABEL_CLEAN.sub("", before).strip().rstrip(":").strip()
+
+        # Fallback: label from the previous non-empty line (e.g. "**Demo Video:**")
+        if not before and prev_non_empty:
+            before = _LABEL_CLEAN.sub("", prev_non_empty).strip().rstrip(":").strip()
+
+        label = before if before else "View Resource"
+        return label, url
+
+    return None, None
+
+
+def _extract_canvas_subject(first_sentence: str) -> str:
+    """Pull the main topic phrase from the yes/no sentence for the canvas hint line."""
+    s = re.sub(
+        r"^(Based on (the )?(retrieved )?information[,.]?\s*)", "", first_sentence, flags=re.IGNORECASE
+    )
+    s = re.sub(r"^(yes|no)[,.]?\s*", "", s, flags=re.IGNORECASE).strip()
+
+    _STOP_VERBS = re.compile(
+        r"\b(has|have|does|is|are|was|were|can|will|would|don'?t|doesn'?t|had|could)\b",
+        re.IGNORECASE,
+    )
+    match = _STOP_VERBS.search(s)
+    if match and match.start() > 4:
+        subject = s[: match.start()].strip().rstrip(",")
+        if subject:
+            return subject
+
+    words = s.split()[:5]
+    return " ".join(words).rstrip(".,") if words else ""
+
+
+def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
+    """Condense the verbose IH chat response to a short Markdown summary for the chat box.
+
+    Built entirely from the IH content text — no ask_mode_context entity data used.
+
+    Structure (all lines are dynamic):
+      1. Yes/no answer  — first sentence of the IH response
+      2. Main link      — first URL found in the IH text (skipped if none)
+      3. Canvas hint    — references the subject extracted from line 1
+      4. Follow-up      — last question sentence from the IH response (skipped if none)
+    """
+    try:
+        lines: List[str] = []
+
+        # 1 — yes/no answer (first meaningful sentence)
+        first_sentence = _extract_first_sentence(full_response)
+        lines.append(first_sentence)
+
+        # 2 — main link from IH content text (if any URL is present)
+        link_label, link_url = _extract_first_url_from_content(full_response)
+        if link_label and link_url:
+            lines.append(f"[{link_label}]({link_url})")
+
+        # 3 — dynamic canvas hint
+        subject = _extract_canvas_subject(first_sentence)
+        if subject:
+            lines.append(f"I've added more details about {subject} in the Canvas panel on the left.")
+        else:
+            lines.append("I've added more details in the Canvas panel on the left.")
+
+        # 4 — follow-up question: use IH's own question if present,
+        #     otherwise generate one from the topic so this line is always shown
+        last_q = _extract_last_question(full_response)
+        if last_q and last_q.strip() != first_sentence.strip():
+            lines.append(last_q)
+        else:
+            # IH didn't end with a question — generate a contextual one from the topic
+            q_subject = subject if subject else "this"
+            lines.append(
+                f"Are you exploring {q_subject} from a business capability perspective "
+                f"or a technical/implementation angle?"
+            )
+
+        return "\n\n".join(lines)
+    except Exception:
+        logger.exception("condense_ask_mode_chat_response: failed, returning original")
+        return full_response
 
 
 def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:

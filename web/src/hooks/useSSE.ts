@@ -270,7 +270,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle mcp-ui (dynamic form from API)
                   if ((data as { type: string }).type === 'mcp-ui') {
-                    // uiKind === "form" carries ask-mode-context markdown → route to canvas, not chat
+                    // uiKind === "mdRenderer" carries ask-mode-context markdown → route to canvas, not chat
                     try {
                       const mcpRaw = (data as { type: string; content?: string }).content;
                       if (mcpRaw) {
@@ -279,7 +279,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                           title?: string;
                           data?: { markdown?: string };
                         };
-                        if (mcpParsed.uiKind === 'form' && mcpParsed.data?.markdown) {
+                        if (mcpParsed.uiKind === 'mdRenderer' && mcpParsed.data?.markdown) {
                           window.dispatchEvent(
                             new CustomEvent('llm-system-event', {
                               detail: {

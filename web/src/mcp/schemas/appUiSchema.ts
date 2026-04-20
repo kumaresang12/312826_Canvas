@@ -7,7 +7,7 @@ export const APP_UI_SCHEMA = {
   // At least one valid discriminator
   required: ["uiKind"],
   properties: {
-    uiKind: { type: "string", enum: ["inputForm", "button", "form"] },
+    uiKind: { type: "string", enum: ["inputForm", "button", "mdRenderer"] },
     responseType: { type: "string" },
     title: { type: "string" },
 
@@ -115,7 +115,7 @@ export const APP_UI_SCHEMA = {
 
     // form (markdown display)
     {
-      if: { properties: { uiKind: { const: "form" } } },
+      if: { properties: { uiKind: { const: "mdRenderer" } } },
       then: {
         required: ["data"],
         properties: {

@@ -42,7 +42,7 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
+from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
@@ -1795,14 +1795,13 @@ async def stream_and_log_chat_completion(
                             _stream_state["needs_handleIH"] = True
                             break
 
-                        # Parse the JSON
-                        # event stream logger
-                        
+                        # Parse the JSON and log every IH stream event to stdout
                         try:
                             event_data = json.loads(data_str)
-                            logger.info(f"\n\n[IH STREAM EVENT]: {event_data}")
                         except Exception:
                             continue
+
+                        print(f"\n[IH STREAM EVENT] type={event_data.get('type')} eventName={event_data.get('eventName')} eventStatus={event_data.get('eventStatus')}\n{event_data}\n", flush=True)
 
                         try:
                             event_data = json.loads(data_str)
@@ -1928,6 +1927,15 @@ async def stream_and_log_chat_completion(
                                                 parts_for_response,
                                                 dedupe_adjacent=True,
                                             )
+
+                                            # For ask_mode: LLM generates rich canvas MD + concise chat response
+                                            if _stream_state.get("ask_mode_context_data"):
+                                                chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
+                                                    message, chat_response_for_formatting
+                                                )
+                                                canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
+                                                if canvas_sse:
+                                                    yield canvas_sse
 
                                             formatted_chat_response = ""
                                             _fmt_in, _mcp_src = extract_standalone_json_fences(
@@ -2085,6 +2093,15 @@ async def stream_and_log_chat_completion(
                         parts_for_response,
                         dedupe_adjacent=True,
                     )
+
+                    # For ask_mode: LLM generates rich canvas MD + concise chat response
+                    if _stream_state.get("ask_mode_context_data"):
+                        chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
+                            message, chat_response_for_formatting
+                        )
+                        canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
+                        if canvas_sse:
+                            yield canvas_sse
 
                     formatted_chat_response = ""
                     _fmt_in, _mcp_src = extract_standalone_json_fences(
