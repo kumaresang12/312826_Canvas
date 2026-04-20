@@ -27,12 +27,13 @@ logger = logging.getLogger(__name__)
 # Localized ingestion wait configuration (kept in-file intentionally)
 # Strategy: "sleep" = fixed asyncio.sleep delay; "poll" = poll EM status endpoint
 INGESTION_WAIT_STRATEGY = "poll"  # options: "sleep" or "poll"
-INGESTION_SLEEP_SECONDS = 15
-INGESTION_POLL_TIMEOUT = 30
+INGESTION_SLEEP_SECONDS = 30  # wait at least 30s when using sleep strategy
+INGESTION_POLL_TIMEOUT = 30  # total time window to wait for readiness (seconds)
+INGESTION_POLL_START_DELAY = 5  # initial delay before first poll (seconds)
 INGESTION_POLL_INITIAL_INTERVAL = 1
 INGESTION_POLL_MAX_INTERVAL = 5
-INGESTION_POLL_ATTEMPTS = 5
-INGESTION_POLL_INTERVAL = 5
+INGESTION_POLL_ATTEMPTS = 6  # number of attempts: first at 5s, then every 5s until 30s total
+INGESTION_POLL_INTERVAL = 5  # fixed interval between consecutive requests when using fixed attempts
 
 # Allowed MIME types for upload validation
 ALLOWED_CONTENT_TYPES: set[str] = {
@@ -198,6 +199,9 @@ class ArtifactService:
         }
         yield f"data: {json.dumps(upload_event)}\n\n"
 
+        # Extract ingestion_id early so SSE events can reference it
+        ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
+
         # --- Stream IH response using shared helper ---
         ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
         if ingestion_id is None:
@@ -231,29 +235,50 @@ class ArtifactService:
                     ingestion_id=ingestion_id,
                     access_token=access_token,
                     timeout=INGESTION_POLL_TIMEOUT,
+                    start_delay=INGESTION_POLL_START_DELAY,
                     initial_interval=INGESTION_POLL_INITIAL_INTERVAL,
                     max_interval=INGESTION_POLL_MAX_INTERVAL,
+                    fixed_attempts=INGESTION_POLL_ATTEMPTS,
+                    fixed_interval=INGESTION_POLL_INTERVAL,
                     trace_id=em_trace_id,
                 )
                 if ready is None:
-                    logger.info("Ingestion %s did not become ready within %ds; continuing", ingestion_id, INGESTION_POLL_TIMEOUT)
-                else:
-                    # If EM explicitly failed the ingestion, emit an SSE event
-                    ingestion_status = (ready.get("ingestion_status") or "").upper()
-                    # also inspect per-document statuses
-                    docs = ready.get("documents", []) or []
-                    doc_failed = any((d.get("status") or "").upper() == "FAILED" for d in docs)
-                    if ingestion_status == "FAILED" or doc_failed:
-                        logger.info("Ingestion %s reported FAILED; details: %s", ingestion_id, ready)
-                        failure_event = {
-                            "type": "ingestion_failed",
+                    logger.info(
+                        "Ingestion %s did not become ready within %ds; continuing",
+                        ingestion_id,
+                        INGESTION_POLL_TIMEOUT,
+                    )
+                    # notify frontend that ingestion still appears PENDING after waiting
+                    pending_event = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "ingestion_status",
                             "ingestion_id": ingestion_id,
-                            "em_response": ready,
-                        }
-                        # send failure SSE to client before continuing
-                        yield f"data: {json.dumps(failure_event)}\n\n"
+                            "status": "PENDING",
+                            "em_response": em_response,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        },
+                    }
+                    yield f"data: {json.dumps(pending_event)}\n\n"
+                else:
+                    # Emit final status (COMPLETED/FAILED/other) to frontend
+                    ingestion_status = (ready.get("ingestion_status") or "").upper()
+                    logger.info("Ingestion %s reported %s; details: %s", ingestion_id, ingestion_status, ready)
+                    status_event = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "ingestion_status",
+                            "ingestion_id": ingestion_id,
+                            "status": ingestion_status,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        },
+                    }
+                    yield f"data: {json.dumps(status_event)}\n\n"
             except Exception:
-                logger.debug("Error or timeout while polling ingestion readiness; continuing stream", exc_info=True)
+                logger.debug(
+                    "Error or timeout while polling ingestion readiness; continuing stream",
+                    exc_info=True,
+                )
         else:
             logger.warning("Unknown INGESTION_WAIT_STRATEGY='%s' - falling back to sleep", INGESTION_WAIT_STRATEGY)
             await asyncio.sleep(INGESTION_SLEEP_SECONDS)
@@ -402,8 +427,11 @@ class ArtifactService:
         ingestion_id: str,
         access_token: str | None = None,
         timeout: int = 60,
+        start_delay: float = 0,
         initial_interval: float = 1.0,
         max_interval: float = 8.0,
+        fixed_attempts: int = 0,
+        fixed_interval: float = 5.0,
         trace_id: str | None = None,
     ) -> dict | None:
         """Poll the EM ingestion status until it's no longer PENDING or until timeout.
@@ -436,10 +464,10 @@ class ArtifactService:
         # seconds to wait specifically after a 404 response before retrying
         _WAIT_AFTER_404 = 3
 
-        # If INGESTION_POLL_ATTEMPTS > 0, use fixed attempts with fixed interval
-        if INGESTION_POLL_ATTEMPTS > 0:
+        # If fixed_attempts > 0, use fixed attempts with fixed interval
+        if fixed_attempts and fixed_attempts > 0:
             async with httpx.AsyncClient(timeout=10.0) as client:
-                for attempt in range(INGESTION_POLL_ATTEMPTS):
+                for attempt in range(fixed_attempts):
                     try:
                         resp = await client.get(url, headers=headers)
                         resp.raise_for_status()
@@ -470,14 +498,14 @@ class ArtifactService:
                         logger.debug("Error polling EM ingestion: %s", exc)
 
                     # if not returned, wait fixed interval before next attempt (unless last)
-                    if attempt < INGESTION_POLL_ATTEMPTS - 1:
-                        await asyncio.sleep(INGESTION_POLL_INTERVAL)
+                    if attempt < fixed_attempts - 1:
+                        await asyncio.sleep(fixed_interval)
 
             # exhausted attempts
-            logger.debug("Exhausted %d polling attempts for ingestion %s", INGESTION_POLL_ATTEMPTS, ingestion_id)
+            logger.debug("Exhausted %d polling attempts for ingestion %s", fixed_attempts, ingestion_id)
             return None
 
-        # fallback: exponential backoff polling (unchanged behavior)
+        # fallback: fixed-interval polling (default 5s between consecutive requests)
         async with httpx.AsyncClient(timeout=10.0) as client:
             while True:
                 try:
@@ -519,8 +547,8 @@ class ArtifactService:
                     logger.debug("Timeout waiting for ingestion %s after %ds", ingestion_id, timeout)
                     return None
 
-                await asyncio.sleep(interval)
-                interval = min(interval * 2, max_interval)
+                # maintain fixed interval between consecutive requests
+                await asyncio.sleep(fixed_interval)
 
 
     async def generate_presigned_url(
