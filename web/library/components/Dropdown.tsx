@@ -553,7 +553,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       <div
         ref={dropdownRef}
         id={id ? `${id}-listbox` : undefined}
-        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown text-left"
+        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-md shadow-dropdown overflow-hidden z-dropdown text-left"
         style={{
           ...(dropdownPosition.top !== undefined
             ? { top: `${dropdownPosition.top}px` }
@@ -707,7 +707,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         onClick={handleTriggerClick}
         className={`
           w-full
-          ${size === "sm" ? "h-8 px-3 py-1.5 rounded-[18px] bg-bg-hover text-body-sm gap-1.5" : "h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm rounded-lg bg-[var(--color-bg-white)] border border-border-default text-body-md gap-spacing-sm"}
+          ${size === "sm" ? "h-8 px-3 py-1.5 rounded-md bg-bg-hover text-body-sm gap-1.5" : "h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm rounded-md bg-[var(--color-bg-white)] border border-border-default text-body-md gap-spacing-sm"}
           ${size === "md" ? "border border-border-default" : "border border-transparent"}
           ${size === "sm" ? "text-text-secondary" : "text-text-primary"}
           flex items-center justify-between
