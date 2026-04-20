@@ -35,7 +35,8 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Do not add new content or commentary. "
     "Do not include the phrase 'Stream ended' in the response. "
     "Return only corrected markdown text."
-    "If there is no assistant message to format (empty input), output absolutely nothing—zero characters, no apologies, no instructions."
+    "If there is no assistant message to format (empty input, or input that contains only machine metadata / HTML comments), output absolutely nothing—zero characters. "
+    "Do NOT explain that the input was empty or metadata-only. Do NOT say 'I output nothing', 'per the instructions', 'I notice the text contains only...', or any similar self-referential statement. Silence is the correct and complete response. "
     "Omit HTML comments used as machine metadata (execution payload markers, workflow id comments, and similar); never describe removing them or say text was stripped—if after removal there is no user-facing prose, output nothing."
 )
 
