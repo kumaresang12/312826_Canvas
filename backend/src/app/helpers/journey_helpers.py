@@ -597,6 +597,8 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
 
     existing_by_index: dict[int, dict] = {}
     existing_by_signature: dict[tuple[str, str], dict] = {}
+    existing_by_step_label: dict[str, dict] = {}
+    existing_by_step_number: dict[int, dict] = {}
 
     for existing_step in existing_steps:
         if not isinstance(existing_step, dict):
@@ -604,6 +606,20 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
         idx = _extract_step_index(existing_step)
         if idx is not None:
             existing_by_index[idx] = existing_step
+
+        step_label = str(existing_step.get("step_id") or existing_step.get("Step No.") or "").strip()
+        if step_label:
+            existing_by_step_label.setdefault(_normalize_text(step_label), existing_step)
+
+        step_number = _to_int_or_none(existing_step.get("stepNumber") or existing_step.get("step_number"))
+        if step_number is None and step_label:
+            try:
+                m = re.search(r"(\d+)", step_label)
+                step_number = _to_int_or_none(m.group(1)) if m else None
+            except Exception:
+                step_number = None
+        if step_number is not None:
+            existing_by_step_number.setdefault(step_number, existing_step)
 
         key = (
             _normalize_text(_extract_step_name(existing_step)),
@@ -613,6 +629,7 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
             existing_by_signature[key] = existing_step
 
     merged_steps: list[dict] = []
+    id_remap: dict[str, str] = {}
     for incoming_step in incoming_steps:
         if not isinstance(incoming_step, dict):
             continue
@@ -620,8 +637,22 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
         merged_step = dict(incoming_step)
         matched_existing: dict | None = None
 
+        incoming_label = str(merged_step.get("step_id") or merged_step.get("Step No.") or "").strip()
+        if incoming_label:
+            matched_existing = existing_by_step_label.get(_normalize_text(incoming_label))
+
+        incoming_number = _to_int_or_none(merged_step.get("stepNumber") or merged_step.get("step_number"))
+        if incoming_number is None and incoming_label:
+            try:
+                m = re.search(r"(\d+)", incoming_label)
+                incoming_number = _to_int_or_none(m.group(1)) if m else None
+            except Exception:
+                incoming_number = None
+        if matched_existing is None and incoming_number is not None:
+            matched_existing = existing_by_step_number.get(incoming_number)
+
         idx = _extract_step_index(merged_step)
-        if idx is not None:
+        if matched_existing is None and idx is not None:
             candidate = existing_by_index.get(idx)
             if candidate and _step_definitions_match(candidate, merged_step):
                 matched_existing = candidate
@@ -636,9 +667,12 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
                 matched_existing = candidate
 
         if matched_existing:
+            original_incoming_id = merged_step.get("id")
             preserved_id = matched_existing.get("id")
             if preserved_id:
                 merged_step["id"] = preserved_id
+                if original_incoming_id and str(original_incoming_id) != str(preserved_id):
+                    id_remap[str(original_incoming_id)] = str(preserved_id)
 
             existing_status = matched_existing.get("status")
             incoming_status = merged_step.get("status")
@@ -653,6 +687,24 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
 
     flow_out = dict(incoming_flow)
     flow_out["steps"] = merged_steps
+
+    # Keep nested v2.5 phase/subPhase step ids aligned with preserved top-level ids.
+    if id_remap:
+        try:
+            for phase in list(flow_out.get("phases") or []):
+                if not isinstance(phase, dict):
+                    continue
+                for subphase in list(phase.get("subPhases") or []):
+                    if not isinstance(subphase, dict):
+                        continue
+                    for step in list(subphase.get("steps") or []):
+                        if not isinstance(step, dict):
+                            continue
+                        current_id = step.get("id")
+                        if current_id is not None and str(current_id) in id_remap:
+                            step["id"] = id_remap[str(current_id)]
+        except Exception:
+            logger.debug("Failed to remap nested phase step ids", exc_info=True)
 
     # Carry journey_description: prefer incoming, fall back to existing.
     incoming_desc = incoming_flow.get("journey_description")
@@ -674,6 +726,13 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
         incoming_exec = dict(flow_out.get("execution") or {})
         existing_step_states = dict(existing_exec.get("stepStates") or {})
         incoming_step_states = dict(incoming_exec.get("stepStates") or {})
+        if id_remap and incoming_step_states:
+            remapped_states: dict[str, dict] = {}
+            for state_step_id, state_val in incoming_step_states.items():
+                target_id = id_remap.get(str(state_step_id), str(state_step_id))
+                if target_id not in remapped_states:
+                    remapped_states[target_id] = state_val
+            incoming_step_states = remapped_states
 
         for step in merged_steps:
             sid = step.get("id")
@@ -1037,7 +1096,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         seq = phase["step_counter"]
         p_idx = phase["phaseIndex"]
 
-        step_id = s.get("id") or f"step-{p_idx}-1-{seq}"
+        step_id = s.get("id") or str(uuid.uuid4())
         step_title = s.get("stepName") or s.get("step_full_name") or s.get("title") or f"Step {seq}"
         step_desc = (
             s.get("step_description")

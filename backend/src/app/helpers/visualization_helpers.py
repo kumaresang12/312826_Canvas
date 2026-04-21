@@ -17,6 +17,28 @@ from app.services.visualization_service import VisualizationService
 logger = logging.getLogger(__name__)
 
 
+def _get_flow_steps_for_lookup(flow_json: dict | None) -> list[dict]:
+    if not isinstance(flow_json, dict):
+        return []
+
+    flat_steps = [step for step in list(flow_json.get("steps") or []) if isinstance(step, dict)]
+    if flat_steps:
+        return flat_steps
+
+    nested_steps: list[dict] = []
+    for phase in list(flow_json.get("phases") or []):
+        if not isinstance(phase, dict):
+            continue
+        for subphase in list(phase.get("subPhases") or []):
+            if not isinstance(subphase, dict):
+                continue
+            for step in list(subphase.get("steps") or []):
+                if isinstance(step, dict):
+                    nested_steps.append(step)
+
+    return nested_steps
+
+
 def infer_visualization_type(content: str) -> str:
     """Infer visualization type from text content."""
     if not isinstance(content, str):
@@ -341,7 +363,7 @@ def save_visualization_for_step(
             event_step_id = event_data.get("step_id")
 
             if flow_json and event_step_id and isinstance(flow_json, dict):
-                steps = flow_json.get("steps", [])
+                steps = _get_flow_steps_for_lookup(flow_json)
                 # Normalize incoming step identifier and try several matching strategies
                 def _extract_step_number(s):
                     try:
