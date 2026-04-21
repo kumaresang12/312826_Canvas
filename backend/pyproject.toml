@@ -8,7 +8,7 @@ packages = [
 ]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<4.0"
+python = ">=3.11,<4.0"
 fastapi = "^0.115.0"
 uvicorn = "^0.32.0"
 pydantic-settings = "^2.6.0"
@@ -24,6 +24,7 @@ boto3 = "^1.35.0"
 python-multipart = ">=0.0.7"
 psycopg2-binary = "^2.9.11"
 langchain-mcp-adapters = "^0.1.0"
+reinvention-notifications = {path = "../notification/library", develop = true}
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.6.0"
