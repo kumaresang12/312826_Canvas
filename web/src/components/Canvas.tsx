@@ -353,7 +353,18 @@ const Canvas: React.FC<CanvasProps> = ({
     !requestedSidebarChatId || 
     requestedSidebarChatId === activeChatSessionId;
 
-  const resolvedJourneyId = sessionJourneyId ?? persistedJourneyId ?? undefined;
+  const resolvedJourneyId =
+    sessionJourneyId ??
+    activeTabSessionSnapshot?.journeyId ??
+    undefined;
+
+  // Keep journey id isolated per chat tab and reactive for first-load rendering.
+  useEffect(() => {
+    if (!activeChatSessionId || !sessionJourneyId) return;
+    setTabSessionSnapshot(activeChatSessionId, {
+      journeyId: sessionJourneyId,
+    });
+  }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
 
   // Load hierarchical journey data (V3) from /drafts API only
   // Don't show anything until API response is received
@@ -362,6 +373,7 @@ const Canvas: React.FC<CanvasProps> = ({
     isLoading: isHierarchicalLoading 
   } = useHierarchicalJourneyFlow({ 
     journeyId: resolvedJourneyId,
+    contextKey: activeChatSessionId,
     useSampleData: false  // Never use sample data - wait for API response only
   });
 
@@ -1155,6 +1167,11 @@ const Canvas: React.FC<CanvasProps> = ({
         typeof journeyId === "string" &&
         journeyId.length > 0
       ) {
+        if (targetChatSessionId) {
+          setTabSessionSnapshot(targetChatSessionId, {
+            journeyId,
+          });
+        }
         // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyId);
         getJourneyDetails(journeyId, effectiveProjectId)
@@ -1219,29 +1236,35 @@ const Canvas: React.FC<CanvasProps> = ({
   // restore from zustand cache first and only fetch draft if cache is missing.
   const draftLoadedForChatKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!sessionJourneyId) {
+    if (!activeChatSessionId) {
       draftLoadedForChatKeyRef.current = null;
       return;
     }
 
-    const draftLoadKey = `${activeChatSessionId ?? "no-chat"}:${sessionJourneyId}`;
+    const journeyIdForActiveTab =
+      sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? null;
+
+    const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
       return;
     }
-    draftLoadedForChatKeyRef.current = draftLoadKey;
 
-    const cachedDocument = activeChatSessionId
-      ? getCachedCanvasDocument(activeChatSessionId)
-      : null;
-    const _cachedSessionSnapshot = activeChatSessionId
-      ? getCachedSessionSnapshot(activeChatSessionId)
-      : null;
+    const cachedDocument = getCachedCanvasDocument(activeChatSessionId);
+    const _cachedSessionSnapshot = getCachedSessionSnapshot(activeChatSessionId);
 
     if (cachedDocument) {
+      draftLoadedForChatKeyRef.current = draftLoadKey;
       // Use cached canvas document to avoid overwriting user edits with stale draft fetches.
       loadStrategyFlowFromChat(cachedDocument);
       return;
     }
+
+    if (!journeyIdForActiveTab) {
+      draftLoadedForChatKeyRef.current = null;
+      return;
+    }
+
+    draftLoadedForChatKeyRef.current = draftLoadKey;
 
     // If the tab was hydrated before but no cached document is available now,
     // refetch the draft so switching away and back can restore the journey.
@@ -1252,7 +1275,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
     }
 
-    getJourneyDetails(sessionJourneyId, sessionProjectId)
+    getJourneyDetails(journeyIdForActiveTab, sessionProjectId)
       .then((doc) => {
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
@@ -1295,6 +1318,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
+    activeTabSessionSnapshot,
     sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
