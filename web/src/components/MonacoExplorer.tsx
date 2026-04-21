@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor, { loader } from '@monaco-editor/react';
 import {
   MdFolder,
   MdFolderOpen,
@@ -7,6 +7,12 @@ import {
   MdKeyboardArrowDown,
   MdKeyboardArrowRight,
 } from 'react-icons/md';
+
+const monacoBaseUrl = (() => {
+  const baseUrl = import.meta.env.BASE_URL;
+  return baseUrl.endsWith('/') ? `${baseUrl}vs` : `${baseUrl}/vs`;
+})();
+loader.config({ paths: { vs: monacoBaseUrl } });
 
 import type { UseCanvasReturn } from '../hooks/use-canvas';
 import {
@@ -331,6 +337,19 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   const activeFile = activePath ? openFiles[activePath] : null;
   const openFileTabs = useMemo(() => Object.values(openFiles), [openFiles]);
   const { mode } = useTheme();
+
+  const handleEditorBeforeMount = () => {
+    (window as unknown as { MonacoEnvironment?: Record<string, unknown> }).MonacoEnvironment = {
+      baseUrl: monacoBaseUrl,
+      getWorkerUrl(_: string, label: string) {
+        if (label === 'json') return `${monacoBaseUrl}/json.worker.js`;
+        if (label === 'css' || label === 'scss' || label === 'less') return `${monacoBaseUrl}/css.worker.js`;
+        if (label === 'html' || label === 'handlebars' || label === 'razor') return `${monacoBaseUrl}/html.worker.js`;
+        if (label === 'typescript' || label === 'javascript') return `${monacoBaseUrl}/ts.worker.js`;
+        return `${monacoBaseUrl}/editor.worker.js`;
+      },
+    };
+  };
 
   useEffect(() => {
     if (!sessionStorageKey) return;
@@ -782,6 +801,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                     ) : null}
                     <Editor
                       key={activeFile.path}
+                      beforeMount={handleEditorBeforeMount}
                       path={activeFile.path}
                       height="100%"
                       theme={mode === 'dark' ? 'vs-dark' : 'vs'}

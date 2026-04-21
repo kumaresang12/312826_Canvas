@@ -969,6 +969,9 @@ const Canvas: React.FC<CanvasProps> = ({
         setJourneyRunStarted(false);
         // Reset progress for new journey to clear badges/localStorage from previous journey
         resetProgress();
+        // Clear ask-mode markdown so the journey flow is visible (user may have switched
+        // from ask mode to agent mode within the same chat session)
+        setAskModeMarkdown(null);
       }
 
       if (

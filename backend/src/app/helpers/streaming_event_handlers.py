@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Tuple, cast
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
+from app.helpers.tool_response_handlers import handle_tool_response
 
 logger = logging.getLogger(__name__)
 
@@ -847,7 +848,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
     return events, state
 
 
-def handle_step_completed_visualization(
+async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
     state: Dict,
     context: Dict,
@@ -855,6 +856,7 @@ def handle_step_completed_visualization(
 ) -> Tuple[List[str], Dict]:
     events: List[str] = []
     emitted_completion_event = False
+    event_data = await handle_tool_response(event_data)
     _persist_step_execution_status(
         event_type=event_name or event_data.get("type") or event_data.get("event"),
         event_data=event_data,
@@ -1253,13 +1255,11 @@ def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Di
     the assembled IH *content* text so the canvas shows the full IH response as
     Markdown rather than structured entity data.
 
-    Nothing is stored when IH returns no entities (conversational answer).
+    Stored for both entity-found and AI-generated paths (entities may be empty when
+    answer_source == 'ai_generated', i.e. user clicked Yes on the inputForm).
     """
     try:
-        entities = event_data.get("entities") or []
-        if not entities:
-            return [], state
-        # Only store — canvas emission deferred to stream finalization
+        # Always store — handles entity-found AND ai_generated paths
         state["ask_mode_context_data"] = event_data
     except Exception:
         logger.exception("handle_ask_mode_context: failed to store event data")
@@ -1337,6 +1337,15 @@ Extract all relevant detail from the retrieved information."""
     return chat_text, canvas_md
 
 
+def _extract_heading_title(md: str) -> str:
+    """Return text of the first # or ## heading in the markdown, stripped of hashes."""
+    for line in md.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            return stripped.lstrip("#").strip()
+    return ""
+
+
 def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
     """Wrap a canvas Markdown string into a mcp-ui SSE event for the Canvas panel."""
     try:
@@ -1345,8 +1354,8 @@ def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
         md = canvas_markdown.strip()
         if not md:
             return None
-        first = _extract_first_sentence(md)
-        title = _extract_canvas_subject(first) or "Details"
+        # Prefer the first markdown heading as the title; fall back to subject extraction
+        title = _extract_heading_title(md) or _extract_canvas_subject(_extract_first_sentence(md)) or "Details"
         payload = json.dumps({
             "responseType": "ui",
             "uiKind": "mdRenderer",
@@ -1659,7 +1668,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
-def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
 
     Returns a list of SSE event strings to yield and the updated state.
@@ -1720,7 +1729,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
                 return handle_step_started(work_data, state, context, event_name=canon)
             if ih_estatus == "completed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "completed")
-                return handle_step_completed_visualization(work_data, state, context, event_name=canon)
+                return await handle_step_completed_visualization(work_data, state, context, event_name=canon)
             if ih_estatus == "failed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
@@ -1798,7 +1807,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     # Accept flexible completed variants including "Step: X_completed" and
     # payload-driven "<step-id>_completed".
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="completed"):
-        return handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
+        return await handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="failed"):
         return handle_step_failed(work_data, state, context, event_name=event_name_str)
