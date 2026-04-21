@@ -48,6 +48,7 @@ from app.helpers.response_formatter import (
 from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
+from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,45 @@ _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
 _VALID_STEP_EXECUTION_STATUSES = {"started", "completed", "failed"}
+
+
+async def generate_chat_title(user_message: str, assistant_response: str = "") -> str:
+    """Generate a short conversation title using the LLM.
+
+    Uses the user's first message (and optionally the assistant's response)
+    to produce a concise 4–8 word title. Falls back to truncating the user
+    message if the LLM call fails.
+    """
+    context = user_message.strip()
+    if assistant_response:
+        # Include first 200 chars of assistant response for better context
+        context += "\n\nAssistant: " + assistant_response.strip()[:200]
+
+    fallback = (user_message.strip()[:60].rsplit(" ", 1)[0].rstrip(" .,;:") + "…") if len(user_message.strip()) > 60 else user_message.strip()
+
+    try:
+        client = LLMClient()
+        result = await client.complete(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You generate short, human-friendly conversation titles.\n"
+                        "Given a user message (and optionally the assistant's reply), "
+                        "produce a concise title of 4–8 words that summarises the topic.\n"
+                        "Return only the title — no punctuation marks around it, no quotes, no explanation."
+                    ),
+                },
+                {"role": "user", "content": f"User message: {context}"},
+            ],
+        )
+        title = str(result).strip().splitlines()[0].strip() if result else ""
+        if title and len(title) <= 120:
+            return title
+    except Exception:
+        logger.debug("generate_chat_title: LLM call failed, using fallback")
+
+    return fallback
 
 
 def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
@@ -2221,6 +2261,24 @@ async def stream_and_log_chat_completion(
 
         except Exception:
             logger.debug("Failed to run post-stream IH processing")
+
+        # Auto-generate a conversation title via LLM when IH didn't provide one
+        try:
+            if not _stream_state.get("journey_title") and _is_first_message(chat_id, tenant_id):
+                assistant_text = "".join(_stream_state.get("chat_response_parts", []))
+                raw_title = await generate_chat_title(message or "", assistant_text)
+                if raw_title:
+                    import html as _html
+                    escaped = _html.escape(raw_title, quote=True).replace('"', "&quot;")
+                    field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+                    yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
+                    _stream_state["journey_title"] = raw_title
+                    try:
+                        update_chat_session_title(str(chat_id), raw_title)
+                    except Exception:
+                        logger.debug("Failed to persist auto-generated conversation title")
+        except Exception:
+            logger.debug("Failed to auto-generate conversation title")
 
         # ensure stream_end and final [DONE] are emitted if handlers didn't
         try:

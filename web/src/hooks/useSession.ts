@@ -35,6 +35,7 @@ import { normalizeDurationSeconds } from "./duration";
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
+  extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -133,6 +134,13 @@ export interface ChatMessage {
     content: string;
     kind?: "journey_source";
   }>;
+  /** Canvas data attached to this message — present when message triggered a canvas update */
+  canvasData?: {
+    kind: "ask" | "journey";
+    title: string;
+    markdown?: string;
+    journeyId?: string;
+  };
 }
 
 export interface SendMessageOptions {
@@ -281,6 +289,8 @@ export const useSession = (
     `worker-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   );
   const lastHandledStopRequestRef = useRef<number>(0);
+  /** Tracks the most recent assistant message id — survives after streamingMessageIdRef is cleared, used for journey_created canvasData attachment */
+  const lastAssistantMessageIdRef = useRef<string | null>(null);
   /** Refs for resume/init so main effect does not depend on them (avoids cleanup aborting history fetch) */
   const resumeSessionRef = useRef<(id: string) => Promise<void>>(() =>
     Promise.resolve(),
@@ -1622,6 +1632,7 @@ export const useSession = (
           isStreaming: true,
         };
         streamingMessageIdRef.current = assistantMessageId;
+        lastAssistantMessageIdRef.current = assistantMessageId;
         streamingBufferRef.current = "";
         streamingPartsRef.current = [];
         typingQueueRef.current = [];
@@ -1743,6 +1754,29 @@ export const useSession = (
           });
         }
 
+        // journey_created: attach canvasData to the current (or last) assistant message
+        if (reasoningEvent === "journey_created") {
+          const journeyId = typeof meta.journey_id === "string" ? meta.journey_id : undefined;
+          if (journeyId) {
+            const targetId = streamingMessageIdRef.current ?? lastAssistantMessageIdRef.current;
+            if (targetId) {
+              setSession((prev) => {
+                if (!prev) return prev;
+                const idx = prev.messages.findIndex((m) => m.id === targetId);
+                if (idx === -1) return prev;
+                const updatedMessages = [...prev.messages];
+                updatedMessages[idx] = {
+                  ...updatedMessages[idx],
+                  canvasData: { kind: "journey", title: "Journey", journeyId },
+                };
+                const updated = { ...prev, messages: updatedMessages };
+                storeSessionData(updated.sessionId, updated);
+                return updated;
+              });
+            }
+          }
+        }
+
         return;
       }
 
@@ -1780,6 +1814,51 @@ export const useSession = (
       if (sseType === "mcp-ui") {
         const mcpContent = (sseMessage as { content?: string }).content;
         if (mcpContent != null && mcpContent.trim() !== "") {
+          // mdRenderer = ask-mode canvas; attach canvasData to the current streaming message
+          try {
+            const parsed = JSON.parse(mcpContent) as {
+              uiKind?: string;
+              title?: string;
+              data?: { markdown?: string };
+            };
+            if (parsed.uiKind === "mdRenderer") {
+              const md = parsed.data?.markdown ?? "";
+              const title = parsed.title || extractMarkdownTitle(md) || "Details";
+              const streamingId = streamingMessageIdRef.current;
+              if (streamingId) {
+                setSession((prev) => {
+                  if (!prev) return prev;
+                  const idx = prev.messages.findIndex((m) => m.id === streamingId);
+                  if (idx === -1) return prev;
+                  const updatedMessages = [...prev.messages];
+                  const existing = updatedMessages[idx];
+                  updatedMessages[idx] = {
+                    ...existing,
+                    canvasData: { kind: "ask", title, markdown: md },
+                    reasoningThread: [
+                      ...(existing.reasoningThread ?? []),
+                      { subject: "Source", content: "LLM", kind: "journey_source" as const },
+                    ],
+                  };
+                  const updated = { ...prev, messages: updatedMessages };
+                  storeSessionData(updated.sessionId, updated);
+                  return updated;
+                });
+              }
+              // Dispatch title event so sidebar can update the chat title
+              if (title && title !== "Details") {
+                window.dispatchEvent(
+                  new CustomEvent("conversation-title-detected", {
+                    detail: { title, chatSessionId: activeSession.sessionId },
+                  })
+                );
+              }
+              return;
+            }
+          } catch {
+            // fall through to default MCP_UI handling
+          }
+
           const mcpMessage: ChatMessage = {
             id: `mcp-${Date.now()}`,
             role: "assistant",
@@ -2154,6 +2233,7 @@ export const useSession = (
       isInsideJsonBlockRef.current = false; // Reset JSON block state
       streamEndedRef.current = false;
       streamingMessageIdRef.current = assistantMessageId;
+      lastAssistantMessageIdRef.current = assistantMessageId;
       // Clear typing queue for new message
       typingQueueRef.current = [];
       isTypingRef.current = false;
@@ -2214,6 +2294,7 @@ export const useSession = (
       streamCompletionInProgressRef.current = false;
       firstStreamChunksRef.current = [];
       streamingMessageIdRef.current = assistantMessageId;
+      lastAssistantMessageIdRef.current = assistantMessageId;
       typingQueueRef.current = [];
       isTypingRef.current = false;
 
