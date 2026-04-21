@@ -16,6 +16,7 @@ import "../styles/prompt-library.scss";
 type PromptLibraryItem = {
   id: number;
   templateId?: string;
+  title?: string;
   industry:
     | "Communications & Media"
     | "Software & Platforms"
@@ -377,7 +378,7 @@ const getPromptCardChips = (item: PromptLibraryItem): string[] => {
 };
 
 const getPromptVariant = (item: PromptLibraryItem): "journey" | "prompt" => {
-  return JOURNEY_CATEGORIES.includes(item.sellerRole) ? "journey" : "prompt";
+  return item.templateId ? "journey" : "prompt";
 };
 
 type MultiSelectDropdownProps<T extends string> = {
@@ -594,6 +595,7 @@ const PromptLibrary: React.FC = () => {
       (template, index) => ({
         id: promptLibraryData.length + index + 1,
         templateId: template.template_id,
+        title: template.title,
         industry: (template.industry[0] ?? "Others") as PromptLibraryItem["industry"],
         buyerPersona: (template.function[0] ?? "Business Leader") as PromptLibraryItem["buyerPersona"],
         sellerRole: (template.role[0] ?? "CAL") as PromptLibraryItem["sellerRole"],
@@ -821,6 +823,7 @@ const PromptLibrary: React.FC = () => {
             <PromptCard
               key={prompt.id}
               variant={getPromptVariant(prompt)}
+              title={prompt.title}
               description={prompt.prompt}
               chips={getPromptCardChips(prompt)}
               onClick={() => handlePromptClick(prompt)}
