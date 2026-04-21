@@ -1,3 +1,5 @@
+import { BsCheck } from "react-icons/bs";
+
 import copyIcon from "../icons/copy.svg";
 import folderOpenIcon from "../icons/folderOpen.svg";
 import menuIcon from "../icons/three-dots-menu.svg";
@@ -5,6 +7,7 @@ import saveIcon from "../icons/save-02.svg";
 import timeIcon from "../icons/time.svg";
 
 interface AskModeToolbarProps {
+  isCopied?: boolean;
   onCopy?: () => void;
   onHistory?: () => void;
   onOpenProject?: () => void;
@@ -21,13 +24,14 @@ const TOOLBAR_ACTIONS: {
   disabled?: boolean;
 }[] = [
   { key: "copy", src: copyIcon, ariaLabel: "Copy" },
-  { key: "history", src: timeIcon, ariaLabel: "History" },
+  { key: "history", src: timeIcon, ariaLabel: "History", disabled: true },
   { key: "open-project", src: folderOpenIcon, ariaLabel: "Open Project", disabled: true },
-  { key: "save", src: saveIcon, ariaLabel: "Save" },
-  { key: "menu", src: menuIcon, ariaLabel: "Menu" },
+  { key: "save", src: saveIcon, ariaLabel: "Save", disabled: true },
+  { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
 ];
 
 export function AskModeToolbar({
+  isCopied = false,
   onCopy,
   onHistory,
   onOpenProject,
@@ -44,24 +48,31 @@ export function AskModeToolbar({
 
   return (
     <div className="app-canvas__content-actions app-canvas__content-actions--ask-mode">
-
       <div className="app-canvas__ask-mode-icon-group">
         {TOOLBAR_ACTIONS.map(({ key, src, ariaLabel, disabled }) => (
           <button
             key={key}
             type="button"
             className="app-canvas__ask-mode-icon-btn"
-            aria-label={ariaLabel}
-            title={ariaLabel}
+            aria-label={key === "copy" && isCopied ? "Copied" : ariaLabel}
+            title={key === "copy" && isCopied ? "Copied" : ariaLabel}
             disabled={disabled}
             onClick={() => handleClick(key)}
           >
-            <img
-              src={src}
-              alt=""
-              aria-hidden
-              className="app-canvas__ask-mode-icon-img"
-            />
+            {key === "copy" && isCopied ? (
+              <BsCheck
+                className="app-canvas__ask-mode-icon-check"
+                aria-hidden
+                size={18}
+              />
+            ) : (
+              <img
+                src={src}
+                alt=""
+                aria-hidden
+                className="app-canvas__ask-mode-icon-img"
+              />
+            )}
           </button>
         ))}
       </div>
