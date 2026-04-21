@@ -15,14 +15,14 @@
  * Restricted to safe inline/block formatting tags only.
  * Dangerous tags such as <script> and <style> are always stripped.
  */
-const ALLOWED_TAGS: string[] = ['b', 'i', 'em', 'strong', 'a', 'p', 'br'];
+const _ALLOWED_TAGS: string[] = ['b', 'i', 'em', 'strong', 'a', 'p', 'br'];
 
 /**
  * Allowed HTML attributes for the permitted tags.
  * Only href and target are allowed (for <a> links).
  * Event handler attributes (onclick, onerror, etc.) are always stripped.
  */
-const ALLOWED_ATTR: string[] = ['href', 'target'];
+const _ALLOWED_ATTR: string[] = ['href', 'target'];
 
 /**
  * Basic HTML sanitization - strips all HTML tags and dangerous content
