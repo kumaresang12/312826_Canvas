@@ -467,7 +467,7 @@ export interface FullScreenMarkdownPreviewProps {
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
-  onClose,
+  _onClose,
   chatSessionId,
   onOpenPublishedCode,
 }) => {

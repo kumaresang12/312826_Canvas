@@ -1,18 +1,96 @@
 /**
  * Notifications API client.
- * Currently uses mock data; replace fetch calls with real endpoints when backend is ready.
- * Response structure matches NotificationsListResponse for easy swap.
+ *
+ * Calls the real notification service when VITE_NOTIFICATION_API_URL is configured.
+ * Falls back to in-memory mock data when the variable is absent (e.g. Storybook / unit tests).
  */
 
+import { getAccessToken } from '../auth/authUtils';
+import { getConfig } from '../config/runtime';
 import { MOCK_NOTIFICATIONS } from '../mocks/notificationFixtures';
 import type {
   Notification,
+  NotificationKeyDetail,
+  NotificationPriority,
+  NotificationStatus,
   NotificationsListParams,
   NotificationsListResponse,
+  NotificationType,
 } from '../types/notifications';
 import { NOTIFICATIONS_PAGE_SIZE } from '../types/notifications';
 
-const PAGE_SIZE = NOTIFICATIONS_PAGE_SIZE;
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+function getNotifBaseUrl(): string {
+  return getConfig('VITE_NOTIFICATION_API_URL').trim();
+}
+
+function isRealApiConfigured(): boolean {
+  return getNotifBaseUrl() !== '';
+}
+
+function authHeaders(userId?: string): Record<string, string> {
+  const token = getAccessToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (userId) headers['X-User-ID'] = userId;
+  return headers;
+}
+
+/** Map a raw notification record from the backend to the frontend Notification type. */
+function mapBackendNotification(raw: Record<string, unknown>): Notification {
+  const priority = String(raw.priority ?? 'medium');
+  const mappedPriority: NotificationPriority =
+    priority === 'high' ? 'High' : priority === 'low' ? 'Low' : 'Medium';
+
+  const isRead = raw.read === true;
+  const status: NotificationStatus = isRead ? 'read' : 'unread';
+
+  const id = String(raw.id ?? '');
+  const entityId = String(raw.entity_id ?? id);
+  const keyDetailsRaw = Array.isArray(raw.key_details) ? raw.key_details : [];
+  const keyDetails: NotificationKeyDetail[] = keyDetailsRaw
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      label: String(item.label ?? ''),
+      value: String(item.value ?? ''),
+    }))
+    .filter((item) => item.label !== '' || item.value !== '');
+  const projectNameFromDetails = keyDetails.find((d) => d.label.toLowerCase() === 'project')?.value ?? '';
+  const projectDisplayName = String(
+    raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? ''
+  );
+
+  return {
+    id,
+    type: (raw.type as NotificationType) ?? 'mention_or_collaboration',
+    title: String(raw.title ?? ''),
+    description: String(raw.description ?? ''),
+    createdAt: String(raw.created_at ?? new Date().toISOString()),
+    priority: mappedPriority,
+    status,
+    relatedObject: {
+      kind: 'project',
+      id: entityId,
+      name: projectDisplayName,
+      projectName: projectDisplayName,
+    },
+    actor: String(raw.actor_name ?? ''),
+    detailBody: String(raw.detail_body ?? ''),
+    keyDetails,
+    projectId: entityId,
+    icon: String(raw.type ?? 'alert'),
+    raw,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Mock fallback (used when VITE_NOTIFICATION_API_URL is not set)
+// ─────────────────────────────────────────────────────────────────────────────
 
 function applyFiltersAndSort(
   items: Notification[],
@@ -23,8 +101,7 @@ function applyFiltersAndSort(
   if (params.search?.trim()) {
     const q = params.search.toLowerCase().trim();
     list = list.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
+      (n) => n.title.toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
     );
   }
   if (params.projectIds?.length) {
@@ -44,92 +121,190 @@ function applyFiltersAndSort(
   list.sort((a, b) => {
     const ta = new Date(a.createdAt).getTime();
     const tb = new Date(b.createdAt).getTime();
-    if (sortBy === 'oldest_first') return ta - tb;
-    return tb - ta; // newest_first (default)
+    return sortBy === 'oldest_first' ? ta - tb : tb - ta;
   });
 
   return list;
 }
 
-/**
- * Fetch paginated notifications. Response structure matches backend contract.
- */
-export async function fetchNotifications(
-  params: NotificationsListParams
-): Promise<NotificationsListResponse> {
-  await new Promise((r) => setTimeout(r, 150));
-
-  const fullList = applyFiltersAndSort(MOCK_NOTIFICATIONS, {
-    ...params,
-    pageSize: params.pageSize ?? PAGE_SIZE,
-  });
+function mockFetchNotifications(params: NotificationsListParams): NotificationsListResponse {
+  const fullList = applyFiltersAndSort(MOCK_NOTIFICATIONS, params);
   const page = params.page ?? 1;
-  const pageSize = params.pageSize ?? PAGE_SIZE;
+  const pageSize = params.pageSize ?? NOTIFICATIONS_PAGE_SIZE;
   const start = (page - 1) * pageSize;
   const items = fullList.slice(start, start + pageSize);
-  const total = fullList.length;
-  const hasMore = start + items.length < total;
-  const nextPage = hasMore ? page + 1 : undefined;
-
+  const hasMore = start + items.length < fullList.length;
   return {
     items,
-    total,
+    total: fullList.length,
     pageSize,
-    nextPage,
+    nextPage: hasMore ? page + 1 : undefined,
     nextCursor: hasMore ? `page_${page + 1}` : undefined,
   };
 }
 
-/**
- * Mark a single notification as read. In real API: PATCH /notifications/:id { status: 'read' }
- */
-export async function markNotificationRead(id: string): Promise<void> {
-  await new Promise((r) => setTimeout(r, 80));
-  const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
-  if (n) n.status = 'read';
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Public API functions
+// ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Mark a single notification as unread. In real API: PATCH /notifications/:id { status: 'unread' }
+ * Fetch paginated notifications from the real service, or mock data as fallback.
+ * Pass `userId` so the backend scopes results to the authenticated user.
  */
-export async function markNotificationUnread(id: string): Promise<void> {
-  await new Promise((r) => setTimeout(r, 80));
-  const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
-  if (n) n.status = 'unread';
+export async function fetchNotifications(
+  params: NotificationsListParams,
+  userId?: string
+): Promise<NotificationsListResponse> {
+  if (!isRealApiConfigured()) {
+    return mockFetchNotifications(params);
+  }
+
+  const base = getNotifBaseUrl();
+  const url = new URL(`${base}/api/v1/notifications`);
+
+  url.searchParams.set('page', String(params.page ?? 1));
+  url.searchParams.set('page_size', String(params.pageSize ?? NOTIFICATIONS_PAGE_SIZE));
+  url.searchParams.set('sort', params.sortBy === 'oldest_first' ? 'oldest' : 'newest');
+
+  params.types?.forEach((t) => url.searchParams.append('type', t));
+  params.priorities?.forEach((p) => url.searchParams.append('priority', p.toLowerCase()));
+  if (params.status) url.searchParams.set('status', params.status);
+  if (params.search) url.searchParams.set('search', params.search);
+
+  const res = await fetch(url.toString(), { headers: authHeaders(userId) });
+  if (!res.ok) throw new Error(`fetchNotifications: ${res.status} ${res.statusText}`);
+
+  const json = await res.json() as {
+    items: Record<string, unknown>[];
+    total: number;
+    page: number;
+    page_size: number;
+    has_more: boolean;
+  };
+
+  const pageSize = json.page_size ?? NOTIFICATIONS_PAGE_SIZE;
+  const hasMore = json.has_more ?? false;
+  const page = json.page ?? 1;
+
+  return {
+    items: json.items.map(mapBackendNotification),
+    total: json.total ?? 0,
+    pageSize,
+    nextPage: hasMore ? page + 1 : undefined,
+    nextCursor: hasMore ? `page_${page + 1}` : undefined,
+  };
 }
 
-/**
- * Mark all notifications as read. In real API: POST /notifications/mark-all-read
- */
-export async function markAllNotificationsRead(): Promise<void> {
-  await new Promise((r) => setTimeout(r, 100));
-  MOCK_NOTIFICATIONS.forEach((n) => {
-    n.status = 'read';
-  });
+/** Mark a single notification as read. */
+export async function markNotificationRead(id: string, userId?: string): Promise<void> {
+  if (!isRealApiConfigured()) {
+    const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
+    if (n) n.status = 'read';
+    return;
+  }
+  const base = getNotifBaseUrl();
+  try {
+    const res = await fetch(`${base}/api/v1/notifications/${id}/read`, {
+      method: 'PATCH',
+      headers: authHeaders(userId),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to mark notification as read: ${res.status} ${res.statusText}`);
+    }
+  } catch (error) {
+    console.error(`Error marking notification ${id} as read:`, error);
+    throw error;
+  }
 }
 
-/**
- * Get unread count for badge. In real API: GET /notifications/unread-count
- */
-export async function fetchUnreadCount(): Promise<number> {
-  await new Promise((r) => setTimeout(r, 50));
-  return MOCK_NOTIFICATIONS.filter((n) => n.status === 'unread').length;
+/** Mark a single notification as unread. */
+export async function markNotificationUnread(id: string, userId?: string): Promise<void> {
+  if (!isRealApiConfigured()) {
+    const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
+    if (n) n.status = 'unread';
+    return;
+  }
+  const base = getNotifBaseUrl();
+  try {
+    const res = await fetch(`${base}/api/v1/notifications/${id}/unread`, {
+      method: 'PATCH',
+      headers: authHeaders(userId),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to mark notification as unread: ${res.status} ${res.statusText}`);
+    }
+  } catch (error) {
+    console.error(`Error marking notification ${id} as unread:`, error);
+    throw error;
+  }
 }
 
-/**
- * Hide a notification (remove from user's list). In real API: PATCH /notifications/:id { hidden: true } or equivalent.
- */
-export async function hideNotification(id: string): Promise<void> {
-  await new Promise((r) => setTimeout(r, 80));
-  const idx = MOCK_NOTIFICATIONS.findIndex((x) => x.id === id);
-  if (idx !== -1) MOCK_NOTIFICATIONS.splice(idx, 1);
+/** Mark all notifications as read. */
+export async function markAllNotificationsRead(userId?: string): Promise<void> {
+  if (!isRealApiConfigured()) {
+    MOCK_NOTIFICATIONS.forEach((n) => { n.status = 'read'; });
+    return;
+  }
+  const base = getNotifBaseUrl();
+  try {
+    const res = await fetch(`${base}/api/v1/notifications/mark-all-read`, {
+      method: 'POST',
+      headers: authHeaders(userId),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to mark all notifications as read: ${res.status} ${res.statusText}`);
+    }
+  } catch (error) {
+    console.error('Error marking all notifications as read:', error);
+    throw error;
+  }
 }
 
-/**
- * Delete a notification. In real API: DELETE /notifications/:id
- */
-export async function deleteNotification(id: string): Promise<void> {
-  await new Promise((r) => setTimeout(r, 80));
-  const idx = MOCK_NOTIFICATIONS.findIndex((x) => x.id === id);
-  if (idx !== -1) MOCK_NOTIFICATIONS.splice(idx, 1);
+/** Get unread notification count. */
+export async function fetchUnreadCount(userId?: string): Promise<number> {
+  if (!isRealApiConfigured()) {
+    return MOCK_NOTIFICATIONS.filter((n) => n.status === 'unread').length;
+  }
+  const base = getNotifBaseUrl();
+  try {
+    const res = await fetch(`${base}/api/v1/notifications/unread-count`, {
+      headers: authHeaders(userId),
+    });
+    if (!res.ok) {
+      console.warn(`Failed to fetch unread count: ${res.status} ${res.statusText}`);
+      return 0;
+    }
+    const json = await res.json() as { count: number };
+    return json.count ?? 0;
+  } catch (error) {
+    console.error('Error fetching unread notification count:', error);
+    return 0;
+  }
+}
+
+/** Hide (soft-delete) a notification. */
+export async function hideNotification(id: string, userId?: string): Promise<void> {
+  if (!isRealApiConfigured()) {
+    const idx = MOCK_NOTIFICATIONS.findIndex((x) => x.id === id);
+    if (idx !== -1) MOCK_NOTIFICATIONS.splice(idx, 1);
+    return;
+  }
+  const base = getNotifBaseUrl();
+  try {
+    const res = await fetch(`${base}/api/v1/notifications/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(userId),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to delete notification: ${res.status} ${res.statusText}`);
+    }
+  } catch (error) {
+    console.error(`Error deleting notification ${id}:`, error);
+    throw error;
+  }
+}
+
+/** Delete a notification (alias for hide; backend uses soft-delete). */
+export async function deleteNotification(id: string, userId?: string): Promise<void> {
+  return hideNotification(id, userId);
 }

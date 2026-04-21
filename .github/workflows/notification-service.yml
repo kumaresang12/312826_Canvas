@@ -3,6 +3,12 @@ name: Notification Service Build and Deploy
 run-name: Notification Service Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
 
 on:
+  # Uncomment this section when you are ready for a full automated build+deploy
+  # push:
+  #   branches:
+  #     - feat/RIAI-3373-notification-service
+  #     - main
+  #     - dev
   workflow_dispatch:
     inputs:
       environment:
@@ -58,7 +64,6 @@ jobs:
       ssm-parameters: |
         ENVIRONMENT_URL=/riai/environment/base_url
         DB_HOST=/riai/aurora/cluster_endpoint
-        DB_NAME=/riai/aurora/database_name
         DB_USER=/riai/aurora/master_username
         DB_PASSWORD=/riai/aurora/master_password
         DB_PORT=/riai/aurora/port

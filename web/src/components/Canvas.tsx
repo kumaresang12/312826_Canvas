@@ -32,6 +32,7 @@ import type {
 } from '../utils/journeyFlowTypesV3';
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+import { AskModeToolbar } from "./AskModeToolbar";
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
@@ -226,6 +227,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
+  const [askModeCopied, setAskModeCopied] = useState(false);
+  const [askModeCopyToast, setAskModeCopyToast] = useState<{
+    title: string;
+    message: string;
+    variant: "success" | "error" | "info";
+  } | null>(null);
+  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
     useState<null | {
@@ -250,6 +258,7 @@ const Canvas: React.FC<CanvasProps> = ({
     | null
   >(null);
   const docTabsRef = useRef(docTabs);
+  const askModePanelBodyRef = useRef<HTMLDivElement>(null);
   const { document: journeyDocument } = useStrategyFlowStore();
   const ensureTabMetadata = useTabMetadataStore(
     (state: TabMetadataStore) => state.ensureTabMetadata,
@@ -382,10 +391,6 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   }, [journeyStatus]);
 
-  /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
-  const isPreviewSelected =
-    viewTab === "preview" || (journeyRunStarted && contentPanelOnly);
-
   // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
 
@@ -413,7 +418,7 @@ const Canvas: React.FC<CanvasProps> = ({
     [bottomPanelHeightVh]
   );
 
-  const handleProjectPanelDrag = useCallback(
+  const _handleProjectPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       dragStartRef.current = { panel: 'project', y: e.clientY, heightPx: projectPanelHeightPx };
@@ -478,6 +483,14 @@ const Canvas: React.FC<CanvasProps> = ({
       document.removeEventListener("pointercancel", handlePanelPointerUp);
     };
   }, [handlePanelPointerMove, handlePanelPointerUp]);
+
+  useEffect(() => {
+    return () => {
+      if (askModeCopyTimeoutRef.current) {
+        clearTimeout(askModeCopyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Keep the first/default tab title in sync with session title when it's the only tab (only when title actually changes)
   useEffect(() => {
@@ -721,7 +734,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, setConversationTitle]);
 
   const { projectId } = useParams<{ projectId?: string }>();
-  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType } = useRightPanel();
+  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType: _setContentType } = useRightPanel();
   const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
 
   useEffect(() => {
@@ -1494,7 +1507,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   };
 
-  const handleShare = useCallback(() => {
+  const _handleShare = useCallback(() => {
     const next = new URLSearchParams(searchParams);
     const panelQuery = serializePanelState();
     if (panelQuery) {
@@ -1512,7 +1525,7 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleTogglePreview = useCallback(
+  const _handleTogglePreview = useCallback(
     (toPreview: boolean) => {
       if (toPreview) {
         setViewTab("journey-canvas");
@@ -1871,7 +1884,56 @@ const Canvas: React.FC<CanvasProps> = ({
                       <div className="app-canvas__journey-flow-wrapper">
                         {askModeMarkdown && (
                           <div className="app-canvas__ask-mode-panel">
-                            <div className="app-canvas__ask-mode-panel-body">
+                            <AskModeToolbar
+                              isCopied={askModeCopied}
+                              onCopy={async () => {
+                                const el = askModePanelBodyRef.current;
+                                if (!el?.innerText?.trim()) {
+                                  setAskModeCopyToast({
+                                    title: "Nothing to copy",
+                                    message: "This message has no text content to copy.",
+                                    variant: "info",
+                                  });
+                                  return;
+                                }
+                                try {
+                                  await navigator.clipboard.write([
+                                    new ClipboardItem({
+                                      "text/html": new Blob([el.innerHTML], {
+                                        type: "text/html",
+                                      }),
+                                      "text/plain": new Blob([el.innerText], {
+                                        type: "text/plain",
+                                      }),
+                                    }),
+                                  ]);
+                                  setAskModeCopyToast({
+                                    title: "Copied",
+                                    message: "Assistant message copied to clipboard.",
+                                    variant: "success",
+                                  });
+                                  if (askModeCopyTimeoutRef.current) {
+                                    clearTimeout(askModeCopyTimeoutRef.current);
+                                  }
+                                  setAskModeCopied(true);
+                                  askModeCopyTimeoutRef.current = setTimeout(() => {
+                                    setAskModeCopied(false);
+                                    askModeCopyTimeoutRef.current = null;
+                                  }, 3000);
+                                } catch {
+                                  setAskModeCopyToast({
+                                    title: "Copy failed",
+                                    message:
+                                      "Could not access the clipboard. Check your browser permissions.",
+                                    variant: "error",
+                                  });
+                                }
+                              }}
+                            />
+                            <div
+                              ref={askModePanelBodyRef}
+                              className="app-canvas__ask-mode-panel-body"
+                            >
                               <MarkdownRenderer content={askModeMarkdown} />
                             </div>
                           </div>
@@ -2120,6 +2182,14 @@ const Canvas: React.FC<CanvasProps> = ({
           variant="success"
           projectName={sessionTitle}
           onClose={() => setShowProjectSavedToast(false)}
+        />
+      )}
+      {askModeCopyToast && (
+        <Toast
+          title={askModeCopyToast.title}
+          message={askModeCopyToast.message}
+          variant={askModeCopyToast.variant}
+          onClose={() => setAskModeCopyToast(null)}
         />
       )}
     </>
