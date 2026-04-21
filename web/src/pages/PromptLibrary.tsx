@@ -233,6 +233,20 @@ const industryOptions: MultiSelectOption<IndustryFilter>[] = industries.map(
 const sellerRoleOptions: MultiSelectOption<SellerRoleFilter>[] =
   sellerRoles.map((role) => ({ value: role, label: role }));
 
+// Card item type for prompt library cards (both prompt and journey)
+type PromptLibraryCardItem = {
+  promptId: string;
+  templateId?: string;
+  promptName: string;
+  prompt: string;
+  industry: IndustryFilter;
+  reinventionPartner: ReinventionPartnerFilter;
+  sellerRole: SellerRoleFilter;
+  cxoPersonas: string[];
+  vpPersonas: string[];
+  variant: "prompt" | "journey";
+};
+
 const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
   return [item.reinventionPartner, item.sellerRole, item.industry];
 };
