@@ -235,13 +235,21 @@ export function useHierarchicalJourneyFlow(
         
         const migrationSource: FlatStrategyFlowDocument = flowDocument as unknown as FlatStrategyFlowDocument;
         const documentV3 = hasHierarchicalStructure
-          ? (flowDocument as unknown as StrategyFlowDocumentV3)
+          ? migrateToV3({
+              phases: migrationSource.phases?.map((phase) => ({ ...phase })),
+              steps: migrationSource.steps?.map((step) => ({ ...step })),
+              edges: migrationSource.edges,
+              workflow: migrationSource.workflow,
+              execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
+              journey_description: flowDocument.journey_description,
+            })
           : migrateToV3({
               phases: migrationSource.phases?.map((phase) => ({ ...phase })),
               steps: migrationSource.steps?.map((step) => ({ ...step })),
               edges: migrationSource.edges,
               workflow: migrationSource.workflow,
               execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
+              journey_description: flowDocument.journey_description,
             });
 
         setDocument(documentV3);
