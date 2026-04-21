@@ -14,6 +14,17 @@
 # Keep notification library used by backend dependency resolution.
 !notification/library/**
 
+# Keep workspace files required by web Docker builds.
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!tsconfig.base.json
+!web/**
+
+# Do not send web dependency/build outputs.
+web/node_modules/
+web/dist/
+
 # If present, still ignore noisy/generated files under kept paths.
 backend/__pycache__/
 backend/**/*.pyc
