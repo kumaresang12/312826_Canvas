@@ -227,6 +227,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
+  const [askModeCopied, setAskModeCopied] = useState(false);
+  const [askModeCopyToast, setAskModeCopyToast] = useState<{
+    title: string;
+    message: string;
+    variant: "success" | "error" | "info";
+  } | null>(null);
+  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
     useState<null | {
@@ -476,6 +483,14 @@ const Canvas: React.FC<CanvasProps> = ({
       document.removeEventListener("pointercancel", handlePanelPointerUp);
     };
   }, [handlePanelPointerMove, handlePanelPointerUp]);
+
+  useEffect(() => {
+    return () => {
+      if (askModeCopyTimeoutRef.current) {
+        clearTimeout(askModeCopyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Keep the first/default tab title in sync with session title when it's the only tab (only when title actually changes)
   useEffect(() => {
@@ -1864,30 +1879,48 @@ const Canvas: React.FC<CanvasProps> = ({
                         {askModeMarkdown && (
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
+                              isCopied={askModeCopied}
                               onCopy={async () => {
                                 const el = askModePanelBodyRef.current;
+                                if (!el?.innerText?.trim()) {
+                                  setAskModeCopyToast({
+                                    title: "Nothing to copy",
+                                    message: "This message has no text content to copy.",
+                                    variant: "info",
+                                  });
+                                  return;
+                                }
                                 try {
-                                  if (el) {
-                                    await navigator.clipboard.write([
-                                      new ClipboardItem({
-                                        "text/html": new Blob([el.innerHTML], {
-                                          type: "text/html",
-                                        }),
-                                        "text/plain": new Blob(
-                                          [el.innerText],
-                                          { type: "text/plain" },
-                                        ),
+                                  await navigator.clipboard.write([
+                                    new ClipboardItem({
+                                      "text/html": new Blob([el.innerHTML], {
+                                        type: "text/html",
                                       }),
-                                    ]);
-                                  } else {
-                                    await navigator.clipboard.writeText(
-                                      askModeMarkdown ?? "",
-                                    );
+                                      "text/plain": new Blob([el.innerText], {
+                                        type: "text/plain",
+                                      }),
+                                    }),
+                                  ]);
+                                  setAskModeCopyToast({
+                                    title: "Copied",
+                                    message: "Assistant message copied to clipboard.",
+                                    variant: "success",
+                                  });
+                                  if (askModeCopyTimeoutRef.current) {
+                                    clearTimeout(askModeCopyTimeoutRef.current);
                                   }
+                                  setAskModeCopied(true);
+                                  askModeCopyTimeoutRef.current = setTimeout(() => {
+                                    setAskModeCopied(false);
+                                    askModeCopyTimeoutRef.current = null;
+                                  }, 3000);
                                 } catch {
-                                  await navigator.clipboard.writeText(
-                                    askModeMarkdown ?? "",
-                                  );
+                                  setAskModeCopyToast({
+                                    title: "Copy failed",
+                                    message:
+                                      "Could not access the clipboard. Check your browser permissions.",
+                                    variant: "error",
+                                  });
                                 }
                               }}
                             />
@@ -2142,6 +2175,14 @@ const Canvas: React.FC<CanvasProps> = ({
           variant="success"
           projectName={sessionTitle}
           onClose={() => setShowProjectSavedToast(false)}
+        />
+      )}
+      {askModeCopyToast && (
+        <Toast
+          title={askModeCopyToast.title}
+          message={askModeCopyToast.message}
+          variant={askModeCopyToast.variant}
+          onClose={() => setAskModeCopyToast(null)}
         />
       )}
     </>
