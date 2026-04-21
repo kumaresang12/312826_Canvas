@@ -56,26 +56,13 @@ type BuyerPersonaLevel = "CxO Level" | "VP Level";
 
 type MultiSelectOption<T extends string> = { value: T; label: string };
 
-type PromptLibraryCardItem = {
-  promptId: string;
-  templateId?: string;
-  promptName: string;
-  prompt: string;
-  industry: IndustryFilter;
-  reinventionPartner: ReinventionPartnerFilter;
-  sellerRole: SellerRoleFilter;
-  variant: "journey" | "prompt";
-  cxoPersonas: string[];
-  vpPersonas: string[];
-};
-
-const JOURNEY_CATEGORIES: SellerRoleFilter[] = [
+const _JOURNEY_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
   "CAL",
   "Sales",
   "Solution Architect",
 ];
 
-const PROMPT_CATEGORIES: SellerRoleFilter[] = [
+const _PROMPT_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
   "Consulting",
   "Technology",
   "Operations",
