@@ -101,10 +101,12 @@ import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 import agentIcon from '../../icons/agent.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import { useStepProgress } from '../../stores/stepProgressStore';
+import { PublishedCodeSource } from '@/api/session-api';
 
 // =============================================================================
 // Types
 // =============================================================================
+
 
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
@@ -115,6 +117,14 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
+  onOpenPublishedCode?: (request: {
+    source: PublishedCodeSource;
+    folderPath?: string;
+    repoId?: string;
+    ref?: string;
+    phaseTitle: string;
+    stepTitle: string;
+  }) => void;
 }
 
 interface PhaseCardProps {
@@ -145,6 +155,8 @@ interface StepItemProps {
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   liveStatusByStepId: Map<string, string>;
 }
+
+
 
 // =============================================================================
 // Phase Color System
@@ -1571,6 +1583,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   isReadOnly: _isReadOnly = false,
   journeyRunStarted = false,
   chatSessionId,
+  onOpenPublishedCode,
 }) => {
   // Track expanded phases - all expanded by default
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
@@ -1819,6 +1832,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         <div className="flex-1 overflow-hidden relative">
           <FullScreenMarkdownPreview
             chatSessionId={chatSessionId}
+            onOpenPublishedCode={onOpenPublishedCode}
             onClose={() => setActiveTab('Journey')}
           />
         </div>

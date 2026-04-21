@@ -1945,6 +1945,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
                             onFileExplorerClick={() => openProjectConfigurationForActiveChat('save')}
+                            onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}

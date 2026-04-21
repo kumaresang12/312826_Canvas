@@ -67,7 +67,7 @@ export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   stepName: '',
   description: '',
   stepType: '',
-  execution_mode: 'human',
+  execution_mode: 'agent',
   mappedStepId: undefined,
   selectedFile: null,
 });
@@ -85,7 +85,7 @@ interface StepOverviewProps {
 
 const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [], step }) => {
   const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
-  const execution_mode = formData.execution_mode ?? 'human';
+  const execution_mode = formData.execution_mode ?? 'agent';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
