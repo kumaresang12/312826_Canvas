@@ -1661,6 +1661,12 @@ const Canvas: React.FC<CanvasProps> = ({
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
+  const activeJourneyHeaderTitle = (() => {
+    const currentTitle = activeTab?.title?.trim();
+    if (!currentTitle) return "Your Journey Plan";
+    if (currentTitle.toLowerCase() === "new tab") return "Your Journey Plan";
+    return currentTitle;
+  })();
 
   useEffect(() => {
     const isJourneyTab = !!activeTab?.chatSessionId;
@@ -1873,9 +1879,10 @@ const Canvas: React.FC<CanvasProps> = ({
                         {hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             document={hierarchicalDocument}
+                            journeyTitle={activeJourneyHeaderTitle}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
-                            onFileExplorerClick={toggleMonacoExplorer}
+                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('save')}
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
