@@ -136,7 +136,6 @@ jobs:
       # Controlled via workflow_dispatch input
       deploy: ${{ inputs.deploy }}
       #deploy: false
-      whitelist-runner-ip: "true"
 
       # Kubernetes namespace where the application will be deployed
       # The namespace could already exist in the cluster, if not include a manifest to create it in the k8s-manifests-path
