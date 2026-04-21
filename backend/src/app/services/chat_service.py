@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Tenant, JourneyChatSession
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -45,7 +45,7 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
+from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
@@ -341,6 +341,8 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
         return True
     if name_lc == "project_init_response":
         return True
+    if name_lc == "ask_mode_context":
+        return True
     if name_lc.startswith("step"):
         return True
     return False
@@ -487,11 +489,11 @@ def _join_chat_response_parts(
     return "".join(merged)
 
 
-async def _iter_formatted_chat_chunks(formatter_input: str):
+async def _iter_formatted_chat_chunks(formatter_input: str, journey_plan_json: str | None = None):
     """Yield markdown formatter chunks when input is non-empty."""
     if not formatter_input or not formatter_input.strip():
         return
-    async for chunk in stream_formatted_response(formatter_input):
+    async for chunk in stream_formatted_response(formatter_input, journey_plan_json=journey_plan_json):
         if chunk:
             yield chunk
 
@@ -616,6 +618,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
+    journey_source_type = None
+    journey_repo_config = None
     step_statuses: list[dict] = []
 
     latest_journey_id = unique_journey_ids[0] if unique_journey_ids else None
@@ -625,6 +629,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             journey = session.exec(select(Journey).where(Journey.journey_id == journey_uuid)).first()
             if journey:
                 journey_status = getattr(journey, "status", None)
+                journey_source_type = getattr(journey, "source_type", None)
+                journey_repo_config = getattr(journey, "repo_config", None)
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -648,6 +654,8 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
+        "journey_source_type": journey_source_type,
+        "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
     }
 
@@ -1782,7 +1790,7 @@ async def stream_and_log_chat_completion(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=300.0) as client:
+        async with httpx.AsyncClient(timeout=900.0) as client:
             async with client.stream(
                 "POST", url, json=payload, headers=headers
             ) as response:
@@ -1798,14 +1806,13 @@ async def stream_and_log_chat_completion(
                             _stream_state["needs_handleIH"] = True
                             break
 
-                        # Parse the JSON
-                        # event stream logger
-                        
+                        # Parse the JSON and log every IH stream event to stdout
                         try:
                             event_data = json.loads(data_str)
-                            logger.info(f"\n\n[IH STREAM EVENT]: {event_data}")
                         except Exception:
                             continue
+
+                        print(f"\n[IH STREAM EVENT] type={event_data.get('type')} eventName={event_data.get('eventName')} eventStatus={event_data.get('eventStatus')}\n{event_data}\n", flush=True)
 
                         try:
                             event_data = json.loads(data_str)
@@ -1902,7 +1909,7 @@ async def stream_and_log_chat_completion(
                                 except Exception:
                                     logger.exception("Pre-handler journey_source processing failed")
 
-                                sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
+                                sse_events, _stream_state = await handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
                                     emit_events = _filter_deferred_sse_events(
                                         sse_events,
@@ -1932,11 +1939,20 @@ async def stream_and_log_chat_completion(
                                                 dedupe_adjacent=True,
                                             )
 
+                                            # For ask_mode only: LLM generates rich canvas MD + concise chat response
+                                            if ask_mode and _stream_state.get("ask_mode_context_data"):
+                                                chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
+                                                    message, chat_response_for_formatting
+                                                )
+                                                canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
+                                                if canvas_sse:
+                                                    yield canvas_sse
+
                                             formatted_chat_response = ""
-                                            _fmt_in, _mcp_src = extract_standalone_json_fences(
+                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
-                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in):
+                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
                                                 formatted_chat_response += chunk
                                                 yield (
                                                     "data: "
@@ -2094,18 +2110,27 @@ async def stream_and_log_chat_completion(
                         dedupe_adjacent=True,
                     )
 
+                    # For ask_mode only: LLM generates rich canvas MD + concise chat response
+                    if ask_mode and _stream_state.get("ask_mode_context_data"):
+                        chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
+                            message, chat_response_for_formatting
+                        )
+                        canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
+                        if canvas_sse:
+                            yield canvas_sse
+
                     formatted_chat_response = ""
-                    _fmt_in, _mcp_src = extract_standalone_json_fences(
+                    _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
-                    async for chunk in _iter_formatted_chat_chunks(_fmt_in):
+                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
                         formatted_chat_response += chunk
                         yield (
                             "data: "
                             + json.dumps({"type": "content", "content": chunk})
                             + "\n\n"
                         )
-                    if _mcp_src:
+                    if _mcp_src and not _stream_state.get("ask_mode_context_data"):
                         (_mcp_emit, _mcp_ui), _journey_desc = await asyncio.gather(
                             transform_json_to_mcp_ui(_mcp_src),
                             generate_journey_description(_mcp_src),
@@ -2892,6 +2917,17 @@ def delete_chat_session(
                     ConversationHistory.is_deleted == False,  # noqa: E712
                 )
                 .values(is_deleted=True, deleted_at=now)
+            )
+
+            # Unlink any project that still points at this chat as its primary session.
+            session.exec(
+                update(Project)
+                .where(
+                    Project.chat_session_id == chat_uuid,
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at == None,  # noqa: E712
+                )
+                .values(chat_session_id=None, updated_at=now)
             )
 
             # Soft-delete the chat session itself

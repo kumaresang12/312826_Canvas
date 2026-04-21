@@ -108,9 +108,6 @@ import agentIcon from '../../icons/agent.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import { useStepProgress } from '../../stores/stepProgressStore';
 
-const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
-const JOURNEY_ROUTE_ICON = img('journey-route.svg');
-
 // =============================================================================
 // Types
 // =============================================================================
@@ -119,7 +116,6 @@ interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
-  onRunJourney?: () => void;
   onFileExplorerClick?: () => void;
   isReadOnly?: boolean;
   journeyRunStarted?: boolean;
@@ -748,7 +744,10 @@ const StepItem: React.FC<StepItemProps> = ({
   const [isStepHovered, setIsStepHovered] = useState(false);
   const [isStepFocused, setIsStepFocused] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(null);
+  const [menuOpenForSubStep, setMenuOpenForSubStep] = useState<string | null>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const subStepMenuRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const stepContainerRef = useRef<HTMLDivElement>(null);
   
   const subStepsCount = 0; // No subSteps in V2.5 structure
@@ -843,6 +842,15 @@ const StepItem: React.FC<StepItemProps> = ({
     }
     // TODO: Implement other actions
   }, [step.title, step, subPhase, phase, onStepClick]);
+
+  const getSubStepMenuRef = useCallback(
+    (subStepId: string) => ({ current: subStepMenuRefs.current.get(subStepId) ?? null }),
+    [],
+  );
+
+  const handleSubStepMenuAction = useCallback((action: string, subStepTitle: string) => {
+    console.log(`Sub-step action: ${action} for sub-step: ${subStepTitle}`);
+  }, []);
 
   const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused;
   const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
@@ -1546,7 +1554,6 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   document,
   onStepClick,
   onSubStepClick,
-  onRunJourney,
   onFileExplorerClick,
   isReadOnly = false,
   journeyRunStarted = false,
@@ -1693,50 +1700,6 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         </div>
 
         <div className="flex items-center gap-3">
-          
-          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
-            <button
-              type="button"
-              className="app-canvas__view-toggle-pill"
-              role="switch"
-              aria-checked={activeTab === 'Deliverables'}
-              aria-label="Toggle between Preview and Journey"
-              title={activeTab === 'Deliverables' ? 'Preview (click for Journey)' : 'Journey (click for Preview)'}
-              disabled={!journeyRunStarted}
-              onClick={() => {
-                if (activeTab === 'Deliverables') {
-                  setActiveTab('Journey');
-                } else {
-                  setActiveTab('Deliverables');
-                }
-              }}
-            >
-              <span className="app-canvas__view-toggle-track [--view-toggle-track-width:68px] [--view-toggle-track-height:34px] [--view-toggle-thumb-size:30px]">
-                <span
-                  className="app-canvas__view-toggle-thumb"
-                  style={{
-                    transform: activeTab === 'Deliverables'
-                      ? 'translateY(-50%) translateX(0)'
-                      : 'translateY(-50%) translateX(34px)',
-                  }}
-                >
-                  <img
-                    src={activeTab === 'Deliverables' ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON}
-                    alt=""
-                    className="app-canvas__view-toggle-thumb-icon"
-                    aria-hidden
-                  />
-                </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left" style={{ opacity: activeTab === 'Deliverables' ? 0 : 1 }}>
-                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
-                </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right" style={{ opacity: activeTab === 'Deliverables' ? 1 : 0 }}>
-                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
-                </span>
-              </span>
-            </button>
-          </div>
-
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
             <button
               className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
@@ -1764,15 +1727,6 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               <img src="/images/journey-vertical.svg" alt="" className="w-5 h-5" />
             </button>
           </div>
-
-          {!isReadOnly && (
-            <button
-              onClick={onRunJourney}
-              className="flex items-center gap-1.5 px-4 py-2 bg-[var(--color-primary)] text-white font-medium rounded-md hover:bg-[var(--color-primary-hover)] transition-colors"
-            >
-              Run
-            </button>
-          )}
         </div>
       </div>
 

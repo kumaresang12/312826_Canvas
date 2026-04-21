@@ -85,6 +85,14 @@ function normalizeApiPayload(
 
   let fields: McpFieldConfig[];
 
+  if (uiKind === "mdRenderer") {
+    const markdown =
+      typeof (data as Record<string, unknown>)?.markdown === "string"
+        ? ((data as Record<string, unknown>).markdown as string)
+        : "";
+    return { uiKind, fields: [], markdown, ...parsed };
+  }
+
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
     fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];
@@ -176,7 +184,7 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
   const parsed = parseMcpMessageContent(content);
   if (!parsed) return false;
   const ui = parsed.uiKind;
-  if (ui === "inputForm" || ui === "button") return true;
+  if (ui === "inputForm" || ui === "button" || ui === "mdRenderer") return true;
   return Array.isArray(parsed.fields) && parsed.fields.length > 0;
 }
 

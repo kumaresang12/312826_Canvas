@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 import requests
 from fastapi import HTTPException
 from sqlmodel import Session, select
+import time
 
 from app.api.exceptions import NotFoundError, ValidationError
 from app.core.config import settings
@@ -21,6 +22,11 @@ from app.db.models import Project, ProjectContext
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
+
+EM_POLL_START_DELAY = 5
+EM_POLL_ATTEMPTS = 6
+EM_POLL_INTERVAL = 5
+EM_WAIT_AFTER_404 = 3
 
 
 def _pretty_log(payload: dict) -> str:
@@ -466,6 +472,23 @@ def create_batch_contexts_with_files(
 			),
 		)
 		
+		# After commit, poll EM status (synchronously) to get final ingestion state
+		try:
+			from app.utils.em_poller import wait_for_ingestion_ready_sync
+
+			final_em_status = wait_for_ingestion_ready_sync(
+				ingestion_id=ingestion_id,
+				em_api_url=em_api_url,
+				em_tenant_id=em_tenant_id,
+				em_access_token=em_token,
+				start_delay=EM_POLL_START_DELAY,
+				attempts=EM_POLL_ATTEMPTS,
+				interval=EM_POLL_INTERVAL,
+			)
+			logger.info("Final EM status for ingestion %s: %s", ingestion_id, final_em_status)
+		except Exception:
+			logger.debug("Error while polling EM status for ingestion %s", ingestion_id, exc_info=True)
+
 		return project_id, ingestion_id
 
 def update_project_context(

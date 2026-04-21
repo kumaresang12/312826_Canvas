@@ -6,7 +6,11 @@ import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
-import { useGetAgentPreviewInMarkdown } from '../api/session-api';
+import {
+  useGetVisualizationByStepId,
+  useGetMarkdownVisualizationByStepId,
+  type PublishedCodeSource,
+} from '../api/session-api';
 import {
   useRightPanel,
   useStepProgress,
@@ -24,6 +28,20 @@ interface Heading {
 }
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
+
+interface PublishedCodeLaunchRequest {
+  source: PublishedCodeSource;
+  folderPath?: string;
+  repoId?: string;
+  ref?: string;
+  appUrl?: string;
+  phaseTitle: string;
+  stepTitle: string;
+}
+
+interface AppUrlLaunchRequest {
+  appUrl: string;
+}
 
 const POLLINATIONS_MAX_RETRIES = 3;
 // Wait up to 80s per fetch attempt for Pollinations image generation.
@@ -69,6 +87,73 @@ function getMarkdownFromPreviewResponse(
   if (typeof fromRoot === 'string' && fromRoot.length > 0) return fromRoot;
 
   return '';
+}
+
+function buildPublishedCodeLaunchRequest(
+  response: VisualizationApiResponse | null | undefined,
+  phaseTitle: string,
+  stepTitle: string
+): PublishedCodeLaunchRequest | null {
+  if (!response || response.visualization_type !== 'source-code') return null;
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const gitlabEnabled = Boolean(data?.gitlab_enabled ?? raw?.gitlab_enabled);
+  const gitlabProjectId = data?.gitlab_project_id ?? raw?.gitlab_project_id;
+  const gitlabBranch = data?.gitlab_branch ?? raw?.gitlab_branch;
+  const journeyId =
+    typeof response.journey_id === 'string' && response.journey_id.trim().length > 0
+      ? response.journey_id.trim()
+      : '';
+
+  const normalizedRepoId =
+    gitlabProjectId == null || String(gitlabProjectId).trim().length === 0
+      ? undefined
+      : String(gitlabProjectId).trim();
+  const normalizedRef =
+    typeof gitlabBranch === 'string' && gitlabBranch.trim().length > 0
+      ? gitlabBranch.trim()
+      : undefined;
+  const normalizedFolderPath = gitlabEnabled
+    ? undefined
+    : journeyId
+      ? `source-code/${journeyId}`
+      : undefined;
+
+  if (gitlabEnabled && (!normalizedRepoId || !normalizedRef)) {
+    return null;
+  }
+
+  if (!gitlabEnabled && !normalizedFolderPath) {
+    return null;
+  }
+
+  return {
+    source: gitlabEnabled ? 'gitlab' : 'minio',
+    folderPath: normalizedFolderPath,
+    repoId: normalizedRepoId,
+    ref: normalizedRef,
+    phaseTitle: phaseTitle.trim() || 'Phase',
+    stepTitle: stepTitle.trim() || 'Step',
+  };
+}
+
+function normalizeVisualizationType(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/_/g, '-') : '';
+}
+
+function buildAppUrlLaunchRequest(
+  response: VisualizationApiResponse | null | undefined
+): AppUrlLaunchRequest | null {
+  if (!response || normalizeVisualizationType(response.visualization_type) !== 'app-url') return null;
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const healthCheck = String(data?.health_check ?? '').trim().toLowerCase();
+  const appUrl = typeof data?.app_url === 'string' ? data.app_url.trim() : '';
+
+  if (healthCheck !== 'passed' || appUrl.length === 0) return null;
+
+  return { appUrl };
 }
 
 function extractImageUrlFromJsonBlob(blob: unknown): string {
@@ -378,11 +463,13 @@ const WarningIcon = () => (
 export interface FullScreenMarkdownPreviewProps {
   onClose: () => void;
   chatSessionId?: string;
+  onOpenPublishedCode?: (request: PublishedCodeLaunchRequest) => void;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onClose,
   chatSessionId,
+  onOpenPublishedCode,
 }) => {
   const { document: journeyDocument } = useStrategyFlowStore();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
@@ -438,7 +525,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
+  const getVisualizationByStepId = useGetVisualizationByStepId('source-code');
+  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
   const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
   const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
   const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
@@ -605,11 +693,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
     const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid);
     if (cachedNoPreview) {
-      _setApiMarkdown(null);
       setNoPreview(true);
-      setFetchError(null);
-      lastFetchedUuidRef.current = selectedStepUuid;
-      return;
     }
 
     // Dedup: skip if already fetched this UUID and have a result
@@ -626,7 +710,17 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setIsFetching(true);
         setFetchError(null);
         setNoPreview(false);
-        const markdown = await getAgentPreviewInMarkdown(selectedStepUuid);
+        try {
+          const sourceCodeVisualization = await getVisualizationByStepId(selectedStepUuid);
+          _setApiMarkdown(sourceCodeVisualization);
+          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, sourceCodeVisualization);
+          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
+          return;
+        } catch {
+          // fall through to markdown
+        }
+
+        const markdown = await getMarkdownVisualizationByStepId(selectedStepUuid);
         _setApiMarkdown(markdown);
         setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, markdown);
         setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
@@ -652,7 +746,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [
     selectedStepUuid,
     chatSessionId,
-    getAgentPreviewInMarkdown,
+    getVisualizationByStepId,
+    getMarkdownVisualizationByStepId,
     getMarkdownPreviewForStep,
     setMarkdownPreviewForStep,
     getNoMarkdownPreviewForStep,
@@ -758,6 +853,31 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return map;
   }, [journeyDocument]);
 
+  const selectedStep = useMemo(() => {
+    if (!journeyDocument || !selectedStepId) return null;
+    return journeyDocument.steps.find((step) => step.id === selectedStepId) ?? null;
+  }, [journeyDocument, selectedStepId]);
+
+  const selectedPhase = useMemo(() => {
+    if (!journeyDocument || !selectedStep) return null;
+    return journeyDocument.phases.find((phase) => phase.id === selectedStep.phaseId) ?? null;
+  }, [journeyDocument, selectedStep]);
+
+  const sourceCodeLaunchRequest = useMemo(
+    () =>
+      buildPublishedCodeLaunchRequest(
+        apiMarkdown,
+        selectedPhase?.title ?? '',
+        selectedStep?.title ?? ''
+      ),
+    [apiMarkdown, selectedPhase?.title, selectedStep?.title]
+  );
+
+  const appUrlLaunchRequest = useMemo(() => buildAppUrlLaunchRequest(apiMarkdown), [apiMarkdown]);
+
+  const isSourceCodeVisualization = apiMarkdown?.visualization_type === 'source-code';
+  const isAppUrlVisualization = normalizeVisualizationType(apiMarkdown?.visualization_type) === 'app-url';
+
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
     if (!journeyDocument || !selectedStepId) return 'default';
@@ -793,6 +913,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const shouldShowLoadingState =
     isFetching || (selectedStepStatus === 'in_progress' && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
+  const shouldShowSourceCodeBanner =
+    Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
+  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -967,23 +1090,68 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
         >
+          {shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
+            <div className="fmp-content-banner">
+              <div className="fmp-content-banner__body">
+                <p className="fmp-content-banner__text">
+                  Your code has been successfully generated and is ready for review.
+                </p>
+                <div className="fmp-content-banner__line">
+                  <span className="fmp-content-banner__text">
+                    You can explore it in the code editor view.
+                  </span>
+                  {onOpenPublishedCode ? (
+                    <button
+                      type="button"
+                      className="fmp-content-banner__button"
+                      onClick={() => onOpenPublishedCode(sourceCodeLaunchRequest)}
+                    >
+                      Go to editor
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : shouldShowAppUrlBanner && appUrlLaunchRequest ? (
+            <div className="fmp-content-banner">
+              <div className="fmp-content-banner__body">
+                <p className="fmp-content-banner__text">
+                  Your application has been successfully deployed.
+                </p>
+                <p className="fmp-content-banner__text">
+                  You can access your generated application here:{' '}
+                  <a
+                    href={appUrlLaunchRequest.appUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="fmp-content-banner__link"
+                  >
+                    {appUrlLaunchRequest.appUrl}
+                  </a>
+                </p>
+              </div>
+            </div>
+          ) : null}
+
           {shouldShowLoadingState ? (
             selectedStepStatus === 'in_progress' ? (
               <div className="fmp-state-error" aria-live="polite">
                 <h4>Execution in progress</h4>
-                <p>Please wait, the markdown will be available in a while.</p>
+                <p>Please wait while this step is being executed. The output will be displayed here shortly.</p>
               </div>
             ) : (
               <div className="fmp-loading" aria-live="polite">
-                Loading markdown…
+                Loading content, please wait...
               </div>
             )
           ) : shouldShowErrorState ? (
             <div className="fmp-state-error">
-              <h4>Markdown failed</h4>
+              <h4>Failed to load content.</h4>
               <p>{fetchError}</p>
-              <small>Select another step or try again later.</small>
+              <small>Please select another step or try again later.</small>
             </div>
+          ) : isSourceCodeVisualization || isAppUrlVisualization ? (
+            <></>
           ) : noPreview || !apiMarkdown ? (
             <div className="fmp-state-container">
               <div className="fmp-state-card">

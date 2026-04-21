@@ -223,6 +223,11 @@ function useEmitStrategyFlowFromChat(
           setSessionJourneyId(journeyEvent.journeyId);
         }
         
+        if (chatSessionId) {
+          useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
+            journeyId: journeyEvent.journeyId,
+          });
+        }
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
@@ -831,6 +836,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       try {
         useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
+        if (effectiveActiveChatId) {
+          useTabContentStore.getState().setSessionSnapshot(effectiveActiveChatId, {
+            journeyId: normalized.journeyId,
+          });
+        }
         const doc = await getJourneyDetails(
           normalized.journeyId,
           session?.projectId,
