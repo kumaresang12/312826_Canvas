@@ -435,6 +435,9 @@ export interface StrategyFlowDocumentV3 {
   
   /** Execution state */
   execution?: StrategyFlowExecution;
+
+  /** Journey description from draft API */
+  journey_description?: string;
 }
 
 /**
@@ -747,7 +750,80 @@ export function migrateToV3(doc: {
   edges?: StrategyFlowEdge[];
   workflow?: StrategyFlowWorkflow;
   execution?: StrategyFlowExecution;
+  journey_description?: string;
 }): StrategyFlowDocumentV3 {
+  const extractTitleText = (value: unknown, depth = 0): string | null => {
+    if (depth > 4 || value == null) return null;
+
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    }
+
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const fromItem = extractTitleText(item, depth + 1);
+        if (fromItem) return fromItem;
+      }
+      return null;
+    }
+
+    if (typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      const preferredKeys = ['title', 'name', 'label', 'text', 'value'];
+
+      for (const key of preferredKeys) {
+        const fromKey = extractTitleText(record[key], depth + 1);
+        if (fromKey) return fromKey;
+      }
+
+      for (const key of Object.keys(record)) {
+        const fromAny = extractTitleText(record[key], depth + 1);
+        if (fromAny) return fromAny;
+      }
+    }
+
+    return null;
+  };
+
+  const deriveSubPhaseTitleFromSteps = (
+    phaseTitle: string,
+    phaseSteps: Array<{ subSteps?: StrategyFlowSubStep[]; [key: string]: unknown }>,
+  ): string => {
+    for (const step of phaseSteps) {
+      const subSteps = Array.isArray(step.subSteps) ? step.subSteps : [];
+      for (const subStep of subSteps) {
+        const subStepRecord = subStep as unknown as Record<string, unknown>;
+        const resolved = extractTitleText(subStepRecord.title);
+        if (resolved && resolved !== subStep.id) {
+          return resolved;
+        }
+      }
+    }
+    return phaseTitle;
+  };
+
+  const isIdLikeSubPhaseTitle = (value: string | null | undefined): boolean => {
+    if (!value) return true;
+    const normalized = value.trim().toLowerCase();
+    if (!normalized) return true;
+    // Strict pattern: "sub phase" followed only by optional numbers/dots
+    return /^sub\s+phase\s*[\d.]*$/.test(value.trim());
+  };
+
+  const normalizeSubPhaseTitle = (
+    rawTitle: unknown,
+    fallbackTitle: string,
+    disallowValue?: string,
+  ): string => {
+    const resolved = extractTitleText(rawTitle);
+    if (!resolved) return fallbackTitle;
+    if (disallowValue && resolved === disallowValue) return fallbackTitle;
+    // If resolved title is ID-like, use fallback instead
+    if (isIdLikeSubPhaseTitle(resolved)) return fallbackTitle;
+    return resolved;
+  };
+
   // Group steps by phase
   const stepsByPhase = new Map<string, typeof doc.steps>();
   doc.steps?.forEach(step => {
@@ -758,16 +834,35 @@ export function migrateToV3(doc: {
     stepsByPhase.get(phaseId)!.push(step);
   });
   
-  // Convert phases with auto-generated sub-phases
+  // Convert phases with auto-generated sub-phases (preserve existing subPhases if present)
   const phases: StrategyFlowPhase[] = (doc.phases || []).map(phase => {
+    const existing = (phase as unknown as Record<string, unknown>).subPhases;
+    if (Array.isArray(existing) && existing.length > 0) {
+      const normalizedExisting = (existing as StrategyFlowSubPhase[]).map((subPhase) => {
+        const fallbackTitle = deriveSubPhaseTitleFromSteps(
+          phase.title,
+          (subPhase.steps as Array<{ subSteps?: StrategyFlowSubStep[]; [key: string]: unknown }>) ?? [],
+        );
+        return {
+          ...subPhase,
+          title: normalizeSubPhaseTitle(subPhase.title, fallbackTitle, subPhase.id),
+        };
+      });
+      return { ...phase, subPhases: normalizedExisting } as StrategyFlowPhase;
+    }
+
     const phaseSteps = stepsByPhase.get(phase.id) || [];
+    const derivedSubPhaseTitle = deriveSubPhaseTitleFromSteps(
+      phase.title,
+      phaseSteps as Array<{ subSteps?: StrategyFlowSubStep[]; [key: string]: unknown }>,
+    );
     
     // Create a default sub-phase to contain all steps
     const defaultSubPhase: StrategyFlowSubPhase = {
       id: `subphase-${phase.id}-default`,
       parentPhaseId: phase.id,
-      title: phase.title,
-      description: `Steps for ${phase.title}`,
+      title: derivedSubPhaseTitle,
+      description: `Steps for ${derivedSubPhaseTitle}`,
       order: 1,
       steps: phaseSteps as StrategyFlowStep[]
     };
@@ -784,6 +879,7 @@ export function migrateToV3(doc: {
     workflow: doc.workflow || { id: 'migrated-workflow', title: 'Migrated Workflow' },
     phases,
     edges: doc.edges || [],
-    execution: doc.execution
+    execution: doc.execution,
+    journey_description: doc.journey_description
   };
 }

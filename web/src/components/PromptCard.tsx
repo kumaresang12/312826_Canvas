@@ -6,6 +6,7 @@ import Journey from "/images/journey.svg";
 
 interface PromptCardProps {
   variant: "journey" | "prompt";
+  title?: string;
   description: string;
   chips: string[];
   onClick: () => void;
@@ -13,6 +14,7 @@ interface PromptCardProps {
 
 const PromptCard: React.FC<PromptCardProps> = ({
   variant,
+  title,
   description,
   chips,
   onClick,
@@ -20,7 +22,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const visibleChips = chips.slice(0, 2);
   const hiddenChips = chips.slice(2);
   const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
-  const headerTitle = variant === "journey" ? "Journey Name" : "Prompt Name";
+  const headerTitle =
+    title?.trim() || (variant === "journey" ? "Journey Name" : "Prompt Name");
   const iconSrc = variant === "journey" ? Journey : Stars;
 
   return (

@@ -146,6 +146,7 @@ export interface StrategyFlowDocument {
   steps: StrategyFlowStep[];
   edges: StrategyFlowEdge[];
   execution?: StrategyFlowExecution;
+  journey_description?: string;
 }
 
 /** Payload for inserting a new step (minimal required; rest optional). */
@@ -409,6 +410,7 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
           ...(p?.color != null && { color: p.color }),
           ...(p?.layout != null && { layout: p.layout }),
           ...(p?.status != null && { status: p.status }),
+          ...(Array.isArray((p as unknown as Record<string, unknown>)?.subPhases) && { subPhases: (p as unknown as Record<string, unknown>).subPhases }),
         }));
 
   // Ensure every step has title and description for display (fallback from Step Name, Description, etc.)
@@ -429,5 +431,6 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
     steps: stepsWithTitle,
     edges,
     execution: d.execution as StrategyFlowExecution | undefined,
+    journey_description: typeof d.journey_description === 'string' ? d.journey_description : undefined,
   };
 }

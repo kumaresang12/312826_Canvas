@@ -503,6 +503,35 @@ export function createHandleSSEMessage(
           detail: { ...sseMessage.metadata, chatSessionId: session.sessionId },
         }),
       );
+      // When a journey is created, attach canvasData to the current (or last) assistant message
+      const meta = sseMessage.metadata as Record<string, unknown>;
+      if (meta["event"] === "journey_created") {
+        const journeyId = meta["journey_id"] as string | undefined;
+        if (journeyId) {
+          const targetId = streamingMessageIdRef.current;
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = targetId
+              ? prev.messages.findIndex((m) => m.id === targetId)
+              : [...prev.messages].reverse().findIndex((m) => m.role === "assistant");
+            const resolvedIdx =
+              targetId
+                ? idx
+                : idx !== -1
+                  ? prev.messages.length - 1 - idx
+                  : -1;
+            if (resolvedIdx === -1) return prev;
+            const updatedMessages = [...prev.messages];
+            updatedMessages[resolvedIdx] = {
+              ...updatedMessages[resolvedIdx],
+              canvasData: { kind: "journey", title: "Journey", journeyId },
+            };
+            const updated = { ...prev, messages: updatedMessages };
+            storeData(updated.sessionId, updated);
+            return updated;
+          });
+        }
+      }
       return;
     }
 

@@ -1145,6 +1145,84 @@
   color: var(--color-text-tertiary, #74777a);
 }
 
+// Canvas reference button (shown below chat messages that triggered a canvas update)
+.canvasRefBtn {
+  width: 100%;
+  max-width: 340px;
+  min-height: 64px;
+  border-radius: 12px;
+  border: none;
+  background: var(--color-bg-secondary, #f5f5f5);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  margin-top: 8px;
+}
+
+.canvasRefBtn__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 8px;
+  background: var(--color-bg-primary, #fff);
+  flex-shrink: 0;
+}
+
+.canvasRefBtn__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.canvasRefBtn__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary), sans-serif;
+  font-size: var(--font-size-chat-regular, 14px);
+  font-weight: 500;
+  line-height: 150%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasRefBtn__sub {
+  color: var(--color-text-secondary, #74777a);
+  font-size: 12px;
+  line-height: 150%;
+}
+
+.canvasRefBtn__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 8px;
+  border: none;
+  background: var(--color-bg-primary, #fff);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-bg-hover, #ebebeb);
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
 .fileCard__uploaded {
   font-size: 11px;
   color: var(--color-primary, #46afb8);

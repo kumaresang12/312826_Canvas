@@ -113,8 +113,9 @@ INDUSTRY_DROPDOWN_VALUES = [
 
 PROJECT_TYPE_DROPDOWN_VALUES = [
     "Research",
+    "Pre Opportunity",
     "Opportunity",
-    "Delivery",
+    "Delivery"
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
