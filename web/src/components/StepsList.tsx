@@ -45,6 +45,8 @@ interface StepsListProps {
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
   chatSessionId?: string;
+  /** Fallback step data for hierarchical V3 steps not in the flat store. */
+  stepFallback?: StrategyFlowStep | null;
 }
 
 /**
@@ -58,6 +60,7 @@ const StepsList: FC<StepsListProps> = ({
   onStepSelect: _onStepSelect,
   collapsed = false,
   chatSessionId,
+  stepFallback,
 }: StepsListProps) => {
   const {
     openStepConfig: _openStepConfig,
@@ -84,11 +87,10 @@ const StepsList: FC<StepsListProps> = ({
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
-    if (!resolvedActiveStepId || !storeDocument) return null;
-    return (
-      storeDocument.steps.find((s) => s.id === resolvedActiveStepId) ?? null
-    );
-  }, [storeDocument, resolvedActiveStepId]);
+    if (!resolvedActiveStepId) return stepFallback ?? null;
+    const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
+    return fromStore ?? stepFallback ?? null;
+  }, [storeDocument, resolvedActiveStepId, stepFallback]);
 
   const [activeTab, setActiveTab] = useState<StepTabId>("overview");
 
@@ -117,10 +119,14 @@ const StepsList: FC<StepsListProps> = ({
 
   useEffect(() => {
     if (step) {
+      const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
+      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : (step.agent ? 'agent' : 'human');
+
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
         description: getStepDisplayDescription(step),
         stepType: step.stepType || "",
+        execution_mode: validExecutionMode,
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
@@ -145,6 +151,13 @@ const StepsList: FC<StepsListProps> = ({
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
+  // If executionMode switches to human, ensure agent tab is not active
+  useEffect(() => {
+    if (overviewFormData.execution_mode === 'human' && activeTab === 'agent') {
+      setActiveTab('overview');
+    }
+  }, [overviewFormData.execution_mode, activeTab]);
 
   const handleStepUsersUpdate = useCallback(
     (users: StrategyFlowStep["users"]) => {
@@ -331,6 +344,7 @@ const StepsList: FC<StepsListProps> = ({
                   title: overviewFormData.stepName,
                   description: overviewFormData.description,
                   stepType: overviewFormData.stepType,
+                  execution_mode: overviewFormData.execution_mode,
                   mapStepId: resolvedMapStepId,
                   users: stepUsers ?? [],
                   agent: resolvedAgent,
@@ -567,11 +581,12 @@ const StepsList: FC<StepsListProps> = ({
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
         <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
-          <StepTabs
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            orientation="vertical"
-          />
+            <StepTabs
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              orientation="vertical"
+              allowAgent={overviewFormData.execution_mode === 'agent'}
+            />
         </aside>
 
         {/* Right content area */}

@@ -85,9 +85,22 @@ class JourneyVersionCreateRequest(BaseModel):
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
+    draft_id: UUID
     version_number: int
+    execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None
     created_at: datetime
     
+class JourneyTemplateRequest(BaseModel):
+    draft_id: UUID
+    template_title: str
+    template_prompt: str
+    role: list[str]
+    function: list[str]
+    industry: list[str]
+
+class JourneyTemplateDraftRequest(BaseModel):
+    template_id: UUID
+    chat_id: UUID

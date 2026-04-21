@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import DatabaseError, NotFoundError
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.models.worklist import (
     SortOrder,
     WorklistAssigneeResponse,
     WorklistBatchCreateRequest,
+    WorklistTaskChatResponse,
     WorklistFiltersResponse,
     WorklistSortField,
     WorklistTaskListQuery,
@@ -19,15 +20,20 @@ from app.models.worklist import (
     WorklistTaskStatusResponse,
     WorklistTaskType,
     parse_worklist_task_type,
+    BaseModel,
+    ConfigDict,
 )
 from app.services.worklist_service import (
     complete_worklist_task,
     create_worklist_tasks,
+    get_worklist_task_notification_context,
     get_worklist_assignees,
     get_worklist_filters,
     list_worklist_tasks,
     reopen_worklist_task,
+    update_worklist_task_chat_id,
 )
+from app.helpers.notification_helper import fire_task_assigned, fire_task_unassigned
 
 logger = logging.getLogger(__name__)
 
@@ -106,8 +112,109 @@ async def create_worklists_handler(
 ):
     """Create one worklist entry per assignee and return the created tasks."""
     try:
-        tenant_id, _ = extract_tenant_and_user(credentials)
-        return create_worklist_tasks(tenant_id=tenant_id, request=request)
+        tenant_id, actor_user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        existing_task_ids = [
+            str(assignee.task_id)
+            for assignee in request.assignees
+            if assignee.task_id is not None
+        ]
+        existing_task_context = get_worklist_task_notification_context(
+            tenant_id=tenant_id,
+            task_ids=existing_task_ids,
+        )
+
+        result = create_worklist_tasks(tenant_id=tenant_id, request=request)
+
+        # Fire task_assigned notifications for newly created assignments (task_id was None)
+        newly_assigned = [
+            assignee
+            for assignee in request.assignees
+            if assignee.task_id is None
+        ]
+        if newly_assigned:
+            _project_name = (
+                request.project_name
+                or str(request.project_id)
+            )
+            for assignee in newly_assigned:
+                fire_task_assigned(
+                    tenant_id=tenant_id,
+                    project_id=str(request.project_id),
+                    project_name=_project_name,
+                    phase_id=request.phase.phase_id,
+                    phase_name=request.phase.phase_name,
+                    step_id=request.step_id,
+                    step_name=request.step_name,
+                    task_type=assignee.task_type.value,
+                    assigned_user_id=assignee.user_id,
+                    actor_id=str(actor_user_id),
+                    actor_name=actor_name,
+                )
+
+        # Edge case: when task_type changes for an existing task, treat it as a new assignment.
+        for assignee in request.assignees:
+            if assignee.task_id is None:
+                continue
+
+            previous_context = existing_task_context.get(str(assignee.task_id))
+            if not previous_context:
+                continue
+
+            if previous_context["task_type"] == assignee.task_type.value:
+                continue
+
+            _project_id = previous_context.get("project_id") or str(request.project_id)
+            _project_name = (
+                request.project_name
+                or previous_context.get("project_name")
+                or _project_id
+            )
+            _step_name = previous_context.get("step_name") or request.step_name
+
+            fire_task_assigned(
+                tenant_id=tenant_id,
+                project_id=_project_id,
+                project_name=_project_name,
+                phase_id=previous_context.get("phase_id") or request.phase.phase_id,
+                phase_name=previous_context.get("phase_name") or request.phase.phase_name,
+                step_id=previous_context.get("step_id") or request.step_id,
+                step_name=_step_name,
+                task_type=assignee.task_type.value,
+                assigned_user_id=assignee.user_id,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+            )
+
+        # Fire task_unassigned notifications for tasks that were soft-deleted.
+        # Any task ID that existed before the call but is absent from the request was removed.
+        incoming_task_ids = {
+            str(assignee.task_id)
+            for assignee in request.assignees
+            if assignee.task_id is not None
+        }
+        for removed_task_id, ctx in existing_task_context.items():
+            if removed_task_id in incoming_task_ids:
+                continue
+            fire_task_unassigned(
+                tenant_id=tenant_id,
+                project_id=ctx.get("project_id") or str(request.project_id),
+                project_name=(
+                    request.project_name
+                    or ctx.get("project_name")
+                    or str(request.project_id)
+                ),
+                phase_id=ctx.get("phase_id") or request.phase.phase_id,
+                phase_name=ctx.get("phase_name") or request.phase.phase_name,
+                step_id=ctx.get("step_id") or request.step_id,
+                step_name=ctx.get("step_name") or request.step_name,
+                task_type=ctx["task_type"],
+                unassigned_user_id=ctx["assignee_user_id"],
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+            )
+
+        return result
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=e.message
@@ -206,17 +313,58 @@ async def get_worklist_filters_endpoint(
 
 
 
-@router.patch("/tasks/{task_id}/complete", response_model=WorklistTaskStatusResponse)
-async def complete_worklist_task_handler(
+class TaskUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    task_status: WorklistTaskStatus | None = None
+    chat_id: UUID | None = None
+
+
+@router.patch(
+    "/tasks/{task_id}",
+    response_model=WorklistTaskStatusResponse | WorklistTaskChatResponse,
+)
+async def update_worklist_task(
     task_id: UUID,
+    payload: TaskUpdateRequest,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
-    """Mark a worklist task as completed for the authenticated assignee."""
+    """Update a single worklist task's status or chat_id for the authenticated assignee."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        return complete_worklist_task(
-            tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
+
+        has_task_status = payload.task_status is not None
+        has_chat_id = payload.chat_id is not None
+
+        if has_task_status == has_chat_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Payload must include exactly one of: 'task_status' or 'chat_id'",
+            )
+
+        if has_chat_id:
+            return update_worklist_task_chat_id(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                task_id=str(task_id),
+                chat_id=str(payload.chat_id),
+            )
+
+        if payload.task_status == WorklistTaskStatus.COMPLETED:
+            return complete_worklist_task(
+                tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
+            )
+
+        if payload.task_status == WorklistTaskStatus.PENDING:
+            return reopen_worklist_task(
+                tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
+            )
+
+        # For other statuses, return 422
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Unsupported task_status. Allowed: 'completed', 'pending'",
         )
+
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=e.message
@@ -225,9 +373,7 @@ async def complete_worklist_task_handler(
         raise
     except DatabaseError as e:
         logger.error(
-            "Database error while completing worklist task: %s",
-            e.details,
-            exc_info=True,
+            "Database error while updating worklist task status: %s", e.details, exc_info=True
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -235,42 +381,7 @@ async def complete_worklist_task_handler(
         ) from e
     except Exception as e:
         logger.error(
-            "Unexpected error while completing worklist task: %s", e, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
-
-
-@router.patch("/tasks/{task_id}/reopen", response_model=WorklistTaskStatusResponse)
-async def reopen_worklist_task_handler(
-    task_id: UUID,
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
-):
-    """Reopen a completed worklist task for the authenticated assignee."""
-    try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
-        return reopen_worklist_task(
-            tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
-        )
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
-        ) from e
-    except HTTPException:
-        raise
-    except DatabaseError as e:
-        logger.error(
-            "Database error while reopening worklist task: %s", e.details, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
-    except Exception as e:
-        logger.error(
-            "Unexpected error while reopening worklist task: %s", e, exc_info=True
+            "Unexpected error while updating worklist task status: %s", e, exc_info=True
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

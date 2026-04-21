@@ -11,7 +11,14 @@ import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
 const STEP_TYPE_OPTIONS: DropdownOption[] = [
+  { id: 'task', label: 'Task', value: 'task' },
+  { id: 'checkpoint', label: 'Checkpoint', value: 'checkpoint' },
+  { id: 'action', label: 'Action', value: 'action' },
   { id: 'independent', label: 'Independent', value: 'independent' },
+  { id: 'dependent', label: 'Dependent', value: 'dependent' },
+  { id: 'parallel', label: 'Parallel', value: 'parallel' },
+  { id: 'container', label: 'Container', value: 'container' },
+  { id: 'sub-journey', label: 'Sub-Journey', value: 'sub-journey' },
   { id: 'prerequisite', label: 'Prerequisite', value: 'prerequisite' },
   { id: 'decision', label: 'Decision', value: 'decision' },
   { id: 'review', label: 'Review', value: 'review' },
@@ -22,7 +29,7 @@ const inputLikeClass =
   'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-white text-body-sm text-text-primary tracking-[-0.01em] placeholder:text-text-secondary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
 const ACCEPT_PLACEHOLDER =
-  '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  '.pdf,.doc,application/pdf,application/msword';
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   const files: File[] = [];
@@ -45,6 +52,7 @@ export interface StepOverviewFormData {
   stepName: string;
   description: string;
   stepType: string;
+  execution_mode?: 'agent' | 'human';
   mappedStepId?: string;
   selectedFile: File | null;
 }
@@ -59,6 +67,7 @@ export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   stepName: '',
   description: '',
   stepType: '',
+  execution_mode: 'human',
   mappedStepId: undefined,
   selectedFile: null,
 });
@@ -76,6 +85,7 @@ interface StepOverviewProps {
 
 const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [], step }) => {
   const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
+  const execution_mode = formData.execution_mode ?? 'human';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -265,19 +275,55 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
         #step-overview-map-step [role="combobox"][aria-expanded="true"] {
           border-color: var(--color-border-default);
         }
+        /* Execution mode radios should use primary text color when checked */
+        input[name="execution-mode"] {
+          accent-color: var(--color-text-primary);
+        }
       `}</style>
       <div className="flex flex-col">
-        <label htmlFor="step-overview-name" className={fieldLabelClass}>
-          <span id="step-overview-name-label">Step Name</span>
-        </label>
-        <Input
-          id="step-overview-name"
-          type="text"
-          value={stepName}
-          onChange={handleStepNameChange}
-          aria-required
-          className="w-full h-10 rounded-md border border-border-default bg-bg-white text-body-sm text-text-primary"
-        />
+        <div className="flex items-start gap-4">
+          <div className="flex-1">
+            <label htmlFor="step-overview-name" className={fieldLabelClass}>
+              <span id="step-overview-name-label">Step Name</span>
+            </label>
+            <Input
+              id="step-overview-name"
+              type="text"
+              value={stepName}
+              onChange={handleStepNameChange}
+              aria-required
+              className="w-full h-10 rounded-md border border-border-default bg-bg-white text-body-sm text-text-primary"
+            />
+          </div>
+
+          <div className="flex-1 pl-4">
+            <label className={fieldLabelClass}>
+              <span id="step-overview-execution-mode-label">Execution Mode</span>
+            </label>
+            <div className="flex items-center gap-4 mt-1">
+              <label className="flex items-center gap-2 text-sm text-text-primary">
+                <input
+                  type="radio"
+                  name="execution-mode"
+                  value="agent"
+                  checked={execution_mode === 'agent'}
+                  onChange={() => onFormChange({ ...formData, execution_mode: 'agent' })}
+                />
+                <span className="select-none">Agent</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm text-text-primary font-medium">
+                <input
+                  type="radio"
+                  name="execution-mode"
+                  value="human"
+                  checked={execution_mode === 'human'}
+                  onChange={() => onFormChange({ ...formData, execution_mode: 'human' })}
+                />
+                <span className="select-none">Human</span>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col">

@@ -18,6 +18,11 @@ export function isJourneyJsonHistoryMessage(apiMessage: ChatSessionHistoryMessag
   return normalizeHistoryMessageType(apiMessage.type) === 'journey-json';
 }
 
+/** Project-context system rows are injected for LLM context only; hide from chat transcript. */
+function isProjectContextSystemMessage(apiMessage: ChatSessionHistoryMessage): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === 'project-context';
+}
+
 function getMcpUiExtraFromHistory(msg: ChatSessionHistoryMessage): string | undefined {
   const s = (msg['mcp-ui'] ?? msg.mcp_ui ?? '').trim();
   return s || undefined;
@@ -33,6 +38,26 @@ function isAssistantHistoryTypeExcludedFromMcpHeuristic(apiType: string | undefi
     n === 'visualization' ||
     n === 'conversation-title'
   );
+}
+
+// -----------------------------------------------------------------------------
+// Canvas data helpers
+// -----------------------------------------------------------------------------
+
+/** Extract the first # heading from markdown, falling back to the first non-empty line. */
+export function extractMarkdownTitle(md: string): string {
+  if (!md) return '';
+  for (const line of md.split('\n')) {
+    const stripped = line.trim();
+    if (stripped.startsWith('#')) {
+      return stripped.replace(/^#+\s*/, '').trim();
+    }
+  }
+  for (const line of md.split('\n')) {
+    const stripped = line.trim();
+    if (stripped) return stripped.slice(0, 80);
+  }
+  return '';
 }
 
 // -----------------------------------------------------------------------------
@@ -211,7 +236,7 @@ export function historyApiMessageToChatMessages(
       {
         id: apiMessage.message_id,
         role: apiMessage.role as 'user' | 'assistant' | 'system',
-        content,
+        content: '',
         fileUploads: [
           {
             fileName,
@@ -219,7 +244,6 @@ export function historyApiMessageToChatMessages(
             ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
           },
         ],
-        parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
         timestamp: new Date(apiMessage.created_at),
         isFinal: true,
       },
@@ -230,10 +254,41 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  if (isProjectContextSystemMessage(apiMessage)) {
+    return [];
+  }
+
   const role = apiMessage.role as 'user' | 'assistant' | 'system';
   const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
 
   if (role === 'assistant' && mcpExtra) {
+    // mdRenderer payloads belong to the canvas panel, not the chat box.
+    // Skip adding them as a chat MCP_UI message — the canvas restores them
+    // via the llm-system-event dispatched in sessionInitResume.
+    // Attach canvasData so ChatPanel can render the canvas button.
+    try {
+      const parsed = JSON.parse(mcpExtra) as { uiKind?: string; title?: string; data?: { markdown?: string } };
+      if (parsed.uiKind === 'mdRenderer') {
+        const md = parsed.data?.markdown ?? '';
+        const title = parsed.title || extractMarkdownTitle(md) || 'Details';
+        const sourceEntry = { subject: 'Source', content: 'LLM', kind: 'journey_source' as const };
+        const baseMsg = content.trim() ? buildChatMessageFromHistoryContent(apiMessage) : null;
+        if (baseMsg) {
+          return [{ ...baseMsg, canvasData: { kind: 'ask', title, markdown: md }, reasoningThread: [...(baseMsg.reasoningThread ?? []), sourceEntry] }];
+        }
+        // No prose content — synthesise a minimal message just for the canvas button
+        return [{
+          id: apiMessage.message_id,
+          role: 'assistant' as const,
+          content: '',
+          timestamp: new Date(apiMessage.created_at),
+          isFinal: true,
+          canvasData: { kind: 'ask', title, markdown: md },
+          reasoningThread: [sourceEntry],
+        }];
+      }
+    } catch { /* fall through to default handling */ }
+
     const out: ChatMessage[] = [];
     if (content.trim()) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));
@@ -271,6 +326,35 @@ export function historyApiMessageToChatMessages(
   }
 
   return [buildChatMessageFromHistoryContent(apiMessage)];
+}
+
+export function getLatestHistoryAgentValue(
+  rawMessages: ChatSessionHistoryMessage[]
+): 'Agent' | 'Ask' | undefined {
+  for (let i = rawMessages.length - 1; i >= 0; i--) {
+    const message = rawMessages[i];
+
+    if (typeof message.ask_mode === 'boolean') {
+      return message.ask_mode ? 'Ask' : 'Agent';
+    }
+
+    if (message.ask_mode == null && message.chatMode == null) {
+      return 'Agent';
+    }
+
+    if (typeof message.chatMode !== 'string') continue;
+
+    const normalizedMode = message.chatMode.trim().toLowerCase();
+    if (!normalizedMode) continue;
+
+    if (normalizedMode === 'ask') {
+      return 'Ask';
+    }
+
+    return 'Agent';
+  }
+
+  return undefined;
 }
 
 /**
@@ -332,5 +416,75 @@ export function mergeHistoryChainOfThought(
   return chatMessages.map((msg) => {
     const thread = threadByMsgId.get(msg.id);
     return thread ? { ...msg, reasoningThread: thread } : msg;
+  });
+}
+
+/**
+ * Scan raw history messages for `system_event` rows that carry `journey_created`
+ * and attach `canvasData` (kind: 'journey') on the last assistant ChatMessage
+ * that precedes each such event in history order.
+ *
+ * Call this after `mergeHistoryChainOfThought` so all other message mutations are done.
+ */
+export function mergeHistoryCanvasData(
+  rawMessages: ChatSessionHistoryMessage[],
+  chatMessages: ChatMessage[]
+): ChatMessage[] {
+  if (!rawMessages.length || !chatMessages.length) return chatMessages;
+
+  // Walk raw messages in order; remember the id of the last assistant message seen.
+  // When we encounter a system_event with journey_created, map that id → journeyId.
+  const canvasDataByMsgId = new Map<string, ChatMessage['canvasData']>();
+  let lastAssistantMsgId: string | null = null;
+
+  for (const raw of rawMessages) {
+    // Only track assistant messages that actually appear in the chat transcript.
+    // journey_json, system_generated, visualization are all filtered out of chatMessages.
+    const normalizedType = (raw.type ?? '').toLowerCase().replace(/_/g, '-');
+    const isVisibleAssistant =
+      raw.role === 'assistant' &&
+      normalizedType !== 'journey-json' &&
+      normalizedType !== 'journey-run-content' &&
+      normalizedType !== 'system-generated' &&
+      normalizedType !== 'visualization' &&
+      normalizedType !== 'conversation-title';
+    if (isVisibleAssistant) {
+      lastAssistantMsgId = raw.message_id;
+    }
+
+    // Check system_event on ANY message (system_generated rows carry journey_created)
+    const sysEv = raw.system_event;
+    if (sysEv && typeof sysEv === 'object' && lastAssistantMsgId) {
+      for (const payload of Object.values(sysEv)) {
+        if (
+          payload != null &&
+          typeof payload === 'object' &&
+          (payload as Record<string, unknown>)['event'] === 'journey_created'
+        ) {
+          const journeyId = (payload as Record<string, unknown>)['journey_id'] as string | undefined;
+          if (journeyId) {
+            canvasDataByMsgId.set(lastAssistantMsgId, {
+              kind: 'journey',
+              title: 'Journey',
+              journeyId,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (canvasDataByMsgId.size === 0) return chatMessages;
+
+  const sourceEntry = { subject: 'Source', content: 'LLM', kind: 'journey_source' as const };
+
+  return chatMessages.map((msg) => {
+    const cd = canvasDataByMsgId.get(msg.id);
+    if (!cd || msg.canvasData) return msg; // Don't overwrite existing canvasData
+    return {
+      ...msg,
+      canvasData: cd,
+      reasoningThread: [...(msg.reasoningThread ?? []), sourceEntry],
+    };
   });
 }

@@ -112,6 +112,23 @@ async def upload_document(
             document_path=document_path,
         )
 
+        # Persist the optional prompt as an explicit user chat message row.
+        prompt_text = (message or "").strip()
+        if prompt_text:
+            log_conversation_message(
+                chat_id=chat_id,
+                project_id=project_id if project_id else None,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                message=prompt_text,
+                raw_message=prompt_text,
+                role="User",
+                message_type="chat_message",
+                source="canvas",
+                minio_bucket_name=settings.minio_bucket_name,
+                document_path=document_path,
+            )
+
         return StreamingResponse(
                 artifact_service.upload_document(
                     access_token=credentials.credentials,

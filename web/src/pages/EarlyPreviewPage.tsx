@@ -113,15 +113,20 @@ const EarlyPreviewPage: React.FC = () => {
 
       <main className="early-preview-page__main">
         <section className="early-preview-page__intro" aria-label="Early preview overview">
-          <h1 className="early-preview-page__title" aria-label="Reinvention.AI">
-            <span className="early-preview-page__title-mark">Reinvention</span>
-            <span className="early-preview-page__title-accent">.AI</span>
+          <h1
+            aria-label="Reinvention.AI"
+            className="early-preview-page__hero-title justify-start bg-clip-text text-transparent bg-gradient-to-r from-[#46AFB8] to-[#D9A439] font-['Inter'] tracking-[-0.04em]"
+          >
+            Reinvention.AI
           </h1>
           <p className="early-preview-page__tagline">Make AI Reinvent for you</p>
           <p className="early-preview-page__description">{description}</p>
         </section>
 
-        <section className="early-preview-page__card" aria-label="Early preview access form">
+        <section
+          className={`early-preview-page__card ${hasSubmitted ? 'early-preview-page__card--submitted' : ''}`}
+          aria-label="Early preview access form"
+        >
           <div className="early-preview-page__card-border">
             <div className="early-preview-page__card-inner">
               <header className="early-preview-page__card-header">

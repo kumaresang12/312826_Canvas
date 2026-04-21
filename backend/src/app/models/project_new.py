@@ -58,8 +58,8 @@ class UpdateProjectRequest(BaseModel):
     """Request body for PUT /v1/projects/edit/{project_id}."""
     model_config = ConfigDict(populate_by_name=True)
 
-    project_name: str = Field(alias="projectName")
-    project_type: str = Field(alias="projectType")
+    project_name: Optional[str] = Field(alias="projectName")
+    project_type: Optional[str] = Field(alias="projectType")
     project_description: Optional[str] = Field(default=None, alias="projectDescription")
     client: Optional[str] = None
     industry: Optional[list[str]] = None

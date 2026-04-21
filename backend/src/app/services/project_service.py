@@ -5,7 +5,7 @@ import logging
 from uuid import UUID, uuid4
 
 from psycopg.rows import dict_row
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -15,6 +15,10 @@ from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
 from app.models.project_context import ProjectContextResponse
+from app.services.worklist_service import (
+    soft_delete_worklist_tasks_by_project_id,
+    soft_delete_worklist_tasks_for_removed_users,
+)
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -64,6 +68,7 @@ LEFT JOIN LATERAL (
                 FROM chat_session cs
                 WHERE cs.project_id = p.project_id
                   AND cs.tenant_id = %s
+                  AND cs.is_deleted = FALSE
             ) x
         ),
         '[]'::jsonb
@@ -91,6 +96,7 @@ LEFT JOIN LATERAL (
                 WHERE cs.project_id = p.project_id
                   AND cs.tenant_id = %s
                   AND cs.user_id = %s
+                  AND cs.is_deleted = FALSE
             ) x
         ),
         '[]'::jsonb
@@ -260,12 +266,14 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
                     str(member.get("display_name") or member.get("displayName") or "")
                 )            
             role = str(member.get("role") or "")
+            email = str(member.get("email") or "").strip()
             normalized.append(
                 ProjectTeamMember(
                     id=member_id,
                     first_name=first_name,
                     last_name=last_name,
                     role=role,
+                    email=email,
                 )
             )
             continue
@@ -280,6 +288,7 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
                     first_name=first_name,
                     last_name=last_name,
                     role="",
+                    email="",
                 )
             )
 
@@ -327,6 +336,7 @@ def _persist_project_team_members(
         role = str(member.get("role") or "").strip()
         first_name = str(member.get("first_name") or member.get("firstName") or "").strip() or None
         last_name = str(member.get("last_name") or member.get("lastName") or "").strip() or None
+        email = str(member.get("email") or "").strip() or None
 
         _ensure_user_exists(
             session,
@@ -384,7 +394,7 @@ def get_chat_sessions_for_project(
                     SELECT
                         chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                     FROM chat_session
-                    WHERE project_id = %s AND user_id = %s
+                    WHERE project_id = %s AND user_id = %s AND is_deleted = FALSE
                     ORDER BY created_at DESC
                     """,
                     (str(project_id), user_id),
@@ -395,7 +405,7 @@ def get_chat_sessions_for_project(
                     SELECT
                         chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                     FROM chat_session
-                    WHERE project_id = %s
+                    WHERE project_id = %s AND is_deleted = FALSE
                     ORDER BY created_at DESC
                     """,
                     (str(project_id),),
@@ -437,7 +447,7 @@ def get_chat_sessions_detail_for_project(
                         cs.title,
                         (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
                     FROM chat_session cs
-                    WHERE cs.project_id = %s AND cs.user_id = %s
+                    WHERE cs.project_id = %s AND cs.user_id = %s AND cs.is_deleted = FALSE
                     ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
                     """,
                     (str(project_id), user_id),
@@ -450,7 +460,7 @@ def get_chat_sessions_detail_for_project(
                         cs.title,
                         (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
                     FROM chat_session cs
-                    WHERE cs.project_id = %s
+                    WHERE cs.project_id = %s AND cs.is_deleted = FALSE
                     ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
                     """,
                     (str(project_id),),
@@ -622,6 +632,110 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
             "Error listing projects for tenant %s: %s", tenant_id, e, exc_info=True
         )
         raise DatabaseError(message="Failed to list projects", details=str(e)) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def list_archived_projects_for_tenant(
+    tenant_id: str,
+    project_id: UUID | None = None,
+) -> list[ProjectResponse]:
+    """Return archived (soft-deleted) projects for a tenant with related chat sessions."""
+    results: list[ProjectResponse] = []
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            query = f"""
+                SELECT
+                    p.project_id::text AS project_id,
+                    p.tenant_id,
+                    chat_sessions_lateral.chat_sessions AS chat_sessions,
+                    ljcs.journey_id::text AS journey_id,
+                    p.title AS project_name,
+                    p.client,
+                    p.industry,
+                    p.context,
+                    {TEAM_MEMBERS_JSON_SQL} AS team_members,
+                    p.models,
+                    p.agent_selection_policy AS agent_selection_policy,
+                    p.description,
+                    p.attachments,
+                    p.project_start_date,
+                    p.project_end_date,
+                    p.status,
+                    p.project_type,
+                    p.current_version,
+                    p.created_at,
+                    p.updated_at,
+                    p.deleted_at
+                FROM project p
+                {CHAT_SESSIONS_LATERAL_SQL}
+                LEFT JOIN LATERAL (
+                    SELECT jcs.journey_id
+                    FROM journey_chat_session jcs
+                    WHERE jcs.chat_id = (chat_sessions_lateral.chat_sessions->0->>'chat_id')::uuid
+                    ORDER BY jcs.created_at DESC
+                    LIMIT 1
+                ) ljcs ON TRUE
+                                WHERE p.tenant_id = %s
+                                    AND (p.deleted_at IS NOT NULL OR COALESCE(p.is_deleted, FALSE) = TRUE)
+            """
+
+            params: list[object] = [tenant_id, tenant_id]
+            if project_id is not None:
+                                query += " AND p.project_id::text = %s"
+                                params.append(str(project_id))
+
+            query += " ORDER BY p.deleted_at DESC, p.created_at DESC"
+
+            cur.execute(
+                query,
+                tuple(params),
+            )
+            rows = cur.fetchall()
+
+        contexts_by_project = _fetch_all_project_contexts(conn, rows)
+
+        for row in rows:
+            project = ProjectResponse(
+                project_id=row["project_id"],
+                tenant_id=row["tenant_id"],
+                chat_sessions=_parse_chat_sessions(row.get("chat_sessions")),
+                journey_id=row["journey_id"],
+                project_name=row["project_name"],
+                client=row["client"],
+                industry=row["industry"],
+                team_members=_normalize_team_members_for_response(row["team_members"]),
+                models=row["models"],
+                agent_selection_policy=row["agent_selection_policy"],
+                description=row["description"],
+                attachments=row["attachments"] or [],
+                context=contexts_by_project.get(row["project_id"], []),
+                project_start_date=row["project_start_date"],
+                project_end_date=row["project_end_date"],
+                status=row["status"],
+                project_type=row["project_type"],
+                current_version=row["current_version"],
+                created_at=row["created_at"],
+                updated_at=row["updated_at"],
+                deleted_at=row["deleted_at"],
+            )
+            results.append(project)
+
+        return results
+
+    except Exception as e:
+        logger.error(
+            "Error listing archived projects for tenant %s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(message="Failed to list archived projects", details=str(e)) from e
 
     finally:
         if conn is not None:
@@ -1225,6 +1339,7 @@ def update_project(
     status: Optional[str] = None,
 ) -> UUID:
     try:
+        removed_team_member_ids: list[str] = []
         with Session(engine) as session:
             statement = select(Project).where(
                 Project.project_id == project_id,
@@ -1294,6 +1409,25 @@ def update_project(
             if status is not None:
                 project.status = status
             if team_members is not None:
+                existing_team_members = session.exec(
+                    select(ProjectTeamMemberRecord.user_id).where(
+                        ProjectTeamMemberRecord.project_id == project.project_id
+                    )
+                ).all()
+                existing_team_member_ids = {
+                    str(member_id).strip()
+                    for member_id in existing_team_members
+                    if str(member_id).strip()
+                }
+                incoming_team_member_ids = {
+                    str(member.get("id") or member.get("user_id") or "").strip()
+                    for member in team_members
+                    if str(member.get("id") or member.get("user_id") or "").strip()
+                }
+                removed_team_member_ids = sorted(
+                    existing_team_member_ids - incoming_team_member_ids
+                )
+
                 _replace_project_team_members(
                     session,
                     project_id=project.project_id,
@@ -1305,6 +1439,13 @@ def update_project(
             session.add(project)
             session.commit()
             session.refresh(project)
+
+            if removed_team_member_ids:
+                soft_delete_worklist_tasks_for_removed_users(
+                    tenant_id=tenant_id,
+                    project_id=str(project.project_id),
+                    removed_user_ids=removed_team_member_ids,
+                )
 
             return project.project_id
 
@@ -1355,36 +1496,32 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                 )
             )
 
-            # Remove chat-session favourites for sessions that belong to this project.
-            chat_session_ids_subquery = select(ChatSession.chat_id).where(
-                ChatSession.tenant_id == tenant_id,
-                ChatSession.project_id == project_id,
-            )
-            session.exec(
-                delete(Favorite).where(
-                    Favorite.tenant_id == tenant_id,
-                    Favorite.entity_type == "chat_session",
-                    Favorite.chat_session_id.in_(chat_session_ids_subquery),
-                )
-            )
-
-            # Backward compatibility cleanup: legacy chat-session favourites
-            # that persisted session linkage in project_id.
-            session.exec(
-                delete(Favorite).where(
-                    Favorite.tenant_id == tenant_id,
-                    Favorite.entity_type == "chat_session",
-                    Favorite.project_id == project_id,
-                )
-            )
-
             now = datetime.now(timezone.utc)
+
             project.is_deleted = True
             project.deleted_at = now
             project.updated_at = now
 
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.project_id == project_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == False,
+                )
+                .values(
+                    is_deleted=True,
+                    deleted_at=now,
+                )
+            )
+
             session.add(project)
             session.commit()
+
+            soft_delete_worklist_tasks_by_project_id(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+            )
 
     except NotFoundError:
         raise
@@ -1400,3 +1537,128 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
             message="Failed to delete project",
             details=str(e),
         ) from e
+
+
+def restore_project(project_id: UUID, tenant_id: str) -> None:
+    """Restore a soft-deleted project by clearing project tombstone fields."""
+    try:
+        with Session(engine) as session:
+            statement = select(Project).where(
+                Project.project_id == project_id,
+                Project.tenant_id == tenant_id,
+                Project.deleted_at != None,
+            )
+            project = session.exec(statement).first()
+
+            if not project:
+                raise NotFoundError(
+                    message=f"Project with id {project_id} not found or not archived",
+                    resource="project",
+                )
+
+            # Restore the project tombstone
+            project.is_deleted = False
+            project.deleted_at = None
+            project.updated_at = datetime.now(timezone.utc)
+
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.project_id == project_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == True,
+                )
+                .values(
+                    is_deleted=False,
+                    deleted_at=None,
+                )
+            )
+
+            session.add(project)
+            session.commit()
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error restoring project %s for tenant %s: %s",
+            project_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to restore project",
+            details=str(e),
+        ) from e
+
+
+def get_project_creator_id(project_id: UUID, tenant_id: str) -> str | None:
+    """Return the user_id of the project creator, or None if not found."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                "SELECT user_id FROM project WHERE project_id = %s AND tenant_id = %s LIMIT 1",
+                (str(project_id), tenant_id),
+            )
+            row = cur.fetchone()
+        return str(row["user_id"]) if row and row.get("user_id") else None
+    except Exception as e:
+        logger.error("Error fetching creator for project %s: %s", project_id, e)
+        return None
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def get_project_notification_data(
+    project_id: UUID, tenant_id: str
+) -> tuple[str | None, str, list[str]]:
+    """Return ``(creator_user_id, project_name, member_user_ids)`` for notification use.
+
+    Fetches project creator, title, and all ``project_team_member`` user IDs in
+    a single query.  Returns ``(None, "", [])`` when the project is not found.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    p.user_id         AS creator_user_id,
+                    p.title           AS project_name,
+                    COALESCE(
+                        (
+                            SELECT array_agg(ptm.user_id::text)
+                            FROM project_team_member ptm
+                            WHERE ptm.project_id = p.project_id
+                        ),
+                        ARRAY[]::text[]
+                    ) AS member_user_ids
+                FROM project p
+                WHERE p.project_id = %s AND p.tenant_id = %s
+                LIMIT 1
+                """,
+                (str(project_id), tenant_id),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None, "", []
+        creator = str(row["creator_user_id"]) if row.get("creator_user_id") else None
+        name = str(row.get("project_name") or "")
+        members = [str(uid) for uid in (row.get("member_user_ids") or []) if uid]
+        return creator, name, members
+    except Exception as e:
+        logger.error(
+            "Error fetching notification data for project %s: %s", project_id, e
+        )
+        return None, "", []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+

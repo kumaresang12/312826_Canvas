@@ -7,3 +7,10 @@ class GeneratePPTResponse(BaseModel):
     presigned_url: Optional[str] = None
     message: Optional[str] = None
     tools_response: Optional[Any] = None
+
+
+class InvokeToolResponse(BaseModel):
+    """Generalized response model for tool invocations."""
+    presigned_url: Optional[str] = None
+    message: Optional[str] = None
+    tools_response: Optional[Any] = None

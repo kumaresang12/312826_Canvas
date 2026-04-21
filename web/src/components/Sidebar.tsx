@@ -8,12 +8,16 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import { MdKeyboardDoubleArrowLeft, MdKeyboardDoubleArrowRight } from "react-icons/md";
+import { IoAlertCircleOutline } from "react-icons/io5";
 
 import {
   addtoFavoriteChat,
+  type ListProjectItem,
   useCreateChatSession,
   useDeleteChatSession,
   useDeleteProject,
+  useGetArchiveProjects,
   useGetFavorites,
   useListChatSessions,
   useRenameChatSession,
@@ -23,9 +27,11 @@ import {
 import { useAuth } from "../auth/hooks/useAuth";
 import { useProjects } from "../contexts/ProjectsContext";
 import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
+import { useProjectRestore } from "../hooks/useProjectRestore";
 import chatIcon from "../icons/chat.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
 import folderPlusIcon from "../icons/folder-plus.svg";
+import projectsIcon from "../icons/projectsIcon.svg";
 import startNewChatIcon from "../icons/StartNewChat.svg";
 import { ROUTE_PATHS } from "../router/routes";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
@@ -55,7 +61,7 @@ type SidebarToastState = {
   id: string;
   title: string;
   message?: string;
-  variant: "success" | "error";
+  variant: "success" | "error" | "info";
 } | null;
 
 const getCssVarPx = (name: string, fallback: number) => {
@@ -97,6 +103,14 @@ type SidebarContextMenuState =
       left: number;
       top: number;
     };
+
+type ArchivedProjectContextMenuState = {
+  projectId: string;
+  projectName: string;
+  anchor: DOMRect;
+  left: number;
+  top: number;
+};
 
 function MoreHorizontalIcon() {
   return (
@@ -143,11 +157,18 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState("NewChat");
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
+  const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
+  const [isLoadingArchivedProjects, setIsLoadingArchivedProjects] =
+    useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
+  const [archivedProjectsError, setArchivedProjectsError] = useState<string | null>(null);
   const [sidebarContextMenu, setSidebarContextMenu] =
     useState<SidebarContextMenuState | null>(null);
+  const [archivedProjectContextMenu, setArchivedProjectContextMenu] =
+    useState<ArchivedProjectContextMenuState | null>(null);
   const [expandedProjectIds, setExpandedProjectIds] = useState<
     Record<string, boolean>
   >({});
@@ -177,15 +198,17 @@ const Sidebar: React.FC<SidebarProps> = ({
   const chatRenameInputRef = useRef<HTMLInputElement>(null);
   const chatRenameSaveLock = useRef(false);
   const skipChatRenameBlurRef = useRef(false);
+  const archivedProjectMenuRef = useRef<HTMLDivElement>(null);
   projectRenameRef.current = projectRename;
   chatRenameRef.current = chatRename;
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects, removeProject, updateProjectName } =
+  const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
     useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
+  const getArchiveProjects = useGetArchiveProjects();
   const listChatSessions = useListChatSessions();
   const renameChatSession = useRenameChatSession();
   const sessionListRefreshTrigger = useTabContentStore(
@@ -206,8 +229,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     (s) => s.favoritedChatSessionIds,
   );
   const deleteChatSession = useDeleteChatSession();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
+  const {
+    isRestoringProject: isRestoringArchivedProject,
+    restoreProjectById,
+  } = useProjectRestore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -235,10 +262,33 @@ const Sidebar: React.FC<SidebarProps> = ({
     [],
   );
 
-  const performProjectDelete = useCallback(
-    async ({ projectId }: { projectId: string }) => {
+  const refreshArchivedProjects = useCallback(async () => {
+    if (!user) {
+      setArchivedProjects([]);
+      setArchivedProjectsError(null);
+      return;
+    }
+
+    try {
+      setIsLoadingArchivedProjects(true);
+      setArchivedProjectsError(null);
+      const response = await getArchiveProjects();
+      setArchivedProjects(response || []);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to load archived projects";
+      setArchivedProjectsError(message);
+    } finally {
+      setIsLoadingArchivedProjects(false);
+    }
+  }, [getArchiveProjects, user]);
+
+  const performProjectArchive = useCallback(
+    async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
       try {
-        await deleteProject(projectId);
+        await archiveProject(projectId);
         syncDeletionSuccess({
           entityType: "project",
           entityId: projectId,
@@ -248,35 +298,67 @@ const Sidebar: React.FC<SidebarProps> = ({
           prev.filter((chat) => chat.project_id !== projectId),
         );
         refreshProjects();
+        await refreshArchivedProjects();
+        const isOnPlayground =
+          pathname === ROUTE_PATHS.PLAYGROUND ||
+          pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+        const currentState =
+          (location.state as
+            | {
+                projectId?: string;
+                project_id?: string;
+                isReadOnly?: boolean;
+              }
+            | null) ?? null;
+        const currentProjectId = currentState?.projectId ?? currentState?.project_id;
+        if (isOnPlayground && currentProjectId === projectId && !currentState?.isReadOnly) {
+          navigate(pathname, {
+            replace: true,
+            state: {
+              ...(currentState ?? {}),
+              isReadOnly: true,
+            },
+          });
+        }
+        const displayProjectName = projectName?.trim() || "Untitled";
         showToast({
-          title: "Project deleted successfully",
-          variant: "success",
+          title: `${displayProjectName} project moved to archive.`,
+          variant: "info",
         });
       } catch (err) {
-        console.error("Failed to delete project", err);
+        console.error("Failed to archive project", err);
         const detail =
           err instanceof Error && err.message.trim() !== ""
             ? err.message
             : "Something went wrong. Please try again.";
         showToast({
-          title: "Couldn’t delete project",
+          title: "Couldn’t archive project",
           message: detail,
           variant: "error",
         });
         throw err;
       }
     },
-    [deleteProject, refreshProjects, removeProject, showToast],
+    [
+      archiveProject,
+      location.state,
+      navigate,
+      pathname,
+      refreshArchivedProjects,
+      refreshProjects,
+      removeProject,
+      showToast,
+    ],
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   const requestChatDeleteConfirmation = useCallback(
     (target: { chatId: string; chatTitle?: string | null }) => {
@@ -508,7 +590,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
-    { id: "Projects", label: "Projects", iconSrc: folderCheckIcon },
+    { id: "Projects", label: "Projects", iconSrc: projectsIcon },
     { id: "Favorites", label: "Favorites", iconSrc: img("bookmark.svg") },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
@@ -527,9 +609,106 @@ const Sidebar: React.FC<SidebarProps> = ({
     navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`);
   };
 
+  const handleOpenArchivedProject = (projectId: string) => {
+    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.ARCHIVE}/${projectId}`, {
+      state: {
+        ...(location.state as Record<string, unknown> | null),
+        isReadOnly: true,
+        projectId,
+        project_id: projectId,
+      },
+    });
+  };
+
   const handleRecentChatsToggle = () => {
     setIsRecentChatsOpen((prev) => !prev);
   };
+
+  const handleArchiveToggle = () => {
+    setIsArchiveOpen((prev) => !prev);
+  };
+
+  const openArchivedProjectContextMenuFromButton = (
+    event: React.MouseEvent<HTMLButtonElement>,
+    project: { project_id: string; project_name: string },
+  ) => {
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    setArchivedProjectContextMenu((prev) => {
+      if (prev?.projectId === project.project_id) {
+        return null;
+      }
+      return {
+        projectId: project.project_id,
+        projectName: project.project_name,
+        anchor: rect,
+        left: rect.left,
+        top: rect.bottom + CHAT_MENU_GAP,
+      };
+    });
+  };
+
+  const handleArchivedProjectRestore = useCallback(
+    async (projectId: string, projectName: string) => {
+      if (isRestoringArchivedProject) return;
+      try {
+        const restored = await restoreProjectById({
+          projectId,
+          projectName,
+        });
+        if (!restored) return;
+        setArchivedProjectContextMenu(null);
+        await refreshArchivedProjects();
+        refreshProjects();
+        const isOnPlayground =
+          pathname === ROUTE_PATHS.PLAYGROUND ||
+          pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+        const currentState =
+          (location.state as
+            | {
+                projectId?: string;
+                project_id?: string;
+                isReadOnly?: boolean;
+              }
+            | null) ?? null;
+        const currentProjectId = currentState?.projectId ?? currentState?.project_id;
+        if (isOnPlayground && currentProjectId === projectId && currentState?.isReadOnly) {
+          navigate(pathname, {
+            replace: true,
+            state: {
+              ...(currentState ?? {}),
+              isReadOnly: false,
+            },
+          });
+        }
+        const displayProjectName = projectName.trim() || "Untitled";
+        showToast({
+          title: `${displayProjectName} project restored successfully.`,
+          variant: "success",
+        });
+      } catch (error) {
+        const detail =
+          error instanceof Error && error.message.trim() !== ""
+            ? error.message
+            : "Something went wrong. Please try again.";
+        showToast({
+          title: "Couldn’t restore project",
+          message: detail,
+          variant: "error",
+        });
+      }
+    },
+    [
+      isRestoringArchivedProject,
+      location.state,
+      restoreProjectById,
+      refreshArchivedProjects,
+      refreshProjects,
+      navigate,
+      pathname,
+      showToast,
+    ],
+  );
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) {
@@ -537,6 +716,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     const projectConfigMode = projectId ? "view" : "save";
+    const shouldOpenProjectConfiguration = !projectId;
 
     setIsCreatingProjectSession(true);
     try {
@@ -554,8 +734,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         state: {
           sessionId: chatId,
           chatInitiator: "journey-page",
-          openProjectConfiguration: true,
-          projectConfigMode,
+          ...(shouldOpenProjectConfiguration
+            ? {
+                openProjectConfiguration: true,
+                projectConfigMode,
+              }
+            : {}),
           // Add this only for create-new (no existing projectId):
           ...(projectId
             ? { projectId, project_id: projectId }
@@ -715,12 +899,13 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
 
     loadRecentChats();
+    void refreshArchivedProjects();
     refreshProjects();
 
     return () => {
       isMounted = false;
     };
-  }, [isCollapsed, listChatSessions, refreshProjects]);
+  }, [isCollapsed, listChatSessions, refreshArchivedProjects, refreshProjects]);
 
   // Refresh recent sessions when execution completes (triggered by TabContentStore)
   useEffect(() => {
@@ -763,14 +948,66 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
   }, [pathname]);
 
-  // Sync external project deletions (e.g. from ProjectDetailPage or ProjectsPage) into the sidebar.
+  // Sync external project archive/delete updates (e.g. from ProjectDetailPage or ProjectsPage) into the sidebar.
   useEffect(() => {
-    if (!lastProjectUpdate || lastProjectUpdate.kind !== "deleted") return;
+    if (!lastProjectUpdate) return;
+    if (
+      lastProjectUpdate.kind !== "archived"
+    )
+      return;
     removeProject(lastProjectUpdate.projectId);
     setRecentChats((prev) =>
       prev.filter((chat) => chat.project_id !== lastProjectUpdate.projectId),
     );
-  }, [lastProjectUpdate, removeProject]);
+    void refreshArchivedProjects();
+  }, [lastProjectUpdate, refreshArchivedProjects, removeProject]);
+
+  useEffect(() => {
+    if (!lastProjectUpdate) return;
+    if (lastProjectUpdate.kind !== "updated") return;
+    void refreshArchivedProjects();
+    refreshProjects();
+  }, [lastProjectUpdate, refreshArchivedProjects, refreshProjects]);
+
+  useEffect(() => {
+    if (!lastProjectUpdate) return;
+    const isOnPlayground =
+      pathname === ROUTE_PATHS.PLAYGROUND ||
+      pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+    if (!isOnPlayground) return;
+
+    const currentState =
+      (location.state as
+        | {
+            projectId?: string;
+            project_id?: string;
+            isReadOnly?: boolean;
+          }
+        | null) ?? null;
+    const currentProjectId = currentState?.projectId ?? currentState?.project_id;
+    if (!currentProjectId || currentProjectId !== lastProjectUpdate.projectId) return;
+
+    if (lastProjectUpdate.kind === "archived" && !currentState?.isReadOnly) {
+      navigate(pathname, {
+        replace: true,
+        state: {
+          ...(currentState ?? {}),
+          isReadOnly: true,
+        },
+      });
+      return;
+    }
+
+    if (lastProjectUpdate.kind === "updated" && currentState?.isReadOnly) {
+      navigate(pathname, {
+        replace: true,
+        state: {
+          ...(currentState ?? {}),
+          isReadOnly: false,
+        },
+      });
+    }
+  }, [lastProjectUpdate, location.state, navigate, pathname]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -795,6 +1032,11 @@ const Sidebar: React.FC<SidebarProps> = ({
         ? `chat:${sidebarContextMenu.chatId}`
         : `project:${sidebarContextMenu.projectId}`;
 
+  const archivedProjectContextMenuKey =
+    archivedProjectContextMenu == null
+      ? null
+      : `archived-project:${archivedProjectContextMenu.projectId}`;
+
   useLayoutEffect(() => {
     if (!sidebarContextMenu || !contextMenuRef.current) return;
     setSidebarContextMenu((prev) => {
@@ -807,6 +1049,19 @@ const Sidebar: React.FC<SidebarProps> = ({
       return { ...prev, left, top };
     });
   }, [sidebarContextMenuKey]);
+
+  useLayoutEffect(() => {
+    if (!archivedProjectContextMenu || !archivedProjectMenuRef.current) return;
+    setArchivedProjectContextMenu((prev) => {
+      if (!prev || !archivedProjectMenuRef.current) return prev;
+      const { left, top } = clampChatMenuToViewport(
+        archivedProjectMenuRef.current,
+        prev.anchor,
+      );
+      if (prev.left === left && prev.top === top) return prev;
+      return { ...prev, left, top };
+    });
+  }, [archivedProjectContextMenuKey]);
 
   const refreshFavoritedIds = useCallback(async () => {
     try {
@@ -831,6 +1086,24 @@ const Sidebar: React.FC<SidebarProps> = ({
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
 
+  // Archive is owner-only: disable for projects the current user did not create.
+  const isContextMenuProjectOwner =
+    sidebarContextMenu?.kind !== "project" ||
+    createdByMeProjectIds.has(sidebarContextMenu.projectId);
+
+  // Restore is owner-only: check team_members role for archived projects.
+  const isArchivedContextMenuProjectOwner = (() => {
+    if (!archivedProjectContextMenu) return true;
+    const project = archivedProjects.find(
+      (p) => p.project_id === archivedProjectContextMenu.projectId,
+    );
+    return (
+      project?.team_members?.some(
+        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
+      ) ?? false
+    );
+  })();
+
   useEffect(() => {
     if (!sidebarContextMenu) return;
     const handleClickOutside = (e: MouseEvent) => {
@@ -844,6 +1117,22 @@ const Sidebar: React.FC<SidebarProps> = ({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [sidebarContextMenuKey]);
+
+  useEffect(() => {
+    if (!archivedProjectContextMenu) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        archivedProjectMenuRef.current &&
+        !archivedProjectMenuRef.current.contains(event.target as Node)
+      ) {
+        setArchivedProjectContextMenu(null);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [archivedProjectContextMenuKey]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -1012,8 +1301,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
-            ? "w-[var(--size-sidebar-collapsed)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg"
-            : "w-[var(--size-sidebar-expanded)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg"
+            ? "w-[var(--size-sidebar-collapsed)] border-r border-b border-[var(--color-border-light)] rounded-r-lg"
+            : "w-[var(--size-sidebar-expanded)] border-r border-b border-[var(--color-border-light)] rounded-r-lg"
         }
       `}
     >
@@ -1029,14 +1318,38 @@ const Sidebar: React.FC<SidebarProps> = ({
           ${
             isCollapsed
               ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
-              : "pt-[var(--spacing-sm)] px-[var(--spacing-md)]"
+              : "pt-[calc(var(--size-sidebar-collapse)+var(--spacing-xs))] px-[var(--spacing-md)] pb-0"
           }
         `}
       >
+        <button
+          className={`
+            collapse-toggle absolute w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
+            bg-transparent border-none shadow-none rounded-full
+            flex items-center justify-center cursor-pointer overflow-hidden
+            text-[var(--color-icon-default)] z-20
+            transition-all duration-[var(--transition-base)] ease-in-out
+            hover:bg-transparent hover:shadow-none hover:text-[var(--color-text-primary)]
+            ${
+              isCollapsed
+                ? "left-1/2 bottom-[calc(var(--size-avatar-outer)+var(--spacing-xl))] -translate-x-1/2"
+                : "right-[var(--spacing-md)] top-[var(--spacing-xs)]"
+            }
+          `}
+          onClick={handleToggle}
+          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {isCollapsed ? (
+            <MdKeyboardDoubleArrowRight aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
+          ) : (
+            <MdKeyboardDoubleArrowLeft aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
+          )}
+        </button>
+
         {/* Fixed menu items - not scrollable */}
         <div
           className={`
-            flex-shrink-0 flex flex-col w-full p-[var(--spacing-sm)]
+            flex-shrink-0 flex flex-col w-full px-[var(--spacing-2xs)] pt-0 pb-0 gap-[var(--spacing-md)]
             ${isCollapsed ? "overflow-visible" : ""}
           `}
         >
@@ -1051,7 +1364,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               className={`
                 sidebar-nav-item flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] cursor-pointer
                 transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                ${isCollapsed ? "justify-center p-0 self-center" : "py-[calc(var(--spacing-sm)+var(--spacing-xs))] px-[var(--spacing-sm)]"}
+                ${isCollapsed ? "justify-center p-0 self-center" : "min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--spacing-sm)]"}
                 ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
               `}
               onClick={() => handleMenuItemClick(item.id)}
@@ -1064,7 +1377,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             >
               <div
                 className={`
-                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--size-xxs)]
+                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--spacing-2xs)]
                   transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
                   ${
                     activeItem === item.id
@@ -1076,9 +1389,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 <img
                   src={item.iconSrc}
                   alt=""
-                  className="svg-icon"
-                  width={28}
-                  height={28}
+                  className="svg-icon w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
                   style={
                     activeItem === item.id
                       ? { filter: "brightness(0) invert(1)" }
@@ -1114,7 +1425,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[length:length:var(--font-size-sidebar-section)] text-[color:color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                   onClick={handleRecentProjectsToggle}
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
@@ -1155,9 +1466,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       <img
                         src={folderPlusIcon}
                         alt=""
-                        className="flex-shrink-0"
-                        width={14}
-                        height={14}
+                        className="flex-shrink-0 w-[14px] h-[14px]"
                       />
                       <span className="font-normal text-[14px] text-text-secondary pl-[8px]">
                         {isCreatingProjectSession
@@ -1166,7 +1475,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       </span>
                     </button>
                     {/* Project list (expandable when chats exist for that project) */}
-                    <div className="flex flex-col gap-[var(--spacing-10)]">
+                    <div className="flex flex-col gap-[var(--spacing-10)]">                      
                       {projects.map((project) => {
                         const projectChats = recentChats.filter(
                           (c): c is ChatSessionData & { chat_id: string } =>
@@ -1189,9 +1498,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 <img
                                   src={folderCheckIcon}
                                   alt=""
-                                  className="flex-shrink-0"
-                                  width={14}
-                                  height={14}
+                                  className="flex-shrink-0 w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
                                 />
                                 {projectRename?.projectId ===
                                 project.project_id ? (
@@ -1492,13 +1799,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
                       recentChats.length === 0 && (
-                        <Typography
-                          variant="caption"
-                          className="text-[var(--color-text-tertiary)]"
-                          as="div"
-                        >
-                          No recent chats
-                        </Typography>
+                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
+                          <IoAlertCircleOutline
+                            className="w-[var(--size-16)] h-[var(--size-16)] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[var(--font-size-tag-label)] font-normal leading-[1.4]">
+                            No recent chats
+                          </span>
+                        </div>
                       )}
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
@@ -1615,21 +1924,121 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Archive Accordion */}
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+                <button
+                  type="button"
+                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  onClick={handleArchiveToggle}
+                  aria-label="Toggle archive"
+                  aria-expanded={isArchiveOpen}
+                >
+                  <span className="font-normal text-[12px] text-[var(--color-text-primary)] leading-[1rem] pr-[6px]">
+                    Archive
+                  </span>
+                  <svg
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                      isArchiveOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 20 20"
+                    width={18}
+                    height={18}
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isArchiveOpen && (
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-2xs)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)]">
+                    {isLoadingArchivedProjects ? (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        Loading archived items...
+                      </Typography>
+                    ) : archivedProjectsError ? (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        {archivedProjectsError}
+                      </Typography>
+                    ) : archivedProjects.length === 0 ? (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        No archived items
+                      </Typography>
+                    ) : (
+                      archivedProjects.map((project) => (
+                        <div
+                          key={project.project_id}
+                          className="group/archived-project relative"
+                        >
+                          <button
+                            type="button"
+                            className="flex w-full items-center gap-[var(--spacing-xs)] rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] pr-8 text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                            onClick={() => handleOpenArchivedProject(project.project_id)}
+                          >
+                            <img
+                              src={folderCheckIcon}
+                              alt=""
+                              className="flex-shrink-0"
+                              width={14}
+                              height={14}
+                            />
+                            <span className="block min-w-0 truncate text-[14px] text-[var(--color-text-secondary)]">
+                              {project.project_name}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`absolute right-[var(--spacing-sm)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] p-[var(--spacing-6)] text-[var(--color-icon-default)] transition-opacity duration-[var(--transition-base)] hover:bg-[var(--color-bg-hover-light)] hover:text-[var(--color-text-primary)] ${
+                              archivedProjectContextMenu?.projectId === project.project_id
+                                ? "opacity-100"
+                                : "opacity-0 group-hover/archived-project:opacity-100"
+                            }`}
+                            onClick={(event) =>
+                              openArchivedProjectContextMenuFromButton(event, project)
+                            }
+                            aria-label="Archived project options"
+                          >
+                            <MoreHorizontalIcon />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
 
         <div
-          className={`relative mt-auto pb-[var(--spacing-md)] ${
+          className={`relative mt-auto pb-[var(--spacing-xs)] ${
             isCollapsed
-              ? "translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]"
+              ? "translate-y-[calc(var(--size-sidebar-avatar-collapsed-offset-y)+var(--spacing-2xs))]"
               : ""
           }`}
         >
           <button
             type="button"
             className={`
-              pt-[var(--spacing-sm)] w-full flex bg-transparent border-none text-left cursor-pointer
+              pt-[var(--spacing-xs)] w-full flex bg-transparent border-none text-left cursor-pointer
               ${isCollapsed ? "justify-center" : "justify-start"}
             `}
             onClick={handleUserProfileClick}
@@ -1670,7 +2079,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                   <img
                     src={ELLIPSE_BORDER_IMAGE}
-                    alt=""
                     aria-hidden
                     className="absolute w-full h-full object-contain rounded-full pointer-events-none"
                   />
@@ -1688,14 +2096,14 @@ const Sidebar: React.FC<SidebarProps> = ({
               >
                 <Typography
                   variant="body-sm"
-                  className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
+                  className="!text-[var(--font-size-body-sm)] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
                   {user?.name || "Matthew Hogger"}
                 </Typography>
                 <ClampedText
                   text={getRoleByEmail(user?.email)}
-                  className="text-[color:var(--color-text-tertiary)] !text-[12px] leading-[1.3]"
+                  className="!text-[var(--font-notification-caption)] !font-normal text-[color:var(--color-text-tertiary)] leading-[1.3]"
                   lines={2}
                 />
               </div>
@@ -1736,7 +2144,11 @@ const Sidebar: React.FC<SidebarProps> = ({
               [
                 { label: "Rename" },
                 { label: "Share", muted: true, disabled: true },
-                { label: "Delete" },
+                {
+                  label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
+                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                },
               ] as {
                 label: string;
                 muted?: boolean;
@@ -1781,12 +2193,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                     return;
                   }
                   if (
-                    label === "Delete" &&
+                    label === "Archive" &&
                     sidebarContextMenu.kind === "project"
                   ) {
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
-                    requestProjectDeleteConfirmation({
+                    requestProjectArchiveConfirmation({
                       projectId,
                       projectName,
                     });
@@ -1811,27 +2223,32 @@ const Sidebar: React.FC<SidebarProps> = ({
           document.body,
         )}
 
-      <button
-        className={`
-          collapse-toggle
-          absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 w-[var(--size-control-sm)] h-[var(--size-control-sm)] 
-          bg-[var(--color-sidebar-toggle-bg)] border border-[var(--color-sidebar-toggle-border)]
-          rounded-full flex items-center justify-center cursor-pointer overflow-hidden
-          text-[var(--color-sidebar-toggle-icon)] shadow-md z-10
-          transition-all duration-[var(--transition-base)] ease-in-out 
-          hover:bg-[var(--color-sidebar-toggle-bg)] hover:text-[var(--color-sidebar-toggle-icon)] hover:shadow-md
-          opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
-        `}
-        onClick={handleToggle}
-        aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-      >
-        <img
-          src={img("side-navbar-arrow.svg")}
-          alt=""
-          aria-hidden
-          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? "" : "scale-x-[-1]"}`}
-        />
-      </button>
+      {archivedProjectContextMenu &&
+        createPortal(
+          <div
+            ref={archivedProjectMenuRef}
+            className="sidebar-context-menu fixed z-popover"
+            style={{
+              left: archivedProjectContextMenu.left,
+              top: archivedProjectContextMenu.top,
+            }}
+          >
+            <button
+              type="button"
+              className="sidebar-context-menu__item"
+              onClick={() =>
+                void handleArchivedProjectRestore(
+                  archivedProjectContextMenu.projectId,
+                  archivedProjectContextMenu.projectName,
+                )
+              }
+              disabled={isRestoringArchivedProject || !isArchivedContextMenuProjectOwner}
+            >
+              {isRestoringArchivedProject ? "Restoring..." : "Restore"}
+            </button>
+          </div>,
+          document.body,
+        )}
 
       {sidebarToast && (
         <Toast
@@ -1848,6 +2265,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}

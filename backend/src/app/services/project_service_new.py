@@ -128,6 +128,7 @@ def list_project_chat_sessions_for_project(
     stmt_cs = select(ChatSession).where(
         ChatSession.project_id == project_id,
         ChatSession.tenant_id == tenant_id,
+        ChatSession.is_deleted == False,  # noqa: E712
     )
     sessions = list(session.exec(stmt_cs).all())
     items: list[ProjectChatSessionInfo] = []
@@ -236,13 +237,10 @@ def _initialize_em_project(
     except HTTPException as e:
         logger.error("Failed to exchange token for EM audience: %s", e.detail)
         detail = e.detail if isinstance(e.detail, (dict, list, str)) else str(e.detail)
-        raise ValidationError(
-            str(detail),
-            details=detail if isinstance(detail, (dict, list)) else None,
-        ) from e
+        raise ValidationError("Failed to create project")
     except Exception as e:
-        logger.error(f"Failed to exchange token for EM audience: {e}")
-        raise ValidationError(f"Failed to obtain EM authorization: {str(e)}")
+        logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
+        raise ValidationError("Failed to create project")
     
     # Get EM configuration from environment
     em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
@@ -343,10 +341,16 @@ def create_project(
         ValidationError: For invalid data or EM API failures
     """
     try:
+        normalized_project_name = (request.project_name or "").strip()
+        if not normalized_project_name:
+            raise ValidationError("project_name is required")
+        if is_duplicate_project_name(tenant_id, normalized_project_name):
+            raise ValidationError("A project with the same name already exists.")
+
         # Initialize the project in EM before persisting local project data.
         em_response = _initialize_em_project(
             access_token=access_token,
-            project_name=request.project_name,
+            project_name=normalized_project_name,
             project_description=request.project_description,
             x_api_key=x_api_key,
         )
@@ -380,7 +384,7 @@ def create_project(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 created_by=created_by_user_id,
-                project_name=request.project_name,
+                project_name=normalized_project_name,
                 project_type=request.project_type,
                 description=request.project_description,
                 client=request.client,
@@ -448,7 +452,7 @@ def create_project(
         raise
     except Exception as e:
         logger.error("Error creating project: %s", e, exc_info=True)
-        raise ValidationError(f"Failed to create project: {str(e)}")
+        raise ValidationError("Unable to create project due to an internal error")
 
 
 def update_project(
@@ -456,6 +460,7 @@ def update_project(
     tenant_id: str,
     user_id: str,
     request: UpdateProjectRequest,
+    provided_fields: set[str] | None = None,
 ) -> UUID:
     """Update project metadata for PUT /v1/projects/edit/{project_id}."""
     try:
@@ -472,38 +477,49 @@ def update_project(
             if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
+            provided = provided_fields or set()
+
             resolved_start_date = (
                 request.project_start_date
-                if request.project_start_date is not None
+                if "project_start_date" in provided
                 else project.project_start_date
             )
             resolved_end_date = (
                 request.project_end_date
-                if request.project_end_date is not None
+                if "project_end_date" in provided
                 else project.project_end_date
             )
             _validate_project_dates(resolved_start_date, resolved_end_date)
 
-            if request.project_name is not None:
-                project.project_name = request.project_name
-            if request.project_type is not None:
+            if "project_name" in provided:
+                normalized_project_name = (request.project_name or "").strip()
+                if not normalized_project_name:
+                    raise ValidationError("project_name cannot be empty")
+                if is_duplicate_project_name(
+                    tenant_id,
+                    normalized_project_name,
+                    exclude_project_id=project_id,
+                ):
+                    raise ValidationError("A project with the same name already exists.")
+                project.project_name = normalized_project_name
+            if "project_type" in provided:
                 project.project_type = request.project_type
-            if request.project_description is not None:
+            if "project_description" in provided:
                 project.description = request.project_description
-            if request.client is not None:
+            if "client" in provided:
                 project.client = request.client
-            if request.industry is not None:
+            if "industry" in provided:
                 project.industry = request.industry
-            if request.project_start_date is not None:
+            if "project_start_date" in provided:
                 project.project_start_date = request.project_start_date
-            if request.project_end_date is not None:
+            if "project_end_date" in provided:
                 project.project_end_date = request.project_end_date
-            if request.models is not None:
+            if "models" in provided:
                 project.models = request.models
-            if request.agent_selection_policy is not None:
+            if "agent_selection_policy" in provided:
                 project.agent_selection_policy = request.agent_selection_policy
 
-            if request.team_members is not None:
+            if "team_members" in provided:
                 project.team_members = _build_team_members_jsonb(
                     [member.model_dump() for member in request.team_members]
                 )
@@ -537,7 +553,7 @@ def update_project(
         raise
     except Exception as e:
         logger.error("Error updating project: %s", e, exc_info=True)
-        raise ValidationError(f"Failed to update project: {str(e)}")
+        raise ValidationError("Unable to update project due to an internal error")
 
 
 def get_project_entity(
@@ -561,6 +577,10 @@ def get_project_entity(
                 raise ForbiddenError("Access to project denied")
 
             payload = project.model_dump()
+            if project.chat_session_id is not None:
+                linked_chat = session.get(ChatSession, project.chat_session_id)
+                if linked_chat is None or linked_chat.is_deleted:
+                    payload["chat_session_id"] = None
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
             payload["context"] = _build_project_context_entities(session, project)
@@ -573,7 +593,26 @@ def get_project_entity(
         raise
     except Exception as e:
         logger.error("Error fetching project entity %s: %s", project_id, e, exc_info=True)
-        raise ValidationError(f"Failed to fetch project entity: {str(e)}")
+        raise ValidationError("Unable to fetch project details due to an internal error")
+
+def is_duplicate_project_name(
+    tenant_id: str,
+    project_name: str,
+    exclude_project_id: UUID | None = None,
+) -> bool:
+    """Check if another project with the same name exists for the tenant."""
+    with Session(engine) as session:
+        stmt = select(Project).where(
+            Project.tenant_id == tenant_id,
+            func.lower(Project.project_name) == project_name.lower(),
+            Project.deleted_at == None,
+        )
+
+        if exclude_project_id is not None:
+            stmt = stmt.where(Project.project_id != exclude_project_id)
+
+        existing = session.exec(stmt).first()
+        return existing is not None
 
 
 def get_project_context_for_ih(
@@ -609,8 +648,9 @@ def get_project_context_for_ih(
 
             # Build response with project context
             return {
+                "project_id": project.em_project_id or "",
                 "project_name": project.project_name or "",
-                "description": project.description or "",
+                "project_description": project.description or "",
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,

@@ -6,6 +6,7 @@ import {
   type FC,
   type KeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { BsArrowsAngleExpand } from "react-icons/bs";
 import { HiOutlineChartBar } from "react-icons/hi";
 import {
@@ -150,9 +151,7 @@ const toMarketplaceDetails = (
     (typeof agent.shortDescription === "string" && agent.shortDescription) ||
     (agent.catalogPolicies?.metaData?.summary as string) ||
     "No details available.",
-  capabilities: toStringArray(
-    agent.capabilities ?? [],
-  ),
+  capabilities: toStringArray(agent.capabilities ?? []),
   useCases: Array.isArray(agent.usecases)
     ? (agent.usecases as unknown[])
         .map((u) => {
@@ -169,15 +168,11 @@ const toMarketplaceDetails = (
           return "";
         })
         .filter(Boolean)
-    : toStringArray(
-        agent.useCases ?? [],
-      ),
+    : toStringArray(agent.useCases ?? []),
   performanceStats: toPerformanceStats(
     agent.performanceStats ?? agent.performance_stats,
   ),
-  integrations: toStringArray(
-    agent.integration ?? agent.integrations ?? [],
-  ),
+  integrations: toStringArray(agent.integration ?? agent.integrations ?? []),
   configureInputs: toConfigureItems(
     (agent.Inputs ??
       agent.input_output?.input?.input_parameters?.required) as unknown,
@@ -295,10 +290,7 @@ const toMarketplaceAgents = (
             "General",
         ),
         // Prefer usage.rating if present; accept string formats
-        rating: normalizeRating(
-          agent.rating ?? agent.usage?.rating,
-          4.8,
-        ), // default 4.8
+        rating: normalizeRating(agent.rating ?? agent.usage?.rating, 4.8), // default 4.8
         status: agent.status || "available",
         // Prefer pricing info in roiAndValue.pricing, then price/cost fields
         price: (() => {
@@ -953,8 +945,12 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
   };
 
   if (isExpanded) {
-    return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-bg-default font-sans">
+    if (typeof document === "undefined") {
+      return null;
+    }
+
+    return createPortal(
+      <div className="fixed inset-0 z-[2147483647] flex flex-col bg-bg-default">
         {/* Header */}
         <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg py-spacing-md">
           <div className="flex items-center justify-between">
@@ -1075,7 +1071,8 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
             </div>
           </div>
         )}
-      </div>
+      </div>,
+      document.body,
     );
   }
 

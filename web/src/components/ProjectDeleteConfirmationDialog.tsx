@@ -7,6 +7,8 @@ interface ProjectDeleteConfirmationDialogProps {
   isDeleting?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  promptTitle?: string;
+  promptDescription?: string;
 }
 
 export default function ProjectDeleteConfirmationDialog({
@@ -14,6 +16,8 @@ export default function ProjectDeleteConfirmationDialog({
   isDeleting = false,
   onCancel,
   onConfirm,
+  promptTitle,
+  promptDescription,
 }: ProjectDeleteConfirmationDialogProps) {
   useEffect(() => {
     if (!isOpen || isDeleting) return;
@@ -40,7 +44,7 @@ export default function ProjectDeleteConfirmationDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="project-delete-dialog-title"
-        className="relative z-[1201] w-full max-w-[18.5rem] rounded-[1.125rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:max-w-[19.75rem] sm:px-6 sm:pb-6 sm:pt-5 md:max-w-[20.75rem]"
+        className="relative z-[1201] w-full max-w-[18.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:max-w-[19.75rem] sm:px-6 sm:pb-6 sm:pt-5 md:max-w-[28.75rem]"
       >
         <button
           type="button"
@@ -57,30 +61,18 @@ export default function ProjectDeleteConfirmationDialog({
         <div className="flex flex-col items-center text-center">
           <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
             <svg
-              viewBox="0 0 40 40"
-              width="40"
-              height="40"
+              viewBox="0 0 32 32"
+              width="32"
+              height="32"
               fill="none"
               aria-hidden="true"
-              className="sm:h-[2.5rem] sm:w-[2.5rem]"
             >
               <path
-                d="M16.6583 5.83334H23.3416L28.1666 10.6583V17.3417L23.3416 22.1667H16.6583L11.8333 17.3417V10.6583L16.6583 5.83334Z"
-                stroke="currentColor"
-                strokeWidth="1.66667"
+                d="M16.0002 10.6663L16.0002 15.9997M16.0002 21.333L15.9868 21.333M2.66683 15.9997C2.66683 8.63588 8.63637 2.66634 16.0002 2.66634C23.364 2.66634 29.3335 8.63588 29.3335 15.9997C29.3335 23.3635 23.364 29.333 16.0002 29.333C8.63637 29.333 2.66683 23.3635 2.66683 15.9997Z"
+                stroke="#FF6B6B"
+                strokeWidth="2"
+                strokeLinecap="round"
                 strokeLinejoin="round"
-              />
-              <path
-                d="M20 11.6667V15.8333"
-                stroke="currentColor"
-                strokeWidth="1.66667"
-                strokeLinecap="round"
-              />
-              <path
-                d="M20 19.1667H20.0167"
-                stroke="currentColor"
-                strokeWidth="2.08333"
-                strokeLinecap="round"
               />
             </svg>
           </div>
@@ -89,13 +81,12 @@ export default function ProjectDeleteConfirmationDialog({
             id="project-delete-dialog-title"
             className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]"
           >
-            Are you sure?
+            {promptTitle || "Are you sure?"}
           </h2>
 
-          <p className="mt-2 max-w-[18.5rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[18.5rem] sm:text-[0.8125rem]">
-            Do you really want to delete these records?
-            <br />
-            This action cannot be undone.
+          <p className="mt-2 max-w-[18.5rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[22.5rem] sm:text-[1rem]">
+            {promptDescription ||
+              "This action cannot be undone. This will permanently delete the project and all associated data."}
           </p>
 
           <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
@@ -105,7 +96,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onCancel}
               disabled={isDeleting}
             >
-              Cancel
+              No, Cancel
             </button>
             <button
               type="button"
@@ -113,7 +104,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onConfirm}
               disabled={isDeleting}
             >
-              {isDeleting ? "Deleting..." : "Delete"}
+              {isDeleting ? "Archiving..." : "Yes, Proceed"}
             </button>
           </div>
         </div>

@@ -17,6 +17,8 @@ export interface Project {
 export interface ProjectsContextValue {
   projects: Project[];
   hasCreatedProject: boolean;
+  /** Set of project IDs created by the current user (from created_by_me in API response). */
+  createdByMeProjectIds: Set<string>;
   addProject: (name: string, projectId?: string) => void;
   /** Remove a project locally (e.g. after delete); avoids merge keeping stale server-backed rows. */
   removeProject: (projectId: string) => void;
@@ -36,6 +38,7 @@ function toProject(item: ListProjectItem): Project {
 export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [hasCreatedProject, setHasCreatedProject] = useState(false);
+  const [createdByMeProjectIds, setCreatedByMeProjectIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [hasInitialized, setHasInitialized] = useState(false);
   const listProjects = useListProjects();
@@ -45,6 +48,7 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
     setLoading(true);
     listProjects()
       .then((result) => {
+        setCreatedByMeProjectIds(new Set(result.created_by_me.map((p) => p.project_id)));
         const serviceProjects = result.all.map(toProject);
         setProjects((prev) => {
           const serviceProjectIds = new Set(serviceProjects.map((p) => p.project_id));
@@ -89,6 +93,7 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
     } else if (authStatus === 'unauthenticated' && hasInitialized) {
       setHasInitialized(false);
       setProjects([]);
+      setCreatedByMeProjectIds(new Set());
     }
   }, [authStatus, hasInitialized, fetchProjects]);
 
@@ -97,6 +102,7 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
       value={{
         projects,
         hasCreatedProject,
+        createdByMeProjectIds,
         addProject,
         removeProject,
         updateProjectName,

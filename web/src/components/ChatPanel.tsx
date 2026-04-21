@@ -19,8 +19,10 @@ import {
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { getAccessToken } from "../auth/authUtils";
 import {
   isEventForActiveChat,
@@ -55,6 +57,7 @@ import {
   useTabUiStore,
 } from "../stores";
 import { getAssistantMessageCopyText } from "../utils/assistantMessageCopy";
+import { validateFiles } from "../utils/validation";
 import {
   getInitializingJourneyDocument,
   normalizeStrategyFlowDocument,
@@ -86,7 +89,7 @@ function formatVersionDate(dateStr: string): string {
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Agent", label: "Agent", value: "Agent" },
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
-  { id: "Ask", label: "Ask", value: "Ask", disabled: true },
+  { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
 function getFileTypeLabel(ext: string): string {
@@ -225,7 +228,6 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
-  const hasAutoDownloadedRef = React.useRef(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload = Boolean(
@@ -260,13 +262,6 @@ const FileBubbleWithDownload: React.FC<{
   const handleMinioDownload = useCallback(() => {
     void runMinioDownload();
   }, [runMinioDownload]);
-
-  // When history document tile is displayed, auto force-download once (no manual click)
-  React.useEffect(() => {
-    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
-    hasAutoDownloadedRef.current = true;
-    void runMinioDownload();
-  }, [hasMinioDownload, runMinioDownload]);
 
   return (
     <div className="fileBubble" key={`${f.fileName}`}>
@@ -341,7 +336,11 @@ interface ChatPanelProps {
   isLoading?: boolean;
   isStreaming?: boolean;
   activeStreams?: number;
-  onSendMessage?: (content: string, model?: string) => Promise<void>;
+  onSendMessage?: (
+    content: string,
+    model?: string,
+    options?: { askMode?: boolean | null },
+  ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
@@ -354,6 +353,7 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
+    options?: { askMode?: boolean | null },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
@@ -363,8 +363,12 @@ interface ChatPanelProps {
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
+  /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
+  initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
   initialModel?: string;
+  /** Canvas read-only mode: block all chat interactions. */
+  isReadOnly?: boolean;
 }
 
 /**
@@ -397,7 +401,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
+  initialAgent,
   initialModel,
+  isReadOnly = false,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -410,6 +416,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setConversationTitle = useConversationTitleStore(
     (s) => s.setConversationTitle,
   );
+  const renameChatSession = useRenameChatSession();
+  const markChatUpdated = useEntitySyncStore((s) => s.markChatUpdated);
   const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
@@ -466,7 +474,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Agent");
+  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(
     initialModel || "auto",
   );
@@ -481,6 +489,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+  const setTabSelectedAgent = useTabUiStore((s) => s.setSelectedAgent);
+  const getTabSelectedAgent = useTabUiStore((s) => s.getSelectedAgent);
   const getMetadataFormValues = useTabContentStore(
     (s) => s.getMetadataFormValues,
   );
@@ -496,6 +506,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
   }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+
+  useEffect(() => {
+    const nextAgent = initialAgent?.trim() || "Ask";
+    if (!chatSessionId) {
+      setSelectedAgent(nextAgent);
+      return;
+    }
+    const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
+    setSelectedAgent(persistedAgent || nextAgent);
+  }, [chatSessionId, initialAgent, getTabSelectedAgent]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      return;
+    }
+    setTabSelectedAgent(chatSessionId, selectedAgent);
+  }, [chatSessionId, selectedAgent, setTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -529,6 +556,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // `isStreaming` above also includes stale per-message flags which can lag behind.
   const isActivelyStreaming = activeStreamsProp > 0 || isStreamingProp;
 
+  const blockReadOnlyInteraction = useCallback(
+    (e: React.SyntheticEvent) => {
+      if (!isReadOnly) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    [isReadOnly],
+  );
+
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
   useEffect(() => {
@@ -542,6 +578,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       conversationTitleDetectedRef.current = true;
 
       setConversationTitle(title, chatSessionId);
+
+      // Persist to backend and notify sidebar so "Untitled" becomes the real title
+      if (chatSessionId) {
+        renameChatSession(chatSessionId, { title }).catch(() => {/* best-effort */});
+        markChatUpdated({ chatId: chatSessionId, title, kind: "renamed" });
+      }
       const current = storeDocumentRef.current;
       const hasCanvasData =
         current != null &&
@@ -563,7 +605,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, chatSessionId, setDocument, updateDocument],
+    [setConversationTitle, chatSessionId, setDocument, updateDocument, renameChatSession, markChatUpdated],
   );
 
   useEffect(() => {
@@ -733,11 +775,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const handleFileUploadClick = () => {
+    if (isReadOnly) return;
     fileInputRef.current?.click();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isReadOnly) return;
     const files = Array.from(e.target.files || []);
+    const validation = validateFiles([], files);
+    if (!validation.valid) {
+      console.error("File upload validation failed", validation.errors);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      return;
+    }
     setSelectedFiles((prev) => [...prev, ...files]);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -745,6 +797,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleRemoveFile = (index: number) => {
+    if (isReadOnly) return;
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -797,6 +850,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   );
 
   const startFileUploadFlow = useCallback(async () => {
+    if (isReadOnly) return;
     if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream)
       return;
     const filesToUpload = [...selectedFiles];
@@ -816,6 +870,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       clearUploadStreaming?.();
     }
   }, [
+    isReadOnly,
     projectId,
     chatSessionId,
     selectedFiles,
@@ -881,8 +936,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+  const streamOptions = { askMode: selectedAgent === "Ask" } as const;
 
   const handleSend = async () => {
+    if (isReadOnly) return;
     if (!canSend || isLoading || isActivelyStreaming) return;
 
     // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
@@ -916,7 +973,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           })();
         };
-        startTextStreamOnly(content, runUploadAfterStream);
+        startTextStreamOnly(content, runUploadAfterStream, streamOptions);
       }
       return;
     }
@@ -980,7 +1037,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel);
+      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
       setInputText("");
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
@@ -990,6 +1047,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isReadOnly) {
+      e.preventDefault();
+      return;
+    }
     // Typing lock: block all keyboard input when GeneratePPT tool lock is active
     if (activeToolLock?.toolName === "generate_ppt") {
       e.preventDefault();
@@ -1133,6 +1194,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleThumbVote = useCallback(
     (messageId: string, vote: "up" | "down") => {
+      if (isReadOnly) return;
       setThumbVoteByMessageId((prev) => {
         if (prev[messageId] === vote) {
           const next = { ...prev };
@@ -1142,7 +1204,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return { ...prev, [messageId]: vote };
       });
     },
-    [],
+    [isReadOnly],
   );
 
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
@@ -1270,6 +1332,83 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     [],
   );
 
+  // Render the canvas reference button that appears below a message when it triggered a canvas update
+  const renderCanvasButton = (message: ChatMessage) => {
+    const cd = message.canvasData;
+    if (!cd || message.isStreaming) return null;
+
+    const handleDownload = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const md = cd.markdown ?? "";
+      const blob = new Blob([md], { type: "text/markdown" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${cd.title.replace(/[^a-z0-9_\- ]/gi, "_")}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const handleButtonClick = () => {
+      if (cd.kind === "ask" && cd.markdown) {
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "ask_mode_context",
+              markdown: cd.markdown,
+              title: cd.title,
+              chatSessionId,
+            },
+          }),
+        );
+      } else if (cd.kind === "journey" && cd.journeyId) {
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "journey_created",
+              journey_id: cd.journeyId,
+              chatSessionId,
+            },
+          }),
+        );
+      }
+    };
+
+    const subLabel = cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
+
+    return (
+      <button
+        key={`canvas-btn-${message.id}`}
+        type="button"
+        className="canvasRefBtn"
+        onClick={handleButtonClick}
+        title={cd.title}
+      >
+        <div className="canvasRefBtn__icon">
+          <img src={fileIcon} alt="" width={20} height={20} aria-hidden />
+        </div>
+        <div className="canvasRefBtn__text">
+          <div className="canvasRefBtn__title">{cd.title}</div>
+          <div className="canvasRefBtn__sub">{subLabel}</div>
+        </div>
+        {cd.kind === "ask" && (
+          <span
+            className="canvasRefBtn__action"
+            role="button"
+            tabIndex={0}
+            title="Download as Markdown"
+            onClick={handleDownload}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
+            }}
+          >
+            <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
+          </span>
+        )}
+      </button>
+    );
+  };
+
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
     // MCP UI message (dynamic form from backend)
@@ -1293,9 +1432,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
+              if (isReadOnly) return;
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText, selectedModel);
+                  await onSendMessage(responseText, selectedModel, streamOptions);
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1453,11 +1593,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
+            if (isReadOnly) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
               try {
-                await onSendMessage(responseText, selectedModel);
+                await onSendMessage(responseText, selectedModel, streamOptions);
               } catch (error) {
                 console.error("Failed to send form response:", error);
               }
@@ -1548,9 +1689,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     formId={formId}
                     messageId={message.id}
                     onFormSubmit={async (responseText) => {
+                      if (isReadOnly) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText, selectedModel);
+                          await onSendMessage(responseText, selectedModel, streamOptions);
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1593,9 +1735,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <GlobalMetadataSubmit
                 allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
+                  if (isReadOnly) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText, selectedModel);
+                      await onSendMessage(responseText, selectedModel, streamOptions);
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1620,7 +1763,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         </div>
       );
 
-      return messageContent;
+      return (
+        <React.Fragment key={message.id}>
+          {messageContent}
+          {renderCanvasButton(message)}
+        </React.Fragment>
+      );
     }
 
     // FALLBACK: Old architecture (backward compatibility)
@@ -1667,6 +1815,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // Wrap with form plugin (always enabled for metadata detection)
     // Pass post-metadata text separately so it renders after forms
     return (
+    <React.Fragment key={message.id}>
       <FormMessagePlugin
         key={message.id}
         message={message}
@@ -1678,11 +1827,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
         onConversationTitleDetected={handleConversationTitleDetected}
         onFormResponse={async (responseText) => {
+          if (isReadOnly) return;
           // Send form response directly to API as a user message
           // Don't display in input box, just send it
           if (onSendMessage && responseText.trim()) {
             try {
-              await onSendMessage(responseText, selectedModel);
+              await onSendMessage(responseText, selectedModel, streamOptions);
             } catch (error) {
               console.error("Failed to send form response:", error);
             }
@@ -1708,6 +1858,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       >
         {messageContent}
       </FormMessagePlugin>
+      {renderCanvasButton(message)}
+    </React.Fragment>
     );
   };
 
@@ -1718,9 +1870,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
-    const standardMsgs = messages.map((m) => ({
+    const standardMsgs = messages.map((m, index) => ({
       type: "standard" as const,
       data: m,
+      order: index,
       ts:
         m.timestamp instanceof Date
           ? m.timestamp.getTime()
@@ -1729,9 +1882,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const customMsgs = customEventMessages.map((m) => ({
       type: "custom" as const,
       data: m,
+      order: Number.MAX_SAFE_INTEGER,
       ts: m.timestamp,
     }));
-    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+
+    // Preserve incoming order for normal chat messages (/history order),
+    // while custom event bubbles continue to use timestamp ordering.
+    return [...standardMsgs, ...customMsgs].sort((a, b) => {
+      if (a.type === "standard" && b.type === "standard") {
+        return a.order - b.order;
+      }
+      return a.ts - b.ts;
+    });
   }, [messages, customEventMessages]);
 
   // Fix 4: refresh version list when a new version is saved from the diagram view
@@ -1756,6 +1918,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
+      if (isReadOnly) return;
       if (!journeyId || restoringVersionId) return;
       setRestoringVersionId(v.journey_version_id);
       try {
@@ -1770,7 +1933,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setRestoringVersionId(null);
       }
     },
-    [journeyId, restoringVersionId, getJourneyVersion, setDocument],
+    [isReadOnly, journeyId, restoringVersionId, getJourneyVersion, setDocument],
   );
 
   const handleToggleVersionHistory = useCallback(async () => {
@@ -1796,7 +1959,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const headerTitle = "Chat";
 
   return (
-    <aside className="app-chat">
+    <aside
+      className={`app-chat ${isReadOnly ? "app-chat--readonly" : ""}`}
+      aria-readonly={isReadOnly}
+      onClickCapture={blockReadOnlyInteraction}
+      onDoubleClickCapture={blockReadOnlyInteraction}
+      onMouseDownCapture={blockReadOnlyInteraction}
+      onSubmitCapture={blockReadOnlyInteraction}
+      onKeyDownCapture={blockReadOnlyInteraction}
+    >
       {/* Chat header */}
       <div className="app-chat__header">
         <div className="app-chat__header-left">
@@ -1956,7 +2127,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             hidden
             className="app-chat__file-input"
             onChange={handleFileSelect}
-            accept="*/*"
+            accept=".pdf,.xlsx,.xls,.csv,.txt"
             aria-label="File upload"
             disabled={isLoading || isActivelyStreaming || isToolLockActive}
           />
@@ -2015,7 +2186,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
                 size="sm"
                 dropdownDirection="auto"
-                className="w-auto"
+                className="!w-auto"
               />
               <BrainModelMenu
                 value={selectedModel}
@@ -2025,7 +2196,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
-                className="w-auto"
                 dropdownDirection="auto"
               />
             </div>

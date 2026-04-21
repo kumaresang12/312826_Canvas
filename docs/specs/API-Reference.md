@@ -107,6 +107,9 @@ Sample response:
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/chat-sessions` | None | `ChatSessionRequest` | `ChatSessionResponse` |
 | `GET` | `/v1/chat-sessions` | None | None | `list[ChatSessionResponse]` |
+| `GET` | `/v1/chat-sessions/archived` | None | None | `list[ChatSessionResponse]` |
+| `GET` | `/v1/chat-sessions/archived/{chat_id}` | `chat_id` path param | None | `ChatSessionResponse` |
+| `GET` | `/v1/chat-sessions/archived/{chat_id}/history` | `chat_id` path param | None | `ConversationHistoryResponse` |
 | `GET` | `/v1/chat-sessions/{chat_id}` | `chat_id` path param | None | `ChatSessionResponse` |
 | `PUT` | `/v1/chat-sessions/{chat_id}` | `chat_id` path param | `ChatSessionUpdateRequest` | `ChatSessionResponse` |
 | `DELETE` | `/v1/chat-sessions/{chat_id}` | `chat_id` path param | None | `204 No Content` |
@@ -179,6 +182,85 @@ data: {"type":"workflowJson","content":"{\"steps\":[...] }"}
 ```
 
 #### Conversation history sample response
+
+```json
+{
+  "messages": [
+    {
+      "message_id": "11111111-1111-1111-1111-111111111111",
+      "chat_id": "550e8400-e29b-41d4-a716-446655440000",
+      "project_id": "770e8400-e29b-41d4-a716-446655440002",
+      "tenant_id": "riai-sec",
+      "user_id": "3f3e5863-c62b-4596-84d0-87f3ccdf1b84",
+      "role": "User",
+      "content": "Create a journey draft for this project.",
+      "type": "chat_message",
+      "source": "canvas",
+      "system_event": null,
+      "model_used": null,
+      "token_count": null,
+      "minio_bucket_name": null,
+      "document_path": null,
+      "mcp-ui": null,
+      "time_taken_ms": null,
+      "created_at": "2026-04-06T09:31:00Z",
+      "chain_of_thought": []
+    }
+  ]
+}
+```
+
+#### List archived chat sessions
+
+Request body: None
+
+Sample response:
+
+```json
+[
+  {
+    "chat_id": "550e8400-e29b-41d4-a716-446655440000",
+    "project_id": "770e8400-e29b-41d4-a716-446655440002",
+    "tenant_id": "riai-sec",
+    "user_id": "3f3e5863-c62b-4596-84d0-87f3ccdf1b84",
+    "title": "Strategy planning",
+    "status": "Active",
+    "memory_id": null,
+    "journey_ids": ["880e8400-e29b-41d4-a716-446655440003"],
+    "journey_status": "DRAFT",
+    "journey_step_statuses": [],
+    "created_at": "2026-04-06T09:30:00Z",
+    "last_activity_at": "2026-04-06T09:30:00Z"
+  }
+]
+```
+
+#### Get archived chat session by ID
+
+Request body: None
+
+Sample response:
+
+```json
+{
+  "chat_id": "550e8400-e29b-41d4-a716-446655440000",
+  "project_id": "770e8400-e29b-41d4-a716-446655440002",
+  "tenant_id": "riai-sec",
+  "user_id": "3f3e5863-c62b-4596-84d0-87f3ccdf1b84",
+  "title": "Strategy planning",
+  "status": "Active",
+  "memory_id": null,
+  "journey_ids": ["880e8400-e29b-41d4-a716-446655440003"],
+  "journey_status": "DRAFT",
+  "journey_step_statuses": [],
+  "created_at": "2026-04-06T09:30:00Z",
+  "last_activity_at": "2026-04-06T09:30:00Z"
+}
+```
+
+#### Archived chat history sample response
+
+Request body: None
 
 ```json
 {
@@ -621,8 +703,7 @@ text/event-stream
 | `POST` | `/v1/worklist/tasks` | None | `WorklistBatchCreateRequest` | `list[WorklistTaskResponse]` |
 | `GET` | `/v1/worklist/assignee` | `phase`, `step_id` | None | `list[WorklistAssigneeResponse]` |
 | `GET` | `/v1/worklist/filters` | None | None | `WorklistFiltersResponse` |
-| `PATCH` | `/v1/worklist/tasks/{task_id}/complete` | `task_id` path param | None | `WorklistTaskStatusResponse` |
-| `PATCH` | `/v1/worklist/tasks/{task_id}/reopen` | `task_id` path param | None | `WorklistTaskStatusResponse` |
+| `PATCH` | `/v1/worklist/tasks/{task_id}` | `task_id` path param | `{ "task_status": "completed" \| "pending" }` or `{ "chat_id": "<uuid>" }` | `WorklistTaskStatusResponse` or `WorklistTaskChatResponse` |
 
 #### List worklist tasks
 
@@ -675,6 +756,7 @@ Sample response:
     }
   ],
   "total": 1,
+  "total_tasks": 12,
   "limit": 20,
   "offset": 0,
   "has_more": false

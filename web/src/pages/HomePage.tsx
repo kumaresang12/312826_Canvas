@@ -67,7 +67,7 @@ const slides: Slide[] = [
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
   { id: 'Plan', label: 'Plan', value: 'Plan', disabled: true },
-  { id: 'Ask', label: 'Ask', value: 'Ask', disabled: true },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
 ];
 
 const HomePage: React.FC = () => {
@@ -76,7 +76,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState('Agent');
+  const [selectedAgent, setSelectedAgent] = useState('Ask');
   const [selectedModel, setSelectedModel] = useState('auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -87,6 +87,7 @@ const HomePage: React.FC = () => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { mode } = useTheme();
+  const hasHomeInputContent = inputValue.trim().length > 0 || homeSelectedFiles.length > 0;
 
   const handleFileUploadClick = (): void => {
     fileInputRef.current?.click();
@@ -117,6 +118,7 @@ const HomePage: React.FC = () => {
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
         model: selectedModel || 'sonnet-4-5',
+        askMode: selectedAgent === 'Ask',
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),
@@ -133,6 +135,7 @@ const HomePage: React.FC = () => {
       state: {
         initialMessage,
         chatInitiator: 'home',
+        askMode: true,
       },
     });
   };
@@ -321,6 +324,13 @@ const HomePage: React.FC = () => {
               selectedFiles={homeSelectedFiles}
               onRemoveFile={handleRemoveFile}
               disableAuxiliaryControls={false}
+              containerClassName={`mx-auto ${
+                hasHomeInputContent
+                  ? '!border-0 !bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] !p-px'
+                  : ''
+              }`}
+              buttonSize="sm"
+              buttonVariant="outlined"
               leftButtons={[]}
               leftDropdowns={[
                 {
@@ -408,6 +418,7 @@ const HomePage: React.FC = () => {
               submitButton={{
                 icon: LuArrowUp,
                 ariaLabel: 'Send',
+                className: 'home-chat-send-btn',
               }}
               expandThreshold={60}
               textareaMaxHeight={120}

@@ -2,11 +2,18 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ChatSessionRequest(BaseModel):
     project_id: UUID | None = None
+    journey_ids: list[UUID] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_journey_ids_requires_project_id(self) -> "ChatSessionRequest":
+        if self.journey_ids and self.project_id is None:
+            raise ValueError("project_id is required when journey_ids are provided")
+        return self
 
 
 class ChatSessionResponse(BaseModel):
@@ -23,6 +30,10 @@ class ChatSessionResponse(BaseModel):
     journey_status: str | None = None
     """Per-step execution statuses from the latest journey draft flow_json."""
     journey_step_statuses: list[dict[str, Any]] = Field(default_factory=list)
+    """Source type of the most recent linked journey (e.g., 'gitlab', 'minio')."""
+    journey_source_type: str | None = None
+    """Repository configuration of the most recent linked journey."""
+    journey_repo_config: dict | None = None
     created_at: datetime
     last_activity_at: datetime
 
@@ -47,9 +58,12 @@ class ChatSessionUpdateRequest(BaseModel):
 class ChatStreamRequest(BaseModel):
     """Request model for chat streaming."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     message: str
     share_project_context: bool = False
     model: str | None = None
+    ask_mode: bool = False
 
 
 class ChatStreamEvent(BaseModel):
@@ -82,6 +96,7 @@ class ConversationMessage(BaseModel):
     time_taken_ms: int | None = None
     created_at: datetime
     chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
+    ask_mode: bool = False
 
 
 class ConversationHistoryResponse(BaseModel):

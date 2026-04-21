@@ -22,6 +22,8 @@ import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { ROUTE_PATHS } from "../router/routes";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
 import {
   useStrategyFlowChannel,
@@ -86,6 +88,7 @@ type SessionWorkerActions = Pick<
   | "appendPPTArtifactMessage"
   | "addUserMessageOnly"
   | "addAssistantMessageOnly"
+  | "setSessionJourneyId"
 >;
 
 const SessionWorker: React.FC<{
@@ -123,6 +126,7 @@ const SessionWorker: React.FC<{
       appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
       addUserMessageOnly: worker.addUserMessageOnly,
       addAssistantMessageOnly: worker.addAssistantMessageOnly,
+      setSessionJourneyId: worker.setSessionJourneyId,
     };
 
     onUpdate(chatId, data, actions);
@@ -148,6 +152,7 @@ const SessionWorker: React.FC<{
     worker.appendPPTArtifactMessage,
     worker.addUserMessageOnly,
     worker.addAssistantMessageOnly,
+    worker.setSessionJourneyId,
   ]);
 
   return null;
@@ -167,6 +172,7 @@ function useEmitStrategyFlowFromChat(
     chatId: string,
     doc: StrategyFlowDocument | null,
   ) => void,
+  setSessionJourneyId?: (journeyId: string) => void,
 ) {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   const getJourneyDetails = useGetJourneyDetails();
@@ -211,6 +217,17 @@ function useEmitStrategyFlowFromChat(
         lastEmittedJourneyEventIdRef.current = msg.id;
         // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
+        
+        // Update the session object with journeyId so Canvas receives it via sessionJourneyId prop
+        if (setSessionJourneyId) {
+          setSessionJourneyId(journeyEvent.journeyId);
+        }
+        
+        if (chatSessionId) {
+          useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
+            journeyId: journeyEvent.journeyId,
+          });
+        }
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
@@ -237,6 +254,7 @@ function useEmitStrategyFlowFromChat(
     projectId,
     chatSessionId,
     setCanvasDocumentForChat,
+    setSessionJourneyId,
   ]);
 }
 
@@ -387,6 +405,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const setActiveRuntimeCanvasDocument = useCanvasRuntimeStore(
     (state) => state.setActiveCanvasDocument,
   );
+  const sessionProjectId = useCanvasSessionStore((state) => state.projectId);
+  const setSessionProjectName = useCanvasSessionStore(
+    (state) => state.setProjectName,
+  );
+  const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
+  const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
   const chatInitiator = (
     location.state as {
       chatInitiator?: "home" | "new-tab" | "journey-page";
@@ -397,6 +421,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       model?: string;
     } | null
   )?.model;
+  const initialAskMode = (
+    location.state as {
+      askMode?: boolean | null;
+    } | null
+  )?.askMode;
+  const isReadOnly = (
+    location.state as {
+      isReadOnly?: boolean;
+    } | null
+  )?.isReadOnly === true;
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -420,6 +454,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return Array.from(next);
     });
   }, [activeChatIDs, currentChatIDState]);
+
+    useEffect(() => {
+      if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
+      if (!sessionProjectId || lastProjectUpdate.projectId !== sessionProjectId) return;
+      setSessionProjectName(lastProjectUpdate.project_name);
+    }, [lastProjectUpdate, sessionProjectId, setSessionProjectName]);
+
+    useEffect(() => {
+      if (!lastChatUpdate || lastChatUpdate.kind !== "renamed") return;
+      useConversationTitleByChatStore
+        .getState()
+        .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
+    }, [lastChatUpdate]);
 
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
@@ -506,6 +553,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isLoading = activeWorkerData?.isLoading ?? true;
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
+  const historyAgentValue =
+    typeof session?.metadata?.historyAgentValue === "string"
+      ? session.metadata.historyAgentValue
+      : initialAskMode === true
+        ? "Ask"
+        : initialAskMode === false
+          ? "Agent"
+          : undefined;
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -762,6 +817,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     canEmitFromCurrentTab ? session?.projectId : undefined,
     canEmitFromCurrentTab ? effectiveActiveChatId : undefined,
     setCanvasDocument,
+    activeWorkerActions?.setSessionJourneyId,
   );
 
   const getJourneyDetails = useGetJourneyDetails();
@@ -780,6 +836,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       try {
         useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
+        if (effectiveActiveChatId) {
+          useTabContentStore.getState().setSessionSnapshot(effectiveActiveChatId, {
+            journeyId: normalized.journeyId,
+          });
+        }
         const doc = await getJourneyDetails(
           normalized.journeyId,
           session?.projectId,
@@ -1117,7 +1178,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
-                      initialModel,
+                      initialAgent: historyAgentValue,
+                      initialModel: initialModel,
+                      isReadOnly,
                     }}
                   />
                 </div>

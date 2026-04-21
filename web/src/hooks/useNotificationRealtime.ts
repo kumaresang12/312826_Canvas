@@ -1,0 +1,238 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { getAccessToken } from '../auth/authUtils';
+import { getConfig } from '../config/runtime';
+import { useNotificationStore } from '../stores/notificationStore';
+import type {
+  Notification,
+  NotificationKeyDetail,
+  NotificationPriority,
+  NotificationStatus,
+  NotificationType,
+} from '../types/notifications';
+
+type WsPayload = {
+  event?: string;
+  data?: Record<string, unknown>;
+};
+
+export type NotificationSocketStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
+
+function toPriority(value: unknown): NotificationPriority {
+  const normalized = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'high') return 'High';
+  if (normalized === 'low') return 'Low';
+  return 'Medium';
+}
+
+function toStatus(value: unknown): NotificationStatus {
+  const normalized = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  return normalized === 'read' ? 'read' : 'unread';
+}
+
+function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
+  const id = String(raw.id ?? crypto.randomUUID());
+  const projectId = String(raw.entity_id ?? raw.project_id ?? id);
+  const type = String(raw.type ?? 'mention_or_collaboration') as NotificationType;
+  const keyDetailsRaw = Array.isArray(raw.key_details) ? raw.key_details : [];
+  const keyDetails: NotificationKeyDetail[] = keyDetailsRaw
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      label: String(item.label ?? ''),
+      value: String(item.value ?? ''),
+    }))
+    .filter((item) => item.label !== '' || item.value !== '');
+  const projectNameFromDetails = keyDetails.find((d) => d.label.toLowerCase() === 'project')?.value ?? '';
+  const projectDisplayName = String(
+    raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? 'Project'
+  );
+
+  return {
+    id,
+    type,
+    title: String(raw.title ?? 'Notification'),
+    description: String(raw.description ?? ''),
+    createdAt: String(raw.created_at ?? raw.createdAt ?? new Date().toISOString()),
+    priority: toPriority(raw.priority),
+    status: toStatus(raw.status),
+    relatedObject: {
+      kind: 'project',
+      id: projectId,
+      name: projectDisplayName,
+      projectName: projectDisplayName,
+    },
+    actor: String(raw.actor_name ?? ''),
+    detailBody: String(raw.detail_body ?? ''),
+    keyDetails,
+    projectId,
+    icon: String(raw.type ?? 'alert'),
+    raw,
+  };
+}
+
+function normalizeWsUrl(value: string): string {
+  const normalized = value.trim();
+  if (normalized.startsWith('wss://') || normalized.startsWith('ws://')) {
+    return normalized;
+  }
+  if (normalized.startsWith('https://')) {
+    return `wss://${normalized.slice('https://'.length)}`;
+  }
+  if (normalized.startsWith('http://')) {
+    return `ws://${normalized.slice('http://'.length)}`;
+  }
+  return normalized;
+}
+
+function resolveWsUrl(): string {
+  const configured = getConfig('VITE_NOTIFICATION_WS_URL').trim();
+  if (configured) return normalizeWsUrl(configured);
+  const apiBase = getConfig('VITE_NOTIFICATION_API_URL').trim();
+  if (apiBase) {
+    return `${normalizeWsUrl(apiBase)}/ws/v1/notifications`;
+  }
+  return 'ws://localhost:8001/ws/v1/notifications';
+}
+
+export function useNotificationRealtime() {
+  const [status, setStatus] = useState<NotificationSocketStatus>('idle');
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const backfillRef = useRef(false);
+  const maxReconnectAttempts = 10;
+
+  const wsUrl = useMemo(() => resolveWsUrl(), []);
+
+  useEffect(() => {
+    const clearReconnectTimer = () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+
+    const closeSocket = () => {
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+
+    const mergeNotification = (incoming: Notification) => {
+      useNotificationStore.setState((state) => {
+        const exists = state.notifications.some((n) => n.id === incoming.id);
+        if (exists) {
+          return {
+            notifications: state.notifications.map((n) =>
+              n.id === incoming.id ? { ...n, ...incoming } : n
+            ),
+            unreadCount:
+              incoming.status === 'unread'
+                ? state.unreadCount
+                : Math.max(
+                    0,
+                    state.notifications.filter((n) => n.status === 'unread').length - 1
+                  ),
+          };
+        }
+
+        const nextNotifications = [incoming, ...state.notifications];
+        const nextUnreadCount =
+          incoming.status === 'unread' ? state.unreadCount + 1 : state.unreadCount;
+
+        return {
+          notifications: nextNotifications,
+          unreadCount: nextUnreadCount,
+        };
+      });
+    };
+
+    const runBackfill = async () => {
+      if (backfillRef.current) return;
+      backfillRef.current = true;
+      try {
+        await useNotificationStore.getState().loadNotifications(false);
+        await useNotificationStore.getState().refreshUnreadCount();
+      } finally {
+        backfillRef.current = false;
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (reconnectAttemptsRef.current >= maxReconnectAttempts) {
+        return;
+      }
+      reconnectAttemptsRef.current += 1;
+      const delay = Math.min(30000, 1000 * 2 ** reconnectAttemptsRef.current);
+      clearReconnectTimer();
+      reconnectTimerRef.current = setTimeout(connect, delay);
+    };
+
+    const connect = () => {
+      clearReconnectTimer();
+      closeSocket();
+
+      const token = getAccessToken();
+      if (!token) {
+        setStatus('idle');
+        return;
+      }
+
+      setStatus('connecting');
+      const url = new URL(wsUrl);
+      url.searchParams.set('access_token', token);
+      const ws = new WebSocket(url.toString());
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        reconnectAttemptsRef.current = 0;
+        setStatus('open');
+        runBackfill().catch((err) => {
+          console.error('Notification backfill failed after socket open', err);
+        });
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data) as WsPayload;
+          if (payload.event !== 'new_notification' || !payload.data) {
+            return;
+          }
+          mergeNotification(mapRealtimeNotification(payload.data));
+        } catch (err) {
+          console.error('Failed to parse notification websocket payload', err);
+        }
+      };
+
+      ws.onerror = () => {
+        setStatus('error');
+      };
+
+      ws.onclose = () => {
+        setStatus('closed');
+        scheduleReconnect();
+      };
+    };
+
+    connect();
+
+    const ping = setInterval(() => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'ping' }));
+      }
+    }, 30000);
+
+    return () => {
+      clearInterval(ping);
+      clearReconnectTimer();
+      closeSocket();
+    };
+  }, [wsUrl]);
+
+  return { status };
+}

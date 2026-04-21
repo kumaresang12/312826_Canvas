@@ -1,9 +1,29 @@
 """Application configuration with environment-based settings."""
 
+import json
 from enum import Enum
+from typing import Any
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, EnvSettingsSource, PydanticBaseSettingsSource
+
+
+class _SafeEnvSettingsSource(EnvSettingsSource):
+    """EnvSettingsSource that returns raw string on JSON decode failure.
+
+    pydantic-settings v2 raises SettingsError when it cannot JSON-decode a
+    complex field (e.g. list[str]) before field validators run.  Returning the
+    raw value here lets @field_validator handle comma-separated strings that
+    come from SSM via envsubst in Kubernetes configmaps.
+    """
+
+    def prepare_field_value(
+        self, field_name: str, field: Any, value: Any, value_is_complex: bool
+    ) -> Any:
+        try:
+            return super().prepare_field_value(field_name, field, value, value_is_complex)
+        except Exception:
+            return value  # fall back; field validators will parse the raw string
 
 
 class Environment(str, Enum):
@@ -74,6 +94,11 @@ class Settings(BaseSettings):
     minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
     minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
 
+    gitlab_private_token: str = Field(
+        default="",
+        description="GitLab private token for repository API access",
+    )
+
     # Upload limits
     upload_max_files: int = Field(
         default=10,
@@ -133,9 +158,39 @@ class Settings(BaseSettings):
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
+    # Notification settings
+    notification_enabled: bool = Field(
+        default=False,
+        description="Enable project event notifications via Kafka",
+    )
+    notification_kafka_brokers: list[str] = Field(
+        default=["localhost:29092"],
+        description="Kafka broker addresses for the notification publisher",
+    )
+    notification_kafka_security_protocol: str = Field(
+        default="PLAINTEXT",
+        description="Kafka security protocol used by the notification publisher",
+    )
+
     class Config:
         env_file = ".env"
         case_sensitive = False
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            _SafeEnvSettingsSource(settings_cls),
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     @field_validator("environment", mode="before")
     @classmethod
@@ -144,6 +199,25 @@ class Settings(BaseSettings):
         if isinstance(v, Environment):
             return v
         return Environment(v.lower())
+
+    @field_validator("notification_kafka_brokers", mode="before")
+    @classmethod
+    def validate_notification_kafka_brokers(cls, value: object) -> list[str] | object:
+        """Accept Kafka brokers as JSON arrays or comma-separated strings."""
+        if isinstance(value, str):
+            normalized = value.strip()
+            if not normalized:
+                return []
+            try:
+                parsed_value = json.loads(normalized)
+            except json.JSONDecodeError:
+                return [item.strip() for item in normalized.split(",") if item.strip()]
+            if isinstance(parsed_value, list):
+                return [str(item).strip() for item in parsed_value if str(item).strip()]
+            return [str(parsed_value).strip()] if str(parsed_value).strip() else []
+        if isinstance(value, (list, tuple, set)):
+            return [str(item).strip() for item in value if str(item).strip()]
+        return value
 
     @property
     def is_prod(self) -> bool:

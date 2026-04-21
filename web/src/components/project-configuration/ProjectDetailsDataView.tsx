@@ -8,7 +8,7 @@ import type {
   GetProjectTeamMember,
   ProjectChatSessionInfo,
 } from '../../api/session-api';
-import { useGetProject } from '../../api/session-api';
+import { useGetArchivedProjectDetail, useGetProject } from '../../api/session-api';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
 import { ROUTE_PATHS } from '../../router/routes';
@@ -58,6 +58,7 @@ interface ProjectDetailsViewProps {
   projectId?: string;
   onClose?: () => void;
   onEdit?: () => void;
+  isReadOnly?: boolean;
 }
 
 function formatDateOnly(value?: string | null): string {
@@ -210,6 +211,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   projectId,
   onClose,
   onEdit,
+  isReadOnly = false,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('chat-sessions');
   const [heightPx, setHeightPx] = useState(() => Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()));
@@ -219,6 +221,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
 
   const getProject = useGetProject();
+  const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const navigate = useNavigate();
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
@@ -235,7 +238,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     setIsLoading(true);
     setError(null);
 
-    getProject(projectId)
+    const loadProject = isReadOnly ? getArchivedProjectDetail : getProject;
+
+    loadProject(projectId)
       .then((response) => {
         if (isCancelled) return;
         setProject(response);
@@ -253,7 +258,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [getProject, projectId]);
+  }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -282,6 +287,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',
+          isReadOnly,
         },
       });
     },
@@ -412,6 +418,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               </div>
             </div>
             <div className="ml-3 flex items-center gap-2">
+              {!isReadOnly && (<>
               <button
                 type="button"
                 aria-label="Bookmark session"
@@ -425,7 +432,8 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
               >
                 <FiMoreVertical className="h-4 w-4" aria-hidden />
-              </button>
+              </button></>)}
+              
               <button
                 type="button"
                 aria-label="Open session"
@@ -522,7 +530,12 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (!project) return renderEmpty();
 
     return (
-      <ProjectActivityLog projectId={project.project_id} />
+      <ProjectActivityLog
+        projectId={project.project_id}
+        showTitle={true}
+        isReadOnly={isReadOnly}
+        projectName={project.project_name}
+      />
       // <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       //   <DetailField label="Status" value={toDisplayValue(project.status)} />
       //   <DetailField
@@ -554,7 +567,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   return (
     <div
-      className={`bg-[var(--color-bg-white)] border border-[var(--color-border-default)] flex flex-col relative ${className}`}
+      className={`bg-[var(--color-bg-white)] border-x border-b border-[var(--color-border-default)] flex flex-col relative ${className}`}
       style={{
         height: `${heightPx}px`,
         maxHeight: "75vh",
@@ -583,21 +596,21 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               <path
                 d="M16.6665 16.6667C17.1085 16.6667 17.5325 16.4911 17.845 16.1785C18.1576 15.866 18.3332 15.442 18.3332 15V6.66667C18.3332 6.22464 18.1576 5.80072 17.845 5.48816C17.5325 5.17559 17.1085 5 16.6665 5H10.0832C9.80443 5.00273 9.52946 4.93551 9.28342 4.80448C9.03738 4.67346 8.82814 4.48281 8.67484 4.25L7.99984 3.25C7.84808 3.01956 7.64148 2.8304 7.39859 2.6995C7.15569 2.56859 6.88409 2.50005 6.60817 2.5H3.33317C2.89114 2.5 2.46722 2.67559 2.15466 2.98816C1.8421 3.30072 1.6665 3.72464 1.6665 4.16667V15C1.6665 15.442 1.8421 15.866 2.15466 16.1785C2.46722 16.4911 2.89114 16.6667 3.33317 16.6667H16.6665Z"
                 stroke="#46afb8"
-                stroke-width="1.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d="M9.77286 12.7271C11.6554 12.7271 13.182 10.6817 13.182 10.6817C13.182 10.6817 11.6554 8.63623 9.77286 8.63623C7.89036 8.63623 6.36377 10.6817 6.36377 10.6817C6.36377 10.6817 7.89036 12.7271 9.77286 12.7271Z"
                 stroke="#46afb8"
-                stroke-width="1.2"
-                stroke-linejoin="round"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
               />
               <path
                 d="M9.76562 10.6816H9.77176"
                 stroke="#46afb8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </svg>
             Project Details
@@ -607,14 +620,16 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          {
+            !isReadOnly && (<><button
             type="button"
             onClick={onEdit}
             aria-label="Edit project"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
           >
             <FiEdit2 className="h-3.5 w-3.5 text-[color:var(--color-text-primary)]" />
-          </button>
+          </button></>)
+          }
           <button
             type="button"
             onClick={onClose}

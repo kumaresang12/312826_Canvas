@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from functools import partial
 import io
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import HTTPException, status
@@ -21,14 +21,28 @@ from app.db.models import ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
 from app.utils.keycloak import exchange_token_for_access
+from app.utils.em_poller import wait_for_ingestion_ready_async
 
 logger = logging.getLogger(__name__)
+
+# Localized ingestion wait configuration (kept in-file intentionally)
+# Strategy: "sleep" = fixed asyncio.sleep delay; "poll" = poll EM status endpoint
+INGESTION_WAIT_STRATEGY = "poll"  # options: "sleep" or "poll"
+INGESTION_SLEEP_SECONDS = 30  # wait at least 30s when using sleep strategy
+INGESTION_POLL_TIMEOUT = 30  # total time window to wait for readiness (seconds)
+INGESTION_POLL_START_DELAY = 5  # initial delay before first poll (seconds)
+INGESTION_POLL_INITIAL_INTERVAL = 1
+INGESTION_POLL_MAX_INTERVAL = 5
+INGESTION_POLL_ATTEMPTS = 6  # number of attempts: first at 5s, then every 5s until 30s total
+INGESTION_POLL_INTERVAL = 5  # fixed interval between consecutive requests when using fixed attempts
 
 # Allowed MIME types for upload validation
 ALLOWED_CONTENT_TYPES: set[str] = {
     "application/pdf",
+    "application/msword",
     "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "text/csv",
 }
 
@@ -188,6 +202,9 @@ class ArtifactService:
         }
         yield f"data: {json.dumps(upload_event)}\n\n"
 
+        # Extract ingestion_id early so SSE events can reference it
+        ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
+
         # --- Stream IH response using shared helper ---
         ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
         if ingestion_id is None:
@@ -198,6 +215,87 @@ class ArtifactService:
         # Delegate streaming + logging to the shared chat_service helper
         documents = [{"ingestion_id": ingestion_id}]
 
+        if message:
+            message = f"{message}\n<!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
+        
+        # Decide whether to use a fixed delay or poll EM for readiness based
+        # on the localized in-file config above. Keep behavior localized
+        # so it can be toggled quickly during testing.
+        em_trace_id = None
+        em_access_token = None
+        if isinstance(em_response, dict):
+            em_trace_id = em_response.get("metadata", {}).get("trace_id")
+        if access_token:
+            try:
+                em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
+            except Exception:
+                logger.debug("Failed to exchange token for EM access before polling", exc_info=True)
+
+        if INGESTION_WAIT_STRATEGY == "sleep":
+            logger.info(
+                "Waiting %d seconds before starting stream (sleep strategy)...",
+                INGESTION_SLEEP_SECONDS,
+            )
+            await asyncio.sleep(INGESTION_SLEEP_SECONDS)
+        elif INGESTION_WAIT_STRATEGY == "poll":
+            logger.info("Waiting for ingestion to be ready before starting stream (poll strategy)...")
+            try:
+                ready = await wait_for_ingestion_ready_async(
+                    ingestion_id=ingestion_id,
+                    em_api_url=settings.em_api_url,
+                    em_tenant_id=settings.em_tenant_id,
+                    em_access_token=em_access_token,
+                    timeout=INGESTION_POLL_TIMEOUT,
+                    start_delay=INGESTION_POLL_START_DELAY,
+                    initial_interval=INGESTION_POLL_INITIAL_INTERVAL,
+                    max_interval=INGESTION_POLL_MAX_INTERVAL,
+                    fixed_attempts=INGESTION_POLL_ATTEMPTS,
+                    fixed_interval=INGESTION_POLL_INTERVAL,
+                    trace_id=em_trace_id,
+                )
+                if ready is None:
+                    logger.info(
+                        "Ingestion %s did not become ready within %ds; continuing",
+                        ingestion_id,
+                        INGESTION_POLL_TIMEOUT,
+                    )
+                    # notify frontend that ingestion still appears PENDING after waiting
+                    pending_event = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "ingestion_status",
+                            "ingestion_id": ingestion_id,
+                            "status": "PENDING",
+                            "em_response": em_response,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        },
+                    }
+                    yield f"data: {json.dumps(pending_event)}\n\n"
+                else:
+                    # Emit final status (COMPLETED/FAILED/other) to frontend
+                    ingestion_status = (ready.get("ingestion_status") or "").upper()
+                    logger.info("Ingestion %s reported %s; details: %s", ingestion_id, ingestion_status, ready)
+                    status_event = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "ingestion_status",
+                            "ingestion_id": ingestion_id,
+                            "status": ingestion_status,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        },
+                    }
+                    yield f"data: {json.dumps(status_event)}\n\n"
+            except Exception:
+                logger.debug(
+                    "Error or timeout while polling ingestion readiness; continuing stream",
+                    exc_info=True,
+                )
+        else:
+            logger.warning("Unknown INGESTION_WAIT_STRATEGY='%s' - falling back to sleep", INGESTION_WAIT_STRATEGY)
+            await asyncio.sleep(INGESTION_SLEEP_SECONDS)
+
+        logger.info("Starting Integration Hub stream for ingestion_id=%s", ingestion_id)
+        
         async for event in stream_and_log_chat_completion(
             access_token=access_token,
             message=message,
@@ -333,7 +431,6 @@ class ArtifactService:
             filename,
         )
         return response_data
-
 
     async def generate_presigned_url(
         self, bucket_name: str, object_name: str
