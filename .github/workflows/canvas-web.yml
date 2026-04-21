@@ -60,6 +60,7 @@ on:
           - dev01
           - demo01
           - uat01
+          - demo02
         default: "devops11"
 
       deploy:
