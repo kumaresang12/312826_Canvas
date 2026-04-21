@@ -1154,6 +1154,8 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         return None, None, right.strip() if right else ""
 
     phases_map: Dict[str, Dict[str, Any]] = {}
+    subphase_number_by_phase_and_title: Dict[str, Dict[str, int]] = {}
+    next_subphase_number_by_phase: Dict[str, int] = {}
     step_id_by_reference: Dict[str, str] = {}
     pending_dependency_refs: List[Tuple[Dict[str, Any], List[Any]]] = []
     step_sequence_by_subphase: Dict[str, int] = {}
@@ -1182,19 +1184,35 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         if not phase_title:
             phase_title = f"Phase {phase_num}"
 
-        subphase_phase_num, subphase_num, subphase_title = _parse_subphase_label(
-            match.get("SubPhase") or match.get("subPhase") or match.get("sub_phase")
+        raw_subphase_label = (
+            match.get("SubPhase")
+            or match.get("subPhase")
+            or match.get("sub_phase")
+            or match.get("subphase_name")
+            or match.get("subphaseName")
         )
+        subphase_phase_num, subphase_num, subphase_title = _parse_subphase_label(raw_subphase_label)
+        if not subphase_title and isinstance(raw_subphase_label, str):
+            subphase_title = raw_subphase_label.strip()
         if phase_num is None and subphase_phase_num is not None:
             phase_num = subphase_phase_num
         if phase_num is None:
             phase_num = 1
+        phase_id = f"phase-{phase_num}"
         if subphase_num is None:
-            subphase_num = 1
+            normalized_subphase_title = subphase_title.casefold()
+            if normalized_subphase_title:
+                subphase_numbers = subphase_number_by_phase_and_title.setdefault(phase_id, {})
+                subphase_num = subphase_numbers.get(normalized_subphase_title)
+                if subphase_num is None:
+                    subphase_num = next_subphase_number_by_phase.get(phase_id, 0) + 1
+                    subphase_numbers[normalized_subphase_title] = subphase_num
+                    next_subphase_number_by_phase[phase_id] = subphase_num
+            else:
+                subphase_num = 1
         if not subphase_title:
             subphase_title = f"Sub Phase {phase_num}.{subphase_num}"
 
-        phase_id = f"phase-{phase_num}"
         subphase_id = f"subphase-{phase_num}-{subphase_num}"
 
         phase_entry = phases_map.get(phase_id)
