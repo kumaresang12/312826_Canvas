@@ -5,6 +5,10 @@ import { useStrategyFlowStore } from '../stores';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
+import correctIcon from '../icons/correct.svg';
+import gitMergeIcon from '../icons/git-merge.svg';
+import xIcon from '../icons/x.svg';
+import AssignMembers from './AssignMembers';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -12,7 +16,7 @@ import StepOverview, {
   type Step,
   type StepOverviewFormData,
 } from './StepOverview';
-import type { StepTabId } from './StepTabs';
+import StepTabs, { type StepTabId } from './StepTabs';
 
 interface StepConfigPanelProps {
   stepId?: string | null;
@@ -30,23 +34,25 @@ interface StepConfigPanelProps {
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
   stepId,
   phaseId: _phaseId,
-  step: _stepProp,
-  onClose: _onClose,
-  // onClose,
+  step: stepProp,
+  onClose,
   onExploreMarketplace: _onExploreMarketplace,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
-  // Resolve current step from central store only (same journey JSON used to draw the flowchart)
+  // Resolve current step from central store; fall back to the passed step prop (e.g. hierarchical V3 step)
   const step = useMemo(() => {
-    if (!stepId || !storeDocument) return null;
-    return storeDocument.steps.find((s) => s.id === stepId) ?? null;
-  }, [storeDocument, stepId]);
+    if (!stepId) return stepProp ?? null;
+    const fromStore = storeDocument?.steps?.find((s) => s.id === stepId) ?? null;
+    return fromStore ?? stepProp ?? null;
+  }, [storeDocument, stepId, stepProp]);
 
-  const [activeTab, _setActiveTab] = useState<StepTabId>('overview');
+  const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
+  const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
@@ -62,8 +68,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
+      setStepUsers(step.users ?? []);
     } else {
       setOverviewFormData(getInitialStepOverviewFormData());
+      setStepUsers([]);
     }
   }, [step]);
 
@@ -71,6 +79,92 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     setOverviewFormData(data);
   }, []);
 
+  const handleStepUsersUpdate = useCallback(
+    (users: StrategyFlowStep['users']) => {
+      setStepUsers(users ?? []);
+      const stepId = step?.id;
+      if (stepId) {
+        updateDocument((prev) => ({
+          ...prev,
+          steps: prev.steps.map((s) =>
+            s.id === stepId ? { ...s, users: users ?? [] } : s,
+          ),
+        }));
+      }
+    },
+    [step?.id, updateDocument],
+  );
+
+  const handleApproveStep = useCallback(() => {
+    const stepId = step?.id;
+    if (!stepId) return;
+
+    updateDocument((prev) => ({
+      ...prev,
+      steps: prev.steps.map((s) =>
+        s.id === stepId ? { ...s, status: 'ready' } : s,
+      ),
+    }));
+  }, [step?.id, updateDocument]);
+
+  const handleSaveStep = useCallback(async () => {
+    const stepId = step?.id;
+    if (!stepId || !step || !storeDocument) {
+      onClose?.();
+      return;
+    }
+
+    const resolvedMapStepId = overviewFormData.mappedStepId ?? step.mapStepId ?? null;
+    const hasDescription = overviewFormData.description.trim().length > 0;
+    const hasMappedStep =
+      resolvedMapStepId != null && String(resolvedMapStepId).trim().length > 0;
+    const isManuallyAddedStep =
+      step.mapStepId === null || step.mapStepId === undefined;
+    const hasDefinitionDetails = hasDescription && (isManuallyAddedStep || hasMappedStep);
+    const nextDefinitionStatus =
+      typeof step.definitionStatus === 'string' || isManuallyAddedStep
+        ? hasDefinitionDetails
+          ? 'defined'
+          : 'draft'
+        : undefined;
+    const nextStatus = step.agent ? 'ready' : 'review';
+
+    const nextDoc = {
+      ...storeDocument,
+      steps: storeDocument.steps.map((s) =>
+        s.id === stepId
+          ? {
+              ...s,
+              title: overviewFormData.stepName,
+              description: overviewFormData.description,
+              stepType: overviewFormData.stepType,
+              execution_mode: overviewFormData.execution_mode,
+              mapStepId: isManuallyAddedStep ? null : resolvedMapStepId,
+              users: stepUsers ?? [],
+              status: nextStatus,
+              ...(nextDefinitionStatus !== undefined
+                ? { definitionStatus: nextDefinitionStatus }
+                : {}),
+            }
+          : s,
+      ),
+    };
+
+    setIsSaving(true);
+    try {
+      updateDocument(() => nextDoc);
+      onClose?.();
+    } finally {
+      setIsSaving(false);
+    }
+  }, [
+    step,
+    storeDocument,
+    overviewFormData,
+    stepUsers,
+    updateDocument,
+    onClose,
+  ]);
 
   // Get all top-level steps for the Map Step dropdown from central store only
   const availableSteps: Step[] = useMemo(() => {
@@ -160,6 +254,25 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             }}
           />
         );
+      case 'assign-members':
+        return (
+          <AssignMembers
+            onMembersChange={(m) =>
+              handleStepUsersUpdate(m as StrategyFlowStep['users'])
+            }
+            onRegisterSave={() => {
+              // Handle assign-members save if needed
+            }}
+            taskMeta={{
+              project_id: '',
+              project_name: '',
+              chat_id: '',
+              journey_id: '',
+              step_id: step?.id ?? '',
+              step_name: step ? getStepDisplayTitle(step) : '',
+            }}
+          />
+        );
       // case 'users':
       //   return (
       //     <StepUsers
@@ -175,28 +288,108 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans text-text-primary">
-      <div className="px-6 pb-0 border-b border-border-muted">
-        <div className="-mx-6 h-px bg-border-muted" />
+    <div className="h-full flex flex-col overflow-hidden rounded-lg" style={{ background: '#f8f9fa', color: '#222', minHeight: '200px' }}>
+      {/* Header with Configuration title, Approve Step button, and icons */}
+      <div className="flex items-center justify-between px-6 py-3 border-b" style={{ borderColor: '#e5e5e5', background: '#fff' }}>
+        {/* Left side: Icon and labels */}
+        <div className="flex items-center gap-3">
+          <img
+            src={gitMergeIcon}
+            alt=""
+            width="20"
+            height="20"
+            aria-hidden="true"
+          />
+          <div className="flex flex-col leading-4 not-italic">
+            <p className="font-graphik font-medium text-text-primary text-body-sm tracking-[-0.14px] h-[16px] mb-[2px]">
+              Configuration
+            </p>
+            <p className="font-graphik font-normal text-text-secondary text-helper tracking-[-0.12px] h-[16px]">
+              {step ? getStepDisplayTitle(step) : ''}
+            </p>
+          </div>
+        </div>
+
+        {/* Right side: Buttons and icons */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleApproveStep}
+            className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
+          >
+            Approve Step
+          </button>
+          <div className="mx-1 h-[25.5px] w-px bg-border-default" />
+          <button
+            type="button"
+            onClick={() => void handleSaveStep()}
+            disabled={isSaving}
+            aria-label={isSaving ? 'Saving step' : 'Save step'}
+            className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed"
+          >
+            <img
+              src={correctIcon}
+              alt=""
+              width={18}
+              height={18}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => onClose?.()}
+            aria-label="Close step configuration"
+            className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+          >
+            <img
+              src={xIcon}
+              alt="Close"
+              width={18}
+              height={18}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 relative overflow-hidden">
-        <div
-          ref={scrollContainerRef}
-          className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
-        >
-          {renderContent()}
+      {/* Main content with sidebar tabs */}
+      <div className="flex-1 flex min-h-0">
+        {/* Left vertical tabs sidebar */}
+        <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
+          <StepTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            orientation="vertical"
+            allowAgent={true}
+          />
+        </aside>
+
+        {/* Right content area */}
+        <div className="flex-1 relative overflow-hidden">
+          <div
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+          >
+            {step ? (
+              renderContent()
+            ) : (
+              <div style={{ padding: '20px', background: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px' }}>
+                <p style={{ margin: 0, color: '#856404' }}>
+                  No step data available. StepID: {stepId}
+                </p>
+              </div>
+            )}
+          </div>
+          {/* Custom scroll indicator line */}
+          <div
+            className="absolute right-0 w-size-hairline bg-border-default pointer-events-none"
+            style={{
+              top: `${scrollIndicatorTop}px`,
+              height: INDICATOR_HEIGHT,
+              transition: 'top 100ms',
+            }}
+          />
         </div>
-        {/* Custom scroll indicator line */}
-        <div
-          className="absolute right-0 w-size-hairline bg-border-default pointer-events-none"
-          style={{
-            top: `${scrollIndicatorTop}px`,
-            height: INDICATOR_HEIGHT,
-            transition: 'top 100ms',
-          }}
-        />
       </div>
     </div>
   );

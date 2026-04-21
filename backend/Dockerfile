@@ -30,10 +30,12 @@ RUN curl -sSL https://install.python-poetry.org | python3 -
 # Set working directory
 WORKDIR /app
 
-COPY pyproject.toml poetry.lock* ./
+COPY backend/pyproject.toml backend/poetry.lock* ./
 # Copy Alembic config and migrations
-COPY alembic.ini ./
-COPY migrations ./migrations
+COPY backend/alembic.ini ./
+COPY backend/migrations ./migrations
+# Copy local notification library so Poetry can resolve ../notification/library.
+COPY notification/library /notification/library
 
 # Install dependencies
 # --without dev: Prod only
@@ -41,9 +43,9 @@ COPY migrations ./migrations
 RUN poetry lock --no-update && poetry install --without dev --no-root
 
 # Copy application code
-COPY src ./src
+COPY backend/src ./src
 # Copy entrypoint
-COPY entrypoint.sh /entrypoint.sh
+COPY backend/entrypoint.sh /entrypoint.sh
 
 # Fix line endings + permissions (run as root)
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh

@@ -32,7 +32,7 @@ data:
   # SSM path: /riai/aurora/cluster_endpoint
   # ==========================================================================
   DB_HOST: "${DB_HOST}"
-  DB_NAME: canvas-backend
+  DB_NAME: "canvas-backend"
   DB_PORT: "${DB_PORT}"
   DB_USER: "${DB_USER}"
   DB_PASSWORD: "${DB_PASSWORD}"
@@ -67,6 +67,18 @@ data:
   EM_TENANT_ID: "emtenant1"
   EM_API_KEY: ""
   EM_AUDIENCE: "${EM_AUDIENCE}"
+
+  # ==========================================================================
+  # Notifications (shared Kafka/Redis infrastructure)
+  # ==========================================================================
+  NOTIFICATION_ENABLED: "true"
+  NOTIFICATION_KAFKA_BROKERS: "${KAFKA_BROKERS}"
+  NOTIFICATION_KAFKA_SECURITY_PROTOCOL: "PLAINTEXT"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  REDIS_DB: "0"
+  REDIS_SSL: "false"
+
   # ==========================================================================
   # MinIO (Object Storage)
   # ==========================================================================
@@ -91,7 +103,7 @@ data:
   # =========================
   LLM_PROXY_URL: "${LLM_PROXY_URL}"
   LLM_PROXY_API_KEY: "${LLM_PROXY_API_KEY}"
-  LLM_MODEL_NAME: "sonnet-4-5"
+  LLM_MODEL_NAME: "bedrock-claude-haiku-4-5"
   LLM_REQUEST_TIMEOUT: "60"
 
   # =========================

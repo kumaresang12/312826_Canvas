@@ -124,6 +124,8 @@ _FORMATTER_REFUSAL_PATTERNS = re.compile(
 _ASSISTANT_TEXT_START = "---ASSISTANT_TEXT_START---"
 _ASSISTANT_TEXT_END = "---ASSISTANT_TEXT_END---"
 
+_TITLE_WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'/-]*")
+
 # Echoed formatter user message (optional Human:), through the opening delimiter
 _FORMATTER_PROMPT_PREAMBLE_RE = re.compile(
     r"(?is)^(?:Human:\s*)?Fix markdown formatting in the following assistant response\."
@@ -322,6 +324,126 @@ def strip_metadata_markup(text: str) -> str:
     cleaned = _HIDDEN_FIELD_RE.sub("", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
+
+
+_JOURNEY_SUMMARY_SYSTEM_PROMPT = (
+    "You receive a JSON object with key \"blocks\": an array of JSON values parsed from an assistant message "
+    "that describes a journey plan (phases, sub-phases, and steps). "
+    "Each step may carry a \"primaryAgent\" object and a \"secondaryAgents\" array. "
+    "Return ONLY valid JSON with exactly these keys: journey_description, journey_title. "
+    "journey_description rules: one concise sentence, max 25 words, describes what the journey accomplishes, "
+    "mentions the number of distinct agents involved across all steps, and does not list agent names individually. "
+    "Count unique names from primaryAgent.agentName (or primaryAgent.name) and secondaryAgents[].agentName. "
+    "journey_title rules: exactly 3 words, plain text, no markdown, no punctuation-only tokens. "
+    "Do not include any text outside the JSON object."
+)
+
+
+def _coerce_three_word_title(raw_title: str | None, fallback_text: str | None = None) -> str | None:
+    """Normalize any title candidate to exactly 3 words when possible."""
+    title = (raw_title or "").strip()
+    title_words = _TITLE_WORD_RE.findall(title)
+    if len(title_words) >= 3:
+        return " ".join(title_words[:3])
+
+    if fallback_text:
+        fallback_words = _TITLE_WORD_RE.findall(fallback_text)
+        if len(fallback_words) >= 3:
+            return " ".join(fallback_words[:3])
+
+    return None
+
+
+def _parse_journey_summary_llm_output(raw: str) -> tuple[str | None, str | None]:
+    """Parse LLM output for journey summary fields and enforce title format."""
+    cleaned = _strip_wrapping_fence((raw or "").strip())
+    if not cleaned:
+        return None, None
+
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        return None, None
+
+    if not isinstance(parsed, dict):
+        return None, None
+
+    description = parsed.get("journey_description")
+    description = description.strip() if isinstance(description, str) else None
+    if not description:
+        description = None
+
+    title = _coerce_three_word_title(parsed.get("journey_title"), fallback_text=description)
+    return description, title
+
+
+async def generate_journey_summary_fields(source_json: str) -> tuple[str | None, str | None]:
+    """Generate journey description and 3-word title from IH JSON blocks in one LLM call.
+
+    Returns:
+        Tuple of (journey_description, journey_title), each optional on failure.
+    """
+    if not source_json or not source_json.strip():
+        return None, None
+
+    client = LLMClient()
+    try:
+        raw = await client.complete(
+            messages=[
+                {"role": "system", "content": _JOURNEY_SUMMARY_SYSTEM_PROMPT},
+                {"role": "user", "content": source_json},
+            ],
+            extra_body={"temperature": 0},
+        )
+    except Exception:
+        logger.exception("Journey summary LLM call failed")
+        return None, None
+
+    return _parse_journey_summary_llm_output(raw or "")
+
+
+async def generate_journey_description(source_json: str) -> str | None:
+    """Generate a short journey description from the ```json``` blocks in an IH response.
+
+    Identifies agent counts from primaryAgent/secondaryAgents fields and produces a
+    one-sentence plain-text description suitable for storing in flow_json.
+
+    Returns:
+        A short description string, or None on failure / no relevant content.
+    """
+    description, _title = await generate_journey_summary_fields(source_json)
+    return description
+
+
+async def generate_journey_description_from_payload(exec_payload: dict) -> str | None:
+    """Generate a journey description directly from an execution_payload dict.
+
+    Builds the same ``{"blocks": [...]}`` input that the ```json``` fence path uses,
+    sourced from the matches list of the execution payload.  This is the fallback for
+    when the agent/step data is embedded in the EXECUTION_PAYLOAD HTML comment (which
+    is excluded from the normal ```json``` fence extraction path).
+
+    Returns:
+        A short description string, or None on failure / no matches.
+    """
+    if not isinstance(exec_payload, dict):
+        return None
+    matches = exec_payload.get("matches")
+    if not isinstance(matches, list) or not matches:
+        return None
+    source_json = json.dumps({"blocks": matches}, ensure_ascii=False)
+    return await generate_journey_description(source_json)
+
+
+async def generate_journey_summary_fields_from_payload(exec_payload: dict) -> tuple[str | None, str | None]:
+    """Generate journey description and 3-word journey title from execution_payload."""
+    if not isinstance(exec_payload, dict):
+        return None, None
+    matches = exec_payload.get("matches")
+    if not isinstance(matches, list) or not matches:
+        return None, None
+    source_json = json.dumps({"blocks": matches}, ensure_ascii=False)
+    return await generate_journey_summary_fields(source_json)
 
 
 async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:

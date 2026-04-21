@@ -192,6 +192,8 @@ interface UseSessionReturn {
   addUserMessageOnly: (content: string) => void;
   /** Add an assistant message to chat without calling stream (e.g. system/agent notifications) */
   addAssistantMessageOnly: (content: string) => void;
+  /** Update the session's journeyId (e.g. when journey event is received from stream) */
+  setSessionJourneyId: (journeyId: string) => void;
 }
 
 /**
@@ -1898,10 +1900,8 @@ export const useSession = (
           return;
         }
 
-        // 🔥 CRITICAL: For first stream, accumulate all chunks without rendering
         if (isFirstStreamRef.current) {
-          firstStreamChunksRef.current.push(sseMessage.content);
-          return; // Don't process chunks yet, wait for stream to complete
+          isFirstStreamRef.current = false;
         }
 
         const rawChunk = sseMessage.content;
@@ -2030,9 +2030,14 @@ export const useSession = (
             );
             const afterTrimmed = afterMeta.trim();
             if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
-              typingQueueRef.current.push(afterMeta);
               streamingBufferRef.current += afterMeta;
-              processTypingQueue();
+              const lastPart =
+                streamingPartsRef.current[streamingPartsRef.current.length - 1];
+              if (lastPart && lastPart.type === "text") {
+                lastPart.value += afterMeta;
+              } else {
+                streamingPartsRef.current.push({ type: "text", value: afterMeta });
+              }
             }
           }
 
@@ -2048,6 +2053,7 @@ export const useSession = (
             const updatedMessages = [...prev.messages];
             updatedMessages[idx] = {
               ...updatedMessages[idx],
+              content: streamingBufferRef.current,
               parts: [...streamingPartsRef.current],
               hasMetadata: true,
             };
@@ -2078,17 +2084,35 @@ export const useSession = (
         // Ignore chunk that is only ``` (avoids empty pre/code block blank on UI)
         if (/^\s*```\s*$/.test(cleanChunk.trim())) return;
 
-        // stream only real assistant text
-        typingQueueRef.current.push(cleanChunk);
+        // stream only real assistant text — append directly without typing delay
         streamingBufferRef.current += cleanChunk;
-
-        processTypingQueue();
+        const lastPart =
+          streamingPartsRef.current[streamingPartsRef.current.length - 1];
+        if (lastPart && lastPart.type === "text") {
+          lastPart.value += cleanChunk;
+        } else {
+          streamingPartsRef.current.push({ type: "text", value: cleanChunk });
+        }
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex(
+            (m) => m.id === streamingMessageIdRef.current,
+          );
+          if (idx === -1) return prev;
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            content: streamingBufferRef.current,
+            parts: [...streamingPartsRef.current],
+            isStreaming: true,
+          };
+          return { ...prev, messages: updatedMessages };
+        });
       }
     },
     [
       session,
       handleSSEComplete,
-      processTypingQueue,
       updateLastUploadingFileMessage,
     ],
   );
@@ -2374,6 +2398,19 @@ export const useSession = (
         messages: [...prev.messages, assistantMessage],
       };
       storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
+
+  /**
+   * Update the session's journeyId (e.g. when journey event is received from stream)
+   */
+  const setSessionJourneyId = useCallback((journeyId: string) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, journeyId };
+      storeSessionData(updated.sessionId, updated);
+      console.log('[useSession] Updated session journeyId:', journeyId);
       return updated;
     });
   }, []);
@@ -2744,5 +2781,6 @@ export const useSession = (
     appendPPTArtifactMessage,
     addUserMessageOnly,
     addAssistantMessageOnly,
+    setSessionJourneyId,
   };
 };
