@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 19.1.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+	 viewBox="0 0 64 64" style="enable-background:new 0 0 64 64;" xml:space="preserve">
+<g id="chart_x5F_3">
+	<g>
+		<path style="fill:#35495C;" d="M64,60c0,2.2-1.8,4-4,4H4c-2.2,0-4-1.8-4-4V4c0-2.2,1.8-4,4-4h56c2.2,0,4,1.8,4,4V60z"/>
+		<g>
+			<rect y="38" style="fill:#435970;" width="64" height="2"/>
+		</g>
+		<g>
+			<rect y="52" style="fill:#435970;" width="64" height="2"/>
+		</g>
+		<g>
+			<rect y="24" style="fill:#435970;" width="64" height="2"/>
+		</g>
+		<g>
+			<rect y="10" style="fill:#435970;" width="64" height="2"/>
+		</g>
+		<path style="fill:#F7B84E;" d="M21,64V31c0-1.1-0.9-2-2-2h-8c-1.1,0-2,0.9-2,2v33H21z"/>
+		<path style="fill:#F15642;" d="M38,64V19c0-1.1-0.9-2-2-2h-8c-1.1,0-2,0.9-2,2v45H38z"/>
+		<path style="fill:#84BD5A;" d="M55,41c0-1.1-0.9-2-2-2h-8c-1.1,0-2,0.9-2,2v23h12V41z"/>
+		<path style="fill:#D89C45;" d="M19,29h-4v35h6V31C21,29.896,20.104,29,19,29z"/>
+		<path style="fill:#6FA14E;" d="M53,39h-4v25h6V41C55,39.896,54.104,39,53,39z"/>
+		<path style="fill:#D3463C;" d="M36,17h-4v47h6V19C38,17.896,37.104,17,36,17z"/>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

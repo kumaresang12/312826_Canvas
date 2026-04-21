@@ -31,11 +31,15 @@ export const reinventionTheme: ThemeConfig = {
     textTertiary: '#9ca3af',
     textInverse: '#ffffff',
     textAccent: 'var(--color-brand-teal)',
+    textDefault: '#1e163e',
+    textMuted: '#74777A',
 
     // Background colors
     bgDefault: '#fcfcfc',
     bgMuted: '#f5f8f8',
+    bgSubtle: '#f5f8f8',
     bgElevated: '#fcfcfc',
+    bgWhite: '#ffffff',
     bgOverlay: 'rgba(0, 0, 0, 0.5)',
 
     // Border colors
@@ -64,11 +68,15 @@ export const reinventionTheme: ThemeConfig = {
     textSecondary: '#a7adb4',
     textTertiary: '#6b7280',
     textInverse: '#1e163e',
+    textDefault: '#ffffff',
+    textMuted: '#a7adb4',
 
     // Background colors for dark mode
     bgDefault: '#14141f',
     bgMuted: '#1a1a27',
+    bgSubtle: '#1a1a27',
     bgElevated: '#1a1a27',
+    bgWhite: '#14141f',
     bgOverlay: 'rgba(0, 0, 0, 0.7)',
 
     // Border colors for dark mode
@@ -138,11 +146,15 @@ export const accentureTheme: ThemeConfig = {
     textTertiary: '#666666',
     textInverse: '#FFFFFF',
     textAccent: '#A100FF',
+    textDefault: '#000000',
+    textMuted: '#323232',
 
     // Background colors
     bgDefault: '#FFFFFF',
     bgMuted: '#F7F7F7',
+    bgSubtle: '#F7F7F7',
     bgElevated: '#FFFFFF',
+    bgWhite: '#FFFFFF',
     bgOverlay: 'rgba(0, 0, 0, 0.5)',
 
     // Border colors
@@ -171,11 +183,15 @@ export const accentureTheme: ThemeConfig = {
     textSecondary: '#B0B0B0',
     textTertiary: '#808080',
     textInverse: '#000000',
+    textDefault: '#FFFFFF',
+    textMuted: '#B0B0B0',
 
     // Background colors for dark mode
     bgDefault: '#1A1A1A',
     bgMuted: '#2A2A2A',
+    bgSubtle: '#2A2A2A',
     bgElevated: '#2A2A2A',
+    bgWhite: '#1A1A1A',
     bgOverlay: 'rgba(0, 0, 0, 0.7)',
 
     // Border colors for dark mode
