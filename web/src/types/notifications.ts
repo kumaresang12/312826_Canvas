@@ -42,6 +42,11 @@ export interface NotificationTaskContext {
   taskStatus?: 'pending' | 'in_progress' | 'completed' | 'reassigned' | 'cancelled';
 }
 
+export interface NotificationKeyDetail {
+  label: string;
+  value: string;
+}
+
 /**
  * Single notification item as returned by the API / stored in state.
  * Notifications are scoped to projects the user has access to.
@@ -69,10 +74,16 @@ export interface Notification {
   taskContext?: NotificationTaskContext;
   /** Optional actor (e.g. "Sarah Chen") for display */
   actor?: string;
+  /** Extended detail text from backend event payload. */
+  detailBody?: string;
+  /** Structured key-value details for rich event context. */
+  keyDetails?: NotificationKeyDetail[];
   /** Optional metadata for filtering (e.g. projectId for filter by project) */
   projectId: string;
   /** Icon key from API for display (e.g. "task", "people", "clock", "alert"). Frontend maps key to icon component. */
   icon?: string;
+  /** Full backend payload passed through untouched for UI screens that need raw fields. */
+  raw?: Record<string, unknown>;
 }
 
 /**

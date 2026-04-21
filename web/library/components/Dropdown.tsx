@@ -1,5 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
@@ -24,9 +30,9 @@ export interface DropdownProps {
   className?: string;
   id?: string;
   /** Compact pill-style trigger for use in chat input; default 'md' */
-  size?: 'sm' | 'md';
+  size?: "sm" | "md";
   /** Direction to render dropdown: 'below', 'above', or 'auto' (choose based on viewport space) */
-  dropdownDirection?: 'above' | 'below' | 'auto';
+  dropdownDirection?: "above" | "below" | "auto";
 }
 
 interface FlattenedOption {
@@ -50,7 +56,7 @@ function flattenVisibleOptions(
   expandedNodes: Set<string>,
   level: number = 0,
   path: string[] = [],
-  parentId?: string
+  parentId?: string,
 ): FlattenedOption[] {
   const result: FlattenedOption[] = [];
 
@@ -72,9 +78,19 @@ function flattenVisibleOptions(
     }
 
     // Recursively process children if expanded
-    if (hasChildren && option.children && (expandedNodes.has(option.id) || level === 0)) {
+    if (
+      hasChildren &&
+      option.children &&
+      (expandedNodes.has(option.id) || level === 0)
+    ) {
       result.push(
-        ...flattenVisibleOptions(option.children, expandedNodes, level + 1, currentPath, option.id)
+        ...flattenVisibleOptions(
+          option.children,
+          expandedNodes,
+          level + 1,
+          currentPath,
+          option.id,
+        ),
       );
     }
   }
@@ -85,9 +101,15 @@ function flattenVisibleOptions(
 /**
  * Finds a leaf option by value in the nested structure.
  */
-function findLeafOptionByValue(options: DropdownOption[], value: string): DropdownOption | null {
+function findLeafOptionByValue(
+  options: DropdownOption[],
+  value: string,
+): DropdownOption | null {
   for (const option of options) {
-    if (option.value === value && (!option.children || option.children.length === 0)) {
+    if (
+      option.value === value &&
+      (!option.children || option.children.length === 0)
+    ) {
       return option;
     }
     if (option.children) {
@@ -101,7 +123,11 @@ function findLeafOptionByValue(options: DropdownOption[], value: string): Dropdo
 /**
  * Finds all parent IDs that need to be expanded to show a given option.
  */
-function findParentIds(options: DropdownOption[], targetId: string, path: string[] = []): string[] {
+function findParentIds(
+  options: DropdownOption[],
+  targetId: string,
+  path: string[] = [],
+): string[] {
   for (const option of options) {
     const currentPath = [...path, option.id];
     if (option.id === targetId) {
@@ -158,16 +184,21 @@ function getExpandableIds(options: DropdownOption[]): string[] {
 
 const ChevronIcon: React.FC<{ isExpanded: boolean; className?: string }> = ({
   isExpanded,
-  className = '',
+  className = "",
 }) => (
   <svg
-    className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''} ${className}`}
+    className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? "rotate-90" : ""} ${className}`}
     fill="none"
     stroke="currentColor"
     viewBox="0 0 24 24"
     aria-hidden="true"
   >
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2}
+      d="M9 5l7 7-7 7"
+    />
   </svg>
 );
 
@@ -178,21 +209,25 @@ const ChevronIcon: React.FC<{ isExpanded: boolean; className?: string }> = ({
 export const Dropdown: React.FC<DropdownProps> = ({
   options,
   value,
-  placeholder = 'Select',
+  placeholder = "Select",
   disabled = false,
   searchable = false,
   expandAllByDefault = false,
   onChange,
-  className = '',
+  className = "",
   id,
-  size = 'md',
-  dropdownDirection = 'auto',
+  size = "md",
+  dropdownDirection = "auto",
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
-  const [highlightedIndex, setHighlightedIndex] = useState<number | undefined>(undefined);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [_effectiveDirection, setEffectiveDirection] = useState<'above' | 'below'>('below');
+  const [highlightedIndex, setHighlightedIndex] = useState<number | undefined>(
+    undefined,
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [_effectiveDirection, setEffectiveDirection] = useState<
+    "above" | "below"
+  >("below");
   const [dropdownPosition, setDropdownPosition] = useState<{
     top?: number;
     bottom?: number;
@@ -224,8 +259,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
       const result: DropdownOption[] = [];
       for (const opt of opts) {
         const matchesSearch = opt.label.toLowerCase().includes(query);
-        const filteredChildren = opt.children ? filterOptions(opt.children) : undefined;
-        const hasMatchingChildren = filteredChildren && filteredChildren.length > 0;
+        const filteredChildren = opt.children
+          ? filterOptions(opt.children)
+          : undefined;
+        const hasMatchingChildren =
+          filteredChildren && filteredChildren.length > 0;
 
         if (matchesSearch || hasMatchingChildren) {
           result.push({
@@ -256,7 +294,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       opts: DropdownOption[],
       level: number = 0,
       path: string[] = [],
-      parentId?: string
+      parentId?: string,
     ): FlattenedOption[] => {
       const result: FlattenedOption[] = [];
       for (const option of opts) {
@@ -269,7 +307,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
           matches ||
           (hasChildren &&
             option.children &&
-            option.children.some((child) => child.label.toLowerCase().includes(query)))
+            option.children.some((child) =>
+              child.label.toLowerCase().includes(query),
+            ))
         ) {
           result.push({
             option,
@@ -281,7 +321,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
         }
 
         if (hasChildren && option.children) {
-          result.push(...flattenAll(option.children, level + 1, currentPath, option.id));
+          result.push(
+            ...flattenAll(option.children, level + 1, currentPath, option.id),
+          );
         }
       }
       return result;
@@ -298,18 +340,18 @@ export const Dropdown: React.FC<DropdownProps> = ({
       const viewportHeight = window.innerHeight;
       const spaceBelow = viewportHeight - rect.bottom - GAP;
       const useAbove =
-        dropdownDirection === 'above' ||
-        (dropdownDirection === 'auto' && spaceBelow < DROPDOWN_MAX_HEIGHT);
+        dropdownDirection === "above" ||
+        (dropdownDirection === "auto" && spaceBelow < DROPDOWN_MAX_HEIGHT);
 
       if (useAbove) {
-        setEffectiveDirection('above');
+        setEffectiveDirection("above");
         setDropdownPosition({
           bottom: viewportHeight - rect.top + GAP,
           left: rect.left,
           width: rect.width,
         });
       } else {
-        setEffectiveDirection('below');
+        setEffectiveDirection("below");
         setDropdownPosition({
           top: rect.bottom + GAP,
           left: rect.left,
@@ -346,13 +388,13 @@ export const Dropdown: React.FC<DropdownProps> = ({
         !dropdownRef.current.contains(event.target as Node)
       ) {
         setIsOpen(false);
-        setSearchQuery('');
+        setSearchQuery("");
         setHighlightedIndex(undefined);
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
   // Focus search input when dropdown opens
@@ -363,10 +405,13 @@ export const Dropdown: React.FC<DropdownProps> = ({
   }, [isOpen, searchable]);
 
   useEffect(() => {
-    if (highlightedIndex !== undefined && optionRefs.current.has(highlightedIndex)) {
+    if (
+      highlightedIndex !== undefined &&
+      optionRefs.current.has(highlightedIndex)
+    ) {
       optionRefs.current.get(highlightedIndex)?.scrollIntoView({
-        block: 'nearest',
-        behavior: 'smooth',
+        block: "nearest",
+        behavior: "smooth",
       });
     }
   }, [highlightedIndex]);
@@ -377,46 +422,56 @@ export const Dropdown: React.FC<DropdownProps> = ({
       if (disabled) return;
 
       switch (event.key) {
-        case 'Enter':
-        case ' ': {
+        case "Enter":
+        case " ": {
           if (!isOpen) {
             event.preventDefault();
             setIsOpen(true);
           } else if (highlightedIndex !== undefined) {
             event.preventDefault();
             const highlighted = filteredVisibleOptions[highlightedIndex];
-            if (highlighted && highlighted.isLeaf && !highlighted.option.disabled) {
+            if (
+              highlighted &&
+              highlighted.isLeaf &&
+              !highlighted.option.disabled
+            ) {
               handleSelect(highlighted.option);
-            } else if (highlighted && !highlighted.isLeaf && !expandAllByDefault) {
+            } else if (
+              highlighted &&
+              !highlighted.isLeaf &&
+              !expandAllByDefault
+            ) {
               handleToggleExpand(highlighted.option.id);
             }
           }
           break;
         }
-        case 'Escape': {
+        case "Escape": {
           if (isOpen) {
             event.preventDefault();
             setIsOpen(false);
-            setSearchQuery('');
+            setSearchQuery("");
             setHighlightedIndex(undefined);
             triggerRef.current?.focus();
           }
           break;
         }
-        case 'ArrowDown': {
+        case "ArrowDown": {
           event.preventDefault();
           if (!isOpen) {
             setIsOpen(true);
           } else {
             setHighlightedIndex((prev) => {
               const next =
-                prev === undefined ? 0 : Math.min(prev + 1, filteredVisibleOptions.length - 1);
+                prev === undefined
+                  ? 0
+                  : Math.min(prev + 1, filteredVisibleOptions.length - 1);
               return next;
             });
           }
           break;
         }
-        case 'ArrowUp': {
+        case "ArrowUp": {
           event.preventDefault();
           if (isOpen) {
             setHighlightedIndex((prev) => {
@@ -426,17 +481,17 @@ export const Dropdown: React.FC<DropdownProps> = ({
           }
           break;
         }
-        case 'Tab': {
+        case "Tab": {
           if (isOpen) {
             setIsOpen(false);
-            setSearchQuery('');
+            setSearchQuery("");
             setHighlightedIndex(undefined);
           }
           break;
         }
       }
     },
-    [isOpen, highlightedIndex, filteredVisibleOptions, disabled]
+    [isOpen, highlightedIndex, filteredVisibleOptions, disabled],
   );
 
   const handleToggleExpand = useCallback((nodeId: string) => {
@@ -459,11 +514,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
       }
       onChange(option.value, option);
       setIsOpen(false);
-      setSearchQuery('');
+      setSearchQuery("");
       setHighlightedIndex(undefined);
       triggerRef.current?.focus();
     },
-    [onChange]
+    [onChange],
   );
 
   const handleTriggerClick = () => {
@@ -498,16 +553,18 @@ export const Dropdown: React.FC<DropdownProps> = ({
       <div
         ref={dropdownRef}
         id={id ? `${id}-listbox` : undefined}
-        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown text-left"
+        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-md shadow-dropdown overflow-hidden z-dropdown text-left"
         style={{
-          ...(dropdownPosition.top !== undefined ? { top: `${dropdownPosition.top}px` } : {}),
+          ...(dropdownPosition.top !== undefined
+            ? { top: `${dropdownPosition.top}px` }
+            : {}),
           ...(dropdownPosition.bottom !== undefined
             ? { bottom: `${dropdownPosition.bottom}px` }
             : {}),
           left: `${dropdownPosition.left}px`,
           minWidth: `${dropdownPosition.width}px`,
-          maxWidth: '400px',
-          maxHeight: '320px',
+          maxWidth: "400px",
+          maxHeight: "320px",
         }}
         role="listbox"
         aria-label="Dropdown options"
@@ -531,96 +588,103 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
         <div className="relative">
           <div className="overflow-y-auto max-h-[230px] pr-3">
-          {!hasOptions ? (
-            <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
-              No options available
-            </div>
-          ) : filteredVisibleOptions.length === 0 ? (
-            <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
-              No results found
-            </div>
-          ) : (
-            filteredVisibleOptions.map((flattened, index) => {
-              const { option, level, isLeaf } = flattened;
-              const isSelected = value === option.value;
-              const isHighlighted = highlightedIndex === index;
-              const isExpanded = expandedNodes.has(option.id);
-              const hasChildren = option.children && option.children.length > 0;
-              const indentLevel = Math.min(level, 4); // Cap indentation at 4 levels
+            {!hasOptions ? (
+              <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
+                No options available
+              </div>
+            ) : filteredVisibleOptions.length === 0 ? (
+              <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
+                No results found
+              </div>
+            ) : (
+              filteredVisibleOptions.map((flattened, index) => {
+                const { option, level, isLeaf } = flattened;
+                const isSelected = value === option.value;
+                const isHighlighted = highlightedIndex === index;
+                const isExpanded = expandedNodes.has(option.id);
+                const hasChildren =
+                  option.children && option.children.length > 0;
+                const indentLevel = Math.min(level, 4); // Cap indentation at 4 levels
 
-              const nextItem = filteredVisibleOptions[index + 1];
-              const showGroupDivider =
-                expandAllByDefault &&
-                isLeaf &&
-                nextItem !== undefined &&
-                nextItem.level === 0;
+                const nextItem = filteredVisibleOptions[index + 1];
+                const showGroupDivider =
+                  expandAllByDefault &&
+                  isLeaf &&
+                  nextItem !== undefined &&
+                  nextItem.level === 0;
 
-              return (
-                <React.Fragment key={option.id}>
-                <div
-                  key={option.id}
-                  ref={(el) => {
-                    if (el) {
-                      optionRefs.current.set(index, el);
-                    } else {
-                      optionRefs.current.delete(index);
-                    }
-                  }}
-                  role="option"
-                  aria-selected={isSelected}
-                  aria-disabled={option.disabled}
-                  className={`
+                return (
+                  <React.Fragment key={option.id}>
+                    <div
+                      key={option.id}
+                      ref={(el) => {
+                        if (el) {
+                          optionRefs.current.set(index, el);
+                        } else {
+                          optionRefs.current.delete(index);
+                        }
+                      }}
+                      role="option"
+                      aria-selected={isSelected}
+                      aria-disabled={option.disabled}
+                      className={`
                     flex items-center justify-start gap-spacing-sm px-spacing-md py-spacing-sm
                     text-body-md text-text-primary text-left
                     transition-colors duration-150
-                    ${!expandAllByDefault || isLeaf ? 'cursor-pointer' : 'cursor-default'}
-                    ${option.disabled ? 'opacity-50 cursor-not-allowed' : ''}
-                    ${!isLeaf && !expandAllByDefault ? 'cursor-pointer' : ''}
-                    ${isHighlighted && !option.disabled ? 'bg-bg-hover' : ''}
-                    ${isSelected && isLeaf ? 'bg-bg-hover-light' : ''}
-                    ${!isLeaf ? 'font-semibold' : ''}
+                    ${!expandAllByDefault || isLeaf ? "cursor-pointer" : "cursor-default"}
+                    ${option.disabled ? "opacity-50 cursor-not-allowed" : ""}
+                    ${!isLeaf && !expandAllByDefault ? "cursor-pointer" : ""}
+                    ${isHighlighted && !option.disabled ? "bg-bg-hover" : ""}
+                    ${isSelected && isLeaf ? "bg-bg-hover-light" : ""}
+                    ${!isLeaf ? "font-semibold" : ""}
                   `}
-                  style={{
-                    paddingLeft: `calc(var(--spacing-md) + ${indentLevel * 1.25}rem)`,
-                  }}
-                  onClick={() => {
-                    if (option.disabled) return;
-                    if (isLeaf) {
-                      handleSelect(option);
-                    } else if (!expandAllByDefault) {
-                      handleToggleExpand(option.id);
-                    }
-                  }}
-                  onMouseEnter={() => {
-                    if (!option.disabled && (!expandAllByDefault || isLeaf)) {
-                      setHighlightedIndex(index);
-                    }
-                  }}
-                >
-                  {hasChildren && !expandAllByDefault && (
-                    <span className="flex-shrink-0 text-text-tertiary">
-                      <ChevronIcon isExpanded={isExpanded} />
-                    </span>
-                  )}
-                  <span
-                    className={`flex-1 truncate text-left ${isSelected && isLeaf ? 'font-medium' : ''}`}
-                    title={option.label}
-                  >
-                    {option.label}
-                  </span>
-                  {isSelected && isLeaf && (
-                    <span className="flex-shrink-0 text-primary" aria-label="Selected">
-                      ✓
-                    </span>
-                  )}
-                </div>
-                {showGroupDivider && (
-                  <hr className="my-0 mx-[10px] border-0 border-t border-zinc-200" />
-                )}
-                </React.Fragment>
-              );
-            })
-          )}
+                      style={{
+                        paddingLeft: `calc(var(--spacing-md) + ${indentLevel * 1.25}rem)`,
+                      }}
+                      onClick={() => {
+                        if (option.disabled) return;
+                        if (isLeaf) {
+                          handleSelect(option);
+                        } else if (!expandAllByDefault) {
+                          handleToggleExpand(option.id);
+                        }
+                      }}
+                      onMouseEnter={() => {
+                        if (
+                          !option.disabled &&
+                          (!expandAllByDefault || isLeaf)
+                        ) {
+                          setHighlightedIndex(index);
+                        }
+                      }}
+                    >
+                      {hasChildren && !expandAllByDefault && (
+                        <span className="flex-shrink-0 text-text-tertiary">
+                          <ChevronIcon isExpanded={isExpanded} />
+                        </span>
+                      )}
+                      <span
+                        className={`flex-1 truncate text-left ${isSelected && isLeaf ? "font-medium" : ""}`}
+                        title={option.label}
+                      >
+                        {option.label}
+                      </span>
+                      {isSelected && isLeaf && (
+                        <span
+                          className="flex-shrink-0 text-primary"
+                          aria-label="Selected"
+                        >
+                          ✓
+                        </span>
+                      )}
+                    </div>
+                    {showGroupDivider && (
+                      <hr className="my-0 mx-[10px] border-0 border-t border-zinc-200" />
+                    )}
+                  </React.Fragment>
+                );
+              })
+            )}
           </div>
         </div>
       </div>
@@ -643,34 +707,43 @@ export const Dropdown: React.FC<DropdownProps> = ({
         onClick={handleTriggerClick}
         className={`
           w-full
-          ${size === 'sm' ? 'h-8 px-3 py-1.5 rounded-[18px] bg-bg-hover text-body-sm gap-1.5' : 'h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm rounded-lg bg-[var(--color-bg-white)] border border-border-default text-body-md gap-spacing-sm'}
-          ${size === 'md' ? 'border border-border-default' : 'border border-transparent'}
-          ${size === 'sm' ? 'text-text-secondary' : 'text-text-primary'}
+          ${size === "sm" ? "h-8 px-3 py-1.5 rounded-md bg-bg-hover text-body-sm gap-1.5" : "h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm rounded-md bg-[var(--color-bg-white)] border border-border-default text-body-md gap-spacing-sm"}
+          ${size === "md" ? "border border-border-default" : "border border-transparent"}
+          ${size === "sm" ? "text-text-secondary" : "text-text-primary"}
           flex items-center justify-between
           transition-colors duration-150
-          focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-2
-          ${disabled ? 'opacity-60 cursor-not-allowed bg-bg-muted' : `cursor-pointer ${!isOpen ? 'hover:border-border-focus' : ''}`}
-          ${isOpen ? 'border-border-focus ring-2 ring-border-focus ring-offset-0' : ''}
+          focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2
+          ${disabled ? "opacity-60 cursor-not-allowed bg-bg-muted" : `cursor-pointer ${!isOpen ? "hover:border-border-focus" : ""}`}
+          ${isOpen ? "border-border-focus" : ""}
         `}
       >
         <span
           className={`flex-1 truncate text-left ${
-            size === 'sm' ? 'text-text-secondary' : !selectedOption ? 'text-text-tertiary' : ''
+            size === "sm"
+              ? "text-text-secondary"
+              : !selectedOption
+                ? "text-text-tertiary"
+                : ""
           }`}
         >
           {displayText}
         </span>
         <span
-          className={`flex-shrink-0 ${size === 'sm' ? 'text-text-secondary' : 'text-text-tertiary'}`}
+          className={`flex-shrink-0 ${size === "sm" ? "text-text-secondary" : "text-text-tertiary"}`}
         >
           <svg
-            className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+            className={`w-4 h-4 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
             aria-hidden="true"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M19 9l-7 7-7-7"
+            />
           </svg>
         </span>
       </div>

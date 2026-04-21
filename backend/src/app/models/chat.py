@@ -30,6 +30,10 @@ class ChatSessionResponse(BaseModel):
     journey_status: str | None = None
     """Per-step execution statuses from the latest journey draft flow_json."""
     journey_step_statuses: list[dict[str, Any]] = Field(default_factory=list)
+    """Source type of the most recent linked journey (e.g., 'gitlab', 'minio')."""
+    journey_source_type: str | None = None
+    """Repository configuration of the most recent linked journey."""
+    journey_repo_config: dict | None = None
     created_at: datetime
     last_activity_at: datetime
 

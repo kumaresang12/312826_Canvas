@@ -6,12 +6,6 @@ import type { Notification } from '../../types/notifications';
 
 import { NotificationIcon } from './notificationIcons';
 
-const priorityTagClasses: Record<string, string> = {
-  High: 'bg-[var(--color-notification-priority-high-bg)] text-[var(--color-notification-priority-high-text)]',
-  Medium: 'bg-[var(--color-notification-priority-medium-bg)] text-[var(--color-notification-priority-medium-text)]',
-  Low: 'bg-[var(--color-notification-priority-low-bg)] text-[var(--color-notification-priority-low-text)]',
-};
-
 function formatRelativeTime(createdAt: string | number): string {
   const d = typeof createdAt === 'number' ? new Date(createdAt) : new Date(createdAt);
   const now = new Date();
@@ -45,6 +39,9 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const hasTaskAction = Boolean(notification.taskContext);
+  const detailBody = notification.detailBody?.trim();
+  const keyDetails = notification.keyDetails ?? [];
+  const hasKeyDetails = keyDetails.length > 0;
 
   const handleViewTask = () => {
     if (!notification.taskContext) return;
@@ -68,7 +65,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
       {/* Header block: icon + title row (Figma / list alignment) */}
       <div className="flex w-full min-w-0 shrink-0 items-start gap-3 border-b border-[var(--color-border-default)] px-6 py-5">
         <span
-          className={`notification-icon-badge flex h-10 w-10 flex-shrink-0 items-center justify-center rounded ${priorityTagClasses[notification.priority] ?? 'bg-[var(--color-bg-muted)] text-[var(--color-icon-default)]'}`}
+          className="notification-icon-badge flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-[var(--color-bg-muted)] text-[var(--color-icon-default)]"
         >
           <NotificationIcon iconKey={notification.icon} width={24} height={24} />
         </span>
@@ -77,11 +74,6 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             <h3 className="text-notification-title font-semibold leading-snug text-[var(--color-text-primary)]">
               {notification.title}
             </h3>
-            <span
-              className={`notification-priority-tag flex-shrink-0 rounded px-2 py-1 text-notification-caption font-medium ${priorityTagClasses[notification.priority] ?? 'bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]'}`}
-            >
-              {notification.priority}
-            </span>
           </div>
         </div>
       </div>
@@ -91,6 +83,11 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
         <p className="text-notification-body text-[var(--color-text-secondary)]">
           {notification.description}
         </p>
+        {detailBody && (
+          <p className="mt-3 text-notification-body text-[var(--color-text-secondary)]">
+            {detailBody}
+          </p>
+        )}
         <div className="mt-4 flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
           <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
           {relatedLabel && (
@@ -115,18 +112,28 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
         )}
       </div>
 
-      {notification.taskContext && (
+      {(hasKeyDetails || notification.taskContext) && (
         <div className="min-w-0 flex-1 px-6 py-5">
           <h4 className="mb-2 text-notification-body font-semibold text-[var(--color-text-primary)]">
             Key details
           </h4>
           <ul className="list-inside list-disc space-y-1 text-notification-body text-[var(--color-text-secondary)]">
-            {notification.taskContext.stepName && (
-              <li>Step: {notification.taskContext.stepName}</li>
-            )}
-            {notification.taskContext.projectName && (
-              <li>Project: {notification.taskContext.projectName}</li>
-            )}
+            {hasKeyDetails
+              ? keyDetails.map((detail, idx) => (
+                  <li key={`${detail.label}-${detail.value}-${idx}`}>
+                    {detail.label}: {detail.value}
+                  </li>
+                ))
+              : (
+                  <>
+                    {notification.taskContext?.stepName && (
+                      <li>Step: {notification.taskContext.stepName}</li>
+                    )}
+                    {notification.taskContext?.projectName && (
+                      <li>Project: {notification.taskContext.projectName}</li>
+                    )}
+                  </>
+                )}
           </ul>
         </div>
       )}

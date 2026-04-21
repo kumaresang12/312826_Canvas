@@ -59,6 +59,8 @@ def create_journey(
     execution_payload: dict | None = None,
     project_id: str | None = None,
     tenant_id: str | None = None,
+    source_type: str | None = None,
+    repo_config: dict | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -73,6 +75,8 @@ def create_journey(
         execution_payload: Initial execution payload for the journey (optional, defaults to {})
         project_id: Optional project UUID (inferred from chat session if not provided)
         tenant_id: Tenant identifier (inferred from chat session if not provided)
+        source_type: Source type for the journey (e.g., 'gitlab'), optional
+        repo_config: Repository configuration as dict with keys like repo_id and ref, optional
     
     Returns:
         Journey entity as dict
@@ -105,6 +109,8 @@ def create_journey(
                 project_id=final_project_id,
                 tenant_id=resolved_tenant_id,
                 status="DRAFT",
+                source_type=source_type,
+                repo_config=repo_config,
                 created_at=datetime.now(timezone.utc),
             )
             
@@ -247,6 +253,75 @@ def get_journey_for_user(
         )
         raise DatabaseError(
             message="Failed to fetch journey", details=str(e)
+        ) from e
+
+
+def validate_journey_access_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Validate that a tenant/user has access to the given journey.
+
+    Raises:
+        NotFoundError: If the journey does not exist or access is not allowed
+        DatabaseError: If validation fails unexpectedly
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+            )
+            journey_link = session.exec(link_statement).first()
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_session = session.exec(chat_statement).first()
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            journey_statement = (
+                select(Journey.journey_id)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            )
+            journey_exists = session.exec(journey_statement).first()
+            if not journey_exists:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error validating journey access %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to validate journey access", details=str(e)
         ) from e
 
 
@@ -863,3 +938,39 @@ def get_journey_template_details(
         raise DatabaseError(
             message="Failed to fetch journey template", details=str(e)
         ) from e
+
+def delete_template(
+    template_id: str,
+) -> None:
+    """Delete a JourneyTemplate by ID."""
+    try:
+        with Session(engine) as session:
+            template_uuid = UUID(template_id)
+            template_statement = (
+                select(JourneyTemplate)
+                .where(JourneyTemplate.template_id == template_uuid)
+            )
+            template_result = session.exec(template_statement)
+            template = template_result.first()
+
+            if not template:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+
+            session.delete(template)
+            session.commit()
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error deleting journey template %s: %s",
+            template_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to delete journey template", details=str(e)
+        ) from e 
