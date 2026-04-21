@@ -95,6 +95,7 @@ import type {
   StrategyFlowStep, 
   StrategyFlowSubStep 
 } from '../../utils/journeyFlowTypesV3';
+import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 import agentIcon from '../../icons/agent.svg';
