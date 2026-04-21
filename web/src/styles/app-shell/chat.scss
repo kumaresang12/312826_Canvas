@@ -116,6 +116,10 @@
   font-size: var(--font-size-body-sm);
   font-weight: var(--font-weight-body-sm);
   color: var(--color-text-primary);
+  
+  img {
+    display: block;
+  }
   letter-spacing: -0.12px;
   line-height: var(--font-line-height-body-sm);
   font-family: var(--font-family-primary);
@@ -316,6 +320,7 @@
   align-items: center;
   justify-content: center;
   transition: opacity 0.2s;
+  color: var(--color-icon-default, #74777a);
 
   img {
     width: 16px;
@@ -1152,7 +1157,7 @@
   min-height: 64px;
   border-radius: 12px;
   border: none;
-  background: var(--color-bg-secondary, #f5f5f5);
+  background: var(--color-bg-white, #fff);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1171,6 +1176,18 @@
   border-radius: 8px;
   background: var(--color-bg-primary, #fff);
   flex-shrink: 0;
+}
+
+.canvasRefBtn__icon img,
+.canvasRefBtn__action img {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.canvasRefBtn__icon img {
+  filter: grayscale(1);
+  opacity: 0.55;
 }
 
 .canvasRefBtn__text {
@@ -1704,6 +1721,10 @@
   appearance: none;
   -webkit-appearance: none;
 
+  svg {
+    display: block;
+  }
+
   &:hover:not([aria-disabled="true"]) {
     background: var(--color-bg-hover-light);
   }
@@ -1721,11 +1742,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1;
 }
 
 .brain-model-menu__trigger-chevron {
   flex-shrink: 0;
   transition: transform 0.2s;
+  color: var(--color-text-tertiary);
 
   &--open {
     transform: rotate(180deg);
@@ -1767,7 +1790,7 @@
 }
 
 .brain-model-menu__toggle-label {
-  font-size: 12px;
+  font-size: var(--font-size-body-sm);
   font-weight: 400;
   color: var(--color-text-primary);
 
@@ -1844,7 +1867,7 @@
 }
 
 .brain-model-menu__option-label {
-  font-size: 12px;
+  font-size: var(--font-size-body-sm);
   font-weight: 500;
   color: var(--color-text-primary);
 
@@ -1871,6 +1894,39 @@
 .brain-model-menu__spinner circle,
 .brain-model-menu__spinner path {
   stroke: currentColor;
+}
+
+.dark .chat-agent-dropdown [role="combobox"] {
+  color: #74777a;
+
+  span,
+  svg {
+    color: inherit;
+  }
+}
+
+.dark .chat-agent-dropdown [role="combobox"] svg {
+  color: #dfe7e8;
+}
+
+.dark .chat-agent-dropdown__panel {
+  background: var(--color-bg-elevated);
+
+  [role="option"] {
+    color: #74777a;
+  }
+
+  [role="option"][aria-selected="true"] {
+    color: #74777a;
+  }
+
+  [role="option"] span:first-child {
+    color: #74777a;
+  }
+
+  [role="option"] span:last-child {
+    color: #dfe7e8;
+  }
 }
 
 @keyframes brain-model-spin {

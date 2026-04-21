@@ -1492,8 +1492,7 @@ def _inject_icons_into_ask_mode_markdown(canvas_markdown: str) -> str:
         leading_ws = line[: len(line) - len(stripped)]
         icon_url = _build_ask_mode_icon_url(icon_rel_path)
         icon_html = (
-            f'<img src="{icon_url}" alt="" width="16" height="16" '
-            'style="vertical-align:text-bottom;margin-right:6px;" />'
+            f'<img src="{icon_url}" alt="" width="16" height="16" class="markdown-heading-icon" />'
         )
         updated_lines.append(f"{leading_ws}## {icon_html}{heading_text}")
         changed = True
