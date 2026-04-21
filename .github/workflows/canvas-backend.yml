@@ -122,7 +122,7 @@ jobs:
       dockerfile: Dockerfile
 
       # Docker build context directory (. = repository root)
-      docker-context: "."
+      docker-context: ".."
 
       # Primary image tag - using git commit SHA for traceability
       # This ensures every build has a unique, immutable tag
