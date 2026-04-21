@@ -94,13 +94,13 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
-  const handleInvokeTool = useCallback(async (toolName?: string) => {
-    if (!chatSessionId || !onAppendPPTArtifact) {
+  const handleInvokeTool = useCallback(async (toolName?: string, label?: string) => {
+    if (!chatSessionId) {
       onGeneratePPTFailed?.();
       return;
     }
 
-    onAddUserMessageOnly?.("Yes, Generate PPT");
+    if (label) onAddUserMessageOnly?.(label);
 
     const token = getAccessToken();
     if (!token) {
@@ -131,9 +131,9 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       };
       const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
       const key = data?.key ?? data?.tools_response?.key;
-      if (presignedUrl) {
+      if (presignedUrl && onAppendPPTArtifact) {
         onAppendPPTArtifact(presignedUrl, key);
-      } else {
+      } else if (!presignedUrl) {
         onGeneratePPTFailed?.();
       }
     } catch {
@@ -177,7 +177,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         <McpForm
           config={{ fields: parsed.fields }}
           onFormDataChange={handleFormDataChange}
-          onButtonInvoke={(toolName) => void handleInvokeTool(toolName)}
+          onButtonInvoke={(toolName, label) => void handleInvokeTool(toolName, label)}
           onButtonRefresh={handleNoThanks}
           fieldErrors={fieldErrors}
         />
