@@ -258,6 +258,11 @@
   filter: brightness(0) opacity(0.5);
 }
 
+/* Copied checkmark — same grey tint as icons */
+.app-canvas__ask-mode-icon-check {
+  color: var(--color-text-secondary, #6b7280);
+}
+
 .app-canvas__content-actions-separator {
   color: var(--color-border-default);
   font-size: var(--font-size-helper);
