@@ -33,7 +33,7 @@
   gap: 0;
   height: var(--size-tab-bar-height);
   padding: 0;
-  background: var(--color-bg-muted);
+  background: var(--color-canvas-header-bg);
   flex-shrink: 0;
   min-width: 0;
   overflow: visible;
@@ -60,7 +60,7 @@
   align-self: flex-end;
   border-top-left-radius: var(--chrome-tab-radius);
   border-top-right-radius: var(--chrome-tab-radius);
-  background: var(--color-bg-muted);
+  background: var(--color-canvas-header-bg);
   color: var(--color-text-secondary);
   font-size: var(--font-size-helper);
   font-weight: var(--font-weight-helper);
@@ -102,7 +102,7 @@
 
 .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):hover::after,
 .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):focus-visible::after {
-  background: var(--color-bg-muted);
+  background: var(--color-canvas-header-bg);
 }
 
 // Thin vertical separator between adjacent inactive tabs
@@ -127,10 +127,10 @@
 
 .app-canvas__doc-tab--active {
   height: var(--size-doc-tab-height);
-  background: var(--color-bg-default);
+  background: var(--color-canvas-header-bg);
   color: var(--color-text-primary);
   border: 1px solid var(--color-border-default);
-  border-bottom-color: var(--color-bg-default);
+  border-bottom-color: var(--color-canvas-header-bg);
   border-top-left-radius: var(--chrome-tab-radius);
   border-top-right-radius: var(--chrome-tab-radius);
   border-bottom-left-radius: 0;
@@ -206,6 +206,24 @@
     width: 10px;
     height: 10px;
   }
+}
+
+.dark .app-canvas__doc-tab-close,
+.dark .app-canvas__doc-tab-new {
+  color: var(--color-icon-default);
+}
+
+.dark .app-canvas__doc-tab-close:hover,
+.dark .app-canvas__doc-tab-new:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+}
+
+.dark .app-canvas__doc-tab-close > *,
+.dark .app-canvas__doc-tab-new > * {
+  color: currentColor;
+  fill: currentColor;
+  stroke: currentColor;
 }
 
 .app-canvas__doc-tab-new {

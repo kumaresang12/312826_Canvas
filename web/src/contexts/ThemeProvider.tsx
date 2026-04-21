@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { mergeThemeWithApiTokens } from '../theme/mergeTheme';
 import { getThemeByTenant } from '../theme/themes';
@@ -200,6 +200,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   });
 
   const [currentTheme, setCurrentTheme] = useState<ThemeConfig>(() => getThemeByTenant(tenantId));
+  const themeTransitionTimeoutRef = useRef<number | null>(null);
+  const themeTransitionOverlayRef = useRef<HTMLDivElement | null>(null);
 
   /**
    * Apply theme: compute CSS vars (pure), then apply to document root (remove → set → mode → customCSS).
@@ -241,6 +243,49 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     setCurrentTheme(theme);
   }, []);
 
+  const withThemeTransition = useCallback(
+    (theme: ThemeConfig) => {
+      if (typeof document === 'undefined') {
+        applyTheme(theme);
+        return;
+      }
+
+      const root = document.documentElement;
+      const overlay =
+        themeTransitionOverlayRef.current ??
+        (() => {
+          const el = document.createElement('div');
+          el.id = 'theme-transition-overlay';
+          document.body.appendChild(el);
+          themeTransitionOverlayRef.current = el;
+          return el;
+        })();
+
+      if (themeTransitionTimeoutRef.current !== null) {
+        window.clearTimeout(themeTransitionTimeoutRef.current);
+      }
+
+      const currentBg = getComputedStyle(root).getPropertyValue('--color-bg-default').trim();
+      overlay.style.backgroundColor = currentBg || 'transparent';
+      overlay.classList.remove('theme-transition-overlay--active');
+
+      applyTheme(theme);
+
+      requestAnimationFrame(() => {
+        overlay.classList.add('theme-transition-overlay--active');
+      });
+
+      themeTransitionTimeoutRef.current = window.setTimeout(() => {
+        if (overlay.parentNode) {
+          overlay.parentNode.removeChild(overlay);
+        }
+        themeTransitionOverlayRef.current = null;
+        themeTransitionTimeoutRef.current = null;
+      }, 1900);
+    },
+    [applyTheme],
+  );
+
   /**
    * Change tenant theme
    */
@@ -248,14 +293,14 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     (newTenantId: TenantId) => {
       const newTheme = getThemeByTenant(newTenantId);
       setTenantId(newTenantId);
-      applyTheme({ ...newTheme, mode });
+      withThemeTransition({ ...newTheme, mode });
 
       // Persist to localStorage
       if (typeof window !== 'undefined') {
         localStorage.setItem('app-tenant-id', newTenantId);
       }
     },
-    [mode, applyTheme]
+    [mode, withThemeTransition]
   );
 
   /**
@@ -264,15 +309,28 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   const handleSetMode = useCallback(
     (newMode: ThemeMode) => {
       setMode(newMode);
-      applyTheme({ ...currentTheme, mode: newMode });
+      withThemeTransition({ ...currentTheme, mode: newMode });
 
       // Persist to localStorage
       if (typeof window !== 'undefined') {
         localStorage.setItem('app-theme-mode', newMode);
       }
     },
-    [currentTheme, applyTheme]
+    [currentTheme, withThemeTransition]
   );
+
+  useEffect(() => {
+    return () => {
+      if (themeTransitionTimeoutRef.current !== null) {
+        window.clearTimeout(themeTransitionTimeoutRef.current);
+      }
+      const overlay = themeTransitionOverlayRef.current;
+      if (overlay && overlay.parentNode) {
+        overlay.parentNode.removeChild(overlay);
+      }
+      themeTransitionOverlayRef.current = null;
+    };
+  }, []);
 
   // Apply theme on mount and when tenant/mode changes.
   // Base theme (getThemeByTenant) provides full defaults; API tokens override only when present.
