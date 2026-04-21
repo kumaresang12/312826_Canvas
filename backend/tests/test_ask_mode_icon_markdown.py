@@ -45,6 +45,15 @@ Body
 
         self.assertEqual(rendered, source)
 
+    def test_does_not_duplicate_existing_inline_svg_heading(self):
+        source = """## <svg width=\"16\" height=\"16\"></svg> Overview
+Body
+"""
+
+        rendered = _inject_icons_into_ask_mode_markdown(source)
+
+        self.assertEqual(rendered, source)
+
     def test_ignores_non_h2_headings(self):
         source = """# Overview
 ### Related Platforms/Assets

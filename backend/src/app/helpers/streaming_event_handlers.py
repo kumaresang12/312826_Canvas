@@ -17,7 +17,6 @@ _ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip
 if not _ASK_MODE_ICON_BASE_PATH.startswith("/"):
     _ASK_MODE_ICON_BASE_PATH = f"/{_ASK_MODE_ICON_BASE_PATH}"
 _ASK_MODE_ICON_BASE_PATH = _ASK_MODE_ICON_BASE_PATH.rstrip("/")
-
 _ASK_MODE_SECTION_ICON_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\boverview\b", re.IGNORECASE), "interface/SVG/info.svg"),
     (re.compile(r"key\s+positioning|positioning|value\s+proposition|highlights?", re.IGNORECASE), "interface/SVG/star.svg"),
@@ -1480,7 +1479,8 @@ def _inject_icons_into_ask_mode_markdown(canvas_markdown: str) -> str:
             continue
 
         heading_text = stripped[3:].strip()
-        if not heading_text or "<img" in heading_text.lower():
+        heading_text_lower = heading_text.lower()
+        if not heading_text or "<img" in heading_text_lower or "<svg" in heading_text_lower:
             updated_lines.append(line)
             continue
 
