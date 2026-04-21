@@ -40,8 +40,8 @@ from app.helpers.journey_helpers import (
 )
 from app.helpers.response_formatter import (
     extract_standalone_json_fences,
-    generate_journey_description,
-    generate_journey_description_from_payload,
+    generate_journey_summary_fields,
+    generate_journey_summary_fields_from_payload,
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
@@ -1960,12 +1960,14 @@ async def stream_and_log_chat_completion(
                                                     + "\n\n"
                                                 )
                                             if _mcp_src:
-                                                (_mcp_emit, _mcp_ui), _journey_desc = await asyncio.gather(
+                                                (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                                                     transform_json_to_mcp_ui(_mcp_src),
-                                                    generate_journey_description(_mcp_src),
+                                                    generate_journey_summary_fields(_mcp_src),
                                                 )
                                                 if _journey_desc:
                                                     _stream_state["journey_description"] = _journey_desc
+                                                if _journey_title:
+                                                    _stream_state["journey_title"] = _journey_title
                                                 if _mcp_emit and _mcp_ui:
                                                     _stream_state["mcp_ui_content"] = _mcp_ui
                                                     yield (
@@ -2131,12 +2133,14 @@ async def stream_and_log_chat_completion(
                             + "\n\n"
                         )
                     if _mcp_src and not _stream_state.get("ask_mode_context_data"):
-                        (_mcp_emit, _mcp_ui), _journey_desc = await asyncio.gather(
+                        (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                             transform_json_to_mcp_ui(_mcp_src),
-                            generate_journey_description(_mcp_src),
+                            generate_journey_summary_fields(_mcp_src),
                         )
                         if _journey_desc:
                             _stream_state["journey_description"] = _journey_desc
+                        if _journey_title:
+                            _stream_state["journey_title"] = _journey_title
                         if _mcp_emit and _mcp_ui:
                             _stream_state["mcp_ui_content"] = _mcp_ui
                             yield (
@@ -2768,14 +2772,18 @@ async def handleIHResponse(
             _desc = journey_description
             _title = journey_title
 
-            # If description not already available, generate from exec_payload
-            if not _desc:
+            # If description/title not already available, generate both from one payload LLM call.
+            if not _desc or not _title:
                 try:
                     _raw_ep = _parse_ih_execution_payload_from_raw(raw_chat_response)
                     if isinstance(_raw_ep, dict) and _raw_ep.get("matches"):
-                        _desc = await generate_journey_description_from_payload(_raw_ep)
+                        _generated_desc, _generated_title = await generate_journey_summary_fields_from_payload(_raw_ep)
+                        if not _desc and _generated_desc:
+                            _desc = _generated_desc
+                        if not _title and _generated_title:
+                            _title = _generated_title
                 except Exception:
-                    logger.debug("Failed to generate journey description from exec_payload", exc_info=True)
+                    logger.debug("Failed to generate journey summary fields from exec_payload", exc_info=True)
 
             # If journey_title not captured by stream state, fall back to chat_session.title
             # (set by update_chat_title callback when IH sends ConversationTitle).
