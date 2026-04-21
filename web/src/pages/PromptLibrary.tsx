@@ -93,13 +93,13 @@ type SellerRoleFilter =
 
 type MultiSelectOption<T extends string> = { value: T; label: string };
 
-const JOURNEY_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
+const _JOURNEY_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
   "CAL",
   "Sales",
   "Solution Architect",
 ];
 
-const PROMPT_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
+const _PROMPT_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
   "Consulting",
   "Technology",
   "Operations",
