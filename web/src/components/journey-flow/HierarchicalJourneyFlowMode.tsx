@@ -260,16 +260,128 @@ function countActivities(phase: StrategyFlowPhase): number {
 	return count;
 }
 
+function hasPrimaryAgentMapping(value: unknown): boolean {
+	if (!value || typeof value !== 'object') return false;
+
+	const record = value as Record<string, unknown>;
+
+	const hasAnyNonEmptyString = (source: Record<string, unknown>, keys: string[]): boolean => {
+		return keys.some((key) => typeof source[key] === 'string' && source[key].trim().length > 0);
+	};
+
+	const hasAgentLikeValue = (candidate: unknown): boolean => {
+		if (!candidate) return false;
+		if (typeof candidate === 'string') return candidate.trim().length > 0;
+		if (typeof candidate !== 'object') return false;
+
+		const candidateRecord = candidate as Record<string, unknown>;
+
+		if (hasAnyNonEmptyString(candidateRecord, [
+			'agentId',
+			'agent_id',
+			'id',
+			'primaryAgentId',
+			'primary_agent_id',
+			'stepAgentId',
+			'agentName',
+			'agent_name',
+			'name',
+			'primaryAgentName',
+			'primary_agent_name',
+		])) {
+			return true;
+		}
+
+		const nestedAgent = candidateRecord.agent;
+		if (nestedAgent && typeof nestedAgent === 'object') {
+			return hasAgentLikeValue(nestedAgent);
+		}
+
+		return false;
+	};
+
+	if (hasAnyNonEmptyString(record, [
+		'primaryAgentId',
+		'primary_agent_id',
+		'primaryAgentName',
+		'primary_agent_name',
+		'stepAgentId',
+		'agentId',
+		'agent_id',
+		'agentName',
+		'agent_name',
+	])) {
+		return true;
+	}
+
+	if (hasAgentLikeValue(record.primaryAgent ?? record.primary_agent)) {
+		return true;
+	}
+
+	const parseAgentMatches = (source: unknown): Record<string, unknown> | null => {
+		if (!source) return null;
+		if (typeof source === 'string') {
+			try {
+				const parsed = JSON.parse(source);
+				return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+			} catch {
+				return null;
+			}
+		}
+		return typeof source === 'object' ? (source as Record<string, unknown>) : null;
+	};
+
+	const agentMatches = parseAgentMatches(record.agent_matches ?? record.agentMatches);
+	if (agentMatches) {
+		if (hasAgentLikeValue(agentMatches.primaryAgent ?? agentMatches.primary_agent)) {
+			return true;
+		}
+
+		if (hasAnyNonEmptyString(agentMatches, [
+			'primaryAgentId',
+			'primary_agent_id',
+			'primaryAgentName',
+			'primary_agent_name',
+			'agentId',
+			'agent_id',
+			'agentName',
+			'agent_name',
+		])) {
+			return true;
+		}
+	}
+
+	if (record.agent) {
+		return hasAgentLikeValue(record.agent);
+	}
+
+	return false;
+}
+
 function countAgents(phase: StrategyFlowPhase): number {
-	const names = new Set<string>();
+	let mappedPrimaryAgentsCount = 0;
+
 	phase.subPhases?.forEach(subPhase => {
 		subPhase.steps?.forEach(step => {
-			if (step.agent?.name) {
-				names.add(step.agent.name);
+			const stepHasPrimaryAgent = hasPrimaryAgentMapping(step);
+			const subSteps = step.subSteps ?? [];
+
+			if (step.stepType === 'container' && subSteps.length > 0) {
+				subSteps.forEach((subStep) => {
+					if (hasPrimaryAgentMapping(subStep) || stepHasPrimaryAgent) {
+						mappedPrimaryAgentsCount += 1;
+					}
+				});
+				return;
+			}
+
+			if (stepHasPrimaryAgent) {
+				mappedPrimaryAgentsCount += 1;
 			}
 		});
 	});
-	return names.size;
+
+	return mappedPrimaryAgentsCount;
 }
 
 const ColoredIcon: React.FC<{ src: string; alt: string; color: string; className?: string }> = ({
