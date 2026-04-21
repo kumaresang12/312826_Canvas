@@ -384,10 +384,6 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   }, [journeyStatus]);
 
-  /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
-  const isPreviewSelected =
-    viewTab === "preview" || (journeyRunStarted && contentPanelOnly);
-
   // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
 
@@ -415,7 +411,7 @@ const Canvas: React.FC<CanvasProps> = ({
     [bottomPanelHeightVh]
   );
 
-  const handleProjectPanelDrag = useCallback(
+  const _handleProjectPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       dragStartRef.current = { panel: 'project', y: e.clientY, heightPx: projectPanelHeightPx };
@@ -723,7 +719,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, setConversationTitle]);
 
   const { projectId } = useParams<{ projectId?: string }>();
-  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType } = useRightPanel();
+  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType: _setContentType } = useRightPanel();
   const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
 
   useEffect(() => {
@@ -1496,7 +1492,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   };
 
-  const handleShare = useCallback(() => {
+  const _handleShare = useCallback(() => {
     const next = new URLSearchParams(searchParams);
     const panelQuery = serializePanelState();
     if (panelQuery) {
@@ -1514,7 +1510,7 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleTogglePreview = useCallback(
+  const _handleTogglePreview = useCallback(
     (toPreview: boolean) => {
       if (toPreview) {
         setViewTab("journey-canvas");
