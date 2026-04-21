@@ -67,7 +67,27 @@ import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
 
 function formatVersionDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  // Parse date string as UTC - if no timezone indicator, treat as UTC
+  // by appending Z to ensure consistent interpretation across browsers
+  let d = new Date(dateStr);
+
+  // If the string looks like ISO format without Z, re-parse as UTC
+  if (
+    dateStr &&
+    !dateStr.endsWith("Z") &&
+    !dateStr.includes("+") &&
+    dateStr.includes("T")
+  ) {
+    const utcDate = new Date(dateStr + "Z");
+    if (!isNaN(utcDate.getTime())) {
+      d = utcDate;
+    }
+  }
+
+  if (isNaN(d.getTime())) {
+    return "Invalid date";
+  }
+
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
@@ -77,11 +97,19 @@ function formatVersionDate(dateStr: string): string {
     return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
-  return d.toLocaleDateString(undefined, {
+
+  // For older dates, show localized date and time in user's local timezone
+  const localDate = d.toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
+  const localTime = d.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return `${localDate} at ${localTime}`;
 }
 
 const AGENT_OPTIONS: DropdownOption[] = [
