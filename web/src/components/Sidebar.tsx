@@ -32,6 +32,7 @@ import chatIcon from "../icons/chat.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
 import folderPlusIcon from "../icons/folder-plus.svg";
 import projectsIcon from "../icons/projectsIcon.svg";
+import bookmarkIcon from "../icons/bookmarkIcon.svg";
 import startNewChatIcon from "../icons/StartNewChat.svg";
 import { ROUTE_PATHS } from "../router/routes";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
@@ -591,7 +592,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
-    { id: "Favorites", label: "Favorites", iconSrc: img("bookmark.svg") },
+    { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
@@ -1314,7 +1315,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* Main Content */}
       <div
         className={`
-          relative z-10 flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
+          relative z-10 flex-1 flex flex-col transition-[width,padding,margin,border-radius] duration-[var(--transition-slow)] ease-in-out min-h-0 h-full
           ${
             isCollapsed
               ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
@@ -1349,7 +1350,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         {/* Fixed menu items - not scrollable */}
         <div
           className={`
-            flex-shrink-0 flex flex-col w-full px-[var(--spacing-2xs)] pt-0 pb-0 gap-[var(--spacing-md)]
+            flex-shrink-0 flex flex-col w-full  gap-[var(--spacing-sm)]
             ${isCollapsed ? "overflow-visible" : ""}
           `}
         >
@@ -1389,7 +1390,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 <img
                   src={item.iconSrc}
                   alt=""
-                  className="svg-icon w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
+                  className="sidebar-nav-item__icon svg-icon w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
                   style={
                     activeItem === item.id
                       ? { filter: "brightness(0) invert(1)" }
@@ -1398,10 +1399,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                 />
               </div>
               <span
-                className={`
-                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
-                  ${activeItem === item.id ? "font-medium text-[var(--color-black)]" : "font-normal text-[var(--color-text-secondary)]"}
-                  ${isCollapsed ? "w-0 hidden" : "opacity-100"}
+                className={`sidebar-nav-item__label
+                  text-[var(--font-size-body-sm)] whitespace-nowrap overflow-hidden transition-all duration-[var(--transition-base)] ease-in-out
+                  ${activeItem === item.id ? "font-medium text-[var(--color-text-primary)]" : "font-normal text-[var(--color-text-secondary)]"}
+                  ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
                 `}
               >
                 {item.label}
@@ -1466,7 +1467,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       <img
                         src={folderPlusIcon}
                         alt=""
-                        className="flex-shrink-0 w-[14px] h-[14px]"
+                        className="svg-icon flex-shrink-0 w-[14px] h-[14px]"
                       />
                       <span className="font-normal text-[14px] text-text-secondary pl-[8px]">
                         {isCreatingProjectSession
@@ -1498,7 +1499,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 <img
                                   src={folderCheckIcon}
                                   alt=""
-                                  className="flex-shrink-0 w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
+                                  className="svg-icon flex-shrink-0 w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
                                 />
                                 {projectRename?.projectId ===
                                 project.project_id ? (
@@ -1564,7 +1565,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }}
                                 >
                                   <svg
-                                    className={`svg-icon !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] transition-transform duration-[var(--transition-base)] ${
+                                      className={`svg-icon text-[var(--color-icon-default)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] transition-transform duration-[var(--transition-base)] ${
                                       isExpanded ? "rotate-180" : ""
                                     }`}
                                     viewBox="0 0 20 20"
@@ -1617,7 +1618,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       <img
                                         src={chatIcon}
                                         alt=""
-                                        className="flex-shrink-0"
+                                        className="svg-icon flex-shrink-0"
                                         width={14}
                                         height={14}
                                       />
@@ -1737,7 +1738,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Recent Chats
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                    className={`svg-icon text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
                       isRecentChatsOpen ? "rotate-180" : ""
                     }`}
                     viewBox="0 0 20 20"
@@ -1770,7 +1771,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       <img
                         src={startNewChatIcon}
                         alt=""
-                        className="flex-shrink-0"
+                        className="svg-icon flex-shrink-0"
                         width={14}
                         height={14}
                       />
@@ -1938,7 +1939,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Archive
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                    className={`svg-icon text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
                       isArchiveOpen ? "rotate-180" : ""
                     }`}
                     viewBox="0 0 20 20"
@@ -1996,7 +1997,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             <img
                               src={folderCheckIcon}
                               alt=""
-                              className="flex-shrink-0"
+                              className="svg-icon flex-shrink-0"
                               width={14}
                               height={14}
                             />
@@ -2085,7 +2086,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 <div
                   className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
-                  style={{ top: "7px", right: isCollapsed ? "8px" : 0 }}
+                  style={{ top: "7px", right: 0 }}
                 />
               </div>
               <div
@@ -2096,14 +2097,14 @@ const Sidebar: React.FC<SidebarProps> = ({
               >
                 <Typography
                   variant="body-sm"
-                  className="!text-[var(--font-size-body-sm)] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
+                  className="!text-[12px] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
                   {user?.name || "Matthew Hogger"}
                 </Typography>
                 <ClampedText
                   text={getRoleByEmail(user?.email)}
-                  className="!text-[var(--font-notification-caption)] !font-normal text-[color:var(--color-text-tertiary)] leading-[1.3]"
+                  className="!text-[10px] !font-normal text-[color:var(--color-text-tertiary)] leading-[1.3]"
                   lines={2}
                 />
               </div>

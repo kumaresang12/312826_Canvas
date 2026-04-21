@@ -610,11 +610,15 @@
   --color-text-inverse: #1e163c;;
 
   /* Icon colors */
-  --color-icon-default: #9ca3af;
-  --color-icon-primary: #e5e7eb;
+   --color-icon-default: #dfe7e8;
+   --color-icon-primary: #f3f4f6;
   --color-sidebar-toggle-bg: #1a2842;
   --color-sidebar-toggle-icon: #ffffff;
   --color-sidebar-toggle-border: rgb(255 255 255 / 0.24);
+
+   /* Filter to tint img/svg to icon color (use when color cannot be applied directly) */
+   --filter-icon-default: brightness(0) saturate(100%) invert(97%) sepia(6%) saturate(150%)
+      hue-rotate(155deg) brightness(95%) contrast(92%);
 
   /* Background colors - dark theme */
   --color-bg-default: #14141f;

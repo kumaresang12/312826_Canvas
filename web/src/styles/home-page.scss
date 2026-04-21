@@ -786,3 +786,32 @@
   padding-top: 10px;
   color: var(--color-text-secondary, #6b7280);
 }
+
+.dark .home-plus-menu__trigger {
+  border-color: var(--color-border-default);
+  color: var(--color-text-secondary);
+}
+
+.dark .home-plus-menu__trigger svg {
+  stroke: currentColor;
+}
+
+.dark .home-plus-menu__dropdown,
+.dark .home-plus-menu__submenu {
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-default);
+}
+
+.dark .home-plus-menu__item,
+.dark .home-plus-menu__item--has-submenu .home-plus-menu__item-inner,
+.dark .home-plus-menu__item--new-project {
+  color: var(--color-text-primary);
+}
+
+.dark .home-plus-menu__icon {
+  color: var(--color-icon-default);
+}
+
+.dark .home-plus-menu__chevron {
+  color: var(--color-text-tertiary);
+}

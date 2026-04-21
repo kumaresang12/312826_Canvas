@@ -2091,7 +2091,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 disabled={isLoading || isActivelyStreaming || isToolLockActive}
                 size="sm"
                 dropdownDirection="auto"
-                className="!w-auto"
+                className="!w-auto chat-agent-dropdown"
+                panelClassName="chat-agent-dropdown__panel"
               />
               <BrainModelMenu
                 value={selectedModel}
