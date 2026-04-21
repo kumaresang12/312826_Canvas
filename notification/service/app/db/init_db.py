@@ -23,6 +23,11 @@ def _with_connect_timeout(database_url: str, timeout_seconds: int = 5) -> str:
     return f"{database_url}{separator}connect_timeout={timeout_seconds}"
 
 
+def _escape_for_alembic_config(database_url: str) -> str:
+    """Escape percent signs for ConfigParser interpolation used by Alembic."""
+    return database_url.replace("%", "%%")
+
+
 def get_alembic_config() -> Config:
     """Get Alembic configuration."""
     # Get the path to the notification service directory
@@ -38,7 +43,7 @@ def get_alembic_config() -> Config:
     #   postgresql+asyncpg://... -> postgresql+psycopg://...
     sync_url = settings.database_url.replace("+asyncpg", "+psycopg")
     sync_url = _with_connect_timeout(sync_url)
-    config.set_main_option("sqlalchemy.url", sync_url)
+    config.set_main_option("sqlalchemy.url", _escape_for_alembic_config(sync_url))
     return config
 
 
