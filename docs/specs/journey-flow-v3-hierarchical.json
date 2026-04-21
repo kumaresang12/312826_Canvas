@@ -1,0 +1,563 @@
+{
+  "project_id": null,
+  "flow_json": {
+    "$schema": "workflow-definition-v3",
+    "version": "3",
+    "workflow": {
+      "id": "workflow-c4880a59-dd5d-45a0-8386-e8e6c3469429",
+      "title": "Account Strategy & Next Best Move",
+      "description": "Comprehensive workflow for account strategy assessment and action planning"
+    },
+    "phases": [
+      {
+        "id": "phase-1",
+        "order": 1,
+        "title": "Discovery & Assessment",
+        "phaseIndex": 1,
+        "description": "Initial assessment and health evaluation of the account",
+        "subPhases": [
+          {
+            "id": "subphase-1-1",
+            "parentPhaseId": "phase-1",
+            "title": "Account Health Evaluation",
+            "order": 1,
+            "description": "Evaluate current account status, satisfaction levels, and engagement metrics",
+            "steps": [
+              {
+                "id": "d1dfb2d0-3d10-4cb3-ad87-82f2c405ac10",
+                "icon": "Icons/setting.svg",
+                "agent": {
+                  "name": "Value Analyst",
+                  "type": "framework",
+                  "model": "sonnet-4-5",
+                  "agentId": "analyst-003"
+                },
+                "order": 1,
+                "title": "Account Health Assessment",
+                "description": "Evaluate current account status, satisfaction levels, and engagement metrics across stakeholders. Produce a comprehensive health scorecard identifying strengths and risks.",
+                "stepType": "container",
+                "stepIndex": 1,
+                "status": "",
+                "layout": {
+                  "rowIndex": 1
+                },
+                "subSteps": [
+                  {
+                    "id": "substep-1-1-1",
+                    "parentStepId": "d1dfb2d0-3d10-4cb3-ad87-82f2c405ac10",
+                    "title": "Gather Account Data",
+                    "description": "Collect all relevant account information including contracts, communications, and historical data",
+                    "order": 1,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 30,
+                    "outputType": "data",
+                    "acceptanceCriteria": [
+                      "All contracts collected",
+                      "Communication history retrieved",
+                      "Historical performance data gathered"
+                    ]
+                  },
+                  {
+                    "id": "substep-1-1-2",
+                    "parentStepId": "d1dfb2d0-3d10-4cb3-ad87-82f2c405ac10",
+                    "title": "Analyze Satisfaction Metrics",
+                    "description": "Review NPS, CSAT, and other satisfaction indicators",
+                    "order": 2,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-1-1-1"],
+                    "estimatedDuration": 45,
+                    "outputType": "data"
+                  },
+                  {
+                    "id": "substep-1-1-3",
+                    "parentStepId": "d1dfb2d0-3d10-4cb3-ad87-82f2c405ac10",
+                    "title": "Stakeholder Mapping",
+                    "description": "Identify and map key stakeholders and their engagement levels",
+                    "order": 3,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-1-1-1"],
+                    "estimatedDuration": 60,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-1-1-4",
+                    "parentStepId": "d1dfb2d0-3d10-4cb3-ad87-82f2c405ac10",
+                    "title": "Generate Health Scorecard",
+                    "description": "Compile findings into comprehensive health scorecard",
+                    "order": 4,
+                    "status": "pending",
+                    "stepType": "checkpoint",
+                    "dependsOn": ["substep-1-1-2", "substep-1-1-3"],
+                    "estimatedDuration": 30,
+                    "outputType": "document",
+                    "acceptanceCriteria": [
+                      "Health score calculated",
+                      "Risk areas identified",
+                      "Strengths documented"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "subphase-1-2",
+            "parentPhaseId": "phase-1",
+            "title": "Value Assessment",
+            "order": 2,
+            "description": "Assess delivered value against client expectations and measure ROI outcomes",
+            "steps": [
+              {
+                "id": "e332ecb6-9cf8-48e5-9efc-1044bec70721",
+                "icon": "Icons/contract.svg",
+                "agent": {
+                  "name": "Value Analyst",
+                  "type": "framework",
+                  "model": "sonnet-4-5",
+                  "agentId": "analyst-003"
+                },
+                "order": 1,
+                "title": "Value Realization Analysis",
+                "description": "Assess delivered value against client expectations and measure ROI outcomes. Identify value gaps and areas for improvement or expansion.",
+                "stepType": "container",
+                "stepIndex": 2,
+                "status": "",
+                "layout": {
+                  "rowIndex": 2
+                },
+                "subSteps": [
+                  {
+                    "id": "substep-1-2-1",
+                    "parentStepId": "e332ecb6-9cf8-48e5-9efc-1044bec70721",
+                    "title": "Collect Value Metrics",
+                    "description": "Gather all value delivery metrics and KPIs",
+                    "order": 1,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 45,
+                    "outputType": "data"
+                  },
+                  {
+                    "id": "substep-1-2-2",
+                    "parentStepId": "e332ecb6-9cf8-48e5-9efc-1044bec70721",
+                    "title": "Calculate ROI",
+                    "description": "Compute return on investment for delivered solutions",
+                    "order": 2,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-1-2-1"],
+                    "estimatedDuration": 60,
+                    "outputType": "data"
+                  },
+                  {
+                    "id": "substep-1-2-3",
+                    "parentStepId": "e332ecb6-9cf8-48e5-9efc-1044bec70721",
+                    "title": "Identify Value Gaps",
+                    "description": "Compare expected vs actual value delivery",
+                    "order": 3,
+                    "status": "pending",
+                    "stepType": "decision",
+                    "dependsOn": ["substep-1-2-2"],
+                    "estimatedDuration": 45,
+                    "outputType": "document",
+                    "acceptanceCriteria": [
+                      "Gap analysis completed",
+                      "Improvement areas prioritized",
+                      "Expansion opportunities identified"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "phase-2",
+        "order": 2,
+        "title": "Opportunity Analysis",
+        "phaseIndex": 2,
+        "description": "Identify and prioritize growth opportunities",
+        "subPhases": [
+          {
+            "id": "subphase-2-1",
+            "parentPhaseId": "phase-2",
+            "title": "Opportunity Research",
+            "order": 1,
+            "description": "Research potential expansion opportunities across services, regions, and business units",
+            "steps": [
+              {
+                "id": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+                "icon": "Icons/workflow.svg",
+                "agent": {
+                  "name": "Value Analyst",
+                  "type": "framework",
+                  "model": "sonnet-4-5",
+                  "agentId": "analyst-003"
+                },
+                "order": 1,
+                "title": "Strategic Opportunity Identification",
+                "description": "Research potential expansion opportunities across services, regions, and business units. Produce a prioritized opportunity matrix aligned to client strategic priorities.",
+                "stepType": "container",
+                "stepIndex": 3,
+                "status": "",
+                "layout": {
+                  "rowIndex": 3
+                },
+                "subSteps": [
+                  {
+                    "id": "substep-2-1-1",
+                    "parentStepId": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+                    "title": "Market Research",
+                    "description": "Analyze market trends and competitive landscape",
+                    "order": 1,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 90,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-2-1-2",
+                    "parentStepId": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+                    "title": "Service Expansion Analysis",
+                    "description": "Identify potential new service offerings",
+                    "order": 2,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 60,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-2-1-3",
+                    "parentStepId": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+                    "title": "Regional Opportunity Assessment",
+                    "description": "Evaluate opportunities in new regions or markets",
+                    "order": 3,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 60,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-2-1-4",
+                    "parentStepId": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+                    "title": "Build Opportunity Matrix",
+                    "description": "Create prioritized opportunity matrix aligned to client strategic priorities",
+                    "order": 4,
+                    "status": "pending",
+                    "stepType": "checkpoint",
+                    "dependsOn": ["substep-2-1-1", "substep-2-1-2", "substep-2-1-3"],
+                    "estimatedDuration": 45,
+                    "outputType": "artifact",
+                    "acceptanceCriteria": [
+                      "All opportunities catalogued",
+                      "Priority scores assigned",
+                      "Strategic alignment validated"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "phase-3",
+        "order": 3,
+        "title": "Strategic Planning",
+        "phaseIndex": 3,
+        "description": "Develop strategic recommendations and decision frameworks",
+        "subPhases": [
+          {
+            "id": "subphase-3-1",
+            "parentPhaseId": "phase-3",
+            "title": "Recommendation Development",
+            "order": 1,
+            "description": "Develop strategic recommendations for the highest-impact next best move",
+            "steps": [
+              {
+                "id": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+                "icon": "Icons/target_goal.svg",
+                "agent": {
+                  "name": "Value Analyst",
+                  "type": "framework",
+                  "model": "sonnet-4-5",
+                  "agentId": "analyst-003"
+                },
+                "order": 1,
+                "title": "Next Move Recommendation",
+                "description": "Develop strategic recommendations for the highest-impact next best move. Deliver a decision framework with risk assessment and success criteria.",
+                "stepType": "container",
+                "stepIndex": 4,
+                "status": "",
+                "layout": {
+                  "rowIndex": 4
+                },
+                "subSteps": [
+                  {
+                    "id": "substep-3-1-1",
+                    "parentStepId": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+                    "title": "Synthesize Findings",
+                    "description": "Consolidate all assessment and opportunity findings",
+                    "order": 1,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 45,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-3-1-2",
+                    "parentStepId": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+                    "title": "Risk Assessment",
+                    "description": "Evaluate risks associated with each strategic option",
+                    "order": 2,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-3-1-1"],
+                    "estimatedDuration": 60,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-3-1-3",
+                    "parentStepId": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+                    "title": "Define Success Criteria",
+                    "description": "Establish measurable success criteria for recommendations",
+                    "order": 3,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-3-1-1"],
+                    "estimatedDuration": 30,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-3-1-4",
+                    "parentStepId": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+                    "title": "Build Decision Framework",
+                    "description": "Create comprehensive decision framework with options analysis",
+                    "order": 4,
+                    "status": "pending",
+                    "stepType": "checkpoint",
+                    "dependsOn": ["substep-3-1-2", "substep-3-1-3"],
+                    "estimatedDuration": 60,
+                    "outputType": "artifact",
+                    "acceptanceCriteria": [
+                      "All options evaluated",
+                      "Risk/reward analysis completed",
+                      "Recommendation prioritized"
+                    ]
+                  },
+                  {
+                    "id": "substep-3-1-5",
+                    "parentStepId": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+                    "title": "Stakeholder Review",
+                    "description": "Present recommendations for stakeholder approval",
+                    "order": 5,
+                    "status": "pending",
+                    "stepType": "decision",
+                    "dependsOn": ["substep-3-1-4"],
+                    "estimatedDuration": 90,
+                    "outputType": "approval"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "phase-4",
+        "order": 4,
+        "title": "Implementation & Review",
+        "phaseIndex": 4,
+        "description": "Create actionable plans and track execution",
+        "subPhases": [
+          {
+            "id": "subphase-4-1",
+            "parentPhaseId": "phase-4",
+            "title": "Planning",
+            "order": 1,
+            "description": "Create detailed implementation roadmap with milestones",
+            "steps": [
+              {
+                "id": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+                "icon": "Icons/speedometer.svg",
+                "agent": {
+                  "name": "Delivery Lead",
+                  "type": "framework",
+                  "model": "sonnet-4-5",
+                  "agentId": "master-005"
+                },
+                "order": 1,
+                "title": "Action Plan Development",
+                "description": "Create a detailed implementation roadmap with milestones and stakeholder engagement strategy. Produce an executable action plan with resource requirements and timelines.",
+                "stepType": "container",
+                "stepIndex": 5,
+                "status": "",
+                "layout": {
+                  "rowIndex": 5
+                },
+                "subSteps": [
+                  {
+                    "id": "substep-4-1-1",
+                    "parentStepId": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+                    "title": "Define Milestones",
+                    "description": "Break down implementation into clear milestones",
+                    "order": 1,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 45,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-4-1-2",
+                    "parentStepId": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+                    "title": "Resource Planning",
+                    "description": "Identify and allocate required resources",
+                    "order": 2,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-4-1-1"],
+                    "estimatedDuration": 60,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-4-1-3",
+                    "parentStepId": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+                    "title": "Timeline Development",
+                    "description": "Create detailed project timeline with dependencies",
+                    "order": 3,
+                    "status": "pending",
+                    "stepType": "task",
+                    "dependsOn": ["substep-4-1-1", "substep-4-1-2"],
+                    "estimatedDuration": 45,
+                    "outputType": "artifact"
+                  },
+                  {
+                    "id": "substep-4-1-4",
+                    "parentStepId": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+                    "title": "Stakeholder Engagement Strategy",
+                    "description": "Develop communication and engagement plan for stakeholders",
+                    "order": 4,
+                    "status": "pending",
+                    "stepType": "task",
+                    "estimatedDuration": 30,
+                    "outputType": "document"
+                  },
+                  {
+                    "id": "substep-4-1-5",
+                    "parentStepId": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+                    "title": "Finalize Action Plan",
+                    "description": "Compile all elements into executable action plan",
+                    "order": 5,
+                    "status": "pending",
+                    "stepType": "checkpoint",
+                    "dependsOn": ["substep-4-1-3", "substep-4-1-4"],
+                    "estimatedDuration": 60,
+                    "outputType": "artifact",
+                    "acceptanceCriteria": [
+                      "All milestones defined",
+                      "Resources allocated",
+                      "Timeline approved",
+                      "Stakeholders identified"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "subphase-4-2",
+            "parentPhaseId": "phase-4",
+            "title": "Execution Tracking",
+            "order": 2,
+            "description": "Monitor and track execution progress",
+            "steps": []
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge-phase-1-2",
+        "source": "phase-1",
+        "target": "phase-2",
+        "type": "default"
+      },
+      {
+        "id": "edge-phase-2-3",
+        "source": "phase-2",
+        "target": "phase-3",
+        "type": "default"
+      },
+      {
+        "id": "edge-phase-3-4",
+        "source": "phase-3",
+        "target": "phase-4",
+        "type": "default"
+      },
+      {
+        "id": "edge-subphase-1-1-2",
+        "source": "subphase-1-1",
+        "target": "subphase-1-2",
+        "type": "default"
+      },
+      {
+        "id": "edge-step-1-2",
+        "source": "d1dfb2d0-3d10-4cb3-ad87-82f2c405ac10",
+        "target": "e332ecb6-9cf8-48e5-9efc-1044bec70721",
+        "type": "default"
+      },
+      {
+        "id": "edge-step-2-3",
+        "source": "e332ecb6-9cf8-48e5-9efc-1044bec70721",
+        "target": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+        "type": "default"
+      },
+      {
+        "id": "edge-step-3-4",
+        "source": "18244d1a-c9b1-40b9-be9f-04a2c75cb24d",
+        "target": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+        "type": "default"
+      },
+      {
+        "id": "edge-step-4-5",
+        "source": "31aabcb4-14d9-419b-bd65-24e4992d0820",
+        "target": "d8b59cd6-3543-4a1e-b031-0f3ff6766878",
+        "type": "default"
+      }
+    ],
+    "execution": {
+      "status": "paused",
+      "progress": {
+        "failed": 0,
+        "success": 0,
+        "warning": 0,
+        "percentage": 0,
+        "timeElapsed": "00:00"
+      },
+      "activePhaseId": "phase-1",
+      "activeSubPhaseId": "subphase-1-1",
+      "stepStates": {},
+      "subPhaseStates": {}
+    }
+  },
+  "flow_metadata": {
+    "schemaVersion": "3.0",
+    "hierarchyLevels": ["phase", "subPhase", "step", "subStep"],
+    "supportedStepTypes": ["container", "independent", "dependent", "parallel", "sub-journey"],
+    "supportedSubStepTypes": ["task", "checkpoint", "decision", "action"],
+    "supportedOutputTypes": ["document", "decision", "data", "approval", "artifact"]
+  },
+  "is_auto_save": true,
+  "lock_expires_at": null,
+  "updated_at": "2026-04-10T12:00:00.000000",
+  "draft_id": "a7673eff-7c60-41ea-add4-25ff6287d1e9",
+  "journey_id": "897eb9cf-5b16-4f92-a0b0-df0bc5c0b54c",
+  "version": 3,
+  "status": "ACTIVE",
+  "locked_by": null,
+  "journey_title": "Account Strategy & Next Best Move"
+}

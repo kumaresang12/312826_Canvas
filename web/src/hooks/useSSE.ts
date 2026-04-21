@@ -240,25 +240,19 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       })
                     );
 
-                    // Forward reasoning thread events and journey_source to onMessage so useSession
-                    // can persist them into the current streaming message (reasoningThread field)
+                    // Forward reasoning thread events, journey_source, and journey_created to onMessage
+                    // so useSession can persist them into the current streaming message
                     const evtType = meta.event;
                     if (
                       evtType === 'reasoning_content_subject' ||
                       evtType === 'reasoning_content' ||
-                      evtType === 'journey_source'
+                      evtType === 'journey_source' ||
+                      evtType === 'journey_created'
                     ) {
                       onMessage?.(data);
                     }
 
-                    // system_generated marks the end of the "thinking" phase: hide the loader and re-enable input.
-                    // The stream may not be fully complete—stream_end may follow, and content chunks can still
-                    // arrive after this event. We clear streaming state here so the UI does not stay stuck
-                    // waiting for a final stream_end that might be delayed or missing.
-                    // setIsStreaming(false);
-                    // onComplete?.();
-
-                    // Do NOT pass to onMessage - system events should not appear in chat
+                    // Do NOT pass other system events to onMessage - they should not appear in chat
                     continue;
                   }
 
@@ -290,6 +284,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                               },
                             })
                           );
+                          // Also forward to onMessage so useSession can attach canvasData to the current message
+                          onMessage?.(data as SSEMessage);
                           continue;
                         }
                       }

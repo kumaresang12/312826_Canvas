@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 19.1.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+	 viewBox="0 0 64 52" style="enable-background:new 0 0 64 52;" xml:space="preserve">
+<g id="satellite_x5F_2">
+	<g>
+		<path style="fill:#576D7E;" d="M38,6c0-3.309-2.691-6-6-6c-3.309,0-6,2.691-6,6c0,2.606,1.674,4.823,4,5.65V14
+			c0,1.104,0.895,2,2,2c1.104,0,2-0.896,2-2v-2.35C36.326,10.823,38,8.606,38,6z M32,8c-1.103,0-2-0.898-2-2s0.897-2,2-2
+			c1.102,0,2,0.898,2,2S33.102,8,32,8z"/>
+		<g>
+			<path style="fill:#CAD1D8;" d="M27,28h-4c-1.105,0-2-0.896-2-2s0.895-2,2-2h4c1.104,0,2,0.896,2,2S28.104,28,27,28z"/>
+		</g>
+		<g>
+			<path style="fill:#E2E5E7;" d="M41,28h-4c-1.105,0-2-0.896-2-2s0.895-2,2-2h4c1.104,0,2,0.896,2,2S42.104,28,41,28z"/>
+		</g>
+		<g>
+			<path style="fill:#B2C4D0;" d="M30,37.25v-3c0-1.104,0.895-2,2-2c1.104,0,2,0.896,2,2v3c0,1.104-0.896,2-2,2
+				C30.895,39.25,30,38.354,30,37.25z"/>
+		</g>
+		<g>
+			<path style="fill:#B2C4D0;" d="M36,35h-8c-1.105,0-2-0.896-2-2V16c0-1.104,0.895-2,2-2h8c1.104,0,2,0.896,2,2v17
+				C38,34.104,37.104,35,36,35z"/>
+		</g>
+		<path style="fill:#E2E5E7;" d="M63,18H42c-0.553,0-1,0.447-1,1v14c0,0.553,0.447,1,1,1h21c0.553,0,1-0.447,1-1V19
+			C64,18.447,63.553,18,63,18z M62,20v5h-5v-5H62z M55,20v5h-5v-5H55z M43,20h5v5h-5V20z M43,32v-5h5v5H43z M50,32v-5h5v5H50z
+			 M62,32h-5v-5h5V32z"/>
+		<path style="fill:#E2E5E7;" d="M22,18H1c-0.553,0-1,0.447-1,1v14c0,0.553,0.447,1,1,1h21c0.553,0,1-0.447,1-1V19
+			C23,18.447,22.553,18,22,18z M21,20v5h-5v-5H21z M14,20v5H9v-5H14z M2,20h5v5H2V20z M2,32v-5h5v5H2z M9,32v-5h5v5H9z M21,32h-5v-5
+			h5V32z"/>
+		<rect x="57" y="20" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="50" y="20" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="43" y="20" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="43" y="27" style="fill:#50BEE8;" width="5" height="5"/>
+		<polygon style="fill:#23B0DC;" points="43,32 48,27 48,32 		"/>
+		<rect x="50" y="27" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="57" y="27" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="16" y="20" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="9" y="20" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="2" y="20" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="2" y="27" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="9" y="27" style="fill:#50BEE8;" width="5" height="5"/>
+		<rect x="16" y="27" style="fill:#50BEE8;" width="5" height="5"/>
+		<circle style="fill:#35495C;" cx="32" cy="6" r="2"/>
+		<path style="fill:#123247;" d="M32,5c0.929,0,1.705,0.64,1.929,1.5C33.971,6.339,34,6.174,34,6c0-1.102-0.898-2-2-2
+			c-1.103,0-2,0.898-2,2c0,0.174,0.029,0.339,0.071,0.5C30.295,5.64,31.071,5,32,5z"/>
+		<circle style="fill:#F7B84E;" cx="29" cy="30" r="1"/>
+		<circle style="fill:#F7B84E;" cx="29" cy="27" r="1"/>
+		<circle style="fill:#F15642;" cx="29" cy="24" r="1"/>
+		<path style="fill:#B2C4D0;" d="M22,46c0-5.522,4.477-10,10-10c5.522,0,10,4.478,10,10H22z"/>
+		<path style="fill:#8FAEBF;" d="M28,35h8c1.105,0,2-0.895,2-2V16h-4c-1.105,0-2,0.895-2,2v13c0,1.105-0.895,2-2,2h-4
+			C26,34.104,26.895,35,28,35z"/>
+		<path style="fill:#D89C45;" d="M28.293,27.707c0.39,0.39,1.023,0.39,1.414,0c0.39-0.39,0.39-1.023,0-1.414L28.293,27.707
+			L28.293,27.707z"/>
+		<path style="fill:#D89C45;" d="M28.293,30.707c0.39,0.39,1.023,0.39,1.414,0c0.39-0.39,0.39-1.023,0-1.414L28.293,30.707
+			L28.293,30.707z"/>
+		<path style="fill:#D2473C;" d="M28.293,24.707c0.39,0.39,1.024,0.39,1.414,0c0.391-0.39,0.391-1.024,0-1.414L28.293,24.707
+			L28.293,24.707z"/>
+		<polygon style="fill:#23B0DC;" points="50,32 55,27 55,32 		"/>
+		<polygon style="fill:#23B0DC;" points="57,32 62,27 62,32 		"/>
+		<polygon style="fill:#23B0DC;" points="43,25 48,20 48,25 		"/>
+		<polygon style="fill:#23B0DC;" points="50,25 55,20 55,25 		"/>
+		<polygon style="fill:#23B0DC;" points="57,25 62,20 62,25 		"/>
+		<polygon style="fill:#23B0DC;" points="2,32 7,27 7,32 		"/>
+		<polygon style="fill:#23B0DC;" points="9,32 14,27 14,32 		"/>
+		<polygon style="fill:#23B0DC;" points="16,32 21,27 21,32 		"/>
+		<polygon style="fill:#23B0DC;" points="2,25 7,20 7,25 		"/>
+		<polygon style="fill:#23B0DC;" points="9,25 14,20 14,25 		"/>
+		<polygon style="fill:#23B0DC;" points="16,25 21,20 21,25 		"/>
+		<path style="fill:#8FAEBF;" d="M38.487,38.39C35.941,36.217,32,38.177,32,41.524V44c0,1.105-0.895,2-2,2h-8v2c0,0.552,0.448,1,1,1
+			h18c0.552,0,1-0.448,1-1v-2C42,42.953,40.637,40.224,38.487,38.39z"/>
+		<path style="fill:#576D7E;" d="M31,51c0,0.553,0.447,1,1,1c0.553,0,1-0.447,1-1v-2h-2V51z"/>
+		<path style="fill:#35495C;" d="M32,49v1c0,0.552-0.448,1-1,1c0,0.553,0.447,1,1,1c0.553,0,1-0.447,1-1v-2H32z"/>
+		<path style="fill:#35495C;" d="M38,6c0-1.912-0.897-3.611-2.29-4.71C36.515,2.312,37,3.598,37,5c0,2.727-1.821,5.023-4.312,5.752
+			C32.274,10.873,32,11.267,32,11.698V14h2v-2.349C36.329,10.827,38,8.611,38,6z"/>
+		<path style="fill:#CAD1D8;" d="M63,34c0.553,0,1-0.447,1-1V19c0-0.553-0.447-1-1-1h-4l-2,2h5v5h-5v-5l-2,2v3h-3l-2,2h5v5h-5v-5
+			l-2,2v3h-3l-2,2h16H63z M57,27h5v5h-5V27z"/>
+		<path style="fill:#CAD1D8;" d="M22,34c0.553,0,1-0.447,1-1V19c0-0.553-0.447-1-1-1h-4l-2,2h5v5h-5v-5l-2,2v3h-3l-2,2h5v5H9v-5
+			l-2,2v3H4l-2,2h16H22z M16,27h5v5h-5V27z"/>
+		<rect x="38" y="24" style="fill:#CAD1D8;" width="2" height="4"/>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

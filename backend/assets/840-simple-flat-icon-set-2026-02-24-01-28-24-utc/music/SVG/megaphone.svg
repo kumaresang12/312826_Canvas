@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="64px"
+	 height="60px" viewBox="0 0 64 60" style="enable-background:new 0 0 64 60;" xml:space="preserve">
+<g id="megaphone">
+	<g>
+		<g>
+			<path style="fill:#CAD1D8;" d="M55,18.051v19.898c5.046-0.504,9-4.773,9-9.949S60.046,18.555,55,18.051z"/>
+		</g>
+		<g>
+			<path style="fill:#35495C;" d="M8,32v-8v-4H2c-1.104,0-2,0.896-2,2v12c0,1.104,0.896,2,2,2h6V32z"/>
+		</g>
+		<g>
+			<g>
+				<path style="fill:#E2E5E7;" d="M54.024,0H52c-2.793,0.001-3.969,0.766-4.34,1.093L31.731,14.169
+					C31.269,14.549,31,15.116,31,15.715v24.57c0,0.599,0.269,1.166,0.731,1.546L47.61,54.865C48.031,55.234,49.207,55.999,52,56
+					h2.024C55.119,55.985,56,55.095,56,54V2C56,0.905,55.119,0.015,54.024,0z"/>
+			</g>
+		</g>
+		<g>
+			<g>
+				<path style="fill:#D6D9DE;" d="M32,32v10.052l15.61,12.813C48.031,55.234,49.207,55.999,52,56V38L32,32z"/>
+			</g>
+		</g>
+		<g>
+			<g>
+				<path style="fill:#CAD1D8;" d="M22,58c0,1.1-0.9,2-2,2h-4c-1.1,0-2-0.9-2-2V42c0-1.1,0.9-2,2-2h4c1.1,0,2,0.9,2,2V58z"/>
+			</g>
+		</g>
+		<g>
+			<g>
+				<path style="fill:#576D7E;" d="M54,0c-1.104,0-2,0-2,0v56c0,0,0.896,0,2,0s2-0.896,2-2V2C56,0.896,55.104,0,54,0z"/>
+			</g>
+		</g>
+		<g>
+			<rect x="5" y="20" style="fill:#123247;" width="1" height="16"/>
+		</g>
+		<g>
+			<path style="fill:#35495C;" d="M22,42v6c1.1,0,2-0.9,2-2v-4H22z"/>
+		</g>
+		<g>
+			<rect x="14" y="42" style="fill:#B0B7BD;" width="8" height="2"/>
+		</g>
+		<g>
+			<rect x="22" y="42" style="fill:#123247;" width="2" height="2"/>
+		</g>
+		<g>
+			<path style="fill:#F15642;" d="M12,14c-3.309,0-6,2.691-6,6v16c0,3.309,2.691,6,6,6h20V14H12z"/>
+		</g>
+		<g>
+			<path style="fill:#D3463C;" d="M6,32v4c0,3.309,2.691,6,6,6h20V32H6z"/>
+		</g>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

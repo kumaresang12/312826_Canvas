@@ -819,7 +819,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+        accept=".pdf,.xlsx,.xls,.csv,.txt"
         className="hidden"
         onChange={handleFileInputChange}
         aria-label="Upload context files"
@@ -898,7 +898,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   ref={addContextFileInputRef}
                   type="file"
                   multiple
-                  accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+                  accept=".pdf,.xlsx,.xls,.csv,.txt"
                   className="hidden"
                   onChange={handleNewContextFileInputChange}
                   aria-label="Upload context document"

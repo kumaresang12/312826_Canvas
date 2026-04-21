@@ -5,10 +5,12 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 import os
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import settings
@@ -129,6 +131,13 @@ def create_app() -> FastAPI:
 
     # Include all API routes
     app.include_router(api_router)
+
+    # Expose backend assets so markdown content can reference shared icon files.
+    assets_dir = Path(__file__).resolve().parents[2] / "assets"
+    if assets_dir.exists() and assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+    else:
+        logger.warning("Assets directory not found; markdown icon URLs may not resolve: %s", assets_dir)
 
     # Add exception handlers
     @app.exception_handler(ValueError)

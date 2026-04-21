@@ -12,6 +12,7 @@ import {
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
+  mergeHistoryCanvasData,
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
@@ -228,9 +229,9 @@ export async function runResumeSession(
           msg.type !== "system_generated",
       )
       .flatMap(historyApiMessageToChatMessages);
-    const messages: SessionData["messages"] = mergeHistoryChainOfThought(
+    const messages: SessionData["messages"] = mergeHistoryCanvasData(
       rawMsgs,
-      flatMessages,
+      mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
@@ -322,6 +323,45 @@ export async function runResumeSession(
         });
       }
     });
+
+    // Restore the most recent canvas content by scanning history in reverse.
+    // The first canvas-relevant event found (newest first) wins:
+    //   - assistant message with mcp_ui uiKind="mdRenderer" → restore ask-mode markdown
+    //   - any message whose system_event contains event="journey_created" → journey is latest,
+    //     skip markdown (Canvas already loads it via sessionJourneyId → getJourneyDetails)
+    const historyMsgs = historyResponse.messages ?? [];
+    for (let i = historyMsgs.length - 1; i >= 0; i--) {
+      const msg = historyMsgs[i];
+
+      // Check if this message created a journey — journey is the most recent canvas
+      const sysEv = msg.system_event;
+      if (sysEv && typeof sysEv === "object") {
+        const hasJourneyCreated = Object.values(sysEv).some(
+          (p) => p != null && typeof p === "object" && (p as Record<string, unknown>)["event"] === "journey_created"
+        );
+        if (hasJourneyCreated) break; // journey is latest canvas — don't restore markdown
+      }
+
+      // Check if this message has an ask-mode canvas payload
+      const mcpRaw = (msg["mcp-ui"] ?? msg.mcp_ui ?? "").trim();
+      if (!mcpRaw) continue;
+      try {
+        const parsed = JSON.parse(mcpRaw) as { uiKind?: string; title?: string; data?: { markdown?: string } };
+        if (parsed.uiKind === "mdRenderer" && parsed.data?.markdown) {
+          window.dispatchEvent(
+            new CustomEvent("llm-system-event", {
+              detail: {
+                event: "ask_mode_context",
+                markdown: parsed.data.markdown,
+                title: parsed.title ?? "Details",
+                chatSessionId: resumedSession.sessionId,
+              },
+            }),
+          );
+          break; // markdown is the most recent canvas — restore it
+        }
+      } catch { /* ignore malformed payloads */ }
+    }
 
     storeActive({
       sessionId: resumedSession.sessionId,

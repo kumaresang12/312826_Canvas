@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 
 import expandIcon from '../../icons/expand.png';
 import minimizeIcon from '../../icons/minimize.png';
+import { useNotificationRealtime } from '../../hooks/useNotificationRealtime';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type {
-  NotificationPriority,
   NotificationStatus,
 } from '../../types/notifications';
 
@@ -15,6 +15,8 @@ import { NotificationItem } from './NotificationItem';
 import { NotificationSortDropdown } from './NotificationSortDropdown';
 
 export function NotificationCenter() {
+  useNotificationRealtime();
+
   const isOpen = useNotificationStore((s) => s.isOpen);
   const isExpanded = useNotificationStore((s) => s.isExpanded);
   const setExpanded = useNotificationStore((s) => s.setExpanded);
@@ -38,11 +40,11 @@ export function NotificationCenter() {
   const [searchInput, setSearchInput] = useState('');
   // Draft filter state: only applied to the list when user clicks Apply
   const [draftProjectIds, setDraftProjectIds] = useState<string[]>([]);
-  const [draftPriorities, setDraftPriorities] = useState<NotificationPriority[]>([]);
   const [draftStatusRead, setDraftStatusRead] = useState(false);
   const [draftStatusUnread, setDraftStatusUnread] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const expandedListRef = useRef<HTMLDivElement>(null);
   /** Filter icon only — not the sort control — so the portaled popover does not cover the sort button. */
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
@@ -82,11 +84,10 @@ export function NotificationCenter() {
   useEffect(() => {
     if (filterOpen) {
       setDraftProjectIds(filters.projectIds);
-      setDraftPriorities(filters.priorities);
       setDraftStatusRead(filters.status === 'read');
       setDraftStatusUnread(filters.status === 'unread');
     }
-  }, [filterOpen, filters.projectIds, filters.priorities, filters.status]);
+  }, [filterOpen, filters.projectIds, filters.status]);
 
   // Close filter popover on outside click (sort button and rest of UI are "outside" the filter anchor + panel).
   useEffect(() => {
@@ -153,15 +154,35 @@ export function NotificationCenter() {
     return () => clearInterval(interval);
   }, [isOpen, refreshUnreadCount]);
 
+  // Lazy-load next page when user scrolls near bottom in either compact or expanded list.
+  useEffect(() => {
+    const onScrollNearBottom = (el: HTMLDivElement | null) => {
+      if (!el || !hasMore || loadingMore || loading) return;
+      const thresholdPx = 120;
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (distanceFromBottom <= thresholdPx) {
+        loadMore();
+      }
+    };
+
+    const compactEl = listRef.current;
+    const expandedEl = expandedListRef.current;
+
+    const handleCompactScroll = () => onScrollNearBottom(compactEl);
+    const handleExpandedScroll = () => onScrollNearBottom(expandedEl);
+
+    compactEl?.addEventListener('scroll', handleCompactScroll);
+    expandedEl?.addEventListener('scroll', handleExpandedScroll);
+
+    return () => {
+      compactEl?.removeEventListener('scroll', handleCompactScroll);
+      expandedEl?.removeEventListener('scroll', handleExpandedScroll);
+    };
+  }, [hasMore, loadingMore, loading, loadMore, notifications.length, isExpanded]);
+
   const handleDraftProjectToggle = (id: string) => {
     setDraftProjectIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  const handleDraftPriorityToggle = (priority: NotificationPriority) => {
-    setDraftPriorities((prev) =>
-      prev.includes(priority) ? prev.filter((p) => p !== priority) : [...prev, priority]
     );
   };
 
@@ -174,7 +195,7 @@ export function NotificationCenter() {
           : undefined;
     setFilters({
       projectIds: draftProjectIds,
-      priorities: draftPriorities,
+      priorities: [],
       status,
     });
     setFilterOpen(false);
@@ -182,7 +203,6 @@ export function NotificationCenter() {
 
   const handleClearFilters = () => {
     setDraftProjectIds([]);
-    setDraftPriorities([]);
     setDraftStatusRead(false);
     setDraftStatusUnread(false);
     setFilters({
@@ -198,7 +218,6 @@ export function NotificationCenter() {
 
   const draftFilterCount =
     draftProjectIds.length +
-    draftPriorities.length +
     (draftStatusRead !== draftStatusUnread ? 1 : 0);
 
   const selectedNotification = selectedNotificationId
@@ -298,13 +317,11 @@ export function NotificationCenter() {
                   <NotificationFilters
                     projectOptions={projectOptions}
                     selectedProjectIds={draftProjectIds}
-                    selectedPriorities={draftPriorities}
                     selectedStatusRead={draftStatusRead}
                     selectedStatusUnread={draftStatusUnread}
                     onStatusReadChange={setDraftStatusRead}
                     onStatusUnreadChange={setDraftStatusUnread}
                     onProjectToggle={handleDraftProjectToggle}
-                    onPriorityToggle={handleDraftPriorityToggle}
                     onClearAll={handleClearFilters}
                     onApply={handleApplyFilters}
                     activeCount={draftFilterCount}
@@ -319,7 +336,7 @@ export function NotificationCenter() {
           {/* Two columns: same horizontal gap left + right as yellow highlight; top/bottom padding */}
           <div className="notification-center-expanded-split flex min-h-0 flex-1 flex-row items-stretch pb-[var(--size-notification-list-padding-x)] pl-[var(--size-notification-list-padding-x)] pr-[var(--size-notification-list-padding-x)] pt-[var(--size-notification-list-padding-x)]">
             <div className="flex h-full min-h-0 w-[380px] shrink-0 flex-col self-stretch border-r border-[var(--color-border-default)] bg-[var(--color-bg-notification-panel)]">
-              {loading ? (
+              {loading && notifications.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center py-12 text-[var(--color-text-tertiary)] text-notification-body">
                   Loading…
                 </div>
@@ -329,7 +346,7 @@ export function NotificationCenter() {
                 </div>
               ) : (
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <div className="min-h-0 flex-1 overflow-y-auto">
+                  <div ref={expandedListRef} className="min-h-0 flex-1 overflow-y-auto">
                     <div className="notification-center-card">
                       {notifications.map((n) => (
                         <NotificationItem
@@ -339,6 +356,11 @@ export function NotificationCenter() {
                           onSelect={setSelectedNotificationId}
                         />
                       ))}
+                      {hasMore && (
+                        <div className="w-full border-t border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-3 px-4 text-notification-body text-[var(--color-text-tertiary)]">
+                          {loadingMore ? 'Loading…' : 'Scroll to load more'}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -461,13 +483,11 @@ export function NotificationCenter() {
                 <NotificationFilters
                   projectOptions={projectOptions}
                   selectedProjectIds={draftProjectIds}
-                  selectedPriorities={draftPriorities}
                   selectedStatusRead={draftStatusRead}
                   selectedStatusUnread={draftStatusUnread}
                   onStatusReadChange={setDraftStatusRead}
                   onStatusUnreadChange={setDraftStatusUnread}
                   onProjectToggle={handleDraftProjectToggle}
-                  onPriorityToggle={handleDraftPriorityToggle}
                   onClearAll={handleClearFilters}
                   onApply={handleApplyFilters}
                   activeCount={draftFilterCount}
@@ -484,7 +504,7 @@ export function NotificationCenter() {
         ref={listRef}
         className="relative z-0 notification-center-list bg-[var(--color-bg-notification-panel)]"
       >
-        {loading ? (
+        {loading && notifications.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-[var(--color-text-tertiary)] text-notification-body">
             Loading…
           </div>

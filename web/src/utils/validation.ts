@@ -187,14 +187,14 @@ export function validateProject(
  */
 export const ALLOWED_FILE_TYPES = {
   pdf: ['.pdf'],
-  powerpoint: ['.ppt', '.pptx'],
   excel: ['.xls', '.xlsx'],
+  text: ['.csv', '.txt'],
 } as const;
 
 export const ALLOWED_FILE_EXTENSIONS = [
   ...ALLOWED_FILE_TYPES.pdf,
-  ...ALLOWED_FILE_TYPES.powerpoint,
   ...ALLOWED_FILE_TYPES.excel,
+  ...ALLOWED_FILE_TYPES.text,
 ] as const;
 
 /**

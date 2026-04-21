@@ -3110,7 +3110,7 @@ const journeyDraftRequestInFlight = new Map<
 export function useGetJourneyDraft() {
   const { user } = useAuth();
 
-  return async (journeyId: string): Promise<StrategyFlowDocument> => {
+  return useCallback(async (journeyId: string): Promise<StrategyFlowDocument> => {
     const existingRequest = journeyDraftRequestInFlight.get(journeyId);
     if (existingRequest) {
       return existingRequest;
@@ -3148,7 +3148,11 @@ export function useGetJourneyDraft() {
         useCanvasSessionStore.getState().setDraftId(data.draft_id);
       }
       const raw = data?.flow_json ?? data;
-      const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
+      // Skip list-response flattening when flow_json already has hierarchical phases with subPhases
+      const rawObj = raw != null && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+      const hasHierarchicalPhases = Array.isArray(rawObj?.phases) &&
+        (rawObj!.phases as Array<Record<string, unknown>>).some(p => Array.isArray(p?.subPhases));
+      const doc: StrategyFlowDocument = !hasHierarchicalPhases && isJourneyDetailsListResponse(raw)
         ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
         : (raw as unknown as StrategyFlowDocument);
       const normalized = normalizeStrategyFlowDocument(doc);
@@ -3162,7 +3166,7 @@ export function useGetJourneyDraft() {
     } finally {
       journeyDraftRequestInFlight.delete(journeyId);
     }
-  };
+  }, [user]);
 }
 
 /**

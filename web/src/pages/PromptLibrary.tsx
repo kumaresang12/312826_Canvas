@@ -3,12 +3,16 @@ import React from "react";
 import { LuArrowLeft, LuChevronDown, LuSearch } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 
-import { useCreateChatSession } from "../api/session-api";
+import {
+  fetchJourneyTemplates,
+  type JourneyTemplateItem,
+  useCreateChatSession,
+} from "../api/session-api";
 import PromptCard from "../components/PromptCard";
+import { excelPromptData } from "../data/promptData";
 import { ROUTE_PATHS } from "../router/routes";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
-import { excelPromptData } from "../data/promptData";
 
 type IndustryFilter =
   | "Communications & Media"
@@ -54,6 +58,7 @@ type MultiSelectOption<T extends string> = { value: T; label: string };
 
 type PromptLibraryCardItem = {
   promptId: string;
+  templateId?: string;
   promptName: string;
   prompt: string;
   industry: IndustryFilter;
@@ -245,6 +250,17 @@ const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
   return [item.reinventionPartner, item.sellerRole, item.industry];
 };
 
+const isIndustryFilter = (value: string): value is IndustryFilter =>
+  industries.includes(value as IndustryFilter);
+
+const isSellerRoleFilter = (value: string): value is SellerRoleFilter =>
+  sellerRoles.includes(value as SellerRoleFilter);
+
+const isReinventionPartnerFilter = (
+  value: string,
+): value is ReinventionPartnerFilter =>
+  buyerPersonaGroups.some((group) => group.partner === value);
+
 const groupPromptLibraryItems = (
   items: typeof excelPromptData,
 ): PromptLibraryCardItem[] => {
@@ -259,6 +275,31 @@ const groupPromptLibraryItems = (
     vpPersonas: item.vpPersonas,
     variant: "prompt",
   }));
+};
+
+const mapJourneyTemplateToCardItem = (
+  item: JourneyTemplateItem,
+): PromptLibraryCardItem => {
+  const industry = item.industry[0];
+  const reinventionPartner = item.function[0];
+  const sellerRole = item.role[0];
+
+  return {
+    promptId: item.template_id,
+    templateId: item.template_id,
+    promptName: item.title,
+    prompt: item.template_prompt,
+    industry: industry && isIndustryFilter(industry) ? industry : "Others",
+    reinventionPartner:
+      reinventionPartner && isReinventionPartnerFilter(reinventionPartner)
+        ? reinventionPartner
+        : "Industry and Enterprise",
+    sellerRole:
+      sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
+    cxoPersonas: [],
+    vpPersonas: [],
+    variant: "journey",
+  };
 };
 
 type MultiSelectDropdownProps<T extends string> = {
@@ -550,16 +591,42 @@ const PromptLibrary: React.FC = () => {
     title: string;
     message: string;
   } | null>(null);
+  const [apiTemplates, setApiTemplates] = React.useState<JourneyTemplateItem[]>(
+    [],
+  );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchJourneyTemplates()
+      .then((data) => {
+        if (!cancelled) {
+          setApiTemplates(data);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch journey templates:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const totalSelectedFilters =
     selectedBuyerPersonas.length +
     selectedSellerRoles.length +
     selectedIndustries.length;
 
-  const allPrompts = React.useMemo(
-    () => groupPromptLibraryItems(excelPromptData),
-    [],
-  );
+  const allPrompts = React.useMemo(() => {
+    const localPrompts = groupPromptLibraryItems(excelPromptData);
+
+    if (apiTemplates.length === 0) {
+      return localPrompts;
+    }
+
+    const journeyItems = apiTemplates.map(mapJourneyTemplateToCardItem);
+    return [...journeyItems, ...localPrompts];
+  }, [apiTemplates]);
 
   const filteredPrompts = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLowerCase();
@@ -633,6 +700,7 @@ const PromptLibrary: React.FC = () => {
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
+        ...(prompt.templateId && { templateId: prompt.templateId }),
       };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: navState,

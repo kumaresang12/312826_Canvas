@@ -28,11 +28,15 @@ export interface ColorPalette {
   textTertiary: string;
   textInverse: string;
   textAccent: string;
+  textDefault?: string;
+  textMuted?: string;
 
   // Background colors
   bgDefault: string;
   bgMuted: string;
+  bgSubtle?: string;
   bgElevated: string;
+  bgWhite?: string;
   bgOverlay: string;
 
   // Border colors

@@ -36,15 +36,19 @@ from app.helpers.journey_helpers import (
     persist_flow_json_and_emit_event,
     create_journey_from_flow,
     append_or_create_draft,
+    patch_draft_top_level_fields,
 )
 from app.helpers.response_formatter import (
     extract_standalone_json_fences,
+    generate_journey_summary_fields,
+    generate_journey_summary_fields_from_payload,
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
 from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
+from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -58,6 +62,45 @@ _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
 _VALID_STEP_EXECUTION_STATUSES = {"started", "completed", "failed"}
+
+
+async def generate_chat_title(user_message: str, assistant_response: str = "") -> str:
+    """Generate a short conversation title using the LLM.
+
+    Uses the user's first message (and optionally the assistant's response)
+    to produce a concise 4–8 word title. Falls back to truncating the user
+    message if the LLM call fails.
+    """
+    context = user_message.strip()
+    if assistant_response:
+        # Include first 200 chars of assistant response for better context
+        context += "\n\nAssistant: " + assistant_response.strip()[:200]
+
+    fallback = (user_message.strip()[:60].rsplit(" ", 1)[0].rstrip(" .,;:") + "…") if len(user_message.strip()) > 60 else user_message.strip()
+
+    try:
+        client = LLMClient()
+        result = await client.complete(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You generate short, human-friendly conversation titles.\n"
+                        "Given a user message (and optionally the assistant's reply), "
+                        "produce a concise title of 4–8 words that summarises the topic.\n"
+                        "Return only the title — no punctuation marks around it, no quotes, no explanation."
+                    ),
+                },
+                {"role": "user", "content": f"User message: {context}"},
+            ],
+        )
+        title = str(result).strip().splitlines()[0].strip() if result else ""
+        if title and len(title) <= 120:
+            return title
+    except Exception:
+        logger.debug("generate_chat_title: LLM call failed, using fallback")
+
+    return fallback
 
 
 def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
@@ -744,6 +787,8 @@ def update_journey_step_status(
                     continue
 
                 step_id_values = [
+                    step.get("stepNumber"),
+                    step.get("step_number"),
                     step.get("step_id"),
                     step.get("Step No."),
                     step.get("step_full_name"),
@@ -759,7 +804,13 @@ def update_journey_step_status(
                     break
 
                 if numeric_identifier is not None:
-                    existing_index = step.get("stepIndex") if step.get("stepIndex") is not None else step.get("order")
+                    existing_index = (
+                        step.get("stepNumber")
+                        if step.get("stepNumber") is not None
+                        else step.get("stepIndex")
+                        if step.get("stepIndex") is not None
+                        else step.get("order")
+                    )
                     try:
                         if existing_index is not None and int(existing_index) == int(numeric_identifier):
                             matched_step = step
@@ -1949,9 +2000,14 @@ async def stream_and_log_chat_completion(
                                                     + "\n\n"
                                                 )
                                             if _mcp_src:
-                                                _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(
-                                                    _mcp_src
+                                                (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
+                                                    transform_json_to_mcp_ui(_mcp_src),
+                                                    generate_journey_summary_fields(_mcp_src),
                                                 )
+                                                if _journey_desc:
+                                                    _stream_state["journey_description"] = _journey_desc
+                                                if _journey_title:
+                                                    _stream_state["journey_title"] = _journey_title
                                                 if _mcp_emit and _mcp_ui:
                                                     _stream_state["mcp_ui_content"] = _mcp_ui
                                                     yield (
@@ -1997,6 +2053,8 @@ async def stream_and_log_chat_completion(
                                                 time_taken_ms=_elapsed_ms,
                                                 pending_chain_events=_stream_state.get("pending_chain_events"),
                                                 ask_mode=ask_mode,
+                                                journey_description=_stream_state.get("journey_description"),
+                                                journey_title=_stream_state.get("journey_title"),
                                             )
 
                                             if journey_id:
@@ -2115,7 +2173,14 @@ async def stream_and_log_chat_completion(
                             + "\n\n"
                         )
                     if _mcp_src and not _stream_state.get("ask_mode_context_data"):
-                        _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
+                        (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
+                            transform_json_to_mcp_ui(_mcp_src),
+                            generate_journey_summary_fields(_mcp_src),
+                        )
+                        if _journey_desc:
+                            _stream_state["journey_description"] = _journey_desc
+                        if _journey_title:
+                            _stream_state["journey_title"] = _journey_title
                         if _mcp_emit and _mcp_ui:
                             _stream_state["mcp_ui_content"] = _mcp_ui
                             yield (
@@ -2157,6 +2222,8 @@ async def stream_and_log_chat_completion(
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
                         ask_mode=ask_mode,
+                        journey_description=_stream_state.get("journey_description"),
+                        journey_title=_stream_state.get("journey_title"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2194,6 +2261,24 @@ async def stream_and_log_chat_completion(
 
         except Exception:
             logger.debug("Failed to run post-stream IH processing")
+
+        # Auto-generate a conversation title via LLM when IH didn't provide one
+        try:
+            if not _stream_state.get("journey_title") and _is_first_message(chat_id, tenant_id):
+                assistant_text = "".join(_stream_state.get("chat_response_parts", []))
+                raw_title = await generate_chat_title(message or "", assistant_text)
+                if raw_title:
+                    import html as _html
+                    escaped = _html.escape(raw_title, quote=True).replace('"', "&quot;")
+                    field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+                    yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
+                    _stream_state["journey_title"] = raw_title
+                    try:
+                        update_chat_session_title(str(chat_id), raw_title)
+                    except Exception:
+                        logger.debug("Failed to persist auto-generated conversation title")
+        except Exception:
+            logger.debug("Failed to auto-generate conversation title")
 
         # ensure stream_end and final [DONE] are emitted if handlers didn't
         try:
@@ -2409,6 +2494,8 @@ async def handleIHResponse(
     time_taken_ms: int | None = None,
     pending_chain_events: list | None = None,
     ask_mode: bool = False,
+    journey_description: str | None = None,
+    journey_title: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2649,6 +2736,16 @@ async def handleIHResponse(
                     except Exception:
                         logger.debug("Failed to attach marketplaceInfo to flow_json", exc_info=True)
 
+                # Attach LLM-generated journey description if available from this stream
+                if journey_description and isinstance(flow, dict):
+                    flow = dict(flow)
+                    flow["journey_description"] = journey_description
+
+                # Attach journey title if available from this stream
+                if journey_title and isinstance(flow, dict):
+                    flow = dict(flow)
+                    flow["journey_title"] = journey_title
+
                 existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
                 res = persist_flow_json_and_emit_event(
                     chat_id=chat_id,
@@ -2716,6 +2813,64 @@ async def handleIHResponse(
                             logger.debug("append_or_create_draft failed for marketplaceInfo", exc_info=True)
             except Exception:
                 logger.debug("Error persisting marketplaceInfo into draft", exc_info=True)
+
+    # Patch journey_description and journey_title into the draft.
+    # This covers both the agentic_metadata path (journey already persisted before this function)
+    # and the content EXECUTION_PAYLOAD path (journey_id just resolved above).
+    # When journey_description was not generated from the ```json``` fence path (because the
+    # agent data lived inside the EXECUTION_PAYLOAD comment), derive it here from exec_payload.
+    try:
+        _patch_jid: UUID | None = journey_id
+        if not _patch_jid:
+            # journey was persisted via agentic_metadata; look it up
+            _patch_jid_val, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
+            _patch_jid = _patch_jid_val
+
+        if _patch_jid:
+            _desc = journey_description
+            _title = journey_title
+
+            # If description/title not already available, generate both from one payload LLM call.
+            if not _desc or not _title:
+                try:
+                    _raw_ep = _parse_ih_execution_payload_from_raw(raw_chat_response)
+                    if isinstance(_raw_ep, dict) and _raw_ep.get("matches"):
+                        _generated_desc, _generated_title = await generate_journey_summary_fields_from_payload(_raw_ep)
+                        if not _desc and _generated_desc:
+                            _desc = _generated_desc
+                        if not _title and _generated_title:
+                            _title = _generated_title
+                except Exception:
+                    logger.debug("Failed to generate journey summary fields from exec_payload", exc_info=True)
+
+            # If journey_title not captured by stream state, fall back to chat_session.title
+            # (set by update_chat_title callback when IH sends ConversationTitle).
+            if not _title:
+                try:
+                    _cs = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+                    if _cs:
+                        _cs_title = _cs.get("title") or ""
+                        if _cs_title.strip():
+                            _title = _cs_title.strip()
+                except Exception:
+                    logger.debug("Failed to fetch chat session title for journey_title fallback", exc_info=True)
+
+            if _desc or _title:
+                _patch_fields: dict = {}
+                if _desc:
+                    _patch_fields["journey_description"] = _desc
+                if _title:
+                    _patch_fields["journey_title"] = _title
+                try:
+                    patch_draft_top_level_fields(_patch_jid, _patch_fields)
+                    logger.debug(
+                        "Patched draft %s with journey_description=%s journey_title=%s",
+                        _patch_jid, bool(_desc), bool(_title),
+                    )
+                except Exception:
+                    logger.debug("Failed to patch draft with journey_description/title", exc_info=True)
+    except Exception:
+        logger.debug("Error in journey_description/title patch block", exc_info=True)
 
     return journey_id, journey_message_id
 
