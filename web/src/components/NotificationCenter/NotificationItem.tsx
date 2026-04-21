@@ -25,24 +25,6 @@ function formatRelativeTime(createdAt: string | number): string {
   return d.toLocaleDateString();
 }
 
-const priorityTagClasses: Record<string, string> = {
-  High:
-    'bg-[var(--color-notification-priority-high-bg)] text-[var(--color-notification-priority-high-text)]',
-  Medium:
-    'bg-[var(--color-notification-priority-medium-bg)] text-[var(--color-notification-priority-medium-text)]',
-  Low:
-    'bg-[var(--color-notification-priority-low-bg)] text-[var(--color-notification-priority-low-text)]',
-};
-
-const priorityIconClasses: Record<string, string> = {
-  High:
-    'bg-[var(--color-notification-priority-high-bg)] text-[var(--color-notification-priority-high-text)]',
-  Medium:
-    'bg-[var(--color-notification-priority-medium-bg)] text-[var(--color-notification-priority-medium-text)]',
-  Low:
-    'bg-[var(--color-notification-priority-low-bg)] text-[var(--color-notification-priority-low-text)]',
-};
-
 interface NotificationItemProps {
   notification: Notification;
   /** When set, row click selects instead of only marking as read (used in expanded view). */
@@ -157,7 +139,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     >
       <div className="flex items-start gap-3 flex-1 min-w-0">
         <span
-          className={`notification-icon-badge relative flex-shrink-0 w-8 h-8 flex items-center justify-center ${priorityIconClasses[notification.priority] ?? 'bg-[var(--color-bg-muted)] text-[var(--color-icon-default)]'}`}
+          className="notification-icon-badge relative flex h-8 w-8 flex-shrink-0 items-center justify-center bg-[var(--color-bg-muted)] text-[var(--color-icon-default)]"
         >
           <NotificationIcon iconKey={notification.icon} width={20} height={20} />
           {isUnread && (
@@ -173,11 +155,6 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
               className={`text-notification-title leading-snug text-[var(--color-text-primary)] ${isUnread ? 'font-medium' : 'font-normal'}`}
             >
               {notification.title}
-            </span>
-            <span
-              className={`notification-priority-tag flex-shrink-0 text-notification-caption font-medium px-2 py-1 ${priorityTagClasses[notification.priority] ?? 'bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]'}`}
-            >
-              {notification.priority}
             </span>
           </div>
           <p className="notification-item-description text-notification-body text-[var(--color-text-secondary)] mt-2 mb-2">

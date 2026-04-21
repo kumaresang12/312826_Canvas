@@ -242,6 +242,16 @@ export function historyApiMessageToChatMessages(
   const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
 
   if (role === 'assistant' && mcpExtra) {
+    // mdRenderer payloads belong to the canvas panel, not the chat box.
+    // Skip adding them as a chat MCP_UI message — the canvas restores them
+    // via the llm-system-event dispatched in sessionInitResume.
+    try {
+      const parsed = JSON.parse(mcpExtra) as { uiKind?: string };
+      if (parsed.uiKind === 'mdRenderer') {
+        return content.trim() ? [buildChatMessageFromHistoryContent(apiMessage)] : [];
+      }
+    } catch { /* fall through to default handling */ }
+
     const out: ChatMessage[] = [];
     if (content.trim()) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));

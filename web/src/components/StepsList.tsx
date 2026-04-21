@@ -45,6 +45,8 @@ interface StepsListProps {
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
   chatSessionId?: string;
+  /** Fallback step data for hierarchical V3 steps not in the flat store. */
+  stepFallback?: StrategyFlowStep | null;
 }
 
 /**
@@ -58,6 +60,7 @@ const StepsList: FC<StepsListProps> = ({
   onStepSelect: _onStepSelect,
   collapsed = false,
   chatSessionId,
+  stepFallback,
 }: StepsListProps) => {
   const {
     openStepConfig: _openStepConfig,
@@ -84,11 +87,10 @@ const StepsList: FC<StepsListProps> = ({
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
-    if (!resolvedActiveStepId || !storeDocument) return null;
-    return (
-      storeDocument.steps.find((s) => s.id === resolvedActiveStepId) ?? null
-    );
-  }, [storeDocument, resolvedActiveStepId]);
+    if (!resolvedActiveStepId) return stepFallback ?? null;
+    const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
+    return fromStore ?? stepFallback ?? null;
+  }, [storeDocument, resolvedActiveStepId, stepFallback]);
 
   const [activeTab, setActiveTab] = useState<StepTabId>("overview");
 

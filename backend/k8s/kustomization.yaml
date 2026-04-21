@@ -8,6 +8,8 @@ resources:
   - serviceaccount.yaml
   - configmap.yaml
   - secret.yaml
+  - external-services/redis.yaml
+  - kafka-topic/notification-topics.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml

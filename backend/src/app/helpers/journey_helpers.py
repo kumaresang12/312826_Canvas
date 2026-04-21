@@ -654,6 +654,20 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
     flow_out = dict(incoming_flow)
     flow_out["steps"] = merged_steps
 
+    # Carry journey_description: prefer incoming, fall back to existing.
+    incoming_desc = incoming_flow.get("journey_description")
+    existing_desc = existing_flow.get("journey_description") if isinstance(existing_flow, dict) else None
+    resolved_desc = incoming_desc or existing_desc
+    if resolved_desc:
+        flow_out["journey_description"] = resolved_desc
+
+    # Carry journey_title: prefer incoming, fall back to existing.
+    incoming_title_jt = incoming_flow.get("journey_title")
+    existing_title_jt = existing_flow.get("journey_title") if isinstance(existing_flow, dict) else None
+    resolved_title = incoming_title_jt or existing_title_jt
+    if resolved_title:
+        flow_out["journey_title"] = resolved_title
+
     # Preserve existing execution stepStates entries for retained step UUIDs.
     try:
         existing_exec = (existing_flow.get("execution") or {}) if isinstance(existing_flow, dict) else {}
@@ -672,6 +686,68 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
         logger.debug("Failed to merge execution.stepStates for incoming flow", exc_info=True)
 
     return flow_out
+
+
+def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
+    """Patch specific top-level keys into the latest draft's flow_json without touching steps.
+
+    Fetches the latest JourneyDraft, merges the supplied ``fields`` dict into its
+    ``flow_json`` at the top level (only the provided keys are written), and saves a
+    new draft row.  All existing phases/steps/execution data is preserved.
+
+    Returns True on success, False if no draft found or an error occurred.
+    """
+    if not fields:
+        return False
+    try:
+        _jid = UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id
+    except Exception:
+        return False
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .order_by(
+                    desc(JourneyDraft.updated_at),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            draft = session.exec(stmt).first()
+            if not draft:
+                return False
+
+            existing_flow = draft.flow_json or {}
+            if isinstance(existing_flow, str):
+                try:
+                    existing_flow = json.loads(existing_flow)
+                except Exception:
+                    existing_flow = {}
+
+            updated_flow = dict(existing_flow)
+            for k, v in fields.items():
+                if v is not None:
+                    updated_flow[k] = v
+
+            new_draft = JourneyDraft(
+                journey_id=_jid,
+                project_id=draft.project_id,
+                flow_json=updated_flow,
+                execution_payload=draft.execution_payload,
+                flow_metadata=draft.flow_metadata or {},
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
+            logger.debug("patch_draft_top_level_fields: patched journey %s with keys %s", _jid, list(fields.keys()))
+            return True
+    except Exception:
+        logger.debug("patch_draft_top_level_fields failed for journey %s", journey_id, exc_info=True)
+        return False
 
 
 def persist_flow_json_and_emit_event(
@@ -829,26 +905,87 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         repo_config=None,
     )
     return UUID(journey_dict["journey_id"])
-def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None = None, title: str | None = None) -> dict:
-    """Convert an existing `flow_json` into a workflow-definition schema.
 
-    The function groups steps into `phases` (using `phaseId` when present),
-    maps step fields to the requested shape, preserves edges if present, and
-    emits an `execution` block with basic progress placeholders.
+def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None = None, title: str | None = None) -> dict:
+    """Convert an existing `flow_json` into a workflow-definition-v2.5 schema.
+
+    Outputs a nested phases → subPhases → steps structure. If the input is already
+    v2.5 it is returned unchanged. Legacy v1 flat-steps documents are converted.
 
     Args:
-        flow_json: Existing flow_json with `steps` (and optionally `edges`/`flow_metadata`).
-        workflow_id: Optional id for the workflow (defaults to a deterministic id).
+        flow_json: Existing flow_json with `steps` (or already v2.5 with `phases`).
+        workflow_id: Optional id for the workflow (defaults to a new uuid).
         title: Optional workflow title.
 
     Returns:
-        A dict following the requested workflow-definition structure.
+        A dict following the workflow-definition-v2.5 structure.
     """
     if not flow_json:
         flow_json = {"steps": []}
 
-    if isinstance(flow_json, dict) and flow_json.get("$schema") == "workflow-definition":
-        return flow_json
+    def _flatten_steps_for_compat(phases: list[Any]) -> list[dict]:
+        """Build a legacy-compatible top-level steps array from v2.5 phases/subPhases."""
+        flat_steps: list[dict] = []
+        global_index = 0
+
+        for phase in list(phases or []):
+            if not isinstance(phase, dict):
+                continue
+            phase_id = phase.get("id")
+            phase_title = phase.get("title") or ""
+            phase_num = _to_int_or_none(phase.get("phaseIndex") or phase.get("order"))
+
+            for subphase in list(phase.get("subPhases") or []):
+                if not isinstance(subphase, dict):
+                    continue
+                for step in list(subphase.get("steps") or []):
+                    if not isinstance(step, dict):
+                        continue
+
+                    global_index += 1
+                    compat = copy.deepcopy(step)
+                    step_number = _to_int_or_none(compat.get("stepNumber") or compat.get("step_number"))
+                    if step_number is None:
+                        parsed_step_no = str(compat.get("Step No.") or compat.get("step_id") or "").strip()
+                        m = re.search(r"(\d+)", parsed_step_no)
+                        step_number = _to_int_or_none(m.group(1)) if m else None
+                    if step_number is None:
+                        step_number = global_index
+
+                    compat["order"] = _to_int_or_none(compat.get("order")) or global_index
+                    compat["stepIndex"] = _to_int_or_none(compat.get("stepIndex")) or global_index
+                    compat["stepNumber"] = step_number
+                    compat["stepName"] = compat.get("stepName") or compat.get("title") or f"Step {global_index}"
+                    compat["Step Name"] = compat.get("Step Name") or compat["stepName"]
+                    compat["stepDescription"] = (
+                        compat.get("stepDescription")
+                        or compat.get("step_description")
+                        or compat.get("description")
+                        or ""
+                    )
+                    compat["description"] = compat.get("description") or compat["stepDescription"]
+                    compat["Step No."] = compat.get("Step No.") or f"Step: {step_number}"
+                    compat["step_id"] = compat.get("step_id") or compat["Step No."]
+                    compat["phaseId"] = compat.get("phaseId") or phase_id
+                    compat["phaseTitle"] = compat.get("phaseTitle") or phase_title
+                    compat["phase"] = compat.get("phase") or {
+                        "phaseNum": phase_num,
+                        "phaseName": phase_title,
+                    }
+
+                    flat_steps.append(compat)
+
+        return flat_steps
+
+    # Pass through documents that are already in v2.5 format, but ensure
+    # backward-compatible top-level `steps` exists for legacy status/update paths.
+    if isinstance(flow_json, dict) and flow_json.get("$schema") == "workflow-definition-v2.5":
+        flow_copy = copy.deepcopy(flow_json)
+        flow_copy.pop("edges", None)
+        if not isinstance(flow_copy.get("steps"), list) or not flow_copy.get("steps"):
+            flow_copy["steps"] = _flatten_steps_for_compat(list(flow_copy.get("phases") or []))
+        # journey_description is already present in flow_copy if set before conversion
+        return flow_copy
 
     incoming_title = (
         title
@@ -856,162 +993,151 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         or (flow_json.get("workflow") or {}).get("title")
     )
 
-    steps = list(flow_json.get("steps", []) or [])
-    phases_input = list(flow_json.get("phases", []) or [])
+    flat_steps = list(flow_json.get("steps") or [])
 
-    # Build phases map from steps' phaseId or phase.phaseId or phaseTitle
-    phases_map: dict = {}
-    for s in steps:
+    # --- Build an ordered phases dict keyed by phase id ---
+    # phases_order preserves insertion order; phases_data holds metadata + step buckets.
+    phases_order: list[str] = []
+    phases_data: dict[str, dict] = {}
+
+    def _get_or_create_phase(pid: str, phase_num: int | None, phase_title: str) -> dict:
+        if pid not in phases_data:
+            idx = phase_num if phase_num is not None else (len(phases_data) + 1)
+            phases_data[pid] = {
+                "id": pid,
+                "order": idx,
+                "phaseIndex": idx,
+                "title": phase_title or f"Phase {idx}",
+                "description": "",
+                "step_counter": 0,
+                "steps": [],
+            }
+            phases_order.append(pid)
+        return phases_data[pid]
+
+    for s in sorted(flat_steps, key=lambda x: x.get("order") or x.get("stepIndex") or 0):
         pid = s.get("phaseId") or (s.get("phase") or {}).get("phaseId")
         phase_num = None
         try:
-            phase_num = int((s.get("phase") or {}).get("phaseNum") or s.get("phaseNum") or (None))
+            phase_num = int((s.get("phase") or {}).get("phaseNum") or s.get("phaseNum") or 0) or None
         except Exception:
             phase_num = None
 
         if not pid:
-            # fallback to a synthetic phase id based on phase_num or 1
             pid = f"phase-{phase_num if phase_num else 1}"
 
-        if pid not in phases_map:
-            phases_map[pid] = {
-                "id": pid,
-                "phaseIndex": phase_num if phase_num is not None else (len(phases_map) + 1),
-                "title": (s.get("phaseTitle") or (s.get("phase") or {}).get("phaseName") or f"Phase {len(phases_map)+1}"),
-                "order": (phase_num if phase_num is not None else (len(phases_map) + 1)),
-            }
+        phase_title = (
+            s.get("phaseTitle")
+            or (s.get("phase") or {}).get("phaseName")
+            or f"Phase {phase_num if phase_num else (len(phases_data) + 1)}"
+        )
 
-    if not steps and phases_input:
-        for p in phases_input:
-            try:
-                phase_num = p.get("phase_index") or p.get("phaseIndex") or p.get("order")
-                try:
-                    phase_num = int(phase_num)
-                except Exception:
-                    phase_num = None
-                pid = p.get("id") or f"phase-{phase_num if phase_num is not None else (len(phases_map) + 1)}"
-                if pid not in phases_map:
-                    phases_map[pid] = {
-                        "id": pid,
-                        "phaseIndex": phase_num if phase_num is not None else (len(phases_map) + 1),
-                        "title": p.get("phase_title") or p.get("title") or f"Phase {len(phases_map)+1}",
-                        "order": phase_num if phase_num is not None else (len(phases_map) + 1),
-                    }
-                    if p.get("phase_desc") is not None:
-                        phases_map[pid]["description"] = p.get("phase_desc")
-                    if p.get("subphases") is not None:
-                        phases_map[pid]["subphases"] = p.get("subphases")
-            except Exception:
-                continue
+        phase = _get_or_create_phase(pid, phase_num, phase_title)
+        phase["step_counter"] += 1
+        seq = phase["step_counter"]
+        p_idx = phase["phaseIndex"]
 
-    # Create ordered phases list
-    phases = sorted(list(phases_map.values()), key=lambda x: x.get("order", 0))
+        step_id = s.get("id") or f"step-{p_idx}-1-{seq}"
+        step_title = s.get("stepName") or s.get("step_full_name") or s.get("title") or f"Step {seq}"
+        step_desc = (
+            s.get("step_description")
+            or s.get("stepDescription")
+            or s.get("description")
+            or ""
+        )
+        step_number = _to_int_or_none(s.get("stepNumber") or s.get("step_number"))
+        if step_number is None:
+            parsed_step_no = str(s.get("Step No.") or s.get("step_id") or "").strip()
+            m = re.search(r"(\d+)", parsed_step_no)
+            step_number = _to_int_or_none(m.group(1)) if m else None
+        if step_number is None:
+            step_number = seq
 
-    # Map steps to target keys
-    mapped_steps = []
-    for s in sorted(steps, key=lambda x: x.get("order") or x.get("stepIndex") or 0):
-        sid = s.get("id") or f"step-{s.get('stepIndex') or s.get('order') or uuid.uuid4()}"
-        phase_id = s.get("phaseId") or (s.get("phase") or {}).get("phaseId") or (phases[0]["id"] if phases else None)
-        step_index = s.get("stepIndex") or s.get("order") or None
-        step_title = s.get("stepName") or s.get("step_full_name") or s.get("title")
-        step_desc = s.get("stepDescription") or s.get("description") or ""
-
-        # Build a small `phase` object to attach to each step for downstream consumers
-        phase_info = None
-        try:
-            if phase_id and phases_map.get(phase_id):
-                phase_info = phases_map.get(phase_id)
-            else:
-                # fallback to any phase metadata present on the step itself
-                p = s.get("phase") or {}
-                phase_info = {"phaseIndex": None, "title": None}
-                try:
-                    phase_info["phaseIndex"] = int(p.get("phaseNum") or s.get("phaseNum") or (None))
-                except Exception:
-                    phase_info["phaseIndex"] = None
-                phase_info["title"] = p.get("phaseName") or s.get("phaseTitle") or None
-        except Exception:
-            phase_info = {"phaseIndex": None, "title": None}
-
-        # normalize agent_matches to a JSON string (first match) to keep storage compact
-        am_raw = s.get("agent_matches") or s.get("agentMatches")
-        am_str = None
-        if am_raw is not None:
-            try:
-                if isinstance(am_raw, str):
-                    am_str = am_raw
-                elif isinstance(am_raw, list) and len(am_raw) > 0:
-                    am_str = json.dumps(am_raw[0], ensure_ascii=False)
-                elif isinstance(am_raw, dict):
-                    am_str = json.dumps(am_raw, ensure_ascii=False)
-                else:
-                    am_str = json.dumps(am_raw, ensure_ascii=False)
-            except Exception:
-                try:
-                    am_str = str(am_raw)
-                except Exception:
-                    am_str = None
-
-        mapped = {
-            "id": sid,
-            "phaseId": phase_id,
-            "phase": {"phaseNum": (phase_info.get("phaseIndex") if phase_info else None), "phaseName": (phase_info.get("title") if phase_info else None)},
-            "mapStepId": s.get("mapStepId"),
-            "parentStepId": s.get("parentStepId"),
-            "order": s.get("order") or (step_index if step_index is not None else 0),
-            "stepIndex": step_index,
+        mapped_step = {
+            "id": step_id,
+            "order": seq,
+            "step_id": f"Step: {step_number}",
             "title": step_title,
-            "description": step_desc,
-            "Step No.": s.get("step_id") or f"Step: {step_index}" if step_index is not None else None,
-            "Step Name": step_title,
-            # avoid duplicate 'Description' key; keep canonical 'description' and display 'Step Name'
-            "Pre-Requisite": s.get("stepPre-Requisite") or s.get("Pre-Requisite") or None,
-            "count": s.get("count"),
-            "status": s.get("status") or "",
-            "stepType": s.get("stepType") or s.get("type") or "independent",
-            "layout": s.get("layout") or {"rowIndex": 0},
-            "agent": s.get("agent") or {"name": "", "model": ""},
-            "agent_matches": am_str,
-            "users": s.get("users") or [],
-            "documents": s.get("documents") or [],
-            # pass-through for optional icon field assigned during step creation
-            "icon": s.get("icon"),
+            "status": s.get("status") or "pending",
+            "stepType": s.get("stepType") or s.get("type") or "task",
+            "step_description": step_desc,
+            "skills": s.get("skills") or [],
+            "justification": s.get("justification") or "",
+            "toolMetadata": s.get("toolMetadata") or {},
+            "dependsOn": s.get("dependsOn") or [],
+            "isParallelizable": s.get("isParallelizable") or False,
+            "primaryAgent": s.get("primaryAgent") or {"agentId": ""},
+            "primaryScore": s.get("primaryScore") or 0,
+            "secondaryAgents": s.get("secondaryAgents") or [],
         }
+        phase["steps"].append(mapped_step)
 
-        mapped_steps.append(mapped)
+    # If no flat steps but phases_input present (e.g. partial v1 doc with only phases),
+    # at minimum create empty phase entries so the output is well-formed.
+    if not flat_steps:
+        for p in list(flow_json.get("phases") or []):
+            if not isinstance(p, dict):
+                continue
+            try:
+                phase_num = int(p.get("phaseIndex") or p.get("order") or 0) or None
+            except Exception:
+                phase_num = None
+            pid = p.get("id") or f"phase-{phase_num if phase_num else (len(phases_data) + 1)}"
+            phase_title = p.get("title") or p.get("phase_title") or f"Phase {len(phases_data) + 1}"
+            _get_or_create_phase(pid, phase_num, phase_title)
 
-    # Basic execution block (placeholders). If step-level states are present, populate.
-    execution = {
-        "activePhaseId": phases[0]["id"] if phases else None,
-        "status": "paused",
-        "progress": {"success": 0, "warning": 0, "failed": 0, "percentage": 0, "timeElapsed": "00:00"},
-        "stepStates": {},
-    }
-
-    # If steps contain execution hints (e.g., step.get('execution') or step.get('state')), aggregate them
-    success = warning = failed = 0
-    for ms in mapped_steps:
-        st = ms.get("status") or ""
-        if st.lower() == "success":
-            success += 1
-        elif st.lower() == "warning":
-            warning += 1
-        elif st.lower() == "failed":
-            failed += 1
-
-    total = len(mapped_steps)
-    percentage = int((success / total) * 100) if total else 0
-    execution["progress"] = {"success": success, "warning": warning, "failed": failed, "percentage": percentage, "timeElapsed": "00:00"}
+    # --- Assemble final v2.5 phases with subPhases ---
+    final_phases: list[dict] = []
+    for pid in phases_order:
+        p = phases_data[pid]
+        subphase_id = f"subphase-{p['phaseIndex']}-1"
+        subphase = {
+            "id": subphase_id,
+            "parentPhaseId": p["id"],
+            "title": p["title"],
+            "order": 1,
+            "description": "",
+            "steps": p["steps"],
+        }
+        final_phases.append({
+            "id": p["id"],
+            "order": p["order"],
+            "title": p["title"],
+            "phaseIndex": p["phaseIndex"],
+            "description": "",
+            "subPhases": [subphase],
+        })
 
     workflow_def = {
-        "$schema": "workflow-definition",
-        "version": "1",
-        "workflow": {"id": workflow_id or "workflow-" + str(uuid.uuid4()), "title": incoming_title or "Workflow"},
-        "phases": phases,
-        "steps": mapped_steps,
-        "execution": execution,
+        "$schema": "workflow-definition-v2.5",
+        "version": "2.5",
+        "workflow": {
+            "id": workflow_id or f"workflow-{uuid.uuid4()}",
+            "title": incoming_title or "Workflow",
+            "description": "",
+        },
+        "phases": final_phases,
+        "execution": {
+            "status": "idle",
+            "progress": {
+                "percentage": 0,
+                "success": 0,
+                "failed": 0,
+                "warning": 0,
+                "timeElapsed": "00:00",
+            },
+        },
     }
 
+    incoming_description = flow_json.get("journey_description") if isinstance(flow_json, dict) else None
+    if incoming_description:
+        workflow_def["journey_description"] = incoming_description
+
+    incoming_jt = flow_json.get("journey_title") if isinstance(flow_json, dict) else None
+    if incoming_jt:
+        workflow_def["journey_title"] = incoming_jt
+
+    workflow_def["steps"] = _flatten_steps_for_compat(list(workflow_def.get("phases") or []))
     return workflow_def
 
 

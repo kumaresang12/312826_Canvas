@@ -4,11 +4,11 @@ import React from 'react';
 const STROKE = 'color-mix(in srgb, var(--color-border-default) 60%, var(--color-icon-default) 40%)';
 const STROKE_WIDTH = 1.2;
 const ARROW_SIZE = 4;
-const ARROW_COLOR =
+const ARROW_COLOR = '#96A1A9';
   'color-mix(in srgb, var(--color-border-default) 60%, var(--color-icon-default) 40%)';
 const ARROW_STROKE_WIDTH = 1;
 const DOT_R = 3.5;
-const DOT_COLOR = 'var(--color-brand-teal)';
+const DOT_COLOR = '#96A1A9';
 /** Rounded curve radius – match Figma curve proportions. */
 const R = 12;
 /** Junction hook length - small horizontal offset at the branching point. */

@@ -88,6 +88,7 @@ type SessionWorkerActions = Pick<
   | "appendPPTArtifactMessage"
   | "addUserMessageOnly"
   | "addAssistantMessageOnly"
+  | "setSessionJourneyId"
 >;
 
 const SessionWorker: React.FC<{
@@ -125,6 +126,7 @@ const SessionWorker: React.FC<{
       appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
       addUserMessageOnly: worker.addUserMessageOnly,
       addAssistantMessageOnly: worker.addAssistantMessageOnly,
+      setSessionJourneyId: worker.setSessionJourneyId,
     };
 
     onUpdate(chatId, data, actions);
@@ -150,6 +152,7 @@ const SessionWorker: React.FC<{
     worker.appendPPTArtifactMessage,
     worker.addUserMessageOnly,
     worker.addAssistantMessageOnly,
+    worker.setSessionJourneyId,
   ]);
 
   return null;
@@ -169,6 +172,7 @@ function useEmitStrategyFlowFromChat(
     chatId: string,
     doc: StrategyFlowDocument | null,
   ) => void,
+  setSessionJourneyId?: (journeyId: string) => void,
 ) {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   const getJourneyDetails = useGetJourneyDetails();
@@ -213,6 +217,12 @@ function useEmitStrategyFlowFromChat(
         lastEmittedJourneyEventIdRef.current = msg.id;
         // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
+        
+        // Update the session object with journeyId so Canvas receives it via sessionJourneyId prop
+        if (setSessionJourneyId) {
+          setSessionJourneyId(journeyEvent.journeyId);
+        }
+        
         if (chatSessionId) {
           useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
             journeyId: journeyEvent.journeyId,
@@ -244,6 +254,7 @@ function useEmitStrategyFlowFromChat(
     projectId,
     chatSessionId,
     setCanvasDocumentForChat,
+    setSessionJourneyId,
   ]);
 }
 
@@ -806,6 +817,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     canEmitFromCurrentTab ? session?.projectId : undefined,
     canEmitFromCurrentTab ? effectiveActiveChatId : undefined,
     setCanvasDocument,
+    activeWorkerActions?.setSessionJourneyId,
   );
 
   const getJourneyDetails = useGetJourneyDetails();
