@@ -1925,10 +1925,6 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         {/* Refresh/Sync Button */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
           <button 
-            onClick={() => {
-              setActiveTab('Journey');
-              setIsJourneyModeView(true);
-            }}
             className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Refresh"
           >
