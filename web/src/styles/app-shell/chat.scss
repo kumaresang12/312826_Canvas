@@ -1157,7 +1157,7 @@
   min-height: 64px;
   border-radius: 12px;
   border: none;
-  background: var(--color-bg-secondary, #f5f5f5);
+  background: var(--color-bg-white, #fff);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1176,6 +1176,18 @@
   border-radius: 8px;
   background: var(--color-bg-primary, #fff);
   flex-shrink: 0;
+}
+
+.canvasRefBtn__icon img,
+.canvasRefBtn__action img {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.canvasRefBtn__icon img {
+  filter: grayscale(1);
+  opacity: 0.55;
 }
 
 .canvasRefBtn__text {
