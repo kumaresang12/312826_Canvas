@@ -20,14 +20,14 @@ const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void
       >
         <input
           type="text"
-          className="w-full h-7 rounded border border-slate-300 bg-transparent px-2 text-indigo-950 text-xs font-normal outline-none"
+          className="w-full h-7 rounded border border-[var(--color-border-default)] bg-transparent px-2 text-[var(--color-text-default)] text-xs font-normal outline-none"
           placeholder="Enter activity name"
           value={name}
           onChange={e => setName(e.target.value)}
           autoFocus
         />
         <textarea
-          className="mt-2 w-full h-10 resize-none rounded border border-slate-300 bg-transparent px-2 py-1 text-zinc-500 text-xs font-normal outline-none"
+          className="mt-2 w-full h-10 resize-none rounded border border-[var(--color-border-default)] bg-transparent px-2 py-1 text-[var(--color-text-muted)] text-xs font-normal outline-none"
           placeholder="Description"
           value={desc}
           onChange={e => setDesc(e.target.value)}
@@ -39,7 +39,7 @@ const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void
       <div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
         <button
           type="button"
-          className="inline-flex items-center justify-center w-8 h-8 rounded border bg-white"
+          className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
           style={{ borderColor: primaryColor }}
           title="Save Activity"
           onClick={() => onSave?.(name.trim(), desc.trim())}
@@ -53,7 +53,7 @@ const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void
       {/* Cancel button */}
       <button
         type="button"
-        className="absolute top-1 right-1 text-xs text-zinc-500"
+        className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
         title="Cancel"
         onClick={() => onCancel?.()}
       >
@@ -164,8 +164,8 @@ export const PHASE_COLORS = [
 ] as const;
 
 const PHASE_TEXT_COLORS = {
-  title: '#1e1b4b',
-  muted: '#71717a',
+  title: 'var(--color-text-default)',
+  muted: 'var(--color-text-muted)',
 } as const;
 
 const ICON_FILTER_TRANSITION = 'filter 0.2s ease-in-out';
@@ -574,7 +574,7 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
       {menuItems.map((item) => (
         <button
           key={item.id}
-          className="w-full flex items-center px-4 py-2.5 text-sm text-[var(--color-text-default)] hover:bg-[#F5F8F8] transition-colors text-left"
+          className="w-full flex items-center px-4 py-2.5 text-sm text-[var(--color-text-default)] hover:bg-[var(--color-bg-hover)] transition-colors text-left"
           onClick={(e) => {
             e.stopPropagation();
             onAction(item.id);
@@ -661,7 +661,7 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
       {isOpen && createPortal(
         <div
           ref={menuRef}
-          className="fixed w-36 h-16 bg-white rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-neutral-300 p-1 z-[10000]"
+          className="fixed w-36 h-16 bg-[var(--color-bg-default)] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-[var(--color-border-default)] p-1 z-[10000]"
           style={{ top: menuPosition.top, left: menuPosition.left }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -672,11 +672,11 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
                 onAddActivity?.();
                 setIsOpen(false);
               }}
-              className="text-indigo-950 text-xs font-normal font-['Graphik'] leading-7"
+              className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
             >
               Add Activity
             </button>
-            <div className="text-zinc-500 text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
+            <div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
           </div>
         </div>,
         document.body
@@ -1029,7 +1029,7 @@ const StepItem: React.FC<StepItemProps> = ({
           </span>
           <span className="text-[var(--color-text-muted)]">|</span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-gray-300" />
+            <span className="w-2 h-2 rounded-full bg-[var(--color-border-default)]" />
             {statusText}
           </span>
         </div>
@@ -1384,7 +1384,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         {/* SubPhases Grid - Expanded */}
         {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
           <div className="px-4 pb-4">
-            <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
+            <div className="flex gap-4 flex-wrap pb-2">
               {phase.subPhases.map(subPhase => (
                 <SubPhaseCard 
                   key={subPhase.id}
@@ -1483,11 +1483,11 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       onClick={onClick}
       className="w-full flex items-center gap-3 px-4 py-3 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-lg"
       style={{
-        backgroundColor: isSelected ? '#F3F4F6' : 'transparent'
+        backgroundColor: isSelected ? 'var(--color-bg-hover)' : 'transparent'
       }}
     >
       <div className="shrink-0 w-6 h-6 flex items-center justify-center">{icon}</div>
-      <span className="flex-1 text-left text-base font-medium text-[#18181B]">
+      <span className="flex-1 text-left text-base font-medium text-[var(--color-text-default)]">
         {label}
       </span>
       {isSelected && (
@@ -1501,7 +1501,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   return createPortal(
     <div
       ref={dropdownRef}
-      className="fixed bg-white rounded-2xl shadow-lg border border-[var(--color-border-default)] z-50"
+      className="fixed bg-[var(--color-bg-default)] rounded-2xl shadow-lg border border-[var(--color-border-default)] z-50"
       style={{
         top: `${position.top}px`,
         left: `${position.left}px`,
@@ -1510,7 +1510,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
     >
       {/* Workflow Section */}
       <div className="mb-4">
-        <div className="text-xs font-semibold text-[#71717A] mb-3 px-4">
+        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
           WORKFLOW
         </div>
         <div className="space-y-1">
@@ -1531,7 +1531,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
 
       {/* Dependency View Section */}
       <div>
-        <div className="text-xs font-semibold text-[#71717A] mb-3 px-4">
+        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
           DEPENDENCY VIEW
         </div>
         <div className="space-y-1">
@@ -1932,7 +1932,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Refresh"
           >
-            <img src="/images/journey-info-corner.svg" alt="Refresh" className="w-6 h-6" />
+            <img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />
           </button>
         </div>
       </div>
