@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: canvas-backend
     app.kubernetes.io/component: assets
   annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /assets/$2
+    nginx.ingress.kubernetes.io/rewrite-target: /riai/canvas-backend/assets/$2
     nginx.ingress.kubernetes.io/use-regex: "true"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
