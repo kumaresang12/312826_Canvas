@@ -1559,6 +1559,9 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     return ids;
   });
 
+  // Description expand/collapse state
+  const [showFullDescription, setShowFullDescription] = useState(false);
+
   // View options state
   const [isViewOptionsOpen, setIsViewOptionsOpen] = useState(false);
   const [workflowView, setWorkflowView] = useState<WorkflowView>('focus');
@@ -1687,8 +1690,19 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             {document.workflow.title}
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1">
-            An agentic AI journey using {totalAgents}+ agents to orchestrate demand forecasting
-            <button className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1">Show more ↓</button>
+            {(() => {
+              const desc = document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`;
+              if (desc.length <= 70) return desc;
+              return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
+            })()}
+            {!showFullDescription && (document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`).length > 70 && (
+              <button
+                className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap"
+                onClick={() => setShowFullDescription(true)}
+              >
+                Show more ↓
+              </button>
+            )}
           </p>
         </div>
 
