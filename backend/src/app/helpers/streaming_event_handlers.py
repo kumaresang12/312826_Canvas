@@ -2,13 +2,34 @@ import json
 import logging
 import uuid
 import re
+import os
 from typing import Any, Dict, List, Tuple, cast
+from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 
 logger = logging.getLogger(__name__)
+
+
+_ASK_MODE_ICON_LIBRARY_DIR = os.getenv(
+    "ASK_MODE_ICON_LIBRARY_DIR",
+    "840-simple-flat-icon-set-2026-02-24-01-28-24-utc",
+)
+_ASK_MODE_ROOT_PATH = os.getenv("ROOT_PATH", "/riai/canvas-backend").strip() or "/riai/canvas-backend"
+if not _ASK_MODE_ROOT_PATH.startswith("/"):
+    _ASK_MODE_ROOT_PATH = f"/{_ASK_MODE_ROOT_PATH}"
+_ASK_MODE_ROOT_PATH = _ASK_MODE_ROOT_PATH.rstrip("/")
+
+_ASK_MODE_SECTION_ICON_MAP: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\boverview\b", re.IGNORECASE), "interface/SVG/info.svg"),
+    (re.compile(r"key\s+positioning|positioning|value\s+proposition|highlights?", re.IGNORECASE), "interface/SVG/star.svg"),
+    (re.compile(r"\bsupports?\b|capabilities?|features?", re.IGNORECASE), "interface/SVG/check.svg"),
+    (re.compile(r"related\s+platforms?|assets?|integrations?", re.IGNORECASE), "interface/SVG/layers.svg"),
+    (re.compile(r"ecosystem|context|landscape", re.IGNORECASE), "misc/SVG/share.svg"),
+    (re.compile(r"additional\s+information|next\s+steps?|considerations?", re.IGNORECASE), "interface/SVG/attention.svg"),
+]
 
 
 def _to_int(val: Any) -> int | None:
@@ -1420,6 +1441,8 @@ Extract all relevant detail from the retrieved information."""
     if not canvas_md:
         canvas_md = ih_content.strip()
 
+    canvas_md = _inject_icons_into_ask_mode_markdown(canvas_md)
+
     return chat_text, canvas_md
 
 
@@ -1430,6 +1453,62 @@ def _extract_heading_title(md: str) -> str:
         if stripped.startswith("#"):
             return stripped.lstrip("#").strip()
     return ""
+
+
+def _build_ask_mode_icon_url(icon_relative_path: str) -> str:
+    quoted_rel = quote(icon_relative_path, safe="/")
+    return f"{_ASK_MODE_ROOT_PATH}/assets/{_ASK_MODE_ICON_LIBRARY_DIR}/{quoted_rel}"
+
+
+def _select_ask_mode_icon_for_heading(heading_text: str) -> str | None:
+    normalized = heading_text.strip().lower()
+    for pattern, icon_rel_path in _ASK_MODE_SECTION_ICON_MAP:
+        if pattern.search(normalized):
+            return icon_rel_path
+    return None
+
+
+def _inject_icons_into_ask_mode_markdown(canvas_markdown: str) -> str:
+    """Add section icons to ask-mode markdown headings when a keyword match is found."""
+    if not canvas_markdown or "## " not in canvas_markdown:
+        return canvas_markdown
+
+    updated_lines: list[str] = []
+    changed = False
+    has_trailing_newline = canvas_markdown.endswith("\n")
+
+    for line in canvas_markdown.splitlines():
+        stripped = line.lstrip()
+        if not stripped.startswith("## "):
+            updated_lines.append(line)
+            continue
+
+        heading_text = stripped[3:].strip()
+        if not heading_text or "<img" in heading_text.lower():
+            updated_lines.append(line)
+            continue
+
+        icon_rel_path = _select_ask_mode_icon_for_heading(heading_text)
+        if not icon_rel_path:
+            updated_lines.append(line)
+            continue
+
+        leading_ws = line[: len(line) - len(stripped)]
+        icon_url = _build_ask_mode_icon_url(icon_rel_path)
+        icon_html = (
+            f'<img src="{icon_url}" alt="" width="16" height="16" '
+            'style="vertical-align:text-bottom;margin-right:6px;" />'
+        )
+        updated_lines.append(f"{leading_ws}## {icon_html}{heading_text}")
+        changed = True
+
+    if not changed:
+        return canvas_markdown
+
+    rendered = "\n".join(updated_lines)
+    if has_trailing_newline:
+        rendered += "\n"
+    return rendered
 
 
 def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
