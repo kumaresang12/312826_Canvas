@@ -162,6 +162,102 @@
   background-size: 16px 16px;
 }
 
+/* Ask mode toolbar — white background, no dotted pattern, right-aligned */
+.app-canvas__content-actions--ask-mode {
+  background-image: none;
+  background-color: var(--color-bg-default, #fff);
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  height: 52px;
+}
+
+/* Title dropdown button */
+.app-canvas__ask-mode-title-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  background: var(--color-bg-default, #fff);
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-primary);
+  max-width: 180px;
+  flex-shrink: 0;
+  transition: background 0.15s;
+
+  &:hover {
+    background: var(--color-bg-hover-light);
+  }
+}
+
+.app-canvas__ask-mode-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Single bordered container for all icons — 213 × 40px */
+.app-canvas__ask-mode-icon-group {
+  display: flex;
+  align-items: center;
+  width: 213px;
+  height: 40px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-bg-default, #fff);
+  flex-shrink: 0;
+}
+
+/* Each icon button takes equal space, separated by a 1px right border */
+.app-canvas__ask-mode-icon-btn {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 20px;
+    background: var(--color-border-default, #e5e7eb);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-hover-light);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.35;
+  }
+}
+
+/* Icon image — grey tinted */
+.app-canvas__ask-mode-icon-img {
+  width: 16px;
+  height: 16px;
+  display: block;
+  object-fit: contain;
+  filter: brightness(0) opacity(0.5);
+}
+
 .app-canvas__content-actions-separator {
   color: var(--color-border-default);
   font-size: var(--font-size-helper);

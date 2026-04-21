@@ -23,6 +23,7 @@ import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import { parseAndValidateStrategyFlow } from "../utils/journeyFlowTypes";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+import { AskModeToolbar } from "./AskModeToolbar";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
@@ -178,6 +179,7 @@ const Canvas: React.FC<CanvasProps> = ({
     | null
   >(null);
   const docTabsRef = useRef(docTabs);
+  const askModePanelBodyRef = useRef<HTMLDivElement>(null);
   const { document: journeyDocument } = useStrategyFlowStore();
   const ensureTabMetadata = useTabMetadataStore(
     (state: TabMetadataStore) => state.ensureTabMetadata,
@@ -1702,7 +1704,38 @@ const Canvas: React.FC<CanvasProps> = ({
                       <div className="app-canvas__journey-flow-wrapper">
                         {askModeMarkdown && (
                           <div className="app-canvas__ask-mode-panel">
-                            <div className="app-canvas__ask-mode-panel-body">
+                            <AskModeToolbar
+                              onCopy={async () => {
+                                const el = askModePanelBodyRef.current;
+                                try {
+                                  if (el) {
+                                    await navigator.clipboard.write([
+                                      new ClipboardItem({
+                                        "text/html": new Blob([el.innerHTML], {
+                                          type: "text/html",
+                                        }),
+                                        "text/plain": new Blob(
+                                          [el.innerText],
+                                          { type: "text/plain" },
+                                        ),
+                                      }),
+                                    ]);
+                                  } else {
+                                    await navigator.clipboard.writeText(
+                                      askModeMarkdown ?? "",
+                                    );
+                                  }
+                                } catch {
+                                  await navigator.clipboard.writeText(
+                                    askModeMarkdown ?? "",
+                                  );
+                                }
+                              }}
+                            />
+                            <div
+                              ref={askModePanelBodyRef}
+                              className="app-canvas__ask-mode-panel-body"
+                            >
                               <MarkdownRenderer content={askModeMarkdown} />
                             </div>
                           </div>
