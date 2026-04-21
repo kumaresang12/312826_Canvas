@@ -1253,7 +1253,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
 
         subphase_step_sequence = step_sequence_by_subphase.get(subphase_id, 0) + 1
         step_sequence_by_subphase[subphase_id] = subphase_step_sequence
-        step_id = f"step-{phase_num}-{subphase_num}-{subphase_step_sequence}"
+        step_id = str(uuid.uuid4())
 
         for ref in {
             str(step_number_str).strip(),
