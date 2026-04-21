@@ -144,8 +144,6 @@ platform-operating-model hardening are the remaining work before extraction.
 
 ### 4.1 Logical component diagram
 
-![alt text](arc.png)
-
 ```mermaid
 flowchart LR
   subgraph Producers["Producer Products"]
@@ -240,8 +238,6 @@ flowchart TB
 ```
 
 ### 4.3 Packaging and distribution model
-
-![alt text](pack_and_dist.png)
 
 ```mermaid
 flowchart LR
@@ -404,5 +400,3 @@ Notifications_lib extraction begins.
 | Security / IAM owner | Approve tenant isolation model and token policy |
 | DevOps / SRE owner | Confirm environment rollout pattern and operability |
 | Product architecture owner | Confirm multi-product roadmap fit |
-
-**Decision gate:** all five sign-offs required before Step 1 in §8.
