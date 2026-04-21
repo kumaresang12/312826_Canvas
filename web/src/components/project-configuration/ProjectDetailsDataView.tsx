@@ -567,7 +567,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   return (
     <div
-      className={`bg-[var(--color-bg-white)] border border-[var(--color-border-default)] flex flex-col relative ${className}`}
+      className={`bg-[var(--color-bg-white)] border-x border-b border-[var(--color-border-default)] flex flex-col relative ${className}`}
       style={{
         height: `${heightPx}px`,
         maxHeight: "75vh",
