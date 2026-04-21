@@ -103,7 +103,7 @@ data:
   # =========================
   LLM_PROXY_URL: "${LLM_PROXY_URL}"
   LLM_PROXY_API_KEY: "${LLM_PROXY_API_KEY}"
-  LLM_MODEL_NAME: "sonnet-4-5"
+  LLM_MODEL_NAME: "bedrock-claude-haiku-4-5"
   LLM_REQUEST_TIMEOUT: "60"
 
   # =========================
