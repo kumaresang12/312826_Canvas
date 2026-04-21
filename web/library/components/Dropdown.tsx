@@ -261,7 +261,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
     const filterOptions = (opts: DropdownOption[]): DropdownOption[] => {
       const result: DropdownOption[] = [];
       for (const opt of opts) {
-        const matchesSearch = opt.label.toLowerCase().includes(query);
+        const optLabelStr = typeof opt.label === 'string' ? opt.label : String(opt.label);
+        const matchesSearch = optLabelStr.toLowerCase().includes(query);
         const filteredChildren = opt.children
           ? filterOptions(opt.children)
           : undefined;
@@ -304,15 +305,17 @@ export const Dropdown: React.FC<DropdownProps> = ({
         const currentPath = [...path, option.id];
         const hasChildren = option.children && option.children.length > 0;
         const isLeaf = !hasChildren;
-        const matches = option.label.toLowerCase().includes(query);
+        const labelStr = typeof option.label === 'string' ? option.label : String(option.label);
+      const matches = labelStr.toLowerCase().includes(query);
 
         if (
           matches ||
           (hasChildren &&
             option.children &&
-            option.children.some((child) =>
-              child.label.toLowerCase().includes(query),
-            ))
+            option.children.some((child) => {
+              const childLabelStr = typeof child.label === 'string' ? child.label : String(child.label);
+              return childLabelStr.toLowerCase().includes(query);
+            }))
         ) {
           result.push({
             option,
@@ -533,7 +536,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
     }
   };
 
-  const displayText = selectedOption ? selectedOption.label : placeholder;
+  const displayText = selectedOption ? (typeof selectedOption.label === 'string' ? selectedOption.label : String(selectedOption.label)) : placeholder;
   const hasOptions = filteredOptions.length > 0;
 
   // Check if there's only one selectable option
@@ -668,9 +671,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
                       )}
                       <span
                         className={`flex-1 truncate text-left ${isSelected && isLeaf ? "font-medium" : ""}`}
-                        title={option.label}
+                        title={typeof option.label === 'string' ? option.label : String(option.label)}
                       >
-                        {option.label}
+                        {typeof option.label === 'string' ? option.label : String(option.label)}
                       </span>
                       {isSelected && isLeaf && (
                         <span
