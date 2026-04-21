@@ -2,9 +2,28 @@
 
 import json
 from enum import Enum
+from typing import Any
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, EnvSettingsSource, PydanticBaseSettingsSource
+
+
+class _SafeEnvSettingsSource(EnvSettingsSource):
+    """EnvSettingsSource that returns raw string on JSON decode failure.
+
+    pydantic-settings v2 raises SettingsError when it cannot JSON-decode a
+    complex field (e.g. list[str]) before field validators run.  Returning the
+    raw value here lets @field_validator handle comma-separated strings that
+    come from SSM via envsubst in Kubernetes configmaps.
+    """
+
+    def prepare_field_value(
+        self, field_name: str, field: Any, value: Any, value_is_complex: bool
+    ) -> Any:
+        try:
+            return super().prepare_field_value(field_name, field, value, value_is_complex)
+        except Exception:
+            return value  # fall back; field validators will parse the raw string
 
 
 class Environment(str, Enum):
@@ -156,6 +175,22 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            _SafeEnvSettingsSource(settings_cls),
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     @field_validator("environment", mode="before")
     @classmethod
