@@ -26,107 +26,99 @@ It is the primary reference for:
 
 ---
 
-## 2. Stakeholder questions — direct answers
+## 2. Architectural decisions
 
-### 2.1 Single notification repo for all environments?
+### 2.1 Single source repository with environment-isolated deployments
 
-**Source: yes. Runtime: no.**
+One source code repository houses the library and service. Each environment
+(dev, QA, staging, prod, client-hosted) receives its **own independent
+deployment** with separate infrastructure:
 
-- One source code repository is recommended (see §5 for repo structure options).
-- Each environment (dev, QA, staging, prod, client-hosted) gets its **own
-  independent deployment** — separate Kafka, Postgres, Redis.
-- No cross-environment data sharing. Each environment is an isolated instance.
+- Separate Kafka cluster (or env-prefixed topics).
+- Separate Postgres database or schema.
+- Separate Redis instance or logical DB.
 - Configuration injected at deploy time via environment variables, Helm values,
-  or IaC parameters. Nothing environment-specific committed to source.
+  or IaC parameters.
+- No cross-environment data sharing; each environment is fully isolated.
+- Nothing environment-specific committed to source.
 
-### 2.2 How are environment and tenant keys stored?
+### 2.2 Environment and tenant isolation boundaries
 
-Two boundaries work together.
+Two complementary isolation boundaries protect data security and multi-tenancy:
 
 **Environment isolation:**
+- Infrastructure is completely separate per environment (see 2.1).
 
-- Separate Kafka cluster (or named topics with env prefix) per environment.
-- Separate Postgres database or schema per environment.
-- Separate Redis instance or logical DB per environment.
+**Tenant isolation (within an environment):**
+- `org_id` / `tenant_id` is a mandatory first-class field in event envelopes,
+  all database rows, and all API queries.
+- JWT token claims (from Keycloak or any OIDC provider) are the authoritative
+  source of `tenant_id` and `user_id` at the REST/WebSocket boundary.
+- Client-supplied tenant overrides are rejected in production.
+- All storage and query predicates enforce tenant predicates; cross-tenant
+  reads are rejected.
 
-**Tenant isolation (inside an environment):**
+### 2.3 Event-driven Kafka-backed streaming pipeline
 
-- `org_id` / `tenant_id` is a mandatory first-class field in the event
-  envelope, all database rows, and all API queries.
-- JWT token claims are the authoritative source of `tenant_id` and `user_id`
-  at the REST/WebSocket boundary — no client-supplied overrides trusted for
-  production requests.
-- Storage and query predicates always include tenant key. Cross-tenant reads
-  are rejected.
+Notifications flow through a durable, decoupled event pipeline:
 
-### 2.3 How are notifications streamed?
-
-Event-driven, Kafka-backed pipeline.
-
-1. A product service calls `NotificationPublisher.send()` from Notifications_lib.
-2. The library validates the payload, stamps `schema_version`, and publishes to
-   a Kafka topic.
-3. Kafka provides durable, replayable, backpressure-safe transport decoupled
-   from producer availability.
-4. The Notification Service consumes, validates, deduplicates (idempotency key),
+1. Producer calls `NotificationPublisher.send()` with a canonical notification.
+2. Library validates payload, stamps `schema_version`, publishes to Kafka topic.
+3. Kafka transport decouples producers from consumers — provides durability,
+   replay, and backpressure.
+4. Notification Service consumes, validates, deduplicates (via idempotency key),
    applies business rules, and persists to Postgres.
-5. Redis caches unread counts for low-latency bell queries and drives WebSocket
-   pub/sub fanout across multiple service replicas.
-6. UI products poll REST for initial load and receive live push over WebSocket.
+5. Redis caches unread counts and enables WebSocket pub/sub fanout across
+   replicas for low-latency bell badge updates.
+6. Consumer UIs poll REST for initial load and receive live updates over
+   WebSocket.
+7. Dead-letter queue (`notifications-dlq`) captures messages after retry
+   exhaustion; operations team monitors and replays as needed.
 
-Dead-letter queue (DLQ): messages that fail after retries land on the DLQ topic
-(`notifications-dlq`). Operations team monitors and replays from there.
+### 2.4 Multi-product ecosystem and onboarding
 
-### 2.4 What products will use this?
+Designed to support current and future producers:
 
-Initial set (from existing platform specs):
+**Initial set (from platform specs):**
+- Canvas (producer + consumer UI)
+- Integration Hub (producer)
+- Enterprise Memory (producer)
+- Tools (producer)
+- Connectors (producer)
 
-| Product | Role |
-| --- | --- |
-| Canvas | Producer + consumer UI |
-| Integration Hub | Producer |
-| Enterprise Memory | Producer |
-| Tools | Producer |
-| Connectors | Producer |
+**Onboarding path for new products:**
+1. Add `reinvention-notifications` as a versioned package dependency.
+2. Publish canonical events via `NotificationPublisher`.
+3. Honor schema version and identity field (`org_id`, `recipient_user_id`) rules.
 
-Any future product can onboard by:
+### 2.5 Configuration-first design for product portability
 
-1. Adding `reinvention-notifications` as a versioned package dependency.
-2. Publishing canonical notification events through `NotificationPublisher`.
-3. Honoring schema version and identity (`org_id`, `recipient_user_id`) rules.
+Notifications_lib must be treated as a **platform product**, not a one-off
+internal tool. This requires:
 
-### 2.5 Product mindset — easy configuration for client installations
-
-This must be treated as a **platform product**, not a one-off internal tool.
-
-Requirements that follow from this:
-
-- **Configuration-first:** every infrastructure endpoint (Kafka, Postgres,
-  Redis, IdP) is injected at install time, never hardcoded.
-- **No compile-time environment values** in the library or service image.
-- **Backward-compatible schema versioning** so upgrading the service does not
+- **Configuration-first deployment:** every infrastructure endpoint (Kafka,
+  Postgres, Redis, IdP) is injected at install time, never hardcoded.
+- **No compile-time environment values** in library or service images.
+- **Backward-compatible schema versioning:** upgrading the service does not
   break existing producers.
-- **Published configuration reference** (see §6) so a new client can stand it
-  up from documented env vars alone.
-- **Clear SLOs, support model, and release policy** maintained alongside code.
+- **Published configuration reference** (§6): a new client can stand up a
+  complete installation from documented environment variables alone.
+- **Clear SLOs, support model, and release policy** published alongside code.
 
-### 2.6 Not GHE-dependent — must be Git-host agnostic
+### 2.6 Git-host agnostic, artifact-based distribution
 
-**Correct. Distribution must be artifact-based, not git-host-based.**
+Distribution must not depend on GitHub Enterprise, GitHub.com, or any specific
+Git provider. Instead:
 
-Actions required:
-
-- Publish `reinvention-notifications` library as a versioned package
-  (wheel + sdist) to an internal artifact registry (PyPI-compatible, e.g.
-  Artifactory, Nexus, Azure Artifacts, AWS CodeArtifact).
-- Publish Notification Service as a versioned OCI image to a container
-  registry.
-- Consumers install from the package registry (`pip install
-  reinvention-notifications==x.y.z`), never from a `git+https://...` URL.
-- CI/CD pipelines described in platform-neutral terms (build, test, publish)
-  and can run in GitHub Actions, GitLab CI, Azure Pipelines, Bitbucket
-  Pipelines, or Jenkins with equivalent steps.
-- No `github.com`-specific actions or GHE tokens baked into service images.
+- Publish `reinvention-notifications` library as versioned wheels/sdists to an
+  internal artifact registry (PyPI-compatible: Artifactory, Nexus, Azure
+  Artifacts, CodeArtifact, etc.).
+- Publish Notification Service as versioned OCI images to a container registry.
+- Consumers install via `pip install reinvention-notifications==x.y.z` — never
+  from `git+https://...` URLs.
+- CI/CD pipelines use platform-neutral steps (build, test, publish) compatible
+  with GitHub Actions, GitLab CI, Azure Pipelines, Jenkins, or any other system.
+- No GitHub-specific actions or GHE tokens embedded in service images.
 
 ---
 
