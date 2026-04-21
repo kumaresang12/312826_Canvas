@@ -80,19 +80,13 @@ import {
   MdExpandMore, 
   MdExpandLess,
   MdCheck,
-  MdCheckCircle,
   MdDrafts,
   MdFactCheck,
   MdInfo,
   MdOutlineRefresh,
   MdPriorityHigh,
-  MdRadioButtonUnchecked,
-  MdPending,
-  MdError,
-  MdCameraAlt,
-  MdSave
+  MdRadioButtonUnchecked
 } from 'react-icons/md';
-import { Typography } from '@reinvention-ai/canvas-core';
 
 import type { 
   StrategyFlowDocumentV3, 
@@ -101,7 +95,6 @@ import type {
   StrategyFlowStep, 
   StrategyFlowSubStep 
 } from '../../utils/journeyFlowTypesV3';
-import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 import agentIcon from '../../icons/agent.svg';
@@ -139,13 +132,6 @@ interface SubPhaseCardProps {
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   liveStatusByStepId: Map<string, string>;
-}
-
-interface ActivityItemProps {
-  subStep: StrategyFlowSubStep;
-  step: StrategyFlowStep;
-  phaseIndex: number;
-  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 }
 
 interface StepItemProps {
@@ -446,44 +432,6 @@ function countAgents(phase: StrategyFlowPhase): number {
   return mappedPrimaryAgentsCount;
 }
 
-function getStatusIcon(status?: string) {
-  switch (status) {
-    case 'completed':
-      return <MdCheckCircle className="text-green-500" size={16} />;
-    case 'running':
-      return <MdPending className="text-blue-500 animate-spin" size={16} />;
-    case 'failed':
-      return <MdError className="text-red-500" size={16} />;
-    default:
-      return <MdRadioButtonUnchecked className="text-gray-400" size={16} />;
-  }
-}
-
-// =============================================================================
-// Activity Item Component (SubStep within expanded Step)
-// =============================================================================
-
-const ActivityItem: React.FC<ActivityItemProps> = ({ subStep, step, phaseIndex, onSubStepClick }) => {
-  const phaseStyles = useMemo(() => {
-    const state: PhaseState = subStep.status === 'completed' ? 'completed' : 
-                               subStep.status === 'running' ? 'active' : 'default';
-    return getPhaseStyles(phaseIndex, state);
-  }, [phaseIndex, subStep.status]);
-
-  return (
-    <div 
-      className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors group"
-      style={{ backgroundColor: phaseStyles.activityBackgroundColor }}
-      onClick={() => onSubStepClick?.(subStep, step)}
-    >
-      <MdExpandMore className="text-[var(--color-text-muted)] group-hover:text-[var(--color-text-default)] shrink-0" size={16} />
-      <span className="text-sm text-[var(--color-text-default)] truncate flex-1">
-        {subStep.title}
-      </span>
-    </div>
-  );
-};
-
 // =============================================================================
 // Step Context Menu Component
 // =============================================================================
@@ -492,11 +440,10 @@ interface StepContextMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onAction: (action: string) => void;
-  primaryColor: string;
   triggerRef: React.RefObject<HTMLButtonElement>;
 }
 
-const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAction, primaryColor, triggerRef }) => {
+const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAction, triggerRef }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, openUp: false });
 
@@ -582,7 +529,7 @@ interface StepAddDropdownProps {
   primaryColor?: string;
 }
 
-const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity, primaryColor = 'var(--color-primary)' }) => {
+const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity: _onAddSubActivity, primaryColor = 'var(--color-primary)' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -991,7 +938,6 @@ const StepItem: React.FC<StepItemProps> = ({
               isOpen={isMenuOpen}
               onClose={() => setIsMenuOpen(false)}
               onAction={handleMenuAction}
-              primaryColor={phaseStyles.primaryColor}
               triggerRef={menuTriggerRef}
             />
           </div>
@@ -1057,7 +1003,7 @@ const StepItem: React.FC<StepItemProps> = ({
           />
           
           <div className="space-y-6 pt-2">
-            {step.subSteps?.map((subStep, index) => {
+            {step.subSteps?.map((subStep, _index) => {
               const isSelected = selectedSubStepId === subStep.id;
               const isSubStepMenuOpen = menuOpenForSubStep === subStep.id;
               return (
@@ -1107,7 +1053,6 @@ const StepItem: React.FC<StepItemProps> = ({
                     isOpen={isSubStepMenuOpen}
                     onClose={() => setMenuOpenForSubStep(null)}
                     onAction={(action) => handleSubStepMenuAction(action, subStep.title)}
-                    primaryColor={phaseStyles.primaryColor}
                     triggerRef={getSubStepMenuRef(subStep.id)}
                   />
                 </div>
@@ -1555,7 +1500,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   onStepClick,
   onSubStepClick,
   onFileExplorerClick,
-  isReadOnly = false,
+  isReadOnly: _isReadOnly = false,
   journeyRunStarted = false,
   chatSessionId,
 }) => {
@@ -1606,7 +1551,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     });
   }, []);
 
-  const totalActivities = useMemo(() => {
+  const _totalActivities = useMemo(() => {
     return document.phases.reduce((total, phase) => total + countActivities(phase), 0);
   }, [document.phases]);
 

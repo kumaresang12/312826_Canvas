@@ -540,7 +540,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	badgeIcon,
 	status,
 	definitionStatus,
-	hasAgent,
 	colorWithOpacityFn,
 	onAddActivity,
 }) => {
