@@ -602,7 +602,7 @@ const PromptLibrary: React.FC = () => {
         prompt: template.template_prompt,
       }),
     );
-    return [...promptLibraryData, ...apiItems];
+    return [...apiItems, ...promptLibraryData];
   }, [apiTemplates]);
 
   const tabCounts = React.useMemo(() => {
