@@ -1226,7 +1226,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         </div>
 
         {/* Steps List - Expandable */}
-        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px] overflow-y-auto">
+        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px]">
           {subPhase.steps?.map(step => (
             <StepItem
               key={step.id}
@@ -1643,6 +1643,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   // Active tab state
   const [activeTab, setActiveTab] = useState('Journey');
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
+  const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -1763,29 +1764,51 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           {['Journey', 'Deliverables', 'Dashboard'].map((tab) => {
             const isDisabled = tab === 'Deliverables' && !journeyRunStarted;
             return (
-            <button
-              key={tab}
-              disabled={isDisabled}
-              onClick={() => {
-                if (isDisabled) return;
-                setActiveTab(tab);
-                if (tab !== 'Journey') {
-                  setIsJourneyModeView(false);
-                }
-              }}
-              className={`relative py-4 text-base font-medium transition-colors ${
-                isDisabled
-                  ? 'text-[var(--color-text-muted)] opacity-40 cursor-not-allowed'
-                  : activeTab === tab
-                    ? 'text-[var(--color-text-default)]'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]'
-              }`}
-            >
-              {tab}
-              {activeTab === tab && !isDisabled && (
-                <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
+            <div key={tab} className="relative group">
+              <button
+                aria-disabled={isDisabled}
+                onMouseEnter={() => {
+                  if (isDisabled && tab === 'Deliverables') setShowDeliverablesTooltip(true);
+                }}
+                onMouseLeave={() => {
+                  if (tab === 'Deliverables') setShowDeliverablesTooltip(false);
+                }}
+                onFocus={() => {
+                  if (isDisabled && tab === 'Deliverables') setShowDeliverablesTooltip(true);
+                }}
+                onBlur={() => {
+                  if (tab === 'Deliverables') setShowDeliverablesTooltip(false);
+                }}
+                onClick={() => {
+                  if (isDisabled) {
+                    if (tab === 'Deliverables') setShowDeliverablesTooltip(true);
+                    return;
+                  }
+                  setShowDeliverablesTooltip(false);
+                  setActiveTab(tab);
+                  if (tab !== 'Journey') {
+                    setIsJourneyModeView(false);
+                  }
+                }}
+                className={`relative py-4 text-base font-medium transition-colors ${
+                  isDisabled
+                    ? 'text-[var(--color-text-muted)] opacity-40 cursor-not-allowed'
+                    : activeTab === tab
+                      ? 'text-[var(--color-text-default)]'
+                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]'
+                }`}
+              >
+                {tab}
+                {activeTab === tab && !isDisabled && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
+                )}
+              </button>
+              {isDisabled && tab === 'Deliverables' && (
+                <div className={`pointer-events-none absolute left-1/2 top-full z-20 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-default)] px-3 py-1.5 text-xs text-[var(--color-text-default)] shadow-md ${showDeliverablesTooltip ? 'block' : 'hidden'} group-hover:block`}>
+                  Deliverables will be available after journey execution
+                </div>
               )}
-            </button>
+            </div>
           );
           })}
         </div>
