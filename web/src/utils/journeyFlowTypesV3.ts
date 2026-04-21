@@ -435,6 +435,9 @@ export interface StrategyFlowDocumentV3 {
   
   /** Execution state */
   execution?: StrategyFlowExecution;
+
+  /** Journey description from draft API */
+  journey_description?: string;
 }
 
 /**
@@ -747,6 +750,7 @@ export function migrateToV3(doc: {
   edges?: StrategyFlowEdge[];
   workflow?: StrategyFlowWorkflow;
   execution?: StrategyFlowExecution;
+  journey_description?: string;
 }): StrategyFlowDocumentV3 {
   // Group steps by phase
   const stepsByPhase = new Map<string, typeof doc.steps>();
@@ -758,8 +762,13 @@ export function migrateToV3(doc: {
     stepsByPhase.get(phaseId)!.push(step);
   });
   
-  // Convert phases with auto-generated sub-phases
+  // Convert phases with auto-generated sub-phases (preserve existing subPhases if present)
   const phases: StrategyFlowPhase[] = (doc.phases || []).map(phase => {
+    const existing = (phase as unknown as Record<string, unknown>).subPhases;
+    if (Array.isArray(existing) && existing.length > 0) {
+      return { ...phase, subPhases: existing as StrategyFlowSubPhase[] } as StrategyFlowPhase;
+    }
+
     const phaseSteps = stepsByPhase.get(phase.id) || [];
     
     // Create a default sub-phase to contain all steps
@@ -784,6 +793,7 @@ export function migrateToV3(doc: {
     workflow: doc.workflow || { id: 'migrated-workflow', title: 'Migrated Workflow' },
     phases,
     edges: doc.edges || [],
-    execution: doc.execution
+    execution: doc.execution,
+    journey_description: doc.journey_description
   };
 }
