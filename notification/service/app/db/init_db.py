@@ -5,6 +5,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy import engine_from_config, pool, text
 
 from ..models.notification import Base
@@ -13,6 +14,7 @@ from ..config import settings
 logger = logging.getLogger(__name__)
 ALEMBIC_VERSION_TABLE = "alembic_version_notification"
 LEGACY_ALEMBIC_VERSION_TABLE = "alembic_version"
+INITIAL_NOTIFICATION_REVISION = "001_initial_schema"
 
 
 def _with_connect_timeout(database_url: str, timeout_seconds: int = 5) -> str:
@@ -110,7 +112,24 @@ def init_db() -> None:
             logger.info("Database already at migration version %s", current_version)
         
         config = get_alembic_config()
-        command.upgrade(config, "head")
+        try:
+            command.upgrade(config, "head")
+        except ProgrammingError as exc:
+            # When create_all() has already created base tables in a fresh DB,
+            # the initial Alembic CREATE TABLE statements can fail as duplicates.
+            if (
+                current_version is None
+                and "duplicate" in str(exc).lower()
+                and "notifications" in str(exc).lower()
+            ):
+                logger.warning(
+                    "Initial migration conflicts with existing base tables; stamping %s and continuing",
+                    INITIAL_NOTIFICATION_REVISION,
+                )
+                command.stamp(config, INITIAL_NOTIFICATION_REVISION)
+                command.upgrade(config, "head")
+            else:
+                raise
         logger.info("Alembic migrations completed successfully")
         
     except Exception as exc:
