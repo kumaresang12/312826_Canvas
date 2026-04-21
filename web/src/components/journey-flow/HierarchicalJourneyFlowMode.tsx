@@ -793,7 +793,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					{stats.map(item => (
 						item.text.toLowerCase() === 'yet to start' ? (
 							<span key={item.text} className="inline-flex items-center gap-1.5">
-								<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: '#C3D3D5' }} />
+								<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--color-text-muted)' }} />
 								<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">Yet to start</span>
 							</span>
 						) : (
