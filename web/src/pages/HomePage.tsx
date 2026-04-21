@@ -87,6 +87,7 @@ const HomePage: React.FC = () => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { mode } = useTheme();
+  const hasHomeInputContent = inputValue.trim().length > 0 || homeSelectedFiles.length > 0;
 
   const handleFileUploadClick = (): void => {
     fileInputRef.current?.click();
@@ -323,6 +324,13 @@ const HomePage: React.FC = () => {
               selectedFiles={homeSelectedFiles}
               onRemoveFile={handleRemoveFile}
               disableAuxiliaryControls={false}
+              containerClassName={`mx-auto ${
+                hasHomeInputContent
+                  ? '!border-0 !bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] !p-px'
+                  : ''
+              }`}
+              buttonSize="sm"
+              buttonVariant="outlined"
               leftButtons={[]}
               leftDropdowns={[
                 {
@@ -410,6 +418,7 @@ const HomePage: React.FC = () => {
               submitButton={{
                 icon: LuArrowUp,
                 ariaLabel: 'Send',
+                className: 'home-chat-send-btn',
               }}
               expandThreshold={60}
               textareaMaxHeight={120}

@@ -202,6 +202,21 @@
   padding-bottom: var(--home-chat-input-bottom-gap);
 }
 
+.home-chat-input .home-chat-send-btn {
+  background: var(--color-bg-hover);
+}
+
+.home-chat-input .home-chat-send-btn:not(:disabled) {
+  background: var(--gradient-chat-send);
+  border-color: transparent;
+  color: var(--color-white);
+}
+
+.home-chat-input .home-chat-send-btn:not(:disabled) svg {
+  color: var(--color-white);
+  stroke: var(--color-white);
+}
+
 .home-prompt-link {
   font-size: var(--home-prompt-link-size);
   padding-bottom: var(--home-prompt-link-padding-bottom);

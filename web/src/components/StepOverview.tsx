@@ -22,7 +22,7 @@ const inputLikeClass =
   'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-white text-body-sm text-text-primary tracking-[-0.01em] placeholder:text-text-secondary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
 const ACCEPT_PLACEHOLDER =
-  '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  '.pdf,.doc,application/pdf,application/msword';
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   const files: File[] = [];

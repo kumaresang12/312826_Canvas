@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Tuple, cast
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
+from app.helpers.tool_response_handlers import handle_tool_response
 
 logger = logging.getLogger(__name__)
 
@@ -847,7 +848,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
     return events, state
 
 
-def handle_step_completed_visualization(
+async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
     state: Dict,
     context: Dict,
@@ -855,6 +856,7 @@ def handle_step_completed_visualization(
 ) -> Tuple[List[str], Dict]:
     events: List[str] = []
     emitted_completion_event = False
+    event_data = await handle_tool_response(event_data)
     _persist_step_execution_status(
         event_type=event_name or event_data.get("type") or event_data.get("event"),
         event_data=event_data,
@@ -1669,7 +1671,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
-def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
 
     Returns a list of SSE event strings to yield and the updated state.
@@ -1730,7 +1732,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
                 return handle_step_started(work_data, state, context, event_name=canon)
             if ih_estatus == "completed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "completed")
-                return handle_step_completed_visualization(work_data, state, context, event_name=canon)
+                return await handle_step_completed_visualization(work_data, state, context, event_name=canon)
             if ih_estatus == "failed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
@@ -1808,7 +1810,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     # Accept flexible completed variants including "Step: X_completed" and
     # payload-driven "<step-id>_completed".
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="completed"):
-        return handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
+        return await handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="failed"):
         return handle_step_failed(work_data, state, context, event_name=event_name_str)
