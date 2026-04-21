@@ -75,6 +75,17 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+  /** Canvas data attached to this message — present when message triggered a canvas update */
+  canvasData?: {
+    /** 'ask' for mdRenderer markdown canvas, 'journey' for agent journey canvas */
+    kind: 'ask' | 'journey';
+    /** Display title (cropped in UI) */
+    title: string;
+    /** For ask mode: the raw markdown content to download */
+    markdown?: string;
+    /** For journey mode: the journey id to navigate to */
+    journeyId?: string;
+  };
 }
 
 export interface SendMessageOptions {

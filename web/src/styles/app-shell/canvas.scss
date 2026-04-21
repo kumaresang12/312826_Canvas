@@ -493,7 +493,7 @@
   .markdown-content {
     width: min(100%, 960px);
     min-height: calc(100% - 8px);
-    padding: 50px 50px 50px 50px;
+    padding: 0px 50px 50px 50px;
     border-radius: 28px;
     background: var(--color-bg-default, #ffffff);
     color: var(--color-text-primary, #24304a);
@@ -585,7 +585,7 @@
   .markdown-table th {
     background: var(--color-bg-default, #f8fafc);
     color: var(--color-text-primary, #334155);
-    font-size: 0.8rem;
+    font-size: 14px;
     font-weight: 500;
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -593,7 +593,7 @@
 
   .markdown-table td {
     color: var(--color-text-secondary, #53627d);
-    font-size: 0.95rem;
+    font-size: 14px;
   }
 
   .markdown-table tr:last-child td {

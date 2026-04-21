@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="64px"
+	 height="64px" viewBox="0 0 64 64" style="enable-background:new 0 0 64 64;" xml:space="preserve">
+<g id="Layer_11">
+	<g>
+		<g>
+			<circle style="fill:#84BD5A;" cx="51" cy="32.001" r="13"/>
+			<path style="fill:#FFFFFF;" d="M56,30c-0.002,0-0.003,0-0.005,0H53v-3l0,0l0,0c0-1.104-0.896-2-2-2s-2,0.896-2,2l0,0l0,0v3
+				h-2.995c-0.002,0-0.003,0-0.005,0c-1.104,0-2,0.896-2,2c0,1.105,0.896,2,2,2l0,0h3v3l0,0c0,1.104,0.896,2,2,2s2-0.896,2-2l0,0v-3
+				h3l0,0c1.104,0,2-0.896,2-2C58,30.896,57.104,30,56,30z"/>
+		</g>
+		<g>
+			<g>
+				<path style="fill:#FCD063;" d="M51,49.001c-9.374,0-17-7.626-17-17c0-9.374,7.626-17,17-17c0.338,0,0.667,0.031,1,0.051V10H0v42
+					l12,12h38c1.1,0,2-0.9,2-2V48.95C51.667,48.97,51.338,49.001,51,49.001z"/>
+			</g>
+			<path style="fill:#B05E2C;" d="M52,2c0-1.1-0.9-2-2-2H2c-1.1,0-2,0.9-2,2v8h52V2z"/>
+			<rect y="10" style="fill:#87441F;" width="52" height="2"/>
+			<polygon style="fill:#F7B84E;" points="52,53.001 1,53.001 0,52.001 0,51.001 52,51.001 			"/>
+			<g>
+				<path style="fill:#F7B84E;" d="M40.068,19H0v2h38.062C38.676,20.28,39.345,19.61,40.068,19z"/>
+			</g>
+			<g>
+				<path style="fill:#F7B84E;" d="M34.753,27H0v2h34.281C34.403,28.321,34.553,27.65,34.753,27z"/>
+			</g>
+			<g>
+				<path style="fill:#F7B84E;" d="M34.281,35.001H0v2h34.753C34.553,36.352,34.403,35.681,34.281,35.001z"/>
+			</g>
+			<g>
+				<path style="fill:#F7B84E;" d="M38.062,43.001H0v2h40.068C39.345,44.392,38.676,43.722,38.062,43.001z"/>
+			</g>
+			<rect x="9" y="12" style="fill:#F15642;" width="2" height="42"/>
+			<path style="fill:#D89C45;" d="M12,56.001v8l-12-12h8C10.2,52.001,12,53.801,12,56.001z"/>
+			<polygon style="fill:#F7B84E;" points="20,64.001 12,56.001 12,64.001 			"/>
+		</g>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

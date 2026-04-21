@@ -54,6 +54,10 @@
   --color-text-accent: var(--color-accent-teal);
   --color-text-inverse: var(--color-white);
 
+  /* Semantic aliases used by journey-flow and other components */
+  --color-text-default: #1e163c;
+  --color-text-muted: #74777a;
+
   --color-icon-default: #808283;
   --color-icon-primary: #1a2842;
   --color-sidebar-toggle-bg: #1a2842;
@@ -70,6 +74,7 @@
 
   --color-bg-default: #fcfcfc;
   --color-bg-muted: #f5f8f8;
+  --color-bg-subtle: #f5f8f8;
   --color-bg-hover: #f5f5f5;
   --color-bg-hover-light: #f0f5f5;
   --color-bg-accordion: #dfe7e8;
@@ -610,6 +615,10 @@
   --color-text-caption: var(--color-text-secondary);
   --color-text-inverse: #1e163c;;
 
+  /* Semantic aliases */
+  --color-text-default: #ffffff;
+  --color-text-muted: #a7adb4;
+
   /* Icon colors */
    --color-icon-default: #dfe7e8;
    --color-icon-primary: #f3f4f6;
@@ -624,6 +633,7 @@
   /* Background colors - dark theme */
   --color-bg-default: #14141f;
   --color-bg-muted: #1a1a27;
+  --color-bg-subtle: #1a1a27;
   --color-bg-hover: #232332;
   --color-bg-hover-light: #2a2a3a;
   --color-bg-accordion: #2a2a3a;

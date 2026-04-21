@@ -19,8 +19,10 @@ import {
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { getAccessToken } from "../auth/authUtils";
 import {
   isEventForActiveChat,
@@ -39,6 +41,7 @@ import loaderIcon from "../icons/loader.svg";
 import plusIcon from "../icons/plus.svg";
 import sendIcon from "../icons/send.svg";
 // import sendIcon from '../icons/send.svg';
+import chatIcon from "../icons/chat.svg";
 import timeIcon from "../icons/time.svg";
 import { LLMFormProvider, useLLMForm } from "../llm-form-engine";
 import { DynamicFormRenderer } from "../llm-form-engine/DynamicFormRenderer";
@@ -67,7 +70,27 @@ import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
 
 function formatVersionDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  // Parse date string as UTC - if no timezone indicator, treat as UTC
+  // by appending Z to ensure consistent interpretation across browsers
+  let d = new Date(dateStr);
+
+  // If the string looks like ISO format without Z, re-parse as UTC
+  if (
+    dateStr &&
+    !dateStr.endsWith("Z") &&
+    !dateStr.includes("+") &&
+    dateStr.includes("T")
+  ) {
+    const utcDate = new Date(dateStr + "Z");
+    if (!isNaN(utcDate.getTime())) {
+      d = utcDate;
+    }
+  }
+
+  if (isNaN(d.getTime())) {
+    return "Invalid date";
+  }
+
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
@@ -77,11 +100,19 @@ function formatVersionDate(dateStr: string): string {
     return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
-  return d.toLocaleDateString(undefined, {
+
+  // For older dates, show localized date and time in user's local timezone
+  const localDate = d.toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
+  const localTime = d.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return `${localDate} at ${localTime}`;
 }
 
 const AGENT_OPTIONS: DropdownOption[] = [
@@ -414,6 +445,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setConversationTitle = useConversationTitleStore(
     (s) => s.setConversationTitle,
   );
+  const renameChatSession = useRenameChatSession();
+  const markChatUpdated = useEntitySyncStore((s) => s.markChatUpdated);
   const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
@@ -471,9 +504,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
-  const [selectedModel, setSelectedModel] = useState(
-    initialModel || "auto",
-  );
+  const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
@@ -574,6 +605,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       conversationTitleDetectedRef.current = true;
 
       setConversationTitle(title, chatSessionId);
+
+      // Persist to backend and notify sidebar so "Untitled" becomes the real title
+      if (chatSessionId) {
+        renameChatSession(chatSessionId, { title }).catch(() => {/* best-effort */});
+        markChatUpdated({ chatId: chatSessionId, title, kind: "renamed" });
+      }
       const current = storeDocumentRef.current;
       const hasCanvasData =
         current != null &&
@@ -595,7 +632,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, chatSessionId, setDocument, updateDocument],
+    [setConversationTitle, chatSessionId, setDocument, updateDocument, renameChatSession, markChatUpdated],
   );
 
   useEffect(() => {
@@ -1322,6 +1359,83 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     [],
   );
 
+  // Render the canvas reference button that appears below a message when it triggered a canvas update
+  const renderCanvasButton = (message: ChatMessage) => {
+    const cd = message.canvasData;
+    if (!cd || message.isStreaming) return null;
+
+    const handleDownload = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const md = cd.markdown ?? "";
+      const blob = new Blob([md], { type: "text/markdown" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${cd.title.replace(/[^a-z0-9_\- ]/gi, "_")}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const handleButtonClick = () => {
+      if (cd.kind === "ask" && cd.markdown) {
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "ask_mode_context",
+              markdown: cd.markdown,
+              title: cd.title,
+              chatSessionId,
+            },
+          }),
+        );
+      } else if (cd.kind === "journey" && cd.journeyId) {
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "journey_created",
+              journey_id: cd.journeyId,
+              chatSessionId,
+            },
+          }),
+        );
+      }
+    };
+
+    const subLabel = cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
+
+    return (
+      <button
+        key={`canvas-btn-${message.id}`}
+        type="button"
+        className="canvasRefBtn"
+        onClick={handleButtonClick}
+        title={cd.title}
+      >
+        <div className="canvasRefBtn__icon">
+          <img src={fileIcon} alt="" width={20} height={20} aria-hidden />
+        </div>
+        <div className="canvasRefBtn__text">
+          <div className="canvasRefBtn__title">{cd.title}</div>
+          <div className="canvasRefBtn__sub">{subLabel}</div>
+        </div>
+        {cd.kind === "ask" && (
+          <span
+            className="canvasRefBtn__action"
+            role="button"
+            tabIndex={0}
+            title="Download as Markdown"
+            onClick={handleDownload}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
+            }}
+          >
+            <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
+          </span>
+        )}
+      </button>
+    );
+  };
+
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
     // MCP UI message (dynamic form from backend)
@@ -1348,7 +1462,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               if (isReadOnly) return;
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText, selectedModel, streamOptions);
+                  await onSendMessage(
+                    responseText,
+                    selectedModel,
+                    streamOptions,
+                  );
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1605,7 +1723,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       if (isReadOnly) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText, selectedModel, streamOptions);
+                          await onSendMessage(
+                            responseText,
+                            selectedModel,
+                            streamOptions,
+                          );
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1651,7 +1773,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   if (isReadOnly) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText, selectedModel, streamOptions);
+                      await onSendMessage(
+                        responseText,
+                        selectedModel,
+                        streamOptions,
+                      );
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1676,7 +1802,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         </div>
       );
 
-      return messageContent;
+      return (
+        <React.Fragment key={message.id}>
+          {messageContent}
+          {renderCanvasButton(message)}
+        </React.Fragment>
+      );
     }
 
     // FALLBACK: Old architecture (backward compatibility)
@@ -1723,6 +1854,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // Wrap with form plugin (always enabled for metadata detection)
     // Pass post-metadata text separately so it renders after forms
     return (
+    <React.Fragment key={message.id}>
       <FormMessagePlugin
         key={message.id}
         message={message}
@@ -1765,6 +1897,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       >
         {messageContent}
       </FormMessagePlugin>
+      {renderCanvasButton(message)}
+    </React.Fragment>
     );
   };
 
@@ -1892,7 +2026,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               void handleToggleVersionHistory();
             }}
           >
-            <img src={timeIcon} alt="" width="18" height="18" />
+            <img
+              src={showVersionHistory ? chatIcon : timeIcon}
+              alt=""
+              width="18"
+              height="18"
+            />
           </button>
           <button
             type="button"

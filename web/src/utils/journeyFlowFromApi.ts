@@ -69,6 +69,7 @@ export interface JourneyDetailsApiResponse {
   steps: JourneyStepFromApi[];
   workflow?: { id?: string; title?: string };
   phases?: JourneyPhaseFromApi[];
+  journey_description?: string;
 }
 
 /** Type guard: response is the list-from-API shape (not the full StrategyFlowDocument) */
@@ -272,5 +273,6 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
     steps,
     edges,
     execution,
+    journey_description: data.journey_description,
   };
 }

@@ -12,6 +12,7 @@ import {
 } from 'react-icons/md';
 
 import { useStepProgress } from '../../stores/stepProgressStore';
+import { img } from '../../utils/assets';
 import agentIcon from '../../icons/agent.svg';
 import botIcon from '../../icons/bot.svg';
 import gitMergeIcon from '../../icons/git-merge.svg';
@@ -104,11 +105,11 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       onClick={onClick}
       className="w-full flex items-center gap-3 px-4 py-3 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-lg"
       style={{
-        backgroundColor: isSelected ? '#F3F4F6' : 'transparent'
+        backgroundColor: isSelected ? 'var(--color-bg-hover)' : 'transparent'
       }}
     >
       <div className="shrink-0 w-6 h-6 flex items-center justify-center">{icon}</div>
-      <span className="flex-1 text-left text-base font-medium text-[#18181B]">
+      <span className="flex-1 text-left text-base font-medium text-[var(--color-text-default)]">
         {label}
       </span>
       {isSelected && (
@@ -122,7 +123,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   return createPortal(
     <div
       ref={dropdownRef}
-      className="fixed bg-white rounded-2xl shadow-lg border border-[var(--color-border-default)] z-50"
+      className="fixed bg-[var(--color-bg-default)] rounded-2xl shadow-lg border border-[var(--color-border-default)] z-50"
       style={{
         top: `${position.top}px`,
         left: `${position.left}px`,
@@ -130,18 +131,18 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       }}
     >
       <div className="mb-4">
-        <div className="text-xs font-semibold text-[#71717A] mb-3 px-4">
+        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
           WORKFLOW
         </div>
         <div className="space-y-1">
           <MenuItem
-            icon={<img src="/images/journey-focus.svg" alt="" className="w-6 h-6" />}
+            icon={<img src={img('journey-focus.svg')} alt="" className="w-6 h-6" />}
             label="Focus (100%)"
             isSelected={workflowView === 'focus'}
             onClick={() => onWorkflowViewChange('focus')}
           />
           <MenuItem
-            icon={<img src="/images/journey-end-end.svg" alt="" className="w-6 h-6" />}
+            icon={<img src={img('journey-end-end.svg')} alt="" className="w-6 h-6" />}
             label="End-to-End"
             isSelected={workflowView === 'end-to-end'}
             onClick={() => onWorkflowViewChange('end-to-end')}
@@ -150,12 +151,12 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       </div>
 
       <div>
-        <div className="text-xs font-semibold text-[#71717A] mb-3 px-4">
+        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
           DEPENDENCY VIEW
         </div>
         <div className="space-y-1">
           <MenuItem
-            icon={<img src="/images/journey-section.svg" alt="" className="w-6 h-6" />}
+            icon={<img src={img('journey-section.svg')} alt="" className="w-6 h-6" />}
             label="Section"
             isSelected={dependencyView === 'section'}
             onClick={() => {
@@ -165,7 +166,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
             }}
           />
           <MenuItem
-            icon={<img src="/images/journey-route.svg" alt="" className="w-6 h-6" />}
+            icon={<img src={img('journey-route.svg')} alt="" className="w-6 h-6" />}
             label="Flow"
             isSelected={dependencyView === 'flow'}
             onClick={() => onDependencyViewChange('flow')}
@@ -540,7 +541,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	badgeIcon,
 	status,
 	definitionStatus,
-	hasAgent,
 	colorWithOpacityFn,
 	onAddActivity,
 }) => {
@@ -628,9 +628,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 		if (shouldUseCounterStyle) {
 			return (
 				<div className="justify-start">
-					<span className="text-indigo-950 text-xs font-medium font-['Inter']">{count}</span>
-					<span className="text-indigo-950 text-xs font-normal font-['Inter']"> </span>
-					<span className="text-zinc-500 text-xs font-normal font-['Inter']">{label}</span>
+					<span className="text-[var(--color-text-default)] text-xs font-medium font-['Inter']">{count}</span>
+					<span className="text-[var(--color-text-default)] text-xs font-normal font-['Inter']"> </span>
+					<span className="text-[var(--color-text-muted)] text-xs font-normal font-['Inter']">{label}</span>
 				</div>
 			);
 		}
@@ -785,16 +785,16 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 				}}
 			>
 				<h4 className="text-sm font-semibold text-[var(--color-text-default)] leading-snug line-clamp-1">{title}</h4>
-				<p className="mt-1 justify-start text-zinc-500 text-xs font-normal font-['Inter'] leading-4 line-clamp-2">
+				<p className="mt-1 justify-start text-[var(--color-text-muted)] text-xs font-normal font-['Inter'] leading-4 line-clamp-2">
 					{description || 'Initiate the program, define governance, and align key stakeholders...'}
 				</p>
 
-				<div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 justify-start text-zinc-500 text-xs font-normal font-['Inter'] leading-4">
+				<div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 justify-start text-[var(--color-text-muted)] text-xs font-normal font-['Inter'] leading-4">
 					{stats.map(item => (
 						item.text.toLowerCase() === 'yet to start' ? (
 							<span key={item.text} className="inline-flex items-center gap-1.5">
-								<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: '#C3D3D5' }} />
-								<span className="justify-start text-neutral-800 text-xs font-normal font-['Inter']">Yet to start</span>
+								<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--color-text-muted)' }} />
+								<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">Yet to start</span>
 							</span>
 						) : (
 							<div key={item.text} className="inline-flex items-center gap-1">
@@ -822,7 +822,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 							event.stopPropagation();
 							setIsAddMenuOpen(prev => !prev);
 						}}
-						className="inline-flex items-center justify-center w-8 h-8 rounded border bg-white transition-opacity duration-150"
+						className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)] transition-opacity duration-150"
 						style={{ borderColor: color }}
 					>
 						<ColoredIcon src={plusIcon} alt="Add" color={color} className="h-4 w-4" />
@@ -831,7 +831,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					{isAddMenuOpen && createPortal(
 						<div
 							ref={menuRef}
-							className="fixed w-36 h-16 bg-white rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-neutral-300 p-1 z-[10000]"
+							className="fixed w-36 h-16 bg-[var(--color-bg-default)] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-[var(--color-border-default)] p-1 z-[10000]"
 							style={{ top: menuPosition.top, left: menuPosition.left }}
 							onClick={(event) => event.stopPropagation()}
 						>
@@ -843,11 +843,11 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 										setIsAddMenuOpen(false);
 										onAddActivity?.();
 									}}
-									className="text-indigo-950 text-xs font-normal font-['Graphik'] leading-7"
+									className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
 								>
 									Add Activity
 								</button>
-								<div className="text-zinc-500 text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
+								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
 							</div>
 						</div>,
 						document.body
@@ -912,12 +912,12 @@ const NewActivityDraftCard: React.FC<{
 					type="text"
 					value={title}
 					onChange={(event) => setTitle(event.target.value)}
-					className="w-full h-7 rounded border border-slate-300 bg-transparent px-2 text-indigo-950 text-xs font-normal font-['Inter'] leading-4 outline-none"
+					className="w-full h-7 rounded border border-[var(--color-border-default)] bg-transparent px-2 text-[var(--color-text-default)] text-xs font-normal font-['Inter'] leading-4 outline-none"
 				/>
 				<textarea
 					value={description}
 					onChange={(event) => setDescription(event.target.value)}
-					className="mt-2 w-full h-10 resize-none rounded border border-slate-300 bg-transparent px-2 py-1 text-zinc-500 text-xs font-normal font-['Inter'] leading-4 outline-none"
+					className="mt-2 w-full h-10 resize-none rounded border border-[var(--color-border-default)] bg-transparent px-2 py-1 text-[var(--color-text-muted)] text-xs font-normal font-['Inter'] leading-4 outline-none"
 				/>
 			</div>
 
@@ -925,7 +925,7 @@ const NewActivityDraftCard: React.FC<{
 				<button
 					type="button"
 					onClick={() => onSave(title.trim(), description.trim())}
-					className="inline-flex items-center justify-center w-8 h-8 rounded border bg-white"
+					className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
 					style={{ borderColor: color }}
 					title="Save Activity"
 				>
@@ -937,7 +937,7 @@ const NewActivityDraftCard: React.FC<{
 			<button
 				type="button"
 				onClick={onCancel}
-				className="absolute top-1 right-1 text-xs text-zinc-500"
+				className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
 				title="Cancel"
 			>
 				x
@@ -1279,7 +1279,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 						title="Zoom Out"
 					>
-						<img src="/images/journey-zoom-out.svg" alt="Zoom Out" className="w-6 h-6" />
+						<img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-6 h-6" />
 					</button>
 
 					<button
@@ -1288,7 +1288,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 						title="Zoom In"
 					>
-						<img src="/images/journey-zoom-in.svg" alt="Zoom In" className="w-6 h-6" />
+						<img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-6 h-6" />
 					</button>
 
 					<button
@@ -1296,11 +1296,11 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
 						title="Fit to View"
 					>
-						<img src="/images/journey-maximise.svg" alt="Fit to View" className="w-6 h-6" />
+						<img src={img('journey-maximise.svg')} alt="Fit to View" className="w-6 h-6" />
 					</button>
 
 					<button className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" title="Pan">
-						<img src="/images/journey-move.svg" alt="Pan" className="w-6 h-6" />
+						<img src={img('journey-move.svg')} alt="Pan" className="w-6 h-6" />
 					</button>
 				</div>
 
@@ -1311,7 +1311,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
 						title="View Options"
 					>
-						<img src="/images/journey-sliders.svg" alt="View Options" className="w-6 h-6" />
+						<img src={img('journey-sliders.svg')} alt="View Options" className="w-6 h-6" />
 					</button>
 				</div>
 
@@ -1333,7 +1333,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
 						title="Refresh"
 					>
-						<img src="/images/journey-info-corner.svg" alt="Refresh" className="w-6 h-6" />
+						<img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />
 					</button>
 				</div>
 			</div>

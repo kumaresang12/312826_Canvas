@@ -12,6 +12,7 @@ import {
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
+  mergeHistoryCanvasData,
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
@@ -228,9 +229,9 @@ export async function runResumeSession(
           msg.type !== "system_generated",
       )
       .flatMap(historyApiMessageToChatMessages);
-    const messages: SessionData["messages"] = mergeHistoryChainOfThought(
+    const messages: SessionData["messages"] = mergeHistoryCanvasData(
       rawMsgs,
-      flatMessages,
+      mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
