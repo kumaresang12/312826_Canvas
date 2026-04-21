@@ -101,6 +101,7 @@ import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 import agentIcon from '../../icons/agent.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import { useStepProgress } from '../../stores/stepProgressStore';
+import { PublishedCodeSource } from '@/api/session-api';
 
 const JOURNEY_HEXAGON_ICON = img('journey-hexagon.svg');
 const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
@@ -108,6 +109,7 @@ const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
 // =============================================================================
 // Types
 // =============================================================================
+
 
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
@@ -118,6 +120,14 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
+  onOpenPublishedCode?: (request: {
+    source: PublishedCodeSource;
+    folderPath?: string;
+    repoId?: string;
+    ref?: string;
+    phaseTitle: string;
+    stepTitle: string;
+  }) => void;
 }
 
 interface PhaseCardProps {
@@ -148,6 +158,8 @@ interface StepItemProps {
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   liveStatusByStepId: Map<string, string>;
 }
+
+
 
 // =============================================================================
 // Phase Color System
@@ -1574,6 +1586,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   isReadOnly: _isReadOnly = false,
   journeyRunStarted = false,
   chatSessionId,
+  onOpenPublishedCode,
 }) => {
   if ((document?.phases?.length ?? 0) === 0) {
     return (
@@ -1850,6 +1863,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         <div className="flex-1 overflow-hidden relative">
           <FullScreenMarkdownPreview
             chatSessionId={chatSessionId}
+            onOpenPublishedCode={onOpenPublishedCode}
             onClose={() => setActiveTab('Journey')}
           />
         </div>
