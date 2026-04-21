@@ -1,34 +1,26 @@
 import React from 'react';
 
-import type { NotificationPriority } from '../../types/notifications';
-
 interface NotificationFiltersProps {
   projectOptions: { id: string; name: string }[];
   selectedProjectIds: string[];
-  selectedPriorities: NotificationPriority[];
   selectedStatusRead: boolean;
   selectedStatusUnread: boolean;
   onStatusReadChange: (checked: boolean) => void;
   onStatusUnreadChange: (checked: boolean) => void;
   onProjectToggle: (id: string) => void;
-  onPriorityToggle: (priority: NotificationPriority) => void;
   onClearAll: () => void;
   onApply: () => void;
   activeCount: number;
 }
 
-const PRIORITY_OPTIONS: NotificationPriority[] = ['High', 'Medium', 'Low'];
-
 export function NotificationFilters({
   projectOptions,
   selectedProjectIds,
-  selectedPriorities,
   selectedStatusRead,
   selectedStatusUnread,
   onStatusReadChange,
   onStatusUnreadChange,
   onProjectToggle,
-  onPriorityToggle,
   onClearAll,
   onApply,
   activeCount,
@@ -58,25 +50,6 @@ export function NotificationFilters({
               </label>
             ))}
           </div>
-      </div>
-
-      <div className="mb-4">
-        <p className="text-notification-caption font-medium text-[var(--color-text-tertiary)] uppercase tracking-wide mb-2">
-          Type
-        </p>
-        <div className="space-y-2">
-          {PRIORITY_OPTIONS.map((t) => (
-            <label key={t} className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={selectedPriorities.includes(t)}
-                onChange={() => onPriorityToggle(t)}
-                className="rounded border-[var(--color-border-default)] text-[var(--color-accent-teal)] focus:ring-border-focus"
-              />
-              <span className="text-notification-body text-[var(--color-text-primary)]">{t}</span>
-            </label>
-          ))}
-        </div>
       </div>
 
       <div className="mb-4">

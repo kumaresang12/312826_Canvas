@@ -54,6 +54,8 @@ from app.services.keycloak_admin_service import KeycloakAdminError, list_all_key
 from app.services.project_service import (
     create_project as create_project_legacy,
     get_project ,
+    get_project_creator_id,
+    get_project_notification_data,
     list_archived_projects_for_tenant,
     list_projects_for_tenant ,
     list_projects_for_user ,
@@ -70,6 +72,13 @@ from app.services.project_service_new import (
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
 from app.services.audit_service import emit_audit_event
+from app.helpers.notification_helper import (
+    fire_project_archived,
+    fire_project_details_updated,
+    fire_project_restored,
+    fire_team_member_added,
+    fire_team_member_removed,
+)
 from app.utils.file_validation import (
     read_upload_file_bytes,
     resolve_content_type_for_validation,
@@ -1124,7 +1133,7 @@ async def edit_project_handler(
     PUT /v1/projects/edit/{project_id}
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         existing_project = get_project_entity(project_id, tenant_id, str(user_id))
         provided_fields: set[str] = set()
 
@@ -1275,6 +1284,68 @@ async def edit_project_handler(
                 current_members=request.team_members,
             )
 
+        # ── Notifications (fire-and-forget) ──────────────────────────────
+        _owner_id = (
+            existing_project.get("user_id")
+            if isinstance(existing_project, dict)
+            else getattr(existing_project, "user_id", None)
+        ) or str(user_id)
+        _proj_name = (
+            existing_project.get("project_name")
+            if isinstance(existing_project, dict)
+            else getattr(existing_project, "project_name", None)
+        ) or str(updated_project_id)
+
+        _detail_fields = {
+            k: v
+            for k, v in {
+                "project_name": request.project_name,
+                "project_type": request.project_type,
+                "project_description": request.project_description,
+                "client": request.client,
+                "industry": request.industry,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+            }.items()
+            if v is not None
+        }
+        if _detail_fields:
+            fire_project_details_updated(
+                tenant_id=tenant_id,
+                project_id=str(updated_project_id),
+                project_name=_proj_name,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_owner_id,
+            )
+
+        if request.team_members is not None:
+            _prev_idx = _index_team_members(previous_team_members)
+            _curr_idx = _index_team_members(request.team_members)
+            for _mid in sorted(set(_curr_idx.keys()) - set(_prev_idx.keys())):
+                fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                )
+            for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
+                fire_team_member_removed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    removed_user_id=_mid,
+                    removed_user_name=_prev_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                )
+        # ─────────────────────────────────────────────────────────────────
+
         return UpdateProjectResponse(project_id=updated_project_id)
 
     except NotFoundError as e:
@@ -1378,6 +1449,9 @@ async def restore_project_by_id(
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
+        # Fetch owner + members while the project is still archived so we can notify after restore.
+        _creator_id, _proj_name, _member_ids = get_project_notification_data(project_id, tenant_id)
+
         restore_project(project_id=project_id, tenant_id=tenant_id)
 
         emit_audit_event(
@@ -1389,6 +1463,19 @@ async def restore_project_by_id(
             project_id=project_id,
             event_data={"message": "The project has been restored from archive"},
         )
+
+        # ── Notifications (fire-and-forget) ──────────────────────────────
+        if _creator_id:
+            fire_project_restored(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+                project_name=_proj_name or str(project_id),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_creator_id,
+                all_member_user_ids=_member_ids,
+            )
+        # ─────────────────────────────────────────────────────────────────
 
         return {"project_id": str(project_id), "restored": True}
 
@@ -1966,6 +2053,61 @@ async def update_project_by_id(
                 current_members=request.team_members,
             )
 
+        # ── Notifications (fire-and-forget) ──────────────────────────────
+        _owner_id = get_project_creator_id(updated_project_id, tenant_id) or str(user_id)
+        _proj_name = getattr(existing_project, "project_name", str(updated_project_id))
+
+        _detail_fields = {
+            k: v
+            for k, v in {
+                "project_name": request.project_name,
+                "client": request.client,
+                "industry": request.industry,
+                "description": request.description,
+                "classification": request.classification,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+                "status": request.status,
+            }.items()
+            if v is not None
+        }
+        if _detail_fields:
+            fire_project_details_updated(
+                tenant_id=tenant_id,
+                project_id=str(updated_project_id),
+                project_name=_proj_name,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_owner_id,
+            )
+
+        if request.team_members is not None:
+            _prev_idx = _index_team_members(previous_team_members)
+            _curr_idx = _index_team_members(request.team_members)
+            for _mid in sorted(set(_curr_idx.keys()) - set(_prev_idx.keys())):
+                fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                )
+            for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
+                fire_team_member_removed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    removed_user_id=_mid,
+                    removed_user_name=_prev_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                )
+        # ─────────────────────────────────────────────────────────────────
+
         project = get_project(updated_project_id, str(user_id))
         if project.tenant_id != tenant_id:
             raise HTTPException(
@@ -2003,8 +2145,11 @@ async def delete_project_by_id(
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
+        # Fetch owner + members BEFORE deletion so we can notify them afterward
+        _creator_id, _proj_name, _member_ids = get_project_notification_data(project_id, tenant_id)
+
         delete_project(project_id=project_id, tenant_id=tenant_id)
-        
+
         emit_audit_event(
             event_type="project.archived",
             resource_type="project",
@@ -2016,6 +2161,19 @@ async def delete_project_by_id(
                 "message": "Project archived.",
             },
         )
+
+        # ── Notifications (fire-and-forget) ──────────────────────────────
+        if _creator_id:
+            fire_project_archived(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+                project_name=_proj_name or str(project_id),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_creator_id,
+                all_member_user_ids=_member_ids,
+            )
+        # ─────────────────────────────────────────────────────────────────
 
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
