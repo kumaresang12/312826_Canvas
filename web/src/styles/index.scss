@@ -494,7 +494,22 @@ body.login-no-scroll::-webkit-scrollbar {
   height: 20px;
 }
 
+/* Compact sidebar row icons */
+.sidebar-icon-14 {
+  width: 14px !important;
+  height: 14px !important;
+  display: block;
+}
+
+.sidebar-icon-16 {
+  width: 16px !important;
+  height: 16px !important;
+  display: block;
+}
+
 .dark img.svg-icon,
+.dark img.sidebar-icon-14,
+.dark img.sidebar-icon-16,
 .dark .app-header__icon img,
 .dark .app-chat__header-icon-btn img,
 .dark .reactionBtn img,
@@ -537,16 +552,6 @@ body.login-no-scroll::-webkit-scrollbar {
   svg {
     color: var(--color-icon-default);
   }
-}
-
-/* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
-.sidebar-container[data-collapsed='true'] .sidebar-nav-item {
-  width: 2.375rem;
-  height: 2.375rem;
-  min-width: 2.375rem;
-  min-height: 2.375rem;
-  border-radius: 50%;
-  box-sizing: border-box;
 }
 
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item:hover {

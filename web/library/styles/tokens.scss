@@ -336,12 +336,13 @@
   --size-header-icon-stroke: 1.6;
 
   /* rem so sidebar scales with system resolution/zoom */
-  --size-sidebar-collapsed: 4rem;
+   --size-sidebar-collapsed: 4.625rem;
   --size-sidebar-expanded: 15.5rem;
   --size-right-panel-width: 26.4375rem;
   /* ~423px at 16px base; scales with root */
   --size-sidebar-pill-radius: 2.5rem;
    --size-sidebar-item-collapsed: 2.1875rem;
+   --size-sidebar-nav-inline-padding: 0.5rem;
    --size-sidebar-icon-bg: 2.1875rem;
    --size-sidebar-icon: 1.375rem;
    --size-sidebar-icon-font: 1.375rem;
@@ -349,7 +350,7 @@
   --size-sidebar-status: 0.5rem;
   --size-sidebar-status-border: 1.5px;
   --size-sidebar-collapse: 1.5rem;
-  --size-sidebar-collapse-icon: 1rem;
+  --size-sidebar-collapse-icon: 1.25rem;
   --size-sidebar-collapse-offset: 0.75rem;
 
   --size-user-menu-avatar: 2.5rem;
