@@ -116,8 +116,6 @@ class Settings(BaseSettings):
             self.database_url = (
                 f"postgresql+asyncpg://{username}:{password}@{self.db_host}:{db_port}/{db_name}"
             )
-            if self.db_sslmode:
-                self.database_url = f"{self.database_url}?sslmode={quote_plus(self.db_sslmode)}"
         return self
 
 
