@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="48px"
+	 height="64px" viewBox="0 0 48 64" style="enable-background:new 0 0 48 64;" xml:space="preserve">
+<g id="headphones_x5F_2">
+	<g>
+		<g>
+			<ellipse style="fill:#BAC1C6;" cx="46" cy="12" rx="2" ry="10"/>
+		</g>
+		<g>
+			<g>
+				<path style="fill:#E2E5E7;" d="M44,0v24c1.104,0,2-0.896,2-2V2C46,0.896,45.104,0,44,0z"/>
+			</g>
+		</g>
+		<g>
+			<path style="fill:#E2E5E7;" d="M44,24c-6.627,0-12-5.373-12-12S37.373,0,44,0V24z"/>
+		</g>
+		<g>
+			<rect x="32" y="12" style="fill:#E2E5E7;" width="6" height="20"/>
+		</g>
+		<g>
+			<path style="fill:#CAD1D8;" d="M32,32v7c0,0.55,0.45,1,1,1h4c0.55,0,1-0.45,1-1v-7H32z"/>
+		</g>
+		<g>
+			<rect x="34" y="40" style="fill:#E2E5E7;" width="2" height="24"/>
+		</g>
+		<g>
+			<rect x="9" y="23" style="fill:#E2E5E7;" width="6" height="9"/>
+		</g>
+		<g>
+			<path style="fill:#CAD1D8;" d="M9,24.639C9.965,24.866,10.966,25,12,25s2.035-0.134,3-0.361V23H9V24.639z"/>
+		</g>
+		<g>
+			<path style="fill:#CAD1D8;" d="M9,32v7c0,0.55,0.45,1,1,1h4c0.55,0,1-0.45,1-1v-7H9z"/>
+		</g>
+		<g>
+			<rect x="11" y="40" style="fill:#E2E5E7;" width="2" height="24"/>
+		</g>
+		<g>
+			<path style="fill:#E2E5E7;" d="M40,23.317L38,22v3C38,23.896,38.172,22.578,40,23.317z"/>
+		</g>
+		<g>
+			<circle style="fill:#E2E5E7;" cx="12" cy="12" r="12"/>
+		</g>
+		<g>
+			<circle style="fill:#BAC1C6;" cx="12" cy="12" r="10"/>
+		</g>
+		<g>
+			<circle style="fill:#B0B7BD;" cx="12" cy="12" r="4"/>
+		</g>
+		<g>
+			<path style="fill:#B0B7BD;" d="M21.201,8.08C19.375,8.451,18,10.065,18,12s1.375,3.549,3.201,3.92C21.715,14.716,22,13.392,22,12
+				S21.715,9.284,21.201,8.08z"/>
+		</g>
+		<g>
+			<path style="fill:#B0B7BD;" d="M2.799,15.92C4.625,15.549,6,13.935,6,12S4.625,8.451,2.799,8.08C2.285,9.284,2,10.608,2,12
+				S2.285,14.716,2.799,15.92z"/>
+		</g>
+		<g>
+			<path style="fill:#B0B7BD;" d="M15.92,21.201C15.549,19.375,13.935,18,12,18s-3.549,1.375-3.92,3.201
+				C9.284,21.715,10.608,22,12,22S14.716,21.715,15.92,21.201z"/>
+		</g>
+		<g>
+			<path style="fill:#B0B7BD;" d="M8.08,2.799C8.451,4.625,10.065,6,12,6s3.549-1.375,3.92-3.201C14.716,2.285,13.392,2,12,2
+				S9.284,2.285,8.08,2.799z"/>
+		</g>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>
