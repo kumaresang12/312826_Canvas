@@ -1362,6 +1362,9 @@ def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
             "title": title,
             "data": {"markdown": md},
         })
+        # Persist the payload so chat_service saves it to the mcp_ui DB column,
+        # allowing the canvas to be restored on page refresh via session history.
+        state["mcp_ui_content"] = payload
         return _make_sse({"type": "mcp-ui", "content": payload})
     except Exception:
         logger.exception("build_ask_mode_canvas_sse: failed")
