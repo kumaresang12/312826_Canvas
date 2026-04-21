@@ -71,4 +71,3 @@ jobs:
         KEYCLOAK_REALM=/riai/keycloak/realm_name
         KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
         KAFKA_BROKERS=/riai/kafka/bootstrap_servers
-      dry-run: ${{ inputs.dry-run }}
