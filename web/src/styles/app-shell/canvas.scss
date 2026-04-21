@@ -476,8 +476,8 @@
     width: min(100%, 960px);
     min-height: calc(100% - 8px);
     padding: 0px 50px 50px 50px;
-    border-radius: 28px;
-    background: var(--color-bg-default, #ffffff);
+    border-radius: 12px;
+    background: var(--color-bg-subtle, #f3f4f6);
     color: var(--color-text-primary, #24304a);
     font-size: 15px;
     line-height: 1.75;
@@ -516,7 +516,7 @@
   .markdown-p,
   .markdown-li,
   .markdown-content p {
-    color: var(--color-text-secondary, #74777A);
+    color: var(--color-text-secondary, #6b7280);
     font-size: 14px;
     line-height: 1.8;
   }
@@ -543,9 +543,9 @@
   .markdown-table-wrapper {
     margin: 18px 0 28px;
     overflow: hidden;
-    border-radius: 18px;
+    border-radius: 10px;
     border: 1px solid var(--color-border-default, rgba(203, 213, 225, 0.72));
-    background: var(--color-bg-default, #fff);
+    background: var(--color-bg-subtle, #f3f4f6);
   }
 
   .markdown-table {
@@ -565,7 +565,7 @@
   }
 
   .markdown-table th {
-    background: var(--color-bg-default, #f8fafc);
+    background: var(--color-bg-subtle, #f3f4f6);
     color: var(--color-text-primary, #334155);
     font-size: 14px;
     font-weight: 500;
@@ -637,7 +637,7 @@
     .markdown-content {
       width: 100%;
       padding: 32px 28px 40px;
-      border-radius: 22px;
+      border-radius: 10px;
     }
   }
 
@@ -646,7 +646,7 @@
 
     .markdown-content {
       padding: 24px 18px 28px;
-      border-radius: 18px;
+      border-radius: 8px;
     }
 
     .markdown-h1 {
