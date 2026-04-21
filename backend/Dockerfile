@@ -44,6 +44,8 @@ RUN poetry lock --no-update && poetry install --without dev --no-root
 
 # Copy application code
 COPY backend/src ./src
+# Copy static assets (icon library served at /assets)
+COPY backend/assets ./assets
 # Copy entrypoint
 COPY backend/entrypoint.sh /entrypoint.sh
 

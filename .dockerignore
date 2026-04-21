@@ -1,0 +1,24 @@
+# Default: ignore everything in the repo-level build context.
+*
+
+# Keep backend image definition and required backend files.
+!backend/Dockerfile
+!backend/pyproject.toml
+!backend/poetry.lock
+!backend/alembic.ini
+!backend/entrypoint.sh
+!backend/src/**
+!backend/migrations/**
+!backend/assets/**
+
+# Keep notification library used by backend dependency resolution.
+!notification/library/**
+
+# If present, still ignore noisy/generated files under kept paths.
+backend/__pycache__/
+backend/**/*.pyc
+backend/**/*.pyo
+backend/.pytest_cache/
+backend/.mypy_cache/
+backend/.ruff_cache/
+backend/.venv/
