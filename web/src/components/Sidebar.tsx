@@ -1322,7 +1322,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       >
         <button
           className={`
-            collapse-toggle absolute right-[var(--spacing-md)] top-[var(--spacing-xs)]
+            collapse-toggle absolute right-[calc(var(--spacing-md)-4px)] top-[var(--spacing-xs)]
             w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
             bg-transparent border-none shadow-none rounded-full
             flex items-center justify-center cursor-pointer overflow-visible
@@ -2033,20 +2033,13 @@ const Sidebar: React.FC<SidebarProps> = ({
         >
           <button
             type="button"
-            className={`
-              w-full flex bg-transparent border-none text-left cursor-pointer
-              ${isCollapsed ? "justify-center" : "justify-start"}
-            `}
+            className="w-full flex justify-start bg-transparent border-none text-left cursor-pointer"
             onClick={handleUserProfileClick}
             aria-label="User profile"
             aria-expanded={isUserMenuOpen}
           >
             <div
-              className={`
-                user_avatar flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)]
-                transition-all duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]
-                ${isCollapsed ? "justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] rounded-[var(--radius-full)] p-[var(--spacing-xs)]" : "w-full p-[var(--spacing-xs)] px-[var(--spacing-sm)]"}
-              `}
+              className="user_avatar flex w-full items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] py-[var(--spacing-xs)] px-0 transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
             >
               <div
                 className="relative flex-shrink-0 w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)]"
