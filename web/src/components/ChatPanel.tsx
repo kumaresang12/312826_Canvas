@@ -55,6 +55,7 @@ import {
   useTabUiStore,
 } from "../stores";
 import { getAssistantMessageCopyText } from "../utils/assistantMessageCopy";
+import { validateFiles } from "../utils/validation";
 import {
   getInitializingJourneyDocument,
   normalizeStrategyFlowDocument,
@@ -771,6 +772,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isReadOnly) return;
     const files = Array.from(e.target.files || []);
+    const validation = validateFiles([], files);
+    if (!validation.valid) {
+      console.error("File upload validation failed", validation.errors);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      return;
+    }
     setSelectedFiles((prev) => [...prev, ...files]);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -2023,7 +2032,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             hidden
             className="app-chat__file-input"
             onChange={handleFileSelect}
-            accept="*/*"
+            accept=".pdf,.xlsx,.xls,.csv,.txt"
             aria-label="File upload"
             disabled={isLoading || isActivelyStreaming || isToolLockActive}
           />

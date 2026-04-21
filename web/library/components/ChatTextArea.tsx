@@ -113,6 +113,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
     const isSubmittingRef = useRef(false);
 
     const canSubmit = value.trim() || (canSubmitWithFilesOnly && selectedFiles.length > 0);
+    const submitButtonClassName = `${buttonClassName} ${submitButton?.className ?? ''} disabled:!opacity-50`.trim();
 
     // Internal submit handler with guards
     const handleSubmitInternal = () => {
@@ -293,7 +294,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
-                      className={`${buttonClassName} disabled:!opacity-50`}
+                      className={submitButtonClassName}
                     />
                   )}
                 </div>
@@ -389,7 +390,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"
-                    className={`${buttonClassName} disabled:!opacity-50`}
+                    className={submitButtonClassName}
                   />
                 )}
               </div>
