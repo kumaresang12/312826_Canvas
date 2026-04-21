@@ -1,0 +1,1917 @@
+// Sub-Activity Input UI (matches NewActivityDraftCard design)
+const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void; onCancel?: () => void; primaryColor?: string; colorWithOpacityFn?: (hex: string, opacity: number) => string; }> = ({ onSave, onCancel, primaryColor = '#0079D3', colorWithOpacityFn = colorWithOpacity }) => {
+  const [name, setName] = useState('Capacity Validation Check');
+  const [desc, setDesc] = useState('Ensures tasks or workflows do not exceed available system');
+  return (
+    <div className="relative pt-3">
+      {/* New Activity Badge */}
+      <div className="absolute top-0 left-3 z-10">
+        <span
+          className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
+          style={{ color: primaryColor, border: `1px solid ${primaryColor}`, backgroundColor: 'var(--color-bg-default)' }}
+        >
+          New Activity
+        </span>
+      </div>
+
+      <div
+        className="relative rounded-md border p-3 pt-5"
+        style={{ borderColor: primaryColor, backgroundColor: colorWithOpacityFn(primaryColor, 0.04) }}
+      >
+        <input
+          type="text"
+          className="w-full h-7 rounded border border-slate-300 bg-transparent px-2 text-indigo-950 text-xs font-normal outline-none"
+          placeholder="Enter activity name"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          autoFocus
+        />
+        <textarea
+          className="mt-2 w-full h-10 resize-none rounded border border-slate-300 bg-transparent px-2 py-1 text-zinc-500 text-xs font-normal outline-none"
+          placeholder="Description"
+          value={desc}
+          onChange={e => setDesc(e.target.value)}
+          rows={2}
+        />
+      </div>
+
+      {/* Save button */}
+      <div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
+        <button
+          type="button"
+          className="inline-flex items-center justify-center w-8 h-8 rounded border bg-white"
+          style={{ borderColor: primaryColor }}
+          title="Save Activity"
+          onClick={() => onSave?.(name.trim(), desc.trim())}
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4.5 10L8.5 14L15.5 6.5" stroke={primaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Cancel button */}
+      <button
+        type="button"
+        className="absolute top-1 right-1 text-xs text-zinc-500"
+        title="Cancel"
+        onClick={() => onCancel?.()}
+      >
+        ✕
+      </button>
+    </div>
+  );
+};
+/**
+ * Hierarchical Journey Flow View
+ * 
+ * Renders journey flow with V2.5 hierarchical structure:
+ * Phase → SubPhase → Steps (no subSteps)
+ * 
+ * Matching the UI design with:
+ * - Collapsible phase cards
+ * - Horizontal subphase cards within each phase
+ * - Step lists within each subphase
+ */
+
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { 
+  MdExpandMore, 
+  MdExpandLess,
+  MdCheck,
+  MdCheckCircle,
+  MdDrafts,
+  MdFactCheck,
+  MdInfo,
+  MdOutlineRefresh,
+  MdPriorityHigh,
+  MdRadioButtonUnchecked,
+  MdPending,
+  MdError,
+  MdCameraAlt,
+  MdSave
+} from 'react-icons/md';
+import { Typography } from '@reinvention-ai/canvas-core';
+
+import type { 
+  StrategyFlowDocumentV3, 
+  StrategyFlowPhase, 
+  StrategyFlowSubPhase, 
+  StrategyFlowStep, 
+  StrategyFlowSubStep 
+} from '../../utils/journeyFlowTypesV3';
+import { img } from '../../utils/assets';
+import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
+import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
+import agentIcon from '../../icons/agent.svg';
+import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import { useStepProgress } from '../../stores/stepProgressStore';
+
+// =============================================================================
+// Types
+// =============================================================================
+
+interface HierarchicalJourneyFlowViewProps {
+  document: StrategyFlowDocumentV3;
+  onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
+  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  onFileExplorerClick?: () => void;
+  isReadOnly?: boolean;
+  journeyRunStarted?: boolean;
+  chatSessionId?: string;
+}
+
+interface PhaseCardProps {
+  phase: StrategyFlowPhase;
+  phaseIndex: number;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
+  onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
+  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  liveStatusByStepId: Map<string, string>;
+}
+
+interface SubPhaseCardProps {
+  subPhase: StrategyFlowSubPhase;
+  phase: StrategyFlowPhase;
+  phaseIndex: number;
+  onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
+  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  liveStatusByStepId: Map<string, string>;
+}
+
+interface ActivityItemProps {
+  subStep: StrategyFlowSubStep;
+  step: StrategyFlowStep;
+  phaseIndex: number;
+  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+}
+
+interface StepItemProps {
+  step: StrategyFlowStep;
+  subPhase: StrategyFlowSubPhase;
+  phase: StrategyFlowPhase;
+  phaseIndex: number;
+  onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
+  onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  liveStatusByStepId: Map<string, string>;
+}
+
+// =============================================================================
+// Phase Color System
+// =============================================================================
+
+/**
+ * 7 phase colors that cycle automatically based on phase index
+ */
+export const PHASE_COLORS = [
+  '#0079D3', // Blue
+  '#B28121', // Gold/Brown
+  '#6B57C6', // Purple
+  '#0099A5', // Teal
+  '#DA41AA', // Pink/Magenta
+  '#A650DB', // Violet
+  '#66859C', // Slate Blue
+] as const;
+
+const PHASE_TEXT_COLORS = {
+  title: '#1e1b4b',
+  muted: '#71717a',
+} as const;
+
+const ICON_FILTER_TRANSITION = 'filter 0.2s ease-in-out';
+
+/**
+ * Get phase color by index (cycles through 7 colors)
+ */
+export function getPhaseColor(phaseIndex: number): string {
+  return PHASE_COLORS[phaseIndex % PHASE_COLORS.length];
+}
+
+/**
+ * Opacity values based on element state and type
+ * Based on design spec:
+ * - Phase name, selection, icons: 25%
+ * - Default stroke: 25%
+ * - Phase background: 5%
+ * - Activity background: 7%
+ * - Selection drop shadow: 20%
+ */
+type PhaseElementType = 'name' | 'stroke' | 'background' | 'activityBackground' | 'selection';
+type PhaseState = 'default' | 'selected' | 'hover' | 'completed' | 'active';
+
+function getPhaseOpacity(elementType: PhaseElementType, state: PhaseState = 'default'): number {
+  const opacityMap: Record<PhaseElementType, Record<PhaseState, number>> = {
+    name: {
+      default: 0.25,
+      selected: 1,
+      hover: 0.4,
+      completed: 0.6,
+      active: 1,
+    },
+    stroke: {
+      default: 0.25,
+      selected: 0.5,
+      hover: 0.35,
+      completed: 0.4,
+      active: 0.5,
+    },
+    background: {
+      default: 0.05,
+      selected: 0.12,
+      hover: 0.08,
+      completed: 0.08,
+      active: 0.1,
+    },
+    activityBackground: {
+      default: 0.07,
+      selected: 0.15,
+      hover: 0.1,
+      completed: 0.1,
+      active: 0.12,
+    },
+    selection: {
+      default: 0,
+      selected: 0.2,
+      hover: 0.1,
+      completed: 0.05,
+      active: 0.15,
+    },
+  };
+
+  return opacityMap[elementType][state];
+}
+
+/**
+ * Generate CSS color with opacity from hex color
+ */
+export function colorWithOpacity(hexColor: string, opacity: number): string {
+  // Convert hex to RGB
+  const r = parseInt(hexColor.slice(1, 3), 16);
+  const g = parseInt(hexColor.slice(3, 5), 16);
+  const b = parseInt(hexColor.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+}
+
+/**
+ * Get hue rotation filter to convert blue icon to target phase color
+ * Base icon is blue (~210°), we calculate rotation needed to reach target color hue
+ */
+function getIconHueRotation(phaseIndex: number): number {
+  // Hue rotations from blue (210°) to each phase color
+  const hueRotations = [
+    0,      // Blue: 210° - 210° = 0°
+    -170,   // Gold: 40° - 210° = -170°
+    50,     // Purple: 260° - 210° = 50°
+    -30,    // Teal: 180° - 210° = -30°
+    120,    // Magenta: 330° - 210° = 120°
+    70,     // Violet: 280° - 210° = 70°
+    -10,    // Slate Blue: 200° - 210° = -10°
+  ];
+  return hueRotations[phaseIndex % hueRotations.length];
+}
+
+function getPhaseIconFilter(phaseIndex: number): string {
+  return `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`;
+}
+
+function getPhaseIconStyle(phaseIndex: number): React.CSSProperties {
+  return {
+    filter: getPhaseIconFilter(phaseIndex),
+    transition: ICON_FILTER_TRANSITION,
+  };
+}
+
+/**
+ * Get all phase styling based on index and state
+ */
+interface PhaseStyles {
+  primaryColor: string;
+  nameColor: string;
+  strokeColor: string;
+  backgroundColor: string;
+  activityBackgroundColor: string;
+  selectionShadow: string;
+}
+
+function getPhaseStyles(phaseIndex: number, state: PhaseState = 'default'): PhaseStyles {
+  const primaryColor = getPhaseColor(phaseIndex);
+  
+  return {
+    primaryColor,
+    nameColor: colorWithOpacity(primaryColor, getPhaseOpacity('name', state)),
+    strokeColor: colorWithOpacity(primaryColor, getPhaseOpacity('stroke', state)),
+    backgroundColor: colorWithOpacity(primaryColor, getPhaseOpacity('background', state)),
+    activityBackgroundColor: colorWithOpacity(primaryColor, getPhaseOpacity('activityBackground', state)),
+    selectionShadow: state === 'selected' 
+      ? `0 4px 12px ${colorWithOpacity(primaryColor, getPhaseOpacity('selection', state))}`
+      : 'none',
+  };
+}
+
+// =============================================================================
+// Helper Functions
+// =============================================================================
+
+function countActivities(phase: StrategyFlowPhase): number {
+  let count = 0;
+  phase.subPhases?.forEach(subPhase => {
+    count += subPhase.steps?.length ?? 0;
+  });
+  return count;
+}
+
+function hasPrimaryAgentMapping(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+
+  const record = value as Record<string, unknown>;
+
+  const hasAnyNonEmptyString = (source: Record<string, unknown>, keys: string[]): boolean => {
+    return keys.some((key) => typeof source[key] === 'string' && source[key].trim().length > 0);
+  };
+
+  const hasAgentLikeValue = (candidate: unknown): boolean => {
+    if (!candidate) return false;
+    if (typeof candidate === 'string') return candidate.trim().length > 0;
+    if (typeof candidate !== 'object') return false;
+
+    const candidateRecord = candidate as Record<string, unknown>;
+
+    if (hasAnyNonEmptyString(candidateRecord, [
+      'agentId',
+      'agent_id',
+      'id',
+      'primaryAgentId',
+      'primary_agent_id',
+      'stepAgentId',
+      'agentName',
+      'agent_name',
+      'name',
+      'primaryAgentName',
+      'primary_agent_name',
+    ])) {
+      return true;
+    }
+
+    const nestedAgent = candidateRecord.agent;
+    if (nestedAgent && typeof nestedAgent === 'object') {
+      return hasAgentLikeValue(nestedAgent);
+    }
+
+    return false;
+  };
+
+  if (hasAnyNonEmptyString(record, [
+    'primaryAgentId',
+    'primary_agent_id',
+    'primaryAgentName',
+    'primary_agent_name',
+    'stepAgentId',
+    'agentId',
+    'agent_id',
+    'agentName',
+    'agent_name',
+  ])) {
+    return true;
+  }
+
+  if (hasAgentLikeValue(record.primaryAgent ?? record.primary_agent)) {
+    return true;
+  }
+
+  const parseAgentMatches = (source: unknown): Record<string, unknown> | null => {
+    if (!source) return null;
+    if (typeof source === 'string') {
+      try {
+        const parsed = JSON.parse(source);
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+      } catch {
+        return null;
+      }
+    }
+    return typeof source === 'object' ? (source as Record<string, unknown>) : null;
+  };
+
+  const agentMatches = parseAgentMatches(record.agent_matches ?? record.agentMatches);
+  if (agentMatches) {
+    if (hasAgentLikeValue(agentMatches.primaryAgent ?? agentMatches.primary_agent)) {
+      return true;
+    }
+
+    if (hasAnyNonEmptyString(agentMatches, [
+      'primaryAgentId',
+      'primary_agent_id',
+      'primaryAgentName',
+      'primary_agent_name',
+      'agentId',
+      'agent_id',
+      'agentName',
+      'agent_name',
+    ])) {
+      return true;
+    }
+  }
+
+  if (record.agent) {
+    return hasAgentLikeValue(record.agent);
+  }
+
+  return false;
+}
+
+function countAgents(phase: StrategyFlowPhase): number {
+  let mappedPrimaryAgentsCount = 0;
+
+  phase.subPhases?.forEach(subPhase => {
+    subPhase.steps?.forEach(step => {
+      const stepHasPrimaryAgent = hasPrimaryAgentMapping(step);
+      const subSteps = step.subSteps ?? [];
+
+      if (step.stepType === 'container' && subSteps.length > 0) {
+        subSteps.forEach((subStep) => {
+          if (hasPrimaryAgentMapping(subStep) || stepHasPrimaryAgent) {
+            mappedPrimaryAgentsCount += 1;
+          }
+        });
+        return;
+      }
+
+      if (stepHasPrimaryAgent) {
+        mappedPrimaryAgentsCount += 1;
+      }
+    });
+  });
+
+  return mappedPrimaryAgentsCount;
+}
+
+function getStatusIcon(status?: string) {
+  switch (status) {
+    case 'completed':
+      return <MdCheckCircle className="text-green-500" size={16} />;
+    case 'running':
+      return <MdPending className="text-blue-500 animate-spin" size={16} />;
+    case 'failed':
+      return <MdError className="text-red-500" size={16} />;
+    default:
+      return <MdRadioButtonUnchecked className="text-gray-400" size={16} />;
+  }
+}
+
+// =============================================================================
+// Activity Item Component (SubStep within expanded Step)
+// =============================================================================
+
+const ActivityItem: React.FC<ActivityItemProps> = ({ subStep, step, phaseIndex, onSubStepClick }) => {
+  const phaseStyles = useMemo(() => {
+    const state: PhaseState = subStep.status === 'completed' ? 'completed' : 
+                               subStep.status === 'running' ? 'active' : 'default';
+    return getPhaseStyles(phaseIndex, state);
+  }, [phaseIndex, subStep.status]);
+
+  return (
+    <div 
+      className="flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors group"
+      style={{ backgroundColor: phaseStyles.activityBackgroundColor }}
+      onClick={() => onSubStepClick?.(subStep, step)}
+    >
+      <MdExpandMore className="text-[var(--color-text-muted)] group-hover:text-[var(--color-text-default)] shrink-0" size={16} />
+      <span className="text-sm text-[var(--color-text-default)] truncate flex-1">
+        {subStep.title}
+      </span>
+    </div>
+  );
+};
+
+// =============================================================================
+// Step Context Menu Component
+// =============================================================================
+
+interface StepContextMenuProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onAction: (action: string) => void;
+  primaryColor: string;
+  triggerRef: React.RefObject<HTMLButtonElement>;
+}
+
+const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAction, primaryColor, triggerRef }) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, openUp: false });
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        onClose();
+      }
+    };
+
+    const updatePosition = () => {
+      if (triggerRef.current && isOpen) {
+        const triggerRect = triggerRef.current.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+        const menuHeight = 280; // Approximate menu height
+        const spaceBelow = viewportHeight - triggerRect.bottom;
+        const openUp = spaceBelow < menuHeight && triggerRect.top > menuHeight;
+
+        setMenuPosition({
+          top: openUp ? triggerRect.top - menuHeight : triggerRect.bottom + 4,
+          left: triggerRect.right - 180, // Menu width is 180px, align right edge
+          openUp,
+        });
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      updatePosition();
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen, onClose, triggerRef]);
+
+  if (!isOpen) return null;
+
+  const menuItems = [
+    { id: 'run', label: 'Run' },
+    { id: 'configure', label: 'Configure' },
+    { id: 'duplicate', label: 'Duplicate' },
+    { id: 'add-sub-activity', label: 'Add Sub-Activity' },
+    { id: 'edit', label: 'Edit' },
+    { id: 'delete', label: 'Delete' },
+  ];
+
+  return createPortal(
+    <div 
+      ref={menuRef}
+      className="fixed z-[9999] bg-[var(--color-bg-default)] rounded-lg shadow-lg border border-[var(--color-border-default)] py-1 min-w-[180px]"
+      style={{
+        top: menuPosition.top,
+        left: Math.max(8, menuPosition.left), // Ensure doesn't go off-screen left
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {menuItems.map((item) => (
+        <button
+          key={item.id}
+          className="w-full flex items-center px-4 py-2.5 text-sm text-[var(--color-text-default)] hover:bg-[#F5F8F8] transition-colors text-left"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAction(item.id);
+            onClose();
+          }}
+        >
+          <span>{item.label}</span>
+        </button>
+      ))}
+    </div>,
+    document.body
+  );
+};
+
+interface StepAddDropdownProps {
+  onAddActivity?: () => void;
+  onAddSubActivity: () => void;
+  primaryColor?: string;
+}
+
+const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddSubActivity, primaryColor = 'var(--color-primary)' }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node) &&
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const updatePosition = () => {
+      if (!addButtonRef.current) return;
+      const triggerRect = addButtonRef.current.getBoundingClientRect();
+      const menuWidth = 144;
+      const left = Math.max(8, Math.min(triggerRect.left, window.innerWidth - menuWidth - 8));
+      setMenuPosition({
+        top: triggerRect.bottom + 2,
+        left,
+      });
+    };
+
+    const handleScrollClose = () => {
+      setIsOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    updatePosition();
+    window.addEventListener('scroll', handleScrollClose, true);
+    window.addEventListener('resize', updatePosition);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('scroll', handleScrollClose, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        ref={addButtonRef}
+        className="w-6 h-6 bg-[var(--color-bg-white)] rounded flex items-center justify-center shadow-md z-20 opacity-100"
+        style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen((prev) => !prev);
+        }}
+        title="Add"
+      >
+        <span className="text-lg leading-none">+</span>
+      </button>
+
+      {isOpen && createPortal(
+        <div
+          ref={menuRef}
+          className="fixed w-36 h-16 bg-white rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-neutral-300 p-1 z-[10000]"
+          style={{ top: menuPosition.top, left: menuPosition.left }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="w-28 h-14 justify-start pl-2">
+            <button
+              type="button"
+              onClick={() => {
+                onAddActivity?.();
+                setIsOpen(false);
+              }}
+              className="text-indigo-950 text-xs font-normal font-['Graphik'] leading-7"
+            >
+              Add Activity
+            </button>
+            <div className="text-zinc-500 text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+};
+
+// =============================================================================
+// Step Status Badge Component (matches DiagramStepNode / HierarchicalJourneyFlowMode badges)
+// =============================================================================
+
+const STEP_BADGE_ICON_SIZE = 14;
+
+const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; hasAgent?: boolean }> = ({ status, definitionStatus }) => {
+  const ns = typeof status === 'string' ? status.trim().toLowerCase() : '';
+  const nds = typeof definitionStatus === 'string' ? definitionStatus.trim().toLowerCase() : '';
+
+  const isCompleted = ns === 'completed';
+  const isInProgress = ns === 'active' || ns === 'running' || ns === 'in_progress' || ns === 'started';
+  const isReady = ns === 'ready';
+  const isReview = ns === 'review';
+  const isUnderReview = ns === 'under_review' || ns === 'under review';
+  const isFailed = ns === 'failed' || (ns.length > 0 && ns.endsWith('_failed'));
+  const isDraft = nds === 'draft';
+  const isDefined = nds === 'defined';
+
+  let badge: { bg: string; color: string; label: string; icon: React.ReactNode } | null = null;
+
+  if (isCompleted && !isFailed) {
+    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Execution Completed', icon: <MdCheck size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isFailed) {
+    badge = { bg: 'var(--color-error, #dc2626)', color: 'var(--color-white)', label: 'Cannot Be Executed', icon: <MdPriorityHigh size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isInProgress) {
+    badge = { bg: 'var(--color-brand-gold)', color: 'var(--color-white)', label: 'Execution in Progress', icon: <MdOutlineRefresh size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isReady) {
+    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Ready for Execution', icon: <img src={readyforexecutionIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
+  } else if (isReview) {
+    badge = { bg: 'var(--color-error, #dc2626)', color: 'var(--color-white)', label: 'Agent Missing', icon: <img src={agentIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon" /> };
+  } else if (isUnderReview) {
+    badge = { bg: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)', label: 'Under Review', icon: <MdInfo size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isDraft) {
+    badge = { bg: 'var(--color-brand-gold)', color: 'var(--color-white)', label: 'Draft Step', icon: <MdDrafts size={STEP_BADGE_ICON_SIZE} /> };
+  } else if (isDefined) {
+    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Defined Step', icon: <MdFactCheck size={STEP_BADGE_ICON_SIZE} /> };
+  } else {
+    badge = { bg: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)', label: 'Info', icon: <MdInfo size={STEP_BADGE_ICON_SIZE} /> };
+  }
+
+  return (
+    <div
+      className="journey-flow-step-node__badge"
+      style={{ top: -6, right: -6, background: badge.bg, color: badge.color }}
+      aria-label={badge.label}
+      title={badge.label}
+    >
+      <span className="journey-flow-step-node__badge-tooltip">{badge.label}</span>
+      {badge.icon}
+    </div>
+  );
+};
+
+// =============================================================================
+// Step Item Component (Expandable with SubSteps)
+// =============================================================================
+
+const StepItem: React.FC<StepItemProps> = ({ 
+  step, 
+  subPhase, 
+  phase, 
+  phaseIndex, 
+  onStepClick, 
+  onSubStepClick,
+  liveStatusByStepId
+}) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isStepSelected, setIsStepSelected] = useState(false);
+  const [isStepHovered, setIsStepHovered] = useState(false);
+  const [isStepFocused, setIsStepFocused] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(null);
+  const [menuOpenForSubStep, setMenuOpenForSubStep] = useState<string | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const subStepMenuRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const stepContainerRef = useRef<HTMLDivElement>(null);
+  
+  const subStepsCount = 0; // No subSteps in V2.5 structure
+  const hasSubSteps = false;
+
+  // Resolve live execution status (overrides static status during execution)
+  const effectiveStatus = liveStatusByStepId.get(step.id) ?? step.status;
+  const definitionStatus = (step as Record<string, unknown>).definition_status as string | undefined ?? (step as Record<string, unknown>).definitionStatus as string | undefined;
+  const hasAgent = Boolean(step.agent?.name);
+  
+  const statusText = effectiveStatus === 'active' || effectiveStatus === 'running' ? 'In Progress' : 
+                     effectiveStatus === 'completed' ? 'Completed' : 'Yet to start';
+
+  const phaseState: PhaseState = effectiveStatus === 'completed' ? 'completed' : 
+                                  effectiveStatus === 'active' || effectiveStatus === 'running' ? 'active' : 'default';
+  const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (stepContainerRef.current && !stepContainerRef.current.contains(event.target as Node)) {
+        setIsStepSelected(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (plusHoverTimeoutRef.current) {
+        clearTimeout(plusHoverTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsStepSelected(true);
+    if (hasSubSteps) {
+      setIsExpanded(!isExpanded);
+    }
+  };
+
+  const handleStepClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsStepSelected(true);
+    onStepClick?.(step, subPhase, phase);
+  };
+
+  // Local sub-steps added by the user in this session
+  const [localSubSteps, setLocalSubSteps] = useState<Array<{ id: string; title: string; description: string }>>([]);
+
+  // State to track if Add Activity input is open for this step
+  const [showAddActivityInput, setShowAddActivityInput] = useState(false);
+  const [showPlusOnHover, setShowPlusOnHover] = useState(false);
+  const plusHoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleAddActivity = useCallback(() => {
+    setIsExpanded(false);
+    setShowAddActivityInput(true);
+    if (plusHoverTimeoutRef.current) {
+      clearTimeout(plusHoverTimeoutRef.current);
+    }
+    setShowPlusOnHover(false);
+  }, []);
+
+  const handleSaveActivity = useCallback((title: string, description: string) => {
+    const newItem = {
+      id: `local-substep-${Date.now()}`,
+      title: title || 'Capacity Validation Check',
+      description: description || 'Ensures tasks or workflows do not exceed available system',
+    };
+    setLocalSubSteps(prev => [...prev, newItem]);
+    setShowAddActivityInput(false);
+  }, []);
+
+  const handleAddSubActivity = useCallback(() => {
+    console.log(`Add sub-activity for step: ${step.title}`);
+  }, [step.title]);
+
+  const handleMenuAction = useCallback((action: string) => {
+    console.log(`Step action: ${action} for step: ${step.title}`);
+    
+    if (action === 'configure') {
+      // Trigger step click to open configuration panel from bottom
+      onStepClick?.(step, subPhase, phase);
+    }
+    // TODO: Implement other actions
+  }, [step.title, step, subPhase, phase, onStepClick]);
+
+  const getSubStepMenuRef = useCallback(
+    (subStepId: string) => ({ current: subStepMenuRefs.current.get(subStepId) ?? null }),
+    [],
+  );
+
+  const handleSubStepMenuAction = useCallback((action: string, subStepTitle: string) => {
+    console.log(`Sub-step action: ${action} for sub-step: ${subStepTitle}`);
+  }, []);
+
+  const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused;
+  const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
+
+  // Collapsed state - simple row with expand icon and title
+  if (!isExpanded) {
+    return (
+      <div ref={stepContainerRef} className={`relative ${isStepSelected ? 'z-20' : ''}`}>
+        <div 
+          className="relative flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors"
+          style={{ 
+            backgroundColor: isStepActiveSurface ? 'var(--color-bg-white)' : phaseStyles.activityBackgroundColor,
+            border: `1px solid ${phaseStyles.strokeColor}`,
+          }}
+          onClick={handleStepClick}
+          onMouseEnter={() => {
+            setIsStepHovered(true);
+            setShowPlusOnHover(true);
+            if (plusHoverTimeoutRef.current) {
+              clearTimeout(plusHoverTimeoutRef.current);
+            }
+          }}
+          onMouseLeave={() => {
+            setIsStepHovered(false);
+            setShowPlusOnHover(false);
+            if (plusHoverTimeoutRef.current) {
+              clearTimeout(plusHoverTimeoutRef.current);
+            }
+          }}
+          onFocus={() => setIsStepFocused(true)}
+          onBlur={() => setIsStepFocused(false)}
+          tabIndex={0}
+        >
+          <StepStatusBadge status={effectiveStatus} definitionStatus={definitionStatus} hasAgent={hasAgent} />
+          <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
+          <span 
+            className="text-sm font-medium truncate flex-1"
+            style={{ color: phaseStyles.primaryColor }}
+          >
+            {step.title}
+          </span>
+
+          {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
+            <div className="absolute -bottom-3 right-3 z-30">
+              <StepAddDropdown
+                onAddActivity={handleAddActivity}
+                onAddSubActivity={handleAddSubActivity}
+                primaryColor={phaseStyles.primaryColor}
+              />
+            </div>
+          )}
+        </div>
+        {/* Local saved activities */}
+        {localSubSteps.map(item => (
+          <div key={item.id} className="mt-2 flex items-center gap-2 py-2 px-3 rounded" style={{ backgroundColor: phaseStyles.activityBackgroundColor, border: `1px solid ${phaseStyles.strokeColor}` }}>
+            <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={18} />
+            <span className="text-sm font-medium truncate flex-1" style={{ color: phaseStyles.primaryColor }}>{item.title}</span>
+          </div>
+        ))}
+
+        {/* Show Sub-Activity input UI below this step if Add Activity was clicked */}
+        {showAddActivityInput && (
+          <div className="mt-4">
+            <SubActivityInput
+              onSave={handleSaveActivity}
+              onCancel={() => setShowAddActivityInput(false)}
+              primaryColor={phaseStyles.primaryColor}
+              colorWithOpacityFn={colorWithOpacity}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Expanded state - card with details + tree connected sub-steps
+  return (
+    <div ref={stepContainerRef} className={`relative ${isStepSelected ? 'z-20' : ''}`}>
+      {/* Step Header Card - Expanded */}
+      <div 
+        className="relative rounded cursor-pointer transition-colors"
+        style={{ 
+          backgroundColor: isStepActiveSurface ? 'var(--color-bg-white)' : phaseStyles.activityBackgroundColor,
+          border: `1px solid ${phaseStyles.strokeColor}`,
+        }}
+        onMouseEnter={() => {
+          setIsStepHovered(true);
+          setShowPlusOnHover(true);
+          if (plusHoverTimeoutRef.current) {
+            clearTimeout(plusHoverTimeoutRef.current);
+          }
+        }}
+        onMouseLeave={() => {
+          setIsStepHovered(false);
+          setShowPlusOnHover(false);
+          if (plusHoverTimeoutRef.current) {
+            clearTimeout(plusHoverTimeoutRef.current);
+          }
+        }}
+        onFocusCapture={() => setIsStepFocused(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsStepFocused(false);
+          }
+        }}
+        tabIndex={0}
+      >
+        <StepStatusBadge status={effectiveStatus} definitionStatus={definitionStatus} hasAgent={hasAgent} />
+        {/* Title row with collapse icon, drag handle and menu */}
+        <div className="flex items-center gap-2 p-3 pb-0" onClick={handleStepClick}>
+          <MdExpandLess style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
+          <span 
+            className="text-sm font-semibold truncate flex-1"
+            style={{ color: phaseStyles.primaryColor }}
+          >
+            {step.title}
+          </span>
+          
+          {/* Drag handle and menu */}
+          <div className="flex items-center gap-1">
+            <img 
+              src="/images/journey-move.svg" 
+              alt="Move" 
+              className="w-4 h-4 cursor-grab hover:opacity-80"
+              onClick={(e) => e.stopPropagation()}
+            />
+            <button
+              ref={menuTriggerRef}
+              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMenuOpen(!isMenuOpen);
+              }}
+            >
+              <img src="/images/journey-vertical.svg" alt="Menu" className="w-4 h-4" />
+            </button>
+            <StepContextMenu 
+              isOpen={isMenuOpen}
+              onClose={() => setIsMenuOpen(false)}
+              onAction={handleMenuAction}
+              primaryColor={phaseStyles.primaryColor}
+              triggerRef={menuTriggerRef}
+            />
+          </div>
+        </div>
+        
+        {/* Description */}
+        {step.description && (
+          <p className="text-xs text-[var(--color-text-muted)] px-3 pt-1 line-clamp-2">
+            {step.description}
+          </p>
+        )}
+        
+        {/* Stats row */}
+        <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)] p-3 pt-2">
+          <span className="flex items-center gap-1.5">
+            <img 
+              src="/images/journey-hierarchy.svg" 
+              alt="Steps" 
+              className="w-3.5 h-3.5" 
+              style={getPhaseIconStyle(phaseIndex)} 
+            />
+            <span style={{ color: phaseStyles.primaryColor }}>{subStepsCount}</span> Steps
+          </span>
+          <span className="text-[var(--color-text-muted)]">|</span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-gray-300" />
+            {statusText}
+          </span>
+        </div>
+
+        {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
+          <div className="absolute -bottom-3 right-3 z-30">
+            <StepAddDropdown
+              onAddActivity={handleAddActivity}
+              onAddSubActivity={handleAddSubActivity}
+              primaryColor={phaseStyles.primaryColor}
+            />
+          </div>
+        )}
+      </div>
+
+      {showAddActivityInput && (
+        <div className="mt-4 ml-4">
+          <SubActivityInput
+            onSave={handleSaveActivity}
+            onCancel={() => setShowAddActivityInput(false)}
+            primaryColor={phaseStyles.primaryColor}
+            colorWithOpacityFn={colorWithOpacity}
+          />
+        </div>
+      )}
+
+      {/* SubSteps with tree connectors */}
+      {(hasSubSteps || localSubSteps.length > 0) && (
+        <div className="relative ml-4 mt-0 pt-6">
+          {/* Vertical connector line - from top to last item center */}
+          <div 
+            className="absolute left-0 top-0 w-0.5"
+            style={{ 
+              backgroundColor: phaseStyles.strokeColor,
+              height: `calc(100% - 20px)`,
+            }}
+          />
+          
+          <div className="space-y-6 pt-2">
+            {step.subSteps?.map((subStep, index) => {
+              const isSelected = selectedSubStepId === subStep.id;
+              const isSubStepMenuOpen = menuOpenForSubStep === subStep.id;
+              return (
+              <div key={subStep.id} className="relative flex items-center pl-4">
+                {/* Horizontal connector line - L-shaped corner */}
+                <div 
+                  className="absolute left-0 top-1/2 w-4 h-0.5"
+                  style={{ backgroundColor: phaseStyles.strokeColor }}
+                />
+                
+                {/* SubStep Card */}
+                <div 
+                  className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
+                  style={{ 
+                    backgroundColor: isSelected ? 'var(--color-bg-default)' : phaseStyles.activityBackgroundColor,
+                    border: `1px solid ${phaseStyles.strokeColor}`,
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedSubStepId(subStep.id);
+                    onSubStepClick?.(subStep, step);
+                  }}
+                  title={subStep.title}
+                >
+                  <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={16} />
+                  <span 
+                    className="text-sm font-medium truncate flex-1 min-w-0"
+                    style={{ color: phaseStyles.primaryColor }}
+                  >
+                    {subStep.title}
+                  </span>
+                  
+                  {/* Menu button for SubStep */}
+                  <button
+                    ref={(el) => {
+                      if (el) subStepMenuRefs.current.set(subStep.id, el);
+                    }}
+                    className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpenForSubStep(isSubStepMenuOpen ? null : subStep.id);
+                    }}
+                  >
+                    <img src="/images/journey-vertical.svg" alt="" className="w-4 h-4" />
+                  </button>
+                  <StepContextMenu 
+                    isOpen={isSubStepMenuOpen}
+                    onClose={() => setMenuOpenForSubStep(null)}
+                    onAction={(action) => handleSubStepMenuAction(action, subStep.title)}
+                    primaryColor={phaseStyles.primaryColor}
+                    triggerRef={getSubStepMenuRef(subStep.id)}
+                  />
+                </div>
+              </div>
+            );
+            })}
+            {/* Locally added activities */}
+            {localSubSteps.map(item => (
+              <div key={item.id} className="relative flex items-center pl-4">
+                <div className="absolute left-0 top-1/2 w-4 h-0.5" style={{ backgroundColor: phaseStyles.strokeColor }} />
+                <div
+                  className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
+                  style={{ backgroundColor: phaseStyles.activityBackgroundColor, border: `1px solid ${phaseStyles.strokeColor}` }}
+                >
+                  <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={16} />
+                  <span className="text-sm font-medium truncate flex-1 min-w-0" style={{ color: phaseStyles.primaryColor }}>{item.title}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};
+
+// =============================================================================
+// SubPhase Card Component
+// =============================================================================
+
+const SubPhaseCard: React.FC<SubPhaseCardProps> = ({ 
+  subPhase, 
+  phase,
+  phaseIndex,
+  onStepClick, 
+  onSubStepClick,
+  liveStatusByStepId
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const activitiesCount = useMemo(() => {
+    return subPhase.steps?.length ?? 0;
+  }, [subPhase]);
+
+  const statusText = subPhase.status === 'active' ? 'In Progress' : 
+                     subPhase.status === 'completed' ? 'Completed' : 'Yet to start';
+
+  const phaseState: PhaseState = subPhase.status === 'completed' ? 'completed' : 
+                                  subPhase.status === 'active' ? 'active' : 'default';
+  const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
+
+  return (
+    <div className="relative pt-3">
+      {/* SubPhase Badge - positioned on top of the card border */}
+      <div className="absolute top-0 left-4 z-10">
+        <span 
+            className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
+          style={{ 
+              backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+              color: isHovered ? 'white' : phaseStyles.primaryColor,
+              border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
+          }}
+        >
+          Sub Phase {subPhase.order}
+        </span>
+      </div>
+
+      {/* SubPhase Card */}
+      <div 
+        className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-visible p-2"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+        style={{ 
+          backgroundColor: 'var(--color-bg-default)',
+            border: isHovered ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
+            boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
+            transition: 'all 0.2s ease-in-out',
+            cursor: 'pointer'
+        }}
+      >
+        {/* SubPhase Header */}
+        <div className="p-4 pt-3 border-b" style={{ borderColor: phaseStyles.strokeColor }}>
+          <h4 className="text-sm font-semibold text-[var(--color-text-default)] mb-1 line-clamp-2">
+            {subPhase.title}
+          </h4>
+          <p className="text-xs text-[var(--color-text-muted)] line-clamp-2">
+            {subPhase.description}
+          </p>
+          <div className="flex items-center gap-4 mt-3 text-xs text-[var(--color-text-muted)]">
+            <span className="flex items-center gap-1">
+              <img 
+                src="/images/journey-hierarchy.svg" 
+                alt="Activities" 
+                className="w-3 h-3" 
+                style={getPhaseIconStyle(phaseIndex)}
+              />
+              {activitiesCount} Activities
+            </span>
+            <span className="flex items-center gap-1">
+              <MdRadioButtonUnchecked size={12} style={{ filter: getPhaseIconFilter(phaseIndex) }} />
+              {statusText}
+            </span>
+          </div>
+        </div>
+
+        {/* Steps List - Expandable */}
+        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px] overflow-y-auto">
+          {subPhase.steps?.map(step => (
+            <StepItem
+              key={step.id}
+              step={step}
+              subPhase={subPhase}
+              phase={phase}
+              phaseIndex={phaseIndex}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
+              liveStatusByStepId={liveStatusByStepId}
+            />
+          ))}
+          {(!subPhase.steps || subPhase.steps.length === 0) && (
+            <div className="text-center text-xs text-[var(--color-text-muted)] py-4">
+              No activities defined
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
+// Phase Card Component
+// =============================================================================
+
+const PhaseCard: React.FC<PhaseCardProps> = ({ 
+  phase, 
+  phaseIndex,
+  isExpanded, 
+  onToggleExpand,
+  onStepClick,
+  onSubStepClick,
+  liveStatusByStepId
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const activitiesCount = useMemo(() => countActivities(phase), [phase]);
+  const agentsCount = useMemo(() => countAgents(phase), [phase]);
+  const subPhasesCount = phase.subPhases?.length ?? 0;
+
+  // Determine phase state based on status
+  const phaseState: PhaseState = phase.status === 'completed' ? 'completed' : 
+                                  phase.status === 'active' ? 'active' : 
+                                  isExpanded ? 'selected' : 'default';
+  
+  const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
+
+  return (
+    <div className="relative pt-3">
+      {/* Phase Badge - positioned on top of the card border */}
+      <div className="absolute top-0 left-4 z-10">
+        <span 
+          className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
+          style={{ 
+            backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+            color: isHovered ? 'white' : phaseStyles.primaryColor,
+            border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
+          }}
+        >
+          <img 
+            src="/images/journey-phase.svg" 
+            alt="Phase" 
+            className="w-3.5 h-3.5" 
+            style={{ 
+              filter: isHovered ? 'brightness(0) invert(1)' : `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`,
+              transition: 'filter 0.2s ease-in-out'
+            }}
+          />
+          Phase {phase.order}
+        </span>
+      </div>
+
+      {/* Phase Card */}
+      <div 
+        className="rounded-2xl overflow-hidden transition-shadow cursor-pointer"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        style={{ 
+          backgroundColor: phaseStyles.backgroundColor,
+          border: isHovered ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
+          boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
+          transition: 'all 0.2s ease-in-out'
+        }}
+      >
+        {/* Phase Header - Title, Stats, and Expand Button on same line */}
+        <div 
+          className="flex items-center justify-between p-4 pt-3 cursor-pointer transition-colors"
+          onClick={onToggleExpand}
+        >
+          {/* Phase Title & Description */}
+          <div className="flex-1 min-w-0 pr-4">
+            <h3 
+              className="text-base font-semibold mb-1"
+              style={{ color: PHASE_TEXT_COLORS.title }}
+            >
+              {phase.title}
+            </h3>
+            {phase.description && (
+              <p className="text-xs font-normal line-clamp-1" style={{ color: PHASE_TEXT_COLORS.muted }}>
+                {phase.description}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-6">
+            {/* Stats */}
+            <div className="flex items-center gap-6">
+              <span className="flex items-center gap-1 text-xs">
+                <img 
+                  src="/images/journey-subphase.svg" 
+                  alt="Sub-Phases" 
+                  className="w-3.5 h-3.5" 
+                  style={getPhaseIconStyle(phaseIndex)}
+                />
+                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
+                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Sub-Phases</span>
+              </span>
+              <span className="flex items-center gap-1 text-xs">
+                <img 
+                  src="/images/journey-hierarchy.svg" 
+                  alt="Activities" 
+                  className="w-3.5 h-3.5" 
+                  style={getPhaseIconStyle(phaseIndex)}
+                />
+                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
+                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Activities</span>
+              </span>
+              <span className="flex items-center gap-1 text-xs">
+                <img 
+                  src="/images/journey-agents.svg" 
+                  alt="Agents" 
+                  className="w-3.5 h-3.5" 
+                  style={getPhaseIconStyle(phaseIndex)}
+                />
+                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{agentsCount}</span>
+                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Agents</span>
+              </span>
+            </div>
+
+            {/* Expand/Collapse Button */}
+            <button 
+              className="p-1.5 rounded-lg hover:bg-[var(--color-bg-muted)] transition-colors"
+              aria-label={isExpanded ? 'Collapse phase' : 'Expand phase'}
+            >
+              {isExpanded ? (
+                <MdExpandLess size={20} style={{ color: phaseStyles.nameColor }} />
+              ) : (
+                <MdExpandMore size={20} style={{ color: phaseStyles.nameColor }} />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* SubPhases Grid - Expanded */}
+        {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
+          <div className="px-4 pb-4">
+            <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
+              {phase.subPhases.map(subPhase => (
+                <SubPhaseCard 
+                  key={subPhase.id}
+                  subPhase={subPhase}
+                  phase={phase}
+                  phaseIndex={phaseIndex}
+                  onStepClick={onStepClick}
+                  onSubStepClick={onSubStepClick}
+                  liveStatusByStepId={liveStatusByStepId}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// =============================================================================
+// View Options Dropdown Component
+// =============================================================================
+
+type WorkflowView = 'focus' | 'end-to-end';
+type DependencyView = 'section' | 'flow';
+
+interface ViewOptionsDropdownProps {
+  isOpen: boolean;
+  onClose: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement>;
+  workflowView: WorkflowView;
+  dependencyView: DependencyView;
+  onWorkflowViewChange: (view: WorkflowView) => void;
+  onDependencyViewChange: (view: DependencyView) => void;
+  onFlowClick: () => void;
+}
+
+const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
+  isOpen,
+  onClose,
+  triggerRef,
+  workflowView,
+  dependencyView,
+  onWorkflowViewChange,
+  onDependencyViewChange,
+  onFlowClick
+}) => {
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (isOpen && triggerRef.current && dropdownRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const dropdownHeight = dropdownRef.current.offsetHeight || 400; // Estimated height if not yet rendered
+      const viewportHeight = window.innerHeight;
+      const spaceBelow = viewportHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      
+      // Check if there's enough space below
+      const shouldPlaceAbove = spaceBelow < dropdownHeight + 8 && spaceAbove > spaceBelow;
+      
+      setPosition({
+        top: shouldPlaceAbove ? rect.top - dropdownHeight - 8 : rect.bottom + 8,
+        left: rect.left
+      });
+    }
+  }, [isOpen, triggerRef]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(event.target as Node)
+      ) {
+        onClose();
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [isOpen, onClose, triggerRef]);
+
+  if (!isOpen) return null;
+
+  const MenuItem: React.FC<{
+    icon: React.ReactNode;
+    label: string;
+    isSelected: boolean;
+    onClick: () => void;
+  }> = ({ icon, label, isSelected, onClick }) => (
+    <button
+      onClick={onClick}
+      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-lg"
+      style={{
+        backgroundColor: isSelected ? '#F3F4F6' : 'transparent'
+      }}
+    >
+      <div className="shrink-0 w-6 h-6 flex items-center justify-center">{icon}</div>
+      <span className="flex-1 text-left text-base font-medium text-[#18181B]">
+        {label}
+      </span>
+      {isSelected && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="shrink-0">
+          <path d="M16.6668 5L7.50016 14.1667L3.3335 10" stroke="#0079D3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      )}
+    </button>
+  );
+
+  return createPortal(
+    <div
+      ref={dropdownRef}
+      className="fixed bg-white rounded-2xl shadow-lg border border-[var(--color-border-default)] z-50"
+      style={{
+        top: `${position.top}px`,
+        left: `${position.left}px`,
+        padding: '16px'
+      }}
+    >
+      {/* Workflow Section */}
+      <div className="mb-4">
+        <div className="text-xs font-semibold text-[#71717A] mb-3 px-4">
+          WORKFLOW
+        </div>
+        <div className="space-y-1">
+          <MenuItem
+            icon={<img src="/images/journey-focus.svg" alt="" className="w-6 h-6" />}
+            label="Focus (100%)"
+            isSelected={workflowView === 'focus'}
+            onClick={() => onWorkflowViewChange('focus')}
+          />
+          <MenuItem
+            icon={<img src="/images/journey-end-end.svg" alt="" className="w-6 h-6" />}
+            label="End-to-End"
+            isSelected={workflowView === 'end-to-end'}
+            onClick={() => onWorkflowViewChange('end-to-end')}
+          />
+        </div>
+      </div>
+
+      {/* Dependency View Section */}
+      <div>
+        <div className="text-xs font-semibold text-[#71717A] mb-3 px-4">
+          DEPENDENCY VIEW
+        </div>
+        <div className="space-y-1">
+          <MenuItem
+            icon={<img src="/images/journey-section.svg" alt="" className="w-6 h-6" />}
+            label="Section"
+            isSelected={dependencyView === 'section'}
+            onClick={() => onDependencyViewChange('section')}
+          />
+          <MenuItem
+            icon={<img src="/images/journey-route.svg" alt="" className="w-6 h-6" />}
+            label="Flow"
+            isSelected={dependencyView === 'flow'}
+            onClick={() => {
+              onDependencyViewChange('flow');
+              onFlowClick();
+              onClose();
+            }}
+          />
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
+// =============================================================================
+// Main Component
+// =============================================================================
+
+const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = ({
+  document,
+  onStepClick,
+  onSubStepClick,
+  onFileExplorerClick,
+  isReadOnly = false,
+  journeyRunStarted = false,
+  chatSessionId,
+}) => {
+  // Track expanded phases - all expanded by default
+  const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
+    const ids = new Set<string>();
+    document.phases.forEach(phase => ids.add(phase.id));
+    return ids;
+  });
+
+  // View options state
+  const [isViewOptionsOpen, setIsViewOptionsOpen] = useState(false);
+  const [workflowView, setWorkflowView] = useState<WorkflowView>('focus');
+  const [dependencyView, setDependencyView] = useState<DependencyView>('section');
+  const viewOptionsButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Zoom state
+  const [zoomLevel, setZoomLevel] = useState(100);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const MIN_ZOOM = 25;
+  const MAX_ZOOM = 200;
+  const ZOOM_STEP = 10;
+
+  const handleZoomIn = useCallback(() => {
+    setZoomLevel(prev => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoomLevel(prev => Math.max(prev - ZOOM_STEP, MIN_ZOOM));
+  }, []);
+
+  const handleFitView = useCallback(() => {
+    setZoomLevel(100);
+    if (contentRef.current) {
+      contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const togglePhaseExpand = useCallback((phaseId: string) => {
+    setExpandedPhases(prev => {
+      const next = new Set(prev);
+      if (next.has(phaseId)) {
+        next.delete(phaseId);
+      } else {
+        next.add(phaseId);
+      }
+      return next;
+    });
+  }, []);
+
+  const totalActivities = useMemo(() => {
+    return document.phases.reduce((total, phase) => total + countActivities(phase), 0);
+  }, [document.phases]);
+
+  const totalAgents = useMemo(() => {
+    const agentNames = new Set<string>();
+    document.phases.forEach(phase => {
+      phase.subPhases?.forEach(subPhase => {
+        subPhase.steps?.forEach(step => {
+          if (step.agent?.name) {
+            agentNames.add(step.agent.name);
+          }
+        });
+      });
+    });
+    return agentNames.size;
+  }, [document.phases]);
+
+  // Active tab state
+  const [activeTab, setActiveTab] = useState('Journey');
+  const [isJourneyModeView, setIsJourneyModeView] = useState(false);
+
+  // Keep dropdown dependency selection in sync with the actual rendered view
+  useEffect(() => {
+    if (activeTab !== 'Journey' || !isJourneyModeView) {
+      setDependencyView('section');
+      return;
+    }
+    setDependencyView('flow');
+  }, [activeTab, isJourneyModeView]);
+
+  // Subscribe to live execution status from step progress store
+  const { completedSteps, failedSteps, currentStartedStepKey } = useStepProgress();
+
+  // Build a map from step ID → live execution status
+  const liveStatusByStepId = useMemo(() => {
+    const completedSet = new Set(completedSteps);
+    const failedSet = new Set(failedSteps);
+    const statusMap = new Map<string, string>();
+    let globalStepIndex = 0;
+
+    for (const phase of document.phases) {
+      for (const subPhase of phase.subPhases ?? []) {
+        for (const step of (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
+          globalStepIndex++;
+          const stepKey = `step-${globalStepIndex}`;
+          const subSteps = step.subSteps ?? [];
+          const isContainer = step.stepType === 'container' && subSteps.length > 0;
+
+          if (!isContainer) {
+            if (failedSet.has(stepKey)) {
+              statusMap.set(step.id, 'failed');
+            } else if (currentStartedStepKey === stepKey) {
+              statusMap.set(step.id, 'active');
+            } else if (completedSet.has(stepKey)) {
+              statusMap.set(step.id, 'completed');
+            }
+          }
+
+          if (isContainer) {
+            for (const subStep of subSteps) {
+              globalStepIndex++;
+              const childKey = `step-${globalStepIndex}`;
+              if (failedSet.has(childKey)) {
+                statusMap.set(subStep.id, 'failed');
+              } else if (currentStartedStepKey === childKey) {
+                statusMap.set(subStep.id, 'active');
+              } else if (completedSet.has(childKey)) {
+                statusMap.set(subStep.id, 'completed');
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return statusMap;
+  }, [document.phases, completedSteps, failedSteps, currentStartedStepKey]);
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
+      {/* Header Content - Transparent */}
+      <div className="flex items-center justify-between px-6 py-4 bg-transparent border-b border-[var(--color-border-default)]">
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
+            {document.workflow.title}
+          </h1>
+          <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1">
+            An agentic AI journey using {totalAgents}+ agents to orchestrate demand forecasting
+            <button className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1">Show more ↓</button>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
+            <button
+              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
+              title="File Explorer"
+              onClick={() => onFileExplorerClick?.()}
+            >
+              <img src="/images/file-explorer-journey.svg" alt="File Explorer" className="w-5 h-5" />
+            </button>
+
+            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+            <button
+              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+              title="Save"
+            >
+              <img src="/images/journey-save.svg" alt="Save" className="w-5 h-5" />
+            </button>
+
+            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+            <button
+              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-r-lg"
+              title="More Options"
+            >
+              <img src="/images/journey-vertical.svg" alt="" className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Tab Navigation Bar - Transparent */}
+      <div className="bg-transparent border-b border-[var(--color-border-default)]">
+        <div className="flex items-center gap-8 px-6">
+          {['Journey', 'Deliverables', 'Dashboard'].map((tab) => {
+            const isDisabled = tab === 'Deliverables' && !journeyRunStarted;
+            return (
+            <button
+              key={tab}
+              disabled={isDisabled}
+              onClick={() => {
+                if (isDisabled) return;
+                setActiveTab(tab);
+                if (tab !== 'Journey') {
+                  setIsJourneyModeView(false);
+                }
+              }}
+              className={`relative py-4 text-base font-medium transition-colors ${
+                isDisabled
+                  ? 'text-[var(--color-text-muted)] opacity-40 cursor-not-allowed'
+                  : activeTab === tab
+                    ? 'text-[var(--color-text-default)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]'
+              }`}
+            >
+              {tab}
+              {activeTab === tab && !isDisabled && (
+                <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
+              )}
+            </button>
+          );
+          })}
+        </div>
+      </div>
+
+      {/* Deliverables tab - FullScreenMarkdownPreview */}
+      {activeTab === 'Deliverables' && journeyRunStarted && (
+        <div className="flex-1 overflow-hidden relative">
+          <FullScreenMarkdownPreview
+            chatSessionId={chatSessionId}
+            onClose={() => setActiveTab('Journey')}
+          />
+        </div>
+      )}
+
+      {/* Dashboard tab - Coming soon */}
+      {activeTab === 'Dashboard' && (
+        <div className="flex-1 flex items-center justify-center">
+          <p className="text-lg text-[var(--color-text-muted)]">Coming soon</p>
+        </div>
+      )}
+
+      {/* Phases List - with zoom transform and dot background */}
+      {activeTab === 'Journey' && isJourneyModeView ? (
+        <HierarchicalJourneyFlowMode
+          document={document}
+          onStepClick={onStepClick}
+          onSubStepClick={onSubStepClick}
+          onExitMode={() => {
+            setIsJourneyModeView(false);
+            setDependencyView('section');
+          }}
+          getPhaseColor={getPhaseColor}
+          colorWithOpacity={colorWithOpacity}
+        />
+      ) : activeTab === 'Journey' ? (
+      <div
+        ref={contentRef}
+        className="flex-1 overflow-auto relative"
+        style={{
+          scrollbarWidth: 'thin',
+          backgroundColor: 'var(--color-bg-subtle)',
+          backgroundImage: `radial-gradient(circle, var(--color-border-default) 1px, transparent 1px)`,
+          backgroundSize: `${20 * (zoomLevel / 100)}px ${20 * (zoomLevel / 100)}px`,
+        }}
+      >
+        <div
+          className="space-y-4 origin-top-left transition-transform duration-200 p-6"
+          style={{
+            transform: `scale(${zoomLevel / 100})`,
+            transformOrigin: 'top left',
+            width: `${10000 / zoomLevel}%`,
+          }}
+        >
+          {document.phases.map((phase, index) => (
+            <PhaseCard
+              key={phase.id}
+              phase={phase}
+              phaseIndex={index}
+              isExpanded={expandedPhases.has(phase.id)}
+              onToggleExpand={() => togglePhaseExpand(phase.id)}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
+              liveStatusByStepId={liveStatusByStepId}
+            />
+          ))}
+        </div>
+      </div>
+      ) : null}
+
+      {/* Bottom Toolbar - Zoom Controls */}
+      {activeTab === 'Journey' && !isJourneyModeView && (
+      <div className="absolute bottom-6 left-6 flex items-center gap-2">
+        {/* Zoom and Pan Controls Group */}
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+          <button 
+            onClick={handleZoomOut}
+            disabled={zoomLevel <= MIN_ZOOM}
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            title="Zoom Out"
+          >
+            <img src="/images/journey-zoom-out.svg" alt="Zoom Out" className="w-6 h-6" />
+          </button>
+          
+          <button 
+            onClick={handleZoomIn}
+            disabled={zoomLevel >= MAX_ZOOM}
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            title="Zoom In"
+          >
+            <img src="/images/journey-zoom-in.svg" alt="Zoom In" className="w-6 h-6" />
+          </button>
+          
+          <button 
+            onClick={handleFitView}
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            title="Fit to View"
+          >
+            <img src="/images/journey-maximise.svg" alt="Fit to View" className="w-6 h-6" />
+          </button>
+          
+          <button 
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            title="Pan"
+          >
+            <img src="/images/journey-move.svg" alt="Pan" className="w-6 h-6" />
+          </button>
+        </div>
+        
+        {/* Filter/Settings Button */}
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+          <button 
+            ref={viewOptionsButtonRef}
+            onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            title="View Options"
+          >
+            <img src="/images/journey-sliders.svg" alt="View Options" className="w-6 h-6" />
+          </button>
+        </div>
+        
+        {/* View Options Dropdown */}
+        <ViewOptionsDropdown
+          isOpen={isViewOptionsOpen}
+          onClose={() => setIsViewOptionsOpen(false)}
+          triggerRef={viewOptionsButtonRef}
+          workflowView={workflowView}
+          dependencyView={dependencyView}
+          onWorkflowViewChange={setWorkflowView}
+          onDependencyViewChange={setDependencyView}
+          onFlowClick={() => {
+            setActiveTab('Journey');
+            setIsJourneyModeView(true);
+          }}
+        />
+        
+        {/* Refresh/Sync Button */}
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+          <button 
+            onClick={() => {
+              setActiveTab('Journey');
+              setIsJourneyModeView(true);
+            }}
+            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            title="Refresh"
+          >
+            <img src="/images/journey-info-corner.svg" alt="Refresh" className="w-6 h-6" />
+          </button>
+        </div>
+      </div>
+      )}
+    </div>
+  );
+};
+
+export default HierarchicalJourneyFlowView;
