@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 19.1.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+	 viewBox="0 0 60 64" style="enable-background:new 0 0 60 64;" xml:space="preserve">
+<g id="measuring">
+	<g>
+		<path style="fill:#E2E5E7;" d="M54.001,0H48H2C1.287,0,0.628,0.379,0.27,0.996c-0.358,0.617-0.36,1.377-0.006,1.996L8,16.531V58
+			c0,3.309,2.691,6,6,6h30c3.309,0,6-2.691,6-6V6h4c1.103,0,2,0.897,2,2v19c0,1.104,0.895,2,2,2c1.104,0,2-0.896,2-2V6
+			C60,2.691,57.309,0,54.001,0z"/>
+		<path style="fill:#D1D9E1;" d="M54.001,0H48H30v62H9.541c1.099,1.224,2.688,2,4.46,2h16h14c3.309,0,6-2.691,6-6V6h4
+			c1.103,0,2,0.897,2,2v19c0,1.104,0.895,2,2,2c1.104,0,2-0.896,2-2V6C60,2.691,57.309,0,54.001,0z"/>
+		<path style="fill:#50BEE8;" d="M10,43v15c0,2.206,1.794,4,4,4h30c2.206,0,4-1.794,4-4V43H10z"/>
+		<g>
+			<path style="fill:#FFFFFF;" d="M35,25H25c-0.552,0-1-0.447-1-1s0.448-1,1-1h10c0.552,0,1,0.447,1,1S35.552,25,35,25z"/>
+		</g>
+		<g>
+			<path style="fill:#FFFFFF;" d="M35,33H25c-0.552,0-1-0.447-1-1s0.448-1,1-1h10c0.552,0,1,0.447,1,1S35.552,33,35,33z"/>
+		</g>
+		<g>
+			<path style="fill:#FFFFFF;" d="M35,17H25c-0.552,0-1-0.447-1-1s0.448-1,1-1h10c0.552,0,1,0.447,1,1S35.552,17,35,17z"/>
+		</g>
+		<g>
+			<path style="fill:#FFFFFF;" d="M35,41H25c-0.552,0-1-0.447-1-1s0.448-1,1-1h10c0.552,0,1,0.447,1,1S35.552,41,35,41z"/>
+		</g>
+		<path style="fill:#00A0C5;" d="M30,62h14c2.206,0,4-1.794,4-4V43H30V62z"/>
+		<g>
+			<path style="fill:#FFFFFF;" d="M35,49H25c-0.552,0-1-0.447-1-1s0.448-1,1-1h10c0.552,0,1,0.447,1,1S35.552,49,35,49z"/>
+		</g>
+		<rect x="50" style="fill:#C6CFD6;" width="2" height="6"/>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

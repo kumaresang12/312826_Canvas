@@ -10,7 +10,7 @@ export interface McpButtonConfig {
 export interface McpButtonProps {
   buttons: McpButtonConfig[];
   formData: Record<string, unknown>;
-  onInvokeTool?: (toolName?: string) => void;
+  onInvokeTool?: (toolName?: string, label?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; receives the button value */
   onRefresh?: (value: string) => void;
 }
@@ -21,7 +21,7 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
   const handleClick = (index: number, btn: McpButtonConfig) => {
     setSelectedIndex(index);
     if (btn.action === 'invokeTool') {
-      onInvokeTool?.(btn["tool-name"]);
+      onInvokeTool?.(btn["tool-name"], btn.label);
       return;
     }
     if (btn.action === 'refresh') {
