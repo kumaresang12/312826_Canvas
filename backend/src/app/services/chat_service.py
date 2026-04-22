@@ -50,6 +50,7 @@ from app.services.chat_summary_service import invoke_cumulative_summary_tool, re
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
+from app.helpers.ih_debug_logger import IHDebugLogger
 
 logger = logging.getLogger(__name__)
 
@@ -1710,6 +1711,9 @@ async def stream_and_log_chat_completion(
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
+    _ih_debug = IHDebugLogger()
+    _ih_debug.set_outgoing_payload(payload)
+
     # Update the user's conversation_history record with the IH payload in system_event
     if user_message_id:
         update_conversation_system_event(user_message_id, payload)
@@ -1852,6 +1856,7 @@ async def stream_and_log_chat_completion(
                         except Exception:
                             continue
 
+                        _ih_debug.record_ih_event(event_data)
                         print(f"\n[IH STREAM EVENT] type={event_data.get('type')} eventName={event_data.get('eventName')} eventStatus={event_data.get('eventStatus')}\n{event_data}\n", flush=True)
 
                         try:
@@ -2279,6 +2284,13 @@ async def stream_and_log_chat_completion(
                         logger.debug("Failed to persist auto-generated conversation title")
         except Exception:
             logger.debug("Failed to auto-generate conversation title")
+
+        # Emit IH debug logger events (outgoing payload + all raw IH events in order)
+        try:
+            for _dbg_evt in _ih_debug.build_sse_events():
+                yield _dbg_evt
+        except Exception:
+            logger.debug("Failed to yield IH debug logger events")
 
         # ensure stream_end and final [DONE] are emitted if handlers didn't
         try:
