@@ -19,6 +19,7 @@ import {
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import noActivityLogIcon from '../../icons/No_activity_log.svg';
 import ProjectActivityLogHeader, {
+  FILTER_OPTIONS,
   type ActivityLogExportFormat,
   type ActivityLogFilterCategory,
   type ActivityLogSortDirection,
@@ -121,6 +122,29 @@ const ALL_FILTER_CATEGORIES: ActivityLogFilterCategory[] = [
   'Chat Sessions',
   'Policies',
 ];
+
+const sanitizeProjectFilters = (filters: string[] | undefined): ActivityLogFilterCategory[] => {
+  if (!Array.isArray(filters)) {
+    return [];
+  }
+
+  return filters.filter((filter): filter is ActivityLogFilterCategory =>
+    ALL_FILTER_CATEGORIES.includes(filter as ActivityLogFilterCategory)
+  );
+};
+
+const sanitizeSelectedUsers = (
+  candidateUsers: string[] | undefined,
+  availableUsers: { username: string; active: boolean }[]
+): string[] => {
+  if (!Array.isArray(candidateUsers)) {
+    return [];
+  }
+
+  const availableUsernames = new Set(availableUsers.map((user) => user.username));
+
+  return candidateUsers.filter((username) => availableUsernames.has(username));
+};
 
 const CATEGORY_LABEL_BY_KEY: Record<string, ActivityLogFilterCategory> = {
   general: 'General',
@@ -608,6 +632,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   });
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const dateDialogAnchorRef = useRef<HTMLDivElement | null>(null);
+  const hasInitializedUserSelectionRef = useRef(false);
 
   const activityLogState = useCanvasSessionStore((s) => s.activityLogState);
   const setActivityLogState = useCanvasSessionStore((s) => s.setActivityLogState);
@@ -684,16 +709,25 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   useEffect(() => {
     if (users.length === 0) return;
 
-    // If store has saved selectedUsers, prefer that
-    if (Array.isArray(activityLogState?.selectedUsers) && activityLogState.selectedUsers.length > 0) {
-      setSelectedUsers(activityLogState.selectedUsers);
+    const validStoredUsers = sanitizeSelectedUsers(activityLogState?.selectedUsers, users);
+
+    if (!hasInitializedUserSelectionRef.current) {
+      if (validStoredUsers.length > 0) {
+        setSelectedUsers(validStoredUsers);
+      } else if (selectedUsers.length === 0) {
+        setSelectedUsers(users.map((u) => u.username));
+      }
+
+      hasInitializedUserSelectionRef.current = true;
       return;
     }
 
-    if (selectedUsers.length === 0) {
-      setSelectedUsers(users.map((u) => u.username));
-    }
-  }, [users, selectedUsers, activityLogState]);
+    setSelectedUsers((currentUsers) => {
+      const sanitizedUsers = sanitizeSelectedUsers(currentUsers, users);
+
+      return sanitizedUsers.length === currentUsers.length ? currentUsers : sanitizedUsers;
+    });
+  }, [users, selectedUsers.length, activityLogState?.selectedUsers]);
 
   // Hydrate local UI state from session store on mount (store is authoritative)
   useEffect(() => {
@@ -701,15 +735,11 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
 
     if (typeof activityLogState.searchQuery === 'string') setSearchQuery(activityLogState.searchQuery);
 
-    if (Array.isArray(activityLogState.selectedFilters) && activityLogState.selectedFilters.length > 0) {
-      try {
-        setSelectedFilters(activityLogState.selectedFilters as ActivityLogFilterCategory[]);
-      } catch (err) {
-        void err;
-      }
+    if (Array.isArray(activityLogState.selectedFilters)) {
+      setSelectedFilters(sanitizeProjectFilters(activityLogState.selectedFilters));
     }
 
-    if (Array.isArray(activityLogState.selectedUsers) && activityLogState.selectedUsers.length > 0) {
+    if (Array.isArray(activityLogState.selectedUsers)) {
       setSelectedUsers(activityLogState.selectedUsers);
     }
 
@@ -725,15 +755,6 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       }
     }
   }, []); // run once on mount
-
-  // Log activityLogState to browser console for quick inspection
-  useEffect(() => {
-    try {
-      console.log('activityLogState', activityLogState);
-    } catch (err) {
-      void err;
-    }
-  }, [activityLogState]);
 
   const sortedActivities = useMemo(
     () =>
@@ -978,6 +999,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           searchValue={searchQuery}
           sortDirection={sortDirection}
           selectedFilters={selectedFilters}
+          sectionOptions={FILTER_OPTIONS}
           users={users}
           selectedUsers={selectedUsers}
           isReadOnly={isReadOnly}

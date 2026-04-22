@@ -92,13 +92,17 @@ class JourneyVersionResponse(BaseModel):
     parent_version_id: UUID | None = None
     created_by: str | None = None
     created_at: datetime
-    
+
+class JourneyTemplateBuyerPersonaItem(BaseModel):
+    group: str
+    cxo_level: list[str] = Field(default_factory=list)
+    vp_level: list[str] = Field(default_factory=list)    
 class JourneyTemplateRequest(BaseModel):
     draft_id: UUID
     template_title: str
     template_prompt: str
     role: list[str]
-    function: list[str]
+    buyer_persona: list[JourneyTemplateBuyerPersonaItem]
     industry: list[str]
 
 class JourneyTemplateDraftRequest(BaseModel):

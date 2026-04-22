@@ -328,6 +328,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const setSessionIds = useCanvasSessionStore((s) => s.setSessionIds);
   const resetActivityLogState = useCanvasSessionStore((s) => s.resetActivityLogState);
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
@@ -739,7 +740,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             kind: 'renamed',
           });
         }
-
+        useCanvasSessionStore.getState().setProjectTeamMembers(
+          editProjectId,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name: `${member.first_name} ${member.last_name}`.trim() || member.email || member.id,
+            email: member.email || undefined,
+          }))
+        );
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
         window.dispatchEvent(
@@ -787,8 +796,21 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           files: contextData.attachments ?? [],
         });
 
-        addProject(finalProjectName, res.project_id);
+        setSessionIds({
+          projectId: res.project_id,
+          projectName: finalProjectName,
+        });
 
+        addProject(finalProjectName, res.project_id);
+         useCanvasSessionStore.getState().setProjectTeamMembers(
+          res.project_id,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name: `${member.first_name} ${member.last_name}`.trim() || member.email || member.id,
+            email: member.email || undefined,
+          }))
+        );
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
         const attachments = contextData.attachments ?? [];
