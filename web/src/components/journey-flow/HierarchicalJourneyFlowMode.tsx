@@ -49,9 +49,9 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   isOpen,
   onClose,
   triggerRef,
-  workflowView,
+	workflowView: _workflowView,
   dependencyView,
-  onWorkflowViewChange,
+	onWorkflowViewChange: _onWorkflowViewChange,
   onDependencyViewChange,
   onSectionClick
 }) => {
@@ -130,7 +130,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
         padding: '16px'
       }}
     >
-      <div className="mb-4">
+      {/* <div className="mb-4">
         <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
           WORKFLOW
         </div>
@@ -148,7 +148,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
             onClick={() => onWorkflowViewChange('end-to-end')}
           />
         </div>
-      </div>
+      </div> */}
 
       <div>
         <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
@@ -1272,11 +1272,11 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 			</div>
 
 			<div className="absolute bottom-6 left-6 flex items-center gap-2">
-				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
 					<button
 						onClick={handleZoomOut}
 						disabled={zoomLevel <= MIN_ZOOM}
-						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+						className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 						title="Zoom Out"
 					>
 						<img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-6 h-6" />
@@ -1304,7 +1304,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 					</button>
 				</div>
 
-				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
 					<button 
 						ref={viewOptionsButtonRef}
 						onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
@@ -1327,10 +1327,10 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 					onSectionClick={() => onExitMode?.()}
 				/>
 
-				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
 					<button
 						onClick={onExitMode}
-						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
+						className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
 						title="Refresh"
 					>
 						<img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />

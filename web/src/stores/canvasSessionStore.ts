@@ -20,6 +20,7 @@ export interface CanvasSessionStore {
   cachedUsers: UserItem[];
   /** Cached /v1/worklist/assignee responses keyed by step_id */
   cachedAssignees: Record<string, WorklistAssigneeItem[]>;
+  selfUserId: string | null;
   /** Per-project team members keyed by project_id */
   projectTeamMembers: Record<
     string,
@@ -32,6 +33,7 @@ export interface CanvasSessionStore {
   setProjectName: (name: string | null) => void;
   setJourneyIds: (ids: string[]) => void;
   setCachedUsers: (users: UserItem[]) => void;
+  setSelfUserId: (id: string | null) => void;
   setCachedAssignees: (
     stepId: string,
     assignees: WorklistAssigneeItem[],
