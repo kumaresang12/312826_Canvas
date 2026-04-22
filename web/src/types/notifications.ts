@@ -6,6 +6,7 @@
 /** Supported notification types (initial scope) */
 export type NotificationType =
   | 'task_assigned'
+  | 'task_unassigned'
   | 'human_in_the_loop_review'
   | 'step_failed_or_blocked'
   | 'journey_blocked'
@@ -32,9 +33,12 @@ export type RelatedObjectKind = 'project' | 'journey' | 'step' | 'task';
 /** Context for "Go to Task" navigation */
 export interface NotificationTaskContext {
   projectId: string;
+  chatId?: string;
   projectName?: string;
   journeyId?: string;
   journeyName?: string;
+  phaseId?: string;
+  phaseName?: string;
   stepId?: string;
   stepName?: string;
   taskId?: string;

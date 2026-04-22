@@ -34,7 +34,6 @@ export function NotificationCenter() {
   const setSortBy = useNotificationStore((s) => s.setSortBy);
   const projectOptions = useNotificationStore((s) => s.projectOptions);
   const loadNotifications = useNotificationStore((s) => s.loadNotifications);
-  const refreshUnreadCount = useNotificationStore((s) => s.refreshUnreadCount);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -126,33 +125,14 @@ export function NotificationCenter() {
     return () => clearTimeout(t);
   }, [searchInput, setFilters]);
 
-  // Fetch unread count on mount so the header bell shows the green dot even before the panel is opened.
-  useEffect(() => {
-    refreshUnreadCount();
-  }, [refreshUnreadCount]);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadNotifications(false);
-    }
-  }, [isOpen, filters.search, filters.projectIds, filters.types, filters.priorities, filters.status, sortBy, loadNotifications]);
-
-  // Reload notifications when expanding/minimizing to adjust page size
-  useEffect(() => {
-    if (isOpen) {
-      loadNotifications(false);
-    }
-  }, [isExpanded, isOpen, loadNotifications]);
-
-  // When panel is open, refresh count and run on an interval. Do not depend on
-  // notifications so that marking one as read doesn't trigger a refetch that
-  // can overwrite the count with stale API data before the server has updated.
+  // Load initial notification data when panel opens or filters change.
+  // WebSocket (via useNotificationRealtime) handles all real-time updates.
+  // Initial backfill on WebSocket connection ensures data sync without polling.
   useEffect(() => {
     if (!isOpen) return;
-    refreshUnreadCount();
-    const interval = setInterval(refreshUnreadCount, 15000);
-    return () => clearInterval(interval);
-  }, [isOpen, refreshUnreadCount]);
+    // Fetch initial page with current filters
+    loadNotifications(false);
+  }, [isOpen, filters.search, filters.projectIds, filters.types, filters.priorities, filters.status, sortBy, loadNotifications]);
 
   // Lazy-load next page when user scrolls near bottom in either compact or expanded list.
   useEffect(() => {
