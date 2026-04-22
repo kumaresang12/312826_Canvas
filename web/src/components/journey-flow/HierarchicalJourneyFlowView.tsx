@@ -712,7 +712,7 @@ const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; ha
 
   const isCompleted = ns === 'completed';
   const isInProgress = ns === 'active' || ns === 'running' || ns === 'in_progress' || ns === 'started';
-  const isReady = ns === 'ready';
+  const isReady = ns === 'ready' || ns === 'pending';
   const isReview = ns === 'review';
   const isUnderReview = ns === 'under_review' || ns === 'under review';
   const isFailed = ns === 'failed' || (ns.length > 0 && ns.endsWith('_failed'));

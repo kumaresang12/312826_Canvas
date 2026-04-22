@@ -562,7 +562,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const isDefinedDefinition = normalizedDefStatus === 'defined';
 	const isCompleted = normalizedStatus === 'completed';
 	const isInProgress = normalizedStatus === 'active' || normalizedStatus === 'running' || normalizedStatus === 'in_progress' || normalizedStatus === 'started';
-	const isReady = normalizedStatus === 'ready';
+	const isReady = normalizedStatus === 'ready' || normalizedStatus === 'pending';
 	const isReview = normalizedStatus === 'review';
 	const isUnderReview = normalizedStatus === 'under_review' || normalizedStatus === 'under review';
 	const isFailed = normalizedStatus === 'failed' || (normalizedStatus.length > 0 && normalizedStatus.endsWith('_failed'));
