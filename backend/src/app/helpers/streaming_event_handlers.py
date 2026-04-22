@@ -1410,7 +1410,7 @@ Include: main title (#), Overview, Key Positioning, What [topic] Supports, Relat
 Use ## for sections, --- as dividers, bullet points, and bold for key terms.
 Extract all relevant detail from the retrieved information."""
 
-    client = LLMClient(model=model)
+    client = LLMClient()
     result = await client.complete(
         messages=[
             {"role": "system", "content": system_prompt},
