@@ -125,12 +125,26 @@ export function useNotificationRealtime() {
 
     const mergeNotification = (incoming: Notification) => {
       useNotificationStore.setState((state) => {
+        const incomingProjectName =
+          incoming.relatedObject.projectName?.trim() || incoming.relatedObject.name?.trim() || '';
+        const projectExists = incomingProjectName
+          ? state.projectOptions.some(
+              (option) => option.name.toLowerCase() === incomingProjectName.toLowerCase()
+            )
+          : true;
+        const nextProjectOptions = projectExists || !incomingProjectName
+          ? state.projectOptions
+          : [...state.projectOptions, { id: incoming.projectId, name: incomingProjectName }].sort(
+              (a, b) => a.name.localeCompare(b.name)
+            );
+
         const exists = state.notifications.some((n) => n.id === incoming.id);
         if (exists) {
           return {
             notifications: state.notifications.map((n) =>
               n.id === incoming.id ? { ...n, ...incoming } : n
             ),
+            projectOptions: nextProjectOptions,
             unreadCount:
               incoming.status === 'unread'
                 ? state.unreadCount
@@ -147,6 +161,7 @@ export function useNotificationRealtime() {
 
         return {
           notifications: nextNotifications,
+          projectOptions: nextProjectOptions,
           unreadCount: nextUnreadCount,
         };
       });

@@ -19,6 +19,11 @@ import type {
 } from '../types/notifications';
 import { NOTIFICATIONS_PAGE_SIZE } from '../types/notifications';
 
+export interface NotificationProjectOption {
+  id: string;
+  name: string;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -143,6 +148,24 @@ function mockFetchNotifications(params: NotificationsListParams): NotificationsL
   };
 }
 
+function buildUniqueProjectOptions(items: Notification[]): NotificationProjectOption[] {
+  const deduped = new Map<string, NotificationProjectOption>();
+
+  for (const item of items) {
+    const name = item.relatedObject.projectName?.trim() || item.relatedObject.name?.trim() || '';
+    if (!name) continue;
+    const dedupeKey = name.toLowerCase();
+    if (!deduped.has(dedupeKey)) {
+      deduped.set(dedupeKey, {
+        id: item.projectId,
+        name,
+      });
+    }
+  }
+
+  return [...deduped.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Public API functions
 // ─────────────────────────────────────────────────────────────────────────────
@@ -193,6 +216,44 @@ export async function fetchNotifications(
     nextPage: hasMore ? page + 1 : undefined,
     nextCursor: hasMore ? `page_${page + 1}` : undefined,
   };
+}
+
+/**
+ * Fetch unique project names from notification data for project filter options.
+ * Deduplication is based on project name (case-insensitive).
+ */
+export async function fetchNotificationProjectOptions(userId?: string): Promise<NotificationProjectOption[]> {
+  if (!isRealApiConfigured()) {
+    return buildUniqueProjectOptions(MOCK_NOTIFICATIONS);
+  }
+
+  const base = getNotifBaseUrl();
+  const allItems: Notification[] = [];
+  let page = 1;
+  let hasMore = true;
+
+  while (hasMore) {
+    const url = new URL(`${base}/api/v1/notifications`);
+    url.searchParams.set('page', String(page));
+    url.searchParams.set('page_size', '100');
+    url.searchParams.set('sort', 'newest');
+
+    const res = await fetch(url.toString(), { headers: authHeaders(userId) });
+    if (!res.ok) {
+      throw new Error(`fetchNotificationProjectOptions: ${res.status} ${res.statusText}`);
+    }
+
+    const json = await res.json() as {
+      items: Record<string, unknown>[];
+      has_more: boolean;
+    };
+
+    allItems.push(...json.items.map(mapBackendNotification));
+    hasMore = Boolean(json.has_more);
+    page += 1;
+  }
+
+  return buildUniqueProjectOptions(allItems);
 }
 
 /** Mark a single notification as read. */
