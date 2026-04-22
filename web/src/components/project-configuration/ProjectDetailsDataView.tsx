@@ -636,7 +636,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
             aria-label="Close"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
           >
-            <img src={closeIcon} alt="" aria-hidden className="h-3.5 w-3.5" />
+            <img src={closeIcon} alt="" aria-hidden className="project-config-icon h-3.5 w-3.5" />
           </button>
         </div>
       </div>

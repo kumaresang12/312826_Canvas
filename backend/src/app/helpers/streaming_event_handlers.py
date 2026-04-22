@@ -13,15 +13,10 @@ from app.helpers.tool_response_handlers import handle_tool_response
 logger = logging.getLogger(__name__)
 
 
-_ASK_MODE_ICON_LIBRARY_DIR = os.getenv(
-    "ASK_MODE_ICON_LIBRARY_DIR",
-    "840-simple-flat-icon-set-2026-02-24-01-28-24-utc",
-)
-_ASK_MODE_ROOT_PATH = os.getenv("ROOT_PATH", "/riai/canvas-backend").strip() or "/riai/canvas-backend"
-if not _ASK_MODE_ROOT_PATH.startswith("/"):
-    _ASK_MODE_ROOT_PATH = f"/{_ASK_MODE_ROOT_PATH}"
-_ASK_MODE_ROOT_PATH = _ASK_MODE_ROOT_PATH.rstrip("/")
-
+_ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip() or "/assets"
+if not _ASK_MODE_ICON_BASE_PATH.startswith("/"):
+    _ASK_MODE_ICON_BASE_PATH = f"/{_ASK_MODE_ICON_BASE_PATH}"
+_ASK_MODE_ICON_BASE_PATH = _ASK_MODE_ICON_BASE_PATH.rstrip("/")
 _ASK_MODE_SECTION_ICON_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\boverview\b", re.IGNORECASE), "interface/SVG/info.svg"),
     (re.compile(r"key\s+positioning|positioning|value\s+proposition|highlights?", re.IGNORECASE), "interface/SVG/star.svg"),
@@ -1457,7 +1452,7 @@ def _extract_heading_title(md: str) -> str:
 
 def _build_ask_mode_icon_url(icon_relative_path: str) -> str:
     quoted_rel = quote(icon_relative_path, safe="/")
-    return f"{_ASK_MODE_ROOT_PATH}/assets/{_ASK_MODE_ICON_LIBRARY_DIR}/{quoted_rel}"
+    return f"{_ASK_MODE_ICON_BASE_PATH}/{quoted_rel}"
 
 
 def _select_ask_mode_icon_for_heading(heading_text: str) -> str | None:
@@ -1484,7 +1479,8 @@ def _inject_icons_into_ask_mode_markdown(canvas_markdown: str) -> str:
             continue
 
         heading_text = stripped[3:].strip()
-        if not heading_text or "<img" in heading_text.lower():
+        heading_text_lower = heading_text.lower()
+        if not heading_text or "<img" in heading_text_lower or "<svg" in heading_text_lower:
             updated_lines.append(line)
             continue
 
@@ -1496,8 +1492,7 @@ def _inject_icons_into_ask_mode_markdown(canvas_markdown: str) -> str:
         leading_ws = line[: len(line) - len(stripped)]
         icon_url = _build_ask_mode_icon_url(icon_rel_path)
         icon_html = (
-            f'<img src="{icon_url}" alt="" width="16" height="16" '
-            'style="vertical-align:text-bottom;margin-right:6px;" />'
+            f'<img src="{icon_url}" alt="" width="16" height="16" class="markdown-heading-icon" />'
         )
         updated_lines.append(f"{leading_ws}## {icon_html}{heading_text}")
         changed = True
