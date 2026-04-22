@@ -1038,7 +1038,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       {/* Header Section */}
       <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-bg-default shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
         <div className="flex items-center gap-2 text-[color:var(--color-text-primary)] text-base font-medium font-['Graphik'] leading-4">
-          <img src={saveIcon} alt="" aria-hidden className="w-5 h-5" />
+          <img src={saveIcon} alt="" aria-hidden className="project-config-icon w-5 h-5" />
           <span>{isEditMode ? 'Project Details' : 'Create Project'}</span>
         </div>
         <div className="flex items-center gap-2">
@@ -1058,7 +1058,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             aria-label="Close"
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <img src={closeIcon} alt="" aria-hidden className="w-3.5 h-3.5" />
+            <img src={closeIcon} alt="" aria-hidden className="project-config-icon w-3.5 h-3.5" />
           </button>
         </div>
       </div>

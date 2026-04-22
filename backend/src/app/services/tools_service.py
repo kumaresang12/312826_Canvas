@@ -229,6 +229,8 @@ class ToolsService:
                 "transport": "streamable_http",
                 "url": settings.tools_service_url,
                 "headers": auth_headers,
+                "timeout": 900,
+                "sse_read_timeout": 900,
             }
         })
         try:
@@ -247,11 +249,11 @@ class ToolsService:
             # Generate trace/idempotency keys as required in the MCP execution context
             trace_id = f"trace-canvas-ppt-{uuid.uuid4()}"
             idempotency_key = f"canvas-ppt-{uuid.uuid4()}"
-            
+
             # Build ExecutionContext
             execution_context = {
                 "ctx":{
-                    "tenant_id": settings.tools_tenant_id or "emtanant1",
+                    "tenant_id": settings.tools_tenant_id or "acme",
                     "region": settings.tools_region,
                     "classification_context": settings.tools_classification_context,
                     "idempotency_key": idempotency_key,
@@ -260,14 +262,10 @@ class ToolsService:
                     "params":{
                         "tenant_id": settings.tools_tenant_id,
                         "file_name": "",
-                        "temperature": float(settings.tool_temperature),
                         "max_tokens": int(settings.tool_max_tokens),
-                        "synthesis_model": settings.tool_synthesis_model,
-                        "extract_model": settings.tool_extract_model,
-                        "fallback_model": settings.tool_fallback_model,  
                         "document_urls": document_urls,
                         "chat_history": chat_history,
-                        "agent_outputs": []                     
+                        "agent_outputs": []
                     }
                 }
             }
@@ -285,7 +283,12 @@ class ToolsService:
         except HTTPException:
             raise
         except Exception as e:
-            logger.error("Error invoking MCP tool: %s", e)
+            sub_exceptions = getattr(e, "exceptions", None)
+            if sub_exceptions:
+                for sub in sub_exceptions:
+                    logger.error("MCP tool sub-exception: %s: %s", type(sub).__name__, sub)
+            else:
+                logger.error("Error invoking MCP tool: %s: %s", type(e).__name__, e)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to invoke PPT generation tool",

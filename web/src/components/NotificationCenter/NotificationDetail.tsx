@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 
+import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
@@ -28,6 +29,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const navigate = useNavigate();
+  const createChatSession = useCreateChatSession();
+  const patchWorklistTask = useUpdateWorklistTask();
 
   if (!notification) {
     return (
@@ -38,26 +41,48 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   }
 
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
-  const hasTaskAction = Boolean(notification.taskContext);
+  const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
   const hasKeyDetails = keyDetails.length > 0;
 
-  const handleViewTask = () => {
+  const handleViewTask = async () => {
     if (!notification.taskContext) return;
-    if (notification.status === 'unread') markAsRead(notification.id);
-    closePanel();
-    const { projectId, projectName, journeyId, stepId } = notification.taskContext;
-    navigate(`${ROUTE_PATHS.PLAYGROUND}/${projectId}`, {
-      state: {
-        sessionId: projectId,
-        conversationTitle: projectName ?? notification.relatedObject?.name,
-        journey_ids: journeyId ? [journeyId] : [],
-        project_id: projectId,
-        projectId,
-        stepId,
-      },
-    });
+    const { projectId, chatId: existingChatId, projectName, journeyId, stepId, stepName, taskId } = notification.taskContext;
+
+    try {
+      let chatId = (existingChatId ?? '').trim();
+      if (!chatId) {
+        const chatResp = await createChatSession({
+          project_id: projectId,
+          journey_ids: journeyId ? [journeyId] : [],
+        });
+        chatId = ((chatResp as { chat_id?: string })?.chat_id ?? '').trim();
+        if (!chatId) {
+          throw new Error('Missing chat_id from create chat response');
+        }
+        if (taskId) {
+          await patchWorklistTask(taskId, { chat_id: chatId });
+        }
+      }
+
+      if (notification.status === 'unread') markAsRead(notification.id);
+      closePanel();
+      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+        state: {
+          sessionId: chatId,
+          conversationTitle: projectName ?? notification.relatedObject?.name,
+          journey_ids: journeyId ? [journeyId] : [],
+          project_id: projectId,
+          projectId,
+          task_id: taskId,
+          step_id: stepId,
+          step_name: stepName,
+        },
+      });
+    } catch (error) {
+      console.error('Failed to open task from notification detail:', error);
+    }
   };
 
   return (
@@ -106,7 +131,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               onClick={handleViewTask}
               className="notification-view-task-btn px-2 py-1 text-notification-caption font-medium hover:underline"
             >
-              View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
+              View <span className="notification-view-task-arrow" aria-hidden>→</span>
             </button>
           </div>
         )}

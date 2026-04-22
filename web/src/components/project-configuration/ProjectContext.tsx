@@ -809,7 +809,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
   return (
     <div
-      className="flex flex-col gap-4 w-full"
+      className="project-context flex flex-col gap-4 w-full"
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}

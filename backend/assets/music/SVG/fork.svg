@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="20px"
+	 height="64px" viewBox="0 0 20 64" style="enable-background:new 0 0 20 64;" xml:space="preserve">
+<g id="fork">
+	<g>
+		<g>
+			<path style="fill:#F7B84E;" d="M16,0c-1.104,0-2,0.896-2,2v22c0,2.206-1.795,4-4,4s-4-1.794-4-4V2c0-1.104-0.896-2-2-2
+				S2,0.896,2,2v22c0,3.72,2.555,6.845,6,7.736V54c0,1.104,0.896,2,2,2s2-0.896,2-2V31.736c3.445-0.892,6-4.017,6-7.736V2
+				C18,0.896,17.104,0,16,0z"/>
+		</g>
+		<g>
+			<path style="fill:#D89C45;" d="M8,31.737v1.032C8.645,32.916,9.312,33,10,33s1.355-0.084,2-0.23v-1.032
+				C11.359,31.903,10.691,32,10,32S8.641,31.903,8,31.737z"/>
+		</g>
+		<g>
+			<path style="fill:#35495C;" d="M16,58H4c-2.619,0-4.041,1.6-3.999,4H0v1c0,0.55,0.45,1,1,1h18c0.55,0,1-0.45,1-1v-1
+				C20,59.6,18.619,58,16,58z"/>
+		</g>
+		<g>
+			<path style="fill:#576D7E;" d="M15,58l-0.9-7.005C14.045,50.447,13.55,50,13,50H7c-0.55,0-1.045,0.447-1.1,0.995L5,58H15z"/>
+		</g>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

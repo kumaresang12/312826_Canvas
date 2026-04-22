@@ -12,7 +12,7 @@
  *   body { font-family: 'Graphik', 'Inter', 'Helvetica Neue', Arial, sans-serif; }
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { StrategyFlowDocument as FlatStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { migrateToV3, type StrategyFlowDocumentV3, type JourneyFlowV3 } from '../utils/journeyFlowTypesV3';
 import { useGetJourneyDraft } from '../api/session-api';
@@ -167,6 +167,7 @@ const SAMPLE_V3_JOURNEY: JourneyFlowV3 = {
 
 interface UseHierarchicalJourneyFlowOptions {
   journeyId?: string;
+  contextKey?: string;
   useSampleData?: boolean;
 }
 
@@ -177,21 +178,62 @@ interface UseHierarchicalJourneyFlowResult {
   reload: () => void;
 }
 
+const EMPTY_V3_DOCUMENT: StrategyFlowDocumentV3 = {
+  $schema: 'workflow-definition-v2.5',
+  version: '2.5',
+  workflow: {
+    id: 'workflow-empty',
+    title: 'Workflow',
+    description: '',
+  },
+  phases: [],
+  edges: [],
+  execution: {
+    status: 'idle',
+    progress: {
+      percentage: 0,
+      success: 0,
+      failed: 0,
+      warning: 0,
+      timeElapsed: '00:00',
+    },
+  },
+};
+
 export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {
-  const { journeyId, useSampleData = false } = options;
+  const { journeyId, contextKey, useSampleData = false } = options;
   const [document, setDocument] = useState<StrategyFlowDocumentV3 | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const getJourneyDraft = useGetJourneyDraft();
+  const lastContextKeyRef = useRef<string | undefined>(contextKey);
+  const contextDocumentCacheRef = useRef<Record<string, StrategyFlowDocumentV3>>({});
+
+  const cacheDocumentForContext = useCallback(
+    (doc: StrategyFlowDocumentV3) => {
+      if (!contextKey) return;
+      contextDocumentCacheRef.current[contextKey] = doc;
+    },
+    [contextKey],
+  );
 
   const loadData = useCallback(async () => {
+    const contextChanged = lastContextKeyRef.current !== contextKey;
+    lastContextKeyRef.current = contextKey;
+
     // Don't load anything if no journeyId and not using sample data
     if (!journeyId && !useSampleData) {
-      console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - staying in loading state');
-      setIsLoading(true);
-      setDocument(null);
+      console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - preserving within same tab only');
+      const cachedForContext = contextKey
+        ? contextDocumentCacheRef.current[contextKey]
+        : undefined;
+      setDocument(prev => {
+        if (cachedForContext) return cachedForContext;
+        return contextChanged ? EMPTY_V3_DOCUMENT : (prev ?? EMPTY_V3_DOCUMENT);
+      });
+      setIsLoading(false);
       setError(null);
       return;
     }
@@ -204,6 +246,7 @@ export function useHierarchicalJourneyFlow(
         // Use sample data for demo/development (only when explicitly requested)
         console.log('[useHierarchicalJourneyFlow] Loading sample data');
         setDocument(SAMPLE_V3_JOURNEY.flow_json);
+        cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
         setIsLoading(false);
       } else if (journeyId) {
         // Fetch from /v1/journeys/{journeyId}/draft API
@@ -224,6 +267,7 @@ export function useHierarchicalJourneyFlow(
         if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
           console.warn('[useHierarchicalJourneyFlow] No phases in response, using sample data');
           setDocument(SAMPLE_V3_JOURNEY.flow_json);
+          cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
           setIsLoading(false);
           return;
         }
@@ -253,6 +297,7 @@ export function useHierarchicalJourneyFlow(
             });
 
         setDocument(documentV3);
+        cacheDocumentForContext(documentV3);
         setIsLoading(false);
       }
     } catch (err) {
@@ -260,7 +305,7 @@ export function useHierarchicalJourneyFlow(
       setError(err instanceof Error ? err : new Error('Failed to load journey'));
       setIsLoading(false);
     }
-  }, [journeyId, useSampleData, getJourneyDraft]);
+  }, [journeyId, contextKey, useSampleData, getJourneyDraft, cacheDocumentForContext]);
 
   useEffect(() => {
     loadData();
