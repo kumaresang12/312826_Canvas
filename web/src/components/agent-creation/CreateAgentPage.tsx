@@ -6,6 +6,9 @@ import CreateAgentIdentity from "./CreateAgentIdentity";
 import CreateAgentKnowledge from "./CreateAgentKnowledge";
 import CreateAgentPreview from "./CreateAgentPreview";
 import type { KnowledgeFile } from "./CreateAgentKnowledge";
+import { AgentPublished } from "./AgentPublished";
+import { ReviewAndPublish } from "./ReviewAndPublish";
+import CreateAgentInstructions from "./CreateAgentInstructions";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -35,6 +38,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     agentIcon: "😊",
     agentDescription: "",
   });
+  const [isPublished, setIsPublished] = useState(false);
 
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
@@ -56,7 +60,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (isLastStep) {
       // Publish the agent
       onPublish?.(agentState);
-      onClose?.();
+      setIsPublished(true);
     } else {
       setCurrentStep(STEP_ORDER[currentStepIndex + 1]);
     }
@@ -65,36 +69,55 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const canProceedFromIdentity =
     currentStep === "identity" ? agentState.agentName.trim().length > 0 : true;
 
+  if (isPublished) {
+    return (
+      <AgentPublished
+        agentName={agentState.agentName || "Agent"}
+        onCreateAnother={() => {
+          setIsPublished(false);
+          setCurrentStep("identity");
+          setCompletedSteps(new Set());
+          setAgentState({
+            agentName: "",
+            agentIcon: "😊",
+            agentDescription: "",
+          });
+        }}
+      />
+    );
+  }
+
   return (
     <div className="agent-creation-page">
-      <CreateAgentSidebar
-        currentStep={currentStep}
-        completedSteps={completedSteps}
-        onStepClick={handleStepClick}
-      />
+      <div className="agent-creation-page__body">
+        <CreateAgentSidebar
+          currentStep={currentStep}
+          completedSteps={completedSteps}
+          onStepClick={handleStepClick}
+        />
 
-      <div className="agent-creation-content">
-        <div className="agent-creation-main">
-          {currentStep === "identity" && (
-            <CreateAgentIdentity
-              state={agentState}
-              onStateChange={setAgentState}
-            />
-          )}
+        <div className="agent-creation-content">
+          <div className="agent-creation-main">
+            {currentStep === "identity" && (
+              <CreateAgentIdentity
+                state={agentState}
+                onStateChange={setAgentState}
+              />
+            )}
 
-          {currentStep === "instructions" && (
-            <div className="agent-creation-step">
-              <h2>Agent Instructions</h2>
-              <p>Instructions coming soon</p>
-            </div>
-          )}
+            {currentStep === "instructions" && (
+              <CreateAgentInstructions
+                state={agentState}
+                onStateChange={setAgentState}
+              />
+            )}
 
-          {currentStep === "intelligence" && (
-            <div className="agent-creation-step">
-              <h2>Intelligence Settings</h2>
-              <p>Intelligence settings coming soon</p>
-            </div>
-          )}
+            {currentStep === "intelligence" && (
+              <div className="agent-creation-step">
+                <h2>Intelligence Settings</h2>
+                <p>Intelligence settings coming soon</p>
+              </div>
+            )}
 
           {currentStep === "knowledge" && (
             <CreateAgentKnowledge
@@ -109,22 +132,27 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             <CreateAgentPreview agentState={agentState} />
           )}
 
-          {currentStep === "publish" && (
-            <div className="agent-creation-step">
-              <h2>Publish Agent</h2>
-              <p>Publishing coming soon</p>
-            </div>
-          )}
+            {currentStep === "publish" && (
+              <ReviewAndPublish
+                identity={{
+                  name: agentState.agentName || "Research Assistant",
+                  description:
+                    agentState.agentDescription ||
+                    "A Research Assistant agent that gathers, analyzes, and synthesizes information ...",
+                }}
+              />
+            )}
+          </div>
         </div>
-
-        <CreateAgentBottomNav
-          currentStep={currentStep}
-          onPrevious={handlePrevious}
-          onNext={handleNext}
-          isLastStep={isLastStep}
-          canProceed={canProceedFromIdentity}
-        />
       </div>
+
+      <CreateAgentBottomNav
+        currentStep={currentStep}
+        onPrevious={handlePrevious}
+        onNext={handleNext}
+        isLastStep={isLastStep}
+        canProceed={canProceedFromIdentity}
+      />
     </div>
   );
 };

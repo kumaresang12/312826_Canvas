@@ -71,6 +71,27 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
           />
         </div>
 
+        {/* Agent Description */}
+        <div className="agent-creation-identity__field">
+          <label
+            htmlFor="agent-description"
+            className="agent-creation-identity__label"
+          >
+            Agent Description
+          </label>
+          <textarea
+            id="agent-description"
+            className="agent-creation-identity__textarea"
+            placeholder="Describe what your agent does..."
+            value={state.agentDescription}
+            onChange={handleDescriptionChange}
+            rows={6}
+          />
+          <p className="agent-creation-identity__help-text">
+            This helps users understand your agent's purpose
+          </p>
+        </div>
+
         {/* Agent Icon Selection */}
         <div className="agent-creation-identity__field">
           <label className="agent-creation-identity__label">
@@ -93,27 +114,6 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
               </button>
             ))}
           </div>
-        </div>
-
-        {/* Agent Description */}
-        <div className="agent-creation-identity__field">
-          <label
-            htmlFor="agent-description"
-            className="agent-creation-identity__label"
-          >
-            Agent Description
-          </label>
-          <textarea
-            id="agent-description"
-            className="agent-creation-identity__textarea"
-            placeholder="Describe what your agent does..."
-            value={state.agentDescription}
-            onChange={handleDescriptionChange}
-            rows={6}
-          />
-          <p className="agent-creation-identity__help-text">
-            This helps users understand your agent's purpose
-          </p>
         </div>
       </form>
     </div>

@@ -4,6 +4,7 @@ export { default as CreateAgentBottomNav } from "./CreateAgentBottomNav";
 export { default as CreateAgentIdentity } from "./CreateAgentIdentity";
 export { default as CreateAgentKnowledge } from "./CreateAgentKnowledge";
 export { default as CreateAgentPreview } from "./CreateAgentPreview";
+export { default as CreateAgentInstructions } from "./CreateAgentInstructions";
 export type { AgentCreationStep, AgentCreationState } from "./types";
 export { AGENT_CREATION_STEPS, AGENT_ICONS } from "./types";
 export type { KnowledgeFile } from "./CreateAgentKnowledge";

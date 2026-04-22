@@ -227,7 +227,7 @@ const Canvas: React.FC<CanvasProps> = ({
       return [
         {
           id: "default",
-          title: "Create Agent",
+          title: "Agent creation",
           chatSessionId: activeChatSessionId,
           isAgentCreation: true,
         },
@@ -623,7 +623,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs((prev) =>
         prev.map((tab) =>
           tab.id === "default"
-            ? { ...tab, title: "Create Agent", isAgentCreation: true }
+            ? { ...tab, title: "Agent creation", isAgentCreation: true }
             : tab,
         ),
       );

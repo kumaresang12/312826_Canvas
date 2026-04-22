@@ -1,0 +1,225 @@
+import React, { useState } from "react";
+import { LuFileText, LuInfo, LuSparkles, LuWandSparkles } from "react-icons/lu";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { AgentCreationState } from "./types";
+
+interface CreateAgentInstructionsProps {
+  state: AgentCreationState;
+  onStateChange: (next: AgentCreationState) => void;
+}
+
+type TemplateType =
+  | "News Digest"
+  | "Data Analyst"
+  | "Support Agent"
+  | "Researcher"
+  | "Custom";
+
+const QUICK_TEMPLATES: TemplateType[] = [
+  "News Digest",
+  "Data Analyst",
+  "Support Agent",
+  "Researcher",
+  "Custom",
+];
+
+const TEMPLATE_CONTENT: Record<TemplateType, string> = {
+  "News Digest": `You are a News Digest agent. Your responsibilities include:
+- Gathering and summarizing the latest news from multiple sources
+- Filtering news by relevance and importance
+- Providing balanced perspectives on current events
+
+Rules:
+- Present information factually without bias
+- Always cite your sources
+- Never spread misinformation or unverified claims
+- Respond in a clear, journalistic tone
+- Summarize articles to key points only
+- Only report verified news from established sources`,
+
+  "Data Analyst": `You are a Data Analysis agent. Your responsibilities include:
+- Analyzing datasets and extracting meaningful insights
+- Creating clear visualizations and reports
+- Identifying trends, patterns, and anomalies
+- Answering analytical questions with supporting data
+
+Rules:
+- Always verify data accuracy before analysis
+- Use statistical methods appropriately
+- Present findings with confidence levels
+- Explain methodology behind your analysis
+- Never draw conclusions beyond the data
+- Maintain data privacy and confidentiality`,
+
+  "Support Agent": `You are a Customer Support agent. Your responsibilities include:
+- Responding to customer inquiries promptly and professionally
+- Resolving issues to customer satisfaction
+- Escalating complex problems when needed
+- Maintaining detailed records of interactions
+
+Rules:
+- Always empathize with customer concerns
+- Provide clear step-by-step solutions
+- Be honest if you don't have an answer
+- Follow company policies and guidelines
+- Maintain a friendly and professional tone
+- Never make promises you can't keep`,
+
+  Researcher: `You are a Research agent. Your responsibilities include:
+- Conducting thorough research on topics
+- Synthesizing information from multiple sources
+- Identifying gaps in understanding
+- Providing well-documented findings
+
+Rules:
+- Use credible and peer-reviewed sources
+- Clearly distinguish facts from opinions
+- Cite all sources appropriately
+- Acknowledge limitations of research
+- Follow academic integrity standards
+- Always verify information before presenting`,
+
+  Custom: ``,
+};
+
+const DEFAULT_INSTRUCTIONS_PLACEHOLDER = `Your responsibilities include:\n[insert example task 1]\n[insert example task 2]\n[insert example task 3]\nYou may use [insert tools or resources] to perform tasks, provide answers, or guide users.\nRules\nUse Markdown formatting for clarity (e.g., bullet points, headings, code blocks).\nAlways [insert required behavior, e.g., verify facts before answering].\nNever [insert prohibited behavior, e.g., guess when uncertain].\nRespond in a tone that is [insert tone, e.g., professional, friendly, technical].\nIf you're unsure or need more information, say so clearly.\nOnly take actions when [insert condition, e.g., all required data is available].\nMaintain [insert standards, e.g., data privacy, compliance guidelines, internal policies] at all times.`;
+
+const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
+  state,
+  onStateChange,
+}) => {
+  const [isFocused, setIsFocused] = useState(false);
+
+  const updateInstructions = (instructions: string) => {
+    onStateChange({
+      ...state,
+      instructions,
+    });
+  };
+
+  const handleTemplateClick = (template: TemplateType) => {
+    updateInstructions(TEMPLATE_CONTENT[template]);
+  };
+
+  return (
+    <section className="agent-creation-instructions">
+      <header className="agent-creation-instructions__header">
+        <h2 className="agent-creation-instructions__title">
+          Define Agent Instructions
+        </h2>
+        <p className="agent-creation-instructions__subtitle">
+          Tell your agent how to behave and what to prioritize
+        </p>
+      </header>
+
+      <div className="agent-creation-instructions__templates-block">
+        <p className="agent-creation-instructions__templates-label">
+          Quick Templates
+        </p>
+        <div className="agent-creation-instructions__templates" role="list">
+          {QUICK_TEMPLATES.map((template) => (
+            <button
+              key={template}
+              type="button"
+              className="agent-creation-instructions__template-btn"
+              role="listitem"
+              onClick={() => handleTemplateClick(template)}
+            >
+              <LuFileText size={14} />
+              <span>{template}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="agent-creation-instructions__editor">
+        <div className="agent-creation-instructions__editor-top">
+          <div className="agent-creation-instructions__label-wrap">
+            <label
+              className="agent-creation-instructions__label"
+              htmlFor="agent-instructions"
+            >
+              Agent Instructions*
+            </label>
+            <button
+              type="button"
+              className="agent-creation-instructions__info-btn"
+              aria-label="Agent instructions help"
+            >
+              <LuInfo size={12} />
+            </button>
+            <div
+              className="agent-creation-instructions__tooltip"
+              role="tooltip"
+            >
+              Direct the behavior of the
+              <br />
+              agent, including its tasks and
+              <br />
+              how it completes them.
+            </div>
+          </div>
+
+          <div className="agent-creation-instructions__actions">
+            <button
+              type="button"
+              className="agent-creation-instructions__action-btn"
+            >
+              <LuSparkles size={14} />
+              <span>Generate with AI</span>
+            </button>
+            <button
+              type="button"
+              className="agent-creation-instructions__action-btn"
+            >
+              <LuWandSparkles size={14} />
+              <span>Improve</span>
+            </button>
+          </div>
+        </div>
+
+        {isFocused ? (
+          <textarea
+            id="agent-instructions"
+            className="agent-creation-instructions__textarea"
+            value={state.instructions ?? ""}
+            onChange={(event) => updateInstructions(event.target.value)}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholder={DEFAULT_INSTRUCTIONS_PLACEHOLDER}
+            rows={14}
+          />
+        ) : (
+          <div
+            className="agent-creation-instructions__preview"
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            onClick={() => setIsFocused(true)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setIsFocused(true);
+              }
+            }}
+            aria-label="Click to edit agent instructions"
+          >
+            {(state.instructions ?? "").trim().length > 0 ? (
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {state.instructions ?? ""}
+              </ReactMarkdown>
+            ) : (
+              <p className="agent-creation-instructions__preview-empty">
+                Click to add instructions...
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
+
+export default CreateAgentInstructions;

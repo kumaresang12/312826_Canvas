@@ -23,7 +23,7 @@ export const AGENT_CREATION_STEPS: Record<
   instructions: { label: "Instructions", order: 1 },
   intelligence: { label: "Intelligence", order: 2 },
   knowledge: { label: "Knowledge", order: 3 },
-  preview: { label: "Preview", order: 4 },
+  preview: { label: "Test & Preview", order: 4 },
   publish: { label: "Publish", order: 5 },
 };
 
