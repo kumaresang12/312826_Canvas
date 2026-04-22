@@ -52,15 +52,15 @@ export const getDisplayMessage = (activity: StepActivityLogEntry): string => {
 };
 
 export const getCategoryBadgeClassName = (category: ActivityLogFilterCategory): string => {
-  if (category === 'General') {
+  if (category === 'Overview') {
     return 'bg-[#EEE9FF] text-[#49416D]';
   }
 
-  if (category === 'Context') {
+  if (category === 'Agent') {
     return 'bg-[#FDECEF] text-[#6F4754]';
   }
 
-  if (category === 'Policies') {
+  if (category === 'Team Members') {
     return 'bg-[#F9F1DE] text-[#62543A]';
   }
 
