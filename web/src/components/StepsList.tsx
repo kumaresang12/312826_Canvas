@@ -30,7 +30,6 @@ import {
 
 import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
-import StepExecutionHistory from "./StepExecutionHistory";
 import StepOverview, {
   getInitialStepOverviewFormData,
   type StepOverviewFormData,
@@ -102,8 +101,7 @@ const StepsList: FC<StepsListProps> = ({
       tab === "assign-members" ||
       tab === "overview" ||
       tab === "agent" ||
-      tab === "history" ||
-      tab === "step-activity-log"
+      tab === "history"
     ) {
       setActiveTab(tab);
     }
@@ -298,10 +296,8 @@ const StepsList: FC<StepsListProps> = ({
             }
           />
         );
-       case "step-activity-log":
-        return <StepActivityLog />;
       case "history":
-        return <StepExecutionHistory />;
+        return <StepActivityLog />;
       default:
         return null;
     }
