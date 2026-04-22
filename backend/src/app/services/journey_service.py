@@ -1,5 +1,6 @@
 """Business logic for Journey operations."""
 import logging
+from typing import Any
 from uuid import UUID
 from datetime import datetime, timezone
 
@@ -811,7 +812,7 @@ def create_journey_template_for_user(
     template_title: str,
     template_prompt: str,
     role: list[str],
-    function: list[str],    
+    buyer_persona: list[dict[str, Any]],    
     industry: list[str],
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
@@ -839,7 +840,7 @@ def create_journey_template_for_user(
                 flow_json=draft.flow_json,
                 execution_payload=draft.execution_payload,
                 role=role,
-                function=function,
+                buyer_persona=buyer_persona,
                 industry=industry,
             )
             session.add(template)
@@ -881,7 +882,7 @@ def get_journey_template_for_user() -> list[dict]:
                     "title": template.title,
                     "template_prompt": template.template_prompt,
                     "role": template.role,
-                    "function": template.function,
+                    "buyer_persona": template.buyer_persona,
                     "industry": template.industry,
                 }
                 for template in templates
