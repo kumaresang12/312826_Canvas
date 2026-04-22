@@ -76,6 +76,7 @@ const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void
 
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { 
   MdExpandMore, 
   MdExpandLess,
@@ -135,16 +136,27 @@ interface PhaseCardProps {
   phase: StrategyFlowPhase;
   phaseIndex: number;
   isExpanded: boolean;
+  isTaskFocused?: boolean;
+  focusedSubPhaseId?: string;
+  focusedStepId?: string;
+  containerRef?: (node: HTMLDivElement | null) => void;
   onToggleExpand: () => void;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   liveStatusByStepId: Map<string, string>;
 }
 
+interface JourneyLocationState {
+  isViewTask?: boolean;
+  step_id?: string;
+}
+
 interface SubPhaseCardProps {
   subPhase: StrategyFlowSubPhase;
   phase: StrategyFlowPhase;
   phaseIndex: number;
+  isTaskFocused?: boolean;
+  focusedStepId?: string;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   liveStatusByStepId: Map<string, string>;
@@ -155,6 +167,7 @@ interface StepItemProps {
   subPhase: StrategyFlowSubPhase;
   phase: StrategyFlowPhase;
   phaseIndex: number;
+  isTaskFocused?: boolean;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   liveStatusByStepId: Map<string, string>;
@@ -759,6 +772,7 @@ const StepItem: React.FC<StepItemProps> = ({
   subPhase, 
   phase, 
   phaseIndex, 
+  isTaskFocused = false,
   onStepClick, 
   onSubStepClick,
   liveStatusByStepId
@@ -876,7 +890,7 @@ const StepItem: React.FC<StepItemProps> = ({
     console.log(`Sub-step action: ${action} for sub-step: ${subStepTitle}`);
   }, []);
 
-  const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused;
+  const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused || isTaskFocused;
   const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
 
   // Collapsed state - simple row with expand icon and title
@@ -1165,6 +1179,8 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   subPhase, 
   phase,
   phaseIndex,
+  isTaskFocused = false,
+  focusedStepId,
   onStepClick, 
   onSubStepClick,
   liveStatusByStepId
@@ -1181,6 +1197,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                                   subPhase.status === 'active' ? 'active' : 'default';
   const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
   const subPhaseDisplayTitle = useMemo(() => resolveSubPhaseDisplayTitle(subPhase), [subPhase]);
+  const isActiveFocus = isHovered || isTaskFocused;
 
   return (
     <div className="relative pt-3">
@@ -1189,9 +1206,9 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         <span 
             className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
           style={{ 
-              backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
-              color: isHovered ? 'white' : phaseStyles.primaryColor,
-              border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
+              backgroundColor: isActiveFocus ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+              color: isActiveFocus ? 'white' : phaseStyles.primaryColor,
+              border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           }}
         >
           Sub Phase {subPhase.order}
@@ -1205,8 +1222,8 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
           onMouseLeave={() => setIsHovered(false)}
         style={{ 
           backgroundColor: 'var(--color-bg-default)',
-            border: isHovered ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
-            boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
+            border: isActiveFocus ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
+            boxShadow: isActiveFocus ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
             transition: 'all 0.2s ease-in-out',
             cursor: 'pointer'
         }}
@@ -1245,6 +1262,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
               subPhase={subPhase}
               phase={phase}
               phaseIndex={phaseIndex}
+              isTaskFocused={isTaskFocused && focusedStepId === step.id}
               onStepClick={onStepClick}
               onSubStepClick={onSubStepClick}
               liveStatusByStepId={liveStatusByStepId}
@@ -1269,6 +1287,10 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   phase, 
   phaseIndex,
   isExpanded, 
+  isTaskFocused = false,
+  focusedSubPhaseId,
+  focusedStepId,
+  containerRef,
   onToggleExpand,
   onStepClick,
   onSubStepClick,
@@ -1280,22 +1302,24 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   const subPhasesCount = phase.subPhases?.length ?? 0;
 
   // Determine phase state based on status
+  const isActiveFocus = isHovered || isTaskFocused;
   const phaseState: PhaseState = phase.status === 'completed' ? 'completed' : 
                                   phase.status === 'active' ? 'active' : 
+                                  isTaskFocused ? 'selected' :
                                   isExpanded ? 'selected' : 'default';
   
   const phaseStyles = useMemo(() => getPhaseStyles(phaseIndex, phaseState), [phaseIndex, phaseState]);
 
   return (
-    <div className="relative pt-3">
+    <div ref={containerRef} className="relative pt-3">
       {/* Phase Badge - positioned on top of the card border */}
       <div className="absolute top-0 left-4 z-10">
         <span 
           className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
           style={{ 
-            backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
-            color: isHovered ? 'white' : phaseStyles.primaryColor,
-            border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
+            backgroundColor: isActiveFocus ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+            color: isActiveFocus ? 'white' : phaseStyles.primaryColor,
+            border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           }}
         >
           <img 
@@ -1303,7 +1327,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
             alt="Phase" 
             className="w-3.5 h-3.5" 
             style={{ 
-              filter: isHovered ? 'brightness(0) invert(1)' : `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`,
+              filter: isActiveFocus ? 'brightness(0) invert(1)' : `hue-rotate(${getIconHueRotation(phaseIndex)}deg)`,
               transition: 'filter 0.2s ease-in-out'
             }}
           />
@@ -1317,6 +1341,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{ 
+          // border: isActiveFocus ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
+          // boxShadow: isActiveFocus ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
           backgroundColor: colorWithOpacity(phaseStyles.primaryColor, 0.04),
           border: `1px solid ${colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
           boxShadow: 'none',
@@ -1403,6 +1429,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   subPhase={subPhase}
                   phase={phase}
                   phaseIndex={phaseIndex}
+                  isTaskFocused={isTaskFocused && focusedSubPhaseId === subPhase.id}
+                  focusedStepId={focusedStepId}
                   onStepClick={onStepClick}
                   onSubStepClick={onSubStepClick}
                   liveStatusByStepId={liveStatusByStepId}
@@ -1586,6 +1614,34 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   chatSessionId,
   onOpenPublishedCode,
 }) => {
+  const location = useLocation();
+  const locationState = (location.state as JourneyLocationState | null) ?? null;
+  const isViewTask = locationState?.isViewTask === true;
+  const targetStepId = typeof locationState?.step_id === 'string' ? locationState.step_id : undefined;
+  const focusedTaskLocation = useMemo(() => {
+    if (!isViewTask || !targetStepId) {
+      return undefined;
+    }
+
+    for (const phase of document.phases) {
+      for (const subPhase of phase.subPhases ?? []) {
+        const matchedStep = subPhase.steps?.find((step) => step.id === targetStepId);
+        if (matchedStep) {
+          return {
+            phaseId: phase.id,
+            subPhaseId: subPhase.id,
+            stepId: matchedStep.id,
+          };
+        }
+      }
+    }
+
+    return undefined;
+  }, [document.phases, isViewTask, targetStepId]);
+  const focusedPhaseId = focusedTaskLocation?.phaseId;
+  const focusedSubPhaseId = focusedTaskLocation?.subPhaseId;
+  const focusedStepId = focusedTaskLocation?.stepId;
+
   // Track expanded phases - all expanded by default
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
     const ids = new Set<string>();
@@ -1616,6 +1672,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
   const contentRef = useRef<HTMLDivElement>(null);
+  const phaseCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const MIN_ZOOM = 25;
   const MAX_ZOOM = 200;
   const ZOOM_STEP = 10;
@@ -1678,6 +1735,37 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     }
     setDependencyView('flow');
   }, [activeTab, isJourneyModeView]);
+
+  useEffect(() => {
+    if (!isViewTask || !focusedPhaseId || activeTab !== 'Journey' || isJourneyModeView) {
+      return;
+    }
+
+    const focusedPhaseCard = phaseCardRefs.current[focusedPhaseId];
+    const scrollContainer = contentRef.current;
+    if (!focusedPhaseCard || !scrollContainer) {
+      return;
+    }
+
+    const animationFrameId = window.requestAnimationFrame(() => {
+      const containerRect = scrollContainer.getBoundingClientRect();
+      const phaseRect = focusedPhaseCard.getBoundingClientRect();
+      const isAboveViewport = phaseRect.top < containerRect.top;
+      const isBelowViewport = phaseRect.bottom > containerRect.bottom;
+
+      if (!isAboveViewport && !isBelowViewport) {
+        return;
+      }
+
+      focusedPhaseCard.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+        inline: 'nearest',
+      });
+    });
+
+    return () => window.cancelAnimationFrame(animationFrameId);
+  }, [activeTab, focusedPhaseId, isJourneyModeView, isViewTask]);
 
   // Subscribe to live execution status from step progress store
   const { completedSteps, failedSteps, currentStartedStepKey } = useStepProgress();
@@ -1924,6 +2012,12 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               phase={phase}
               phaseIndex={index}
               isExpanded={expandedPhases.has(phase.id)}
+              isTaskFocused={isViewTask && focusedPhaseId === phase.id}
+              focusedSubPhaseId={focusedSubPhaseId}
+              containerRef={(node) => {
+                phaseCardRefs.current[phase.id] = node;
+              }}
+              focusedStepId={focusedStepId}
               onToggleExpand={() => togglePhaseExpand(phase.id)}
               onStepClick={onStepClick}
               onSubStepClick={onSubStepClick}
