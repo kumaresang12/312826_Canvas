@@ -417,6 +417,7 @@ export default function WorklistView() {
         task_id: item.task_id,
         step_id: item.step_id,
         step_name: item.stepTask,
+        isViewTask: true,
       },
     });
     } catch (err) {
