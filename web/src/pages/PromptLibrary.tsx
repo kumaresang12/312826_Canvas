@@ -326,6 +326,8 @@ const MultiSelectDropdown = <T extends string>({
   const [isOpen, setIsOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const selectedCount = selectedValues.length;
+  const activeSelectedCount =
+    selectedCount === options.length ? 0 : selectedCount;
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent): void => {
@@ -362,12 +364,12 @@ const MultiSelectDropdown = <T extends string>({
       >
         <span className="prompt-library-multiselect-trigger-content">
           <span className="prompt-library-multiselect-label">{label}</span>
-          {selectedCount > 0 && (
+          {activeSelectedCount > 0 && (
             <span
               className="prompt-library-multiselect-count"
               aria-hidden="true"
             >
-              {formatFilterCount(selectedCount)}
+              {formatFilterCount(activeSelectedCount)}
             </span>
           )}
         </span>
@@ -376,6 +378,25 @@ const MultiSelectDropdown = <T extends string>({
 
       {isOpen && (
         <div className="prompt-library-multiselect-menu" role="listbox">
+          <button
+            type="button"
+            className="prompt-library-multiselect-option"
+            onClick={() =>
+              onApply(
+                selectedValues.length === options.length
+                  ? []
+                  : options.map((o) => o.value),
+              )
+            }
+          >
+            <span
+              className={`prompt-library-option-checkbox ${selectedValues.length === options.length ? "is-checked" : ""}`}
+            >
+              {selectedValues.length === options.length ? "✓" : ""}
+            </span>
+            <span>All</span>
+          </button>
+
           {options.map((option) => (
             <button
               key={option.value}
@@ -575,15 +596,13 @@ const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
-  const [selectedIndustries, setSelectedIndustries] = React.useState<
-    IndustryFilter[]
-  >([]);
+  const [selectedIndustries, setSelectedIndustries] =
+    React.useState<IndustryFilter[]>(industries);
   const [selectedBuyerPersonas, setSelectedBuyerPersonas] = React.useState<
     string[]
   >([]);
-  const [selectedSellerRoles, setSelectedSellerRoles] = React.useState<
-    SellerRoleFilter[]
-  >([]);
+  const [selectedSellerRoles, setSelectedSellerRoles] =
+    React.useState<SellerRoleFilter[]>(sellerRoles);
   const [searchValue, setSearchValue] = React.useState("");
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   const [isLibraryTypeOpen, setIsLibraryTypeOpen] = React.useState(true);
@@ -612,10 +631,22 @@ const PromptLibrary: React.FC = () => {
     };
   }, []);
 
+  const activeRoleFilterCount =
+    selectedSellerRoles.length === sellerRoles.length
+      ? 0
+      : selectedSellerRoles.length;
+  const activeIndustryFilterCount =
+    selectedIndustries.length === industries.length
+      ? 0
+      : selectedIndustries.length;
+
   const totalSelectedFilters =
     selectedBuyerPersonas.length +
-    selectedSellerRoles.length +
-    selectedIndustries.length;
+    activeRoleFilterCount +
+    activeIndustryFilterCount;
+  const hasActiveSearch = searchValue.trim().length > 0;
+  const hasActiveFilters = totalSelectedFilters > 0 || activeTab !== "ALL";
+  const shouldShowResultsCount = hasActiveSearch || hasActiveFilters;
 
   const allPrompts = React.useMemo(() => {
     const localPrompts = groupPromptLibraryItems(excelPromptData);
@@ -717,8 +748,8 @@ const PromptLibrary: React.FC = () => {
 
   const handleClearAllFilters = (): void => {
     setSelectedBuyerPersonas([]);
-    setSelectedSellerRoles([]);
-    setSelectedIndustries([]);
+    setSelectedSellerRoles(sellerRoles);
+    setSelectedIndustries(industries);
   };
 
   return (
@@ -883,6 +914,12 @@ const PromptLibrary: React.FC = () => {
                   className="prompt-library-search-input"
                 />
               </label>
+              {shouldShowResultsCount && (
+                <p className="prompt-library-results-count" aria-live="polite">
+                  Showing {filteredPrompts.length} result
+                  {filteredPrompts.length !== 1 ? "s" : ""}
+                </p>
+              )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
