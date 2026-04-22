@@ -115,4 +115,5 @@ data:
   MP_CLIENT_ID: "${MP_CLIENT_ID}"
   MP_CLIENT_SECRET: "${MP_CLIENT_SECRET}"
   ROOT_PATH: "/riai/canvas-backend"
+  ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"

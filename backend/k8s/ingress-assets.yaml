@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: canvas-backend-assets
+  namespace: canvas
+  labels:
+    app.kubernetes.io/name: canvas-backend
+    app.kubernetes.io/component: assets
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /riai/canvas-backend/assets/$2
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /riai/canvas-assets(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: canvas-backend
+                port:
+                  name: http

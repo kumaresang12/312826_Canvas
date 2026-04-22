@@ -257,7 +257,8 @@ def _parse_mcp_transform_llm_output(raw: str | None) -> tuple[bool, dict | None]
     if parsed.get("emit") is True:
         ui = parsed.get("mcpUi")
         if isinstance(ui, dict):
-            return True, _strip_mcp_button_fields(ui)
+            ui.setdefault("responseType", "ui")
+            return True, ui
         logger.warning("MCP UI transform: emit true but mcpUi missing or invalid")
         return False, None
     return False, None
