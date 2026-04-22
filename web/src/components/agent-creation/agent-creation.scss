@@ -119,6 +119,14 @@
   flex: 1;
   overflow-y: auto;
   padding: 40px;
+
+  // When the preview step is active the full height must be usable
+  &:has(.agent-preview) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 32px;
+  }
 }
 
 .agent-creation-step {
@@ -372,5 +380,387 @@
 
   .agent-creation-main {
     border-top-color: var(--color-border-default);
+  }
+}
+
+/* ===== KNOWLEDGE STEP ===== */
+.agent-knowledge {
+}
+
+.agent-knowledge__header {
+  margin-bottom: 32px;
+}
+
+.agent-knowledge__title {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f2937);
+  margin: 0 0 8px 0;
+  line-height: 1.3;
+}
+
+.agent-knowledge__subtitle {
+  font-size: 14px;
+  color: var(--color-text-secondary, #6b7280);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.agent-knowledge__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 600px;
+}
+
+.agent-knowledge__section-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary, #6b7280);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.agent-knowledge__dropzone {
+  border: 2px dashed var(--color-border-default, #e5e7eb);
+  border-radius: 12px;
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+  background: var(--color-bg-primary, #ffffff);
+  text-align: center;
+  outline: none;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--color-accent-teal, #46afb8);
+    background: rgba(70, 175, 184, 0.04);
+  }
+
+  &.agent-knowledge__dropzone--active {
+    border-color: var(--color-accent-teal, #46afb8);
+    background: rgba(70, 175, 184, 0.08);
+  }
+}
+
+.agent-knowledge__dropzone-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  background: var(--color-bg-white, #ffffff);
+  color: var(--color-text-secondary, #6b7280);
+  margin-bottom: 4px;
+}
+
+.agent-knowledge__dropzone-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary, #1f2937);
+  margin: 0;
+}
+
+.agent-knowledge__dropzone-hint {
+  font-size: 12px;
+  color: var(--color-text-tertiary, #9ca3af);
+  margin: 0;
+}
+
+.agent-knowledge__file-input {
+  display: none;
+}
+
+.agent-knowledge__error {
+  font-size: 12px;
+  color: var(--color-error, #ef4444);
+  margin: 0;
+}
+
+.agent-knowledge__file-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-knowledge__file-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 8px;
+  background: var(--color-bg-primary, #ffffff);
+}
+
+.agent-knowledge__file-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-secondary, #6b7280);
+  flex-shrink: 0;
+}
+
+.agent-knowledge__file-spinner {
+  animation: agent-knowledge-spin 1s linear infinite;
+}
+
+@keyframes agent-knowledge-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.agent-knowledge__file-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-knowledge__file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary, #1f2937);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-knowledge__file-status {
+  font-size: 11px;
+  color: var(--color-text-tertiary, #9ca3af);
+
+  &--success {
+    color: var(--color-text-tertiary, #9ca3af);
+  }
+
+  &--error {
+    color: var(--color-error, #ef4444);
+  }
+}
+
+.agent-knowledge__file-remove {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-tertiary, #9ca3af);
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0;
+  transition: color 150ms ease, background-color 150ms ease;
+
+  &:hover:not(:disabled) {
+    color: var(--color-error, #ef4444);
+    background: rgba(239, 68, 68, 0.08);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+}
+
+/* Dark mode for knowledge */
+.dark {
+  .agent-knowledge__dropzone {
+    background: var(--color-bg-primary);
+    border-color: var(--color-border-default);
+
+    &:hover,
+    &:focus-visible,
+    &.agent-knowledge__dropzone--active {
+      border-color: var(--color-accent-teal, #46afb8);
+    }
+  }
+
+  .agent-knowledge__dropzone-icon {
+    background: var(--color-bg-elevated);
+    border-color: var(--color-border-default);
+  }
+
+  .agent-knowledge__file-item {
+    background: var(--color-bg-elevated);
+    border-color: var(--color-border-default);
+  }
+}
+
+/* ===== TEST & PREVIEW STEP ===== */
+.agent-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 20px;
+}
+
+.agent-preview__header {
+  flex-shrink: 0;
+}
+
+.agent-preview__title {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f2937);
+  margin: 0 0 6px 0;
+  line-height: 1.3;
+}
+
+.agent-preview__subtitle {
+  font-size: 13px;
+  color: var(--color-text-secondary, #6b7280);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Bordered white card that wraps the live chat */
+.agent-preview__card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-bg-primary, #ffffff);
+}
+
+/* Card header row: agent name | clear chat */
+.agent-preview__card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--color-border-default, #e5e7eb);
+  flex-shrink: 0;
+  background: var(--color-bg-primary, #ffffff);
+}
+
+.agent-preview__card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f2937);
+}
+
+.agent-preview__clear-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary, #6b7280);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color 150ms ease, color 150ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted, #f3f4f6);
+    color: var(--color-text-primary, #1f2937);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+/* Body: fills card below the header */
+.agent-preview__chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Wrapper that fills the remaining height and hosts ChatPanel */
+.agent-preview__chat-panel-wrapper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  // ChatPanel renders as <aside class="app-chat">, stretch it to fill
+  .app-chat {
+    flex: 1;
+    min-height: 0;
+    // Remove default border — the card border does the job
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-top: none;
+  }
+
+  // Hide ChatPanel's own header — we supply our own in .agent-preview__card-header
+  .app-chat__header {
+    display: none;
+  }
+}
+
+/* ── Preview empty state — reuses journey-flow empty state look, scaled for chat panel ── */
+.agent-preview-empty {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-bg-canvas, #f8fafc);
+  background-repeat: no-repeat;
+  background-position: center;
+  // Small background orb — sized for the narrow card, not a full-screen canvas
+  background-size: 280px !important;
+
+  // Override journey-flow content sizing for the smaller context
+  .journey-flow-empty__content {
+    padding: 0.75rem 1rem;
+    max-width: 300px;
+    gap: 8px;
+  }
+
+  .journey-flow-empty__title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 6px;
+  }
+
+  &__subtitle {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--color-text-secondary, #6b7280);
+    margin: 0;
+  }
+}
+
+/* Dark mode for preview */
+.dark {
+  .agent-preview__card {
+    background: var(--color-bg-primary);
+    border-color: var(--color-border-default);
+  }
+
+  .agent-preview__card-header {
+    background: var(--color-bg-primary);
+    border-bottom-color: var(--color-border-default);
   }
 }

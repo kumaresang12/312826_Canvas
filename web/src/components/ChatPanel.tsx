@@ -393,6 +393,8 @@ interface ChatPanelProps {
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
   isAgentCreationTab?: boolean;
+  /** Custom empty-state content rendered in the messages area when there are no messages (used by agent preview). */
+  previewEmptyState?: React.ReactNode;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
@@ -432,6 +434,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
   isAgentCreationTab = false,
+  previewEmptyState,
   initialAgent,
   initialModel,
   isReadOnly = false,
@@ -2131,6 +2134,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
+        ) : previewEmptyState ? (
+          previewEmptyState
         ) : isAgentCreationTab ? (
           <div className="app-chat__message app-chat__message--assistant">
             <p className="app-chat__message-text">

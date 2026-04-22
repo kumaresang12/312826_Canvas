@@ -3,6 +3,9 @@ import type { AgentCreationStep, AgentCreationState } from "./types";
 import CreateAgentSidebar from "./CreateAgentSidebar";
 import CreateAgentBottomNav from "./CreateAgentBottomNav";
 import CreateAgentIdentity from "./CreateAgentIdentity";
+import CreateAgentKnowledge from "./CreateAgentKnowledge";
+import CreateAgentPreview from "./CreateAgentPreview";
+import type { KnowledgeFile } from "./CreateAgentKnowledge";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -94,17 +97,16 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           )}
 
           {currentStep === "knowledge" && (
-            <div className="agent-creation-step">
-              <h2>Knowledge Base</h2>
-              <p>Knowledge base configuration coming soon</p>
-            </div>
+            <CreateAgentKnowledge
+              files={agentState.knowledgeFiles ?? []}
+              onFilesChange={(files: KnowledgeFile[]) =>
+                setAgentState((prev) => ({ ...prev, knowledgeFiles: files }))
+              }
+            />
           )}
 
           {currentStep === "preview" && (
-            <div className="agent-creation-step">
-              <h2>Preview</h2>
-              <p>Preview coming soon</p>
-            </div>
+            <CreateAgentPreview agentState={agentState} />
           )}
 
           {currentStep === "publish" && (

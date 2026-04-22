@@ -12,7 +12,7 @@ export interface AgentCreationState {
   agentDescription: string;
   instructions?: string;
   intelligence?: string;
-  knowledge?: string;
+  knowledgeFiles?: import("./CreateAgentKnowledge").KnowledgeFile[];
 }
 
 export const AGENT_CREATION_STEPS: Record<
