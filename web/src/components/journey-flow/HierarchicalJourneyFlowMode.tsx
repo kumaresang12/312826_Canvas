@@ -385,26 +385,40 @@ function countAgents(phase: StrategyFlowPhase): number {
 	return mappedPrimaryAgentsCount;
 }
 
+const ICON_FILTER_TRANSITION = 'filter 0.2s ease-in-out';
+
+const PHASE_ICON_HUE_ROTATION_BY_COLOR: Record<string, number> = {
+	'#0079d3': 0,
+	'#b28121': -170,
+	'#6b57c6': 50,
+	'#0099a5': -30,
+	'#da41aa': 120,
+	'#a650db': 70,
+	'#66859c': -10,
+};
+
+function getPhaseIconFilter(color: string): string {
+	const normalizedColor = color.trim().toLowerCase();
+	const hueRotation = PHASE_ICON_HUE_ROTATION_BY_COLOR[normalizedColor];
+	if (typeof hueRotation !== 'number') {
+		return 'none';
+	}
+	return `hue-rotate(${hueRotation}deg)`;
+}
+
 const ColoredIcon: React.FC<{ src: string; alt: string; color: string; className?: string }> = ({
 	src,
 	alt,
 	color,
 	className = 'h-3.5 w-3.5',
 }) => (
-	<span
-		role="img"
-		aria-label={alt}
+	<img
+		src={src}
+		alt={alt}
 		className={`inline-block shrink-0 ${className}`}
 		style={{
-			backgroundColor: color,
-			WebkitMaskImage: `url(${src})`,
-			WebkitMaskRepeat: 'no-repeat',
-			WebkitMaskPosition: 'center',
-			WebkitMaskSize: 'contain',
-			maskImage: `url(${src})`,
-			maskRepeat: 'no-repeat',
-			maskPosition: 'center',
-			maskSize: 'contain',
+			filter: getPhaseIconFilter(color),
+			transition: ICON_FILTER_TRANSITION,
 		}}
 	/>
 );
