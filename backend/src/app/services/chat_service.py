@@ -1982,7 +1982,7 @@ async def stream_and_log_chat_completion(
                                             # For ask_mode only: LLM generates rich canvas MD + concise chat response
                                             if ask_mode and _stream_state.get("ask_mode_context_data"):
                                                 chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
-                                                    message, chat_response_for_formatting
+                                                    message, chat_response_for_formatting , model=model_for_payload
                                                 )
                                                 canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
                                                 if canvas_sse:

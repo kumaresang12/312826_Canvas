@@ -1335,7 +1335,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Render the canvas reference button that appears below a message when it triggered a canvas update
   const renderCanvasButton = (message: ChatMessage) => {
     const cd = message.canvasData;
-    if (!cd || message.isStreaming) return null;
+    if (!cd || message.isStreaming || cd.kind === "journey") return null;
 
     const handleDownload = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -1349,63 +1349,31 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       URL.revokeObjectURL(url);
     };
 
-    const handleButtonClick = () => {
-      if (cd.kind === "ask" && cd.markdown) {
-        window.dispatchEvent(
-          new CustomEvent("llm-system-event", {
-            detail: {
-              event: "ask_mode_context",
-              markdown: cd.markdown,
-              title: cd.title,
-              chatSessionId,
-            },
-          }),
-        );
-      } else if (cd.kind === "journey" && cd.journeyId) {
-        window.dispatchEvent(
-          new CustomEvent("llm-system-event", {
-            detail: {
-              event: "journey_created",
-              journey_id: cd.journeyId,
-              chatSessionId,
-            },
-          }),
-        );
-      }
-    };
-
     const subLabel = cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
 
     return (
-      <button
-        key={`canvas-btn-${message.id}`}
-        type="button"
-        className="canvasRefBtn"
-        onClick={handleButtonClick}
-        title={cd.title}
-      >
-        <div className="canvasRefBtn__icon">
-          <img src={fileIcon} alt="" width={20} height={20} aria-hidden />
-        </div>
+      <div key={`canvas-btn-${message.id}`} className="canvasRefBtn">
         <div className="canvasRefBtn__text">
           <div className="canvasRefBtn__title">{cd.title}</div>
           <div className="canvasRefBtn__sub">{subLabel}</div>
         </div>
-        {cd.kind === "ask" && (
-          <span
-            className="canvasRefBtn__action"
-            role="button"
-            tabIndex={0}
-            title="Download as Markdown"
-            onClick={handleDownload}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
-            }}
-          >
-            <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
-          </span>
-        )}
-      </button>
+        <div className="canvasRefBtn__actions">
+          {cd.kind === "ask" && (
+            <span
+              className="canvasRefBtn__action"
+              role="button"
+              tabIndex={0}
+              title="Download as Markdown"
+              onClick={handleDownload}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
+              }}
+            >
+              <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
+            </span>
+          )}
+        </div>
+      </div>
     );
   };
 

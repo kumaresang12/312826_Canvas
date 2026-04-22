@@ -1356,6 +1356,7 @@ def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Di
 async def generate_ask_mode_output(
     user_question: str,
     ih_content: str,
+    model:str | None = None,
 ) -> tuple[str, str]:
     """Call LLM to generate a concise chat response and a rich canvas Markdown document.
 
@@ -1393,7 +1394,7 @@ Include: main title (#), Overview, Key Positioning, What [topic] Supports, Relat
 Use ## for sections, --- as dividers, bullet points, and bold for key terms.
 Extract all relevant detail from the retrieved information."""
 
-    client = LLMClient()
+    client = LLMClient(model=model)
     result = await client.complete(
         messages=[
             {"role": "system", "content": system_prompt},
