@@ -1232,7 +1232,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
       >
         {/* SubPhase Header */}
         <div className="p-4 pt-3">
-          <h4 className="text-sm font-semibold text-[var(--color-text-default)] mb-1 line-clamp-2">
+          <h4 className="text-sm font-medium text-[var(--color-text-default)] mb-1 line-clamp-2">
             {subPhaseDisplayTitle}
           </h4>
           <p className="text-xs text-[var(--color-text-muted)] line-clamp-2">
