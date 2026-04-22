@@ -2057,7 +2057,16 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
       {/* Bottom Toolbar - Zoom Controls */}
       {activeTab === 'Journey' && !isJourneyModeView && (
-      <div className="absolute bottom-2 left-2 flex items-center gap-2">
+      <>
+      <div
+        className="absolute bottom-0 left-0 right-0 pointer-events-none"
+        style={{
+          height: '133px',
+          background: 'linear-gradient(360deg, white 0%, rgba(255, 255, 255, 0) 100%)',
+          borderRadius: '8px',
+        }}
+      />
+      <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
         {/* Zoom and Pan Controls Group */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
           <button 
@@ -2131,6 +2140,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           </button>
         </div>
       </div>
+      </>
       )}
     </div>
   );
