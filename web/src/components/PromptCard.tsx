@@ -12,6 +12,16 @@ interface PromptCardProps {
   onClick: () => void;
 }
 
+const toText = (value: unknown, fallback = ""): string => {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    const v = value as { label?: unknown; value?: unknown };
+    if (typeof v.label === "string") return v.label;
+    if (typeof v.value === "string") return v.value;
+  }
+  return fallback;
+};
+
 const PromptCard: React.FC<PromptCardProps> = ({
   variant,
   title,
@@ -24,7 +34,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const hiddenChips = chips.slice(2);
   const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
   const headerTitle =
-    title?.trim() || (variant === "journey" ? "Journey Name" : "Prompt Name");
+    normalizedTitle.trim() || (variant === "journey" ? "Journey Name" : "Prompt Name");
   const iconSrc = variant === "journey" ? Journey : Stars;
 
   return (
