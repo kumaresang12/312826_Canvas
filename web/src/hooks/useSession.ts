@@ -1835,10 +1835,6 @@ export const useSession = (
                   updatedMessages[idx] = {
                     ...existing,
                     canvasData: { kind: "ask", title, markdown: md },
-                    reasoningThread: [
-                      ...(existing.reasoningThread ?? []),
-                      { subject: "Source", content: "LLM", kind: "journey_source" as const },
-                    ],
                   };
                   const updated = { ...prev, messages: updatedMessages };
                   storeSessionData(updated.sessionId, updated);

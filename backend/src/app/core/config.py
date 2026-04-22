@@ -139,7 +139,7 @@ class Settings(BaseSettings):
     tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
     tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")
     tool_temperature: str = Field(default="1", description="Temperature setting for tools")
-    tool_max_tokens: str = Field(default="2500", description="Max tokens setting for tools")
+    tool_max_tokens: str = Field(default="20000", description="Max tokens setting for tools")
     tool_synthesis_model: str = Field(default="gpt-5.1-chat", description="Model to use for synthesis in tools")
     tool_extract_model: str = Field(default="gpt-5.1-chat", description="Model to use for information extraction in tools")
     tool_fallback_model: str = Field(default="gpt-5.1-chat", description="Fallback model to use in tools if primary models fail")
@@ -147,7 +147,7 @@ class Settings(BaseSettings):
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
-    llm_model_name: str = Field(default="sonnet-4-5", description="Default model name sent to the proxy")
+    llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
 
     # Marketplace settings
