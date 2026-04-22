@@ -5,6 +5,8 @@ import { FiCopy, FiEdit2, FiSearch } from 'react-icons/fi';
 import { MdCheck, MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
+import AppTooltip from '../AppTooltip';
+
 import type { ProjectClientOption, ProjectIndustryOption } from '../../api/session-api';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../../constants/projectLimits';
 import { validateFiles } from '../../utils/validation';
@@ -941,9 +943,11 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
                       >
                         <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-                        <Typography variant="body-sm" as="span" title={file.name}>
-                          {`${file.name} (${formatFileSize(file.size)})`}
-                        </Typography>
+                        <AppTooltip content={`${file.name} (${formatFileSize(file.size)})`} multiline>
+                          <Typography variant="body-sm" as="span">
+                            {`${file.name} (${formatFileSize(file.size)})`}
+                          </Typography>
+                        </AppTooltip>
                         <IconButton
                           icon={MdClose}
                           aria-label="Remove selected document"
@@ -1036,9 +1040,11 @@ const ProjectContext: FC<ProjectContextProps> = ({
                                 className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
                               >
                                 <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-                                <Typography variant="body-sm" as="span" title={attachmentLabel}>
-                                  {attachmentLabel}
-                                </Typography>
+                                <AppTooltip content={attachmentLabel} multiline>
+                                  <Typography variant="body-sm" as="span">
+                                    {attachmentLabel}
+                                  </Typography>
+                                </AppTooltip>
                                 <IconButton
                                   icon={MdClose}
                                   aria-label={`Remove attachment for ${context.title}`}

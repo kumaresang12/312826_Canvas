@@ -924,49 +924,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     });
   }, []);
 
-  // Custom scroll indicator (same as StepsList)
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
-  const INDICATOR_HEIGHT = 77;
 
-  const calculateScrollIndicator = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    const scrollableHeight = scrollHeight - clientHeight;
-
-    if (scrollableHeight <= 0) {
-      setScrollIndicatorTop(0);
-      return;
-    }
-
-    const scrollPercentage = scrollTop / scrollableHeight;
-    const availableHeight = clientHeight - INDICATOR_HEIGHT;
-    const top = scrollPercentage * availableHeight;
-
-    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
-  }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const handleScroll = () => {
-      requestAnimationFrame(calculateScrollIndicator);
-    };
-
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    calculateScrollIndicator();
-
-    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
-    resizeObserver.observe(container);
-
-    return () => {
-      container.removeEventListener('scroll', handleScroll);
-      resizeObserver.disconnect();
-    };
-  }, [calculateScrollIndicator, activeTab]);
 
   const handleDragStart = useCallback(
     (e: React.PointerEvent) => {
@@ -1113,10 +1071,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         </div>
 
         {/* Right Side - Dynamic Content Area */}
-        <div className="flex-1 relative overflow-hidden">
+        <div className="flex-1 overflow-hidden flex flex-col">
           <div
-            ref={scrollContainerRef}
-            className="h-full overflow-y-auto pt-3 pb-6 px-6 [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="project-config-scroll flex-1 pt-3 pb-6 px-6"
           >
             {activeTab === 'general' && (
               <ProjectGeneral
@@ -1194,14 +1151,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
           </div>
-          <div
-            className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
-            style={{
-              top: `${scrollIndicatorTop}px`,
-              height: INDICATOR_HEIGHT,
-              transition: 'top 100ms',
-            }}
-          />
+
         </div>
       </div>
 

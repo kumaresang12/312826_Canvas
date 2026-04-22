@@ -38,6 +38,7 @@ import type {
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
 import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AppTooltip from './AppTooltip';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -1781,7 +1782,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         {tabDisplayTitle}
                       </span>
                       <span
-                        className="app-canvas__doc-tab-hover-tooltip"
+                        className="app-canvas__doc-tab-hover-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap"
                         aria-hidden
                       >
                         {tabDisplayTitle}
@@ -1801,16 +1802,17 @@ const Canvas: React.FC<CanvasProps> = ({
                   );
                 })}
               </div>
-              <button
-                type="button"
-                className="app-canvas__doc-tab-new"
-                aria-label="New tab"
-                title="New tab"
-                onPointerDown={() => onRequestNewChatTabStart?.()}
-                onClick={handleNewDocTab}
-              >
-                <MdAdd aria-hidden />
-              </button>
+              <AppTooltip content="New tab">
+                <button
+                  type="button"
+                  className="app-canvas__doc-tab-new"
+                  aria-label="New tab"
+                  onPointerDown={() => onRequestNewChatTabStart?.()}
+                  onClick={handleNewDocTab}
+                >
+                  <MdAdd aria-hidden />
+                </button>
+              </AppTooltip>
             </div>
           </div>
           {/* Local folder explorer button — commented out intentionally

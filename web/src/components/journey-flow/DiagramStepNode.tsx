@@ -10,6 +10,7 @@ import moveIcon from '../../icons/move.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import { useRightPanel } from '../../stores';
 import type { DiagramStepNodeData } from '../../utils/journeyFlowToReactFlow';
+import AppTooltip from '../AppTooltip';
 
 import type { StepNodeMenuActionId } from './StepNodeDropdownMenu';
 import StepNodeDropdownMenu from './StepNodeDropdownMenu';
@@ -196,16 +197,19 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             </div>
             <span
               className="journey-flow-diagram__step-title journey-flow-diagram__step-title--substep"
-              title={d.displayTitle}
             >
-              {isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}
+              <AppTooltip content={d.displayTitle} multiline>
+                <span>{isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}</span>
+              </AppTooltip>
             </span>
           </>
         ) : (
           <>
             <GitBranchIcon className="journey-flow-diagram__step-icon" />
-            <span className="journey-flow-diagram__step-title" title={d.displayTitle}>
-              {isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}
+            <span className="journey-flow-diagram__step-title">
+              <AppTooltip content={d.displayTitle} multiline>
+                <span>{isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}</span>
+              </AppTooltip>
             </span>
           </>
         )}

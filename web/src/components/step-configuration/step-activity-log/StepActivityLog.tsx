@@ -275,7 +275,7 @@ const StepActivityLogContent: FC = () => {
     <div className="flex w-full flex-col gap-4">
       <div ref={dateDialogAnchorRef} className="relative">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="font-['Graphik'] text-[16px] font-medium leading-5 text-[color:var(--color-text-primary)]">
+          <h3 className="text-body-sm font-semibold text-[color:var(--color-text-primary)]">
             History
           </h3>
         </div>

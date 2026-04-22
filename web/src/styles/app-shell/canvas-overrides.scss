@@ -215,6 +215,25 @@
   flex-shrink: 0;
 }
 
+.app-canvas__ask-mode-icon-slot {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  position: relative;
+}
+
+.app-canvas__ask-mode-icon-slot:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 20px;
+  background: var(--color-border-default, #e5e7eb);
+  pointer-events: none;
+}
+
 /* Each icon button takes equal space, separated by a 1px right border */
 .app-canvas__ask-mode-icon-btn {
   flex: 1;
@@ -227,17 +246,6 @@
   border: none;
   cursor: pointer;
   transition: background 0.15s;
-
-  &:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 1px;
-    height: 20px;
-    background: var(--color-border-default, #e5e7eb);
-  }
 
   &:hover:not(:disabled) {
     background: var(--color-bg-hover-light);

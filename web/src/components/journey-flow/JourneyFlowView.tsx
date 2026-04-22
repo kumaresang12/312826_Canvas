@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../../stores';
 import { img } from '../../utils/assets';
+import AppTooltip from '../AppTooltip';
 import {
   addStepAtEnd,
   copyStep,
@@ -334,12 +335,11 @@ function PhaseBackgroundsPortal({
               <div className="journey-flow-phase-node__label-row">
                 <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
               </div>
-              <span
-                className="journey-flow-phase-node__title"
-                title={p.phaseName ?? p.title ?? undefined}
-              >
-                {p.phaseName ?? p.title}
-              </span>
+              <AppTooltip content={p.phaseName ?? p.title ?? undefined}>
+                <span className="journey-flow-phase-node__title">
+                  {p.phaseName ?? p.title}
+                </span>
+              </AppTooltip>
             </div>
             <div className="journey-flow-phase-node__body" style={{ flex: 1, minHeight: 0 }} />
           </div>
@@ -703,19 +703,21 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   const contentActionsBar = (
     <div className="app-canvas__content-actions">
       <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
-        <button
-          type="button"
-          className="app-canvas__view-toggle-pill"
-          role="switch"
-          aria-checked={!isPreviewSelected}
-          aria-label="Toggle between Preview and Journey"
-          title={
+        <AppTooltip
+          content={
             !journeyRunStarted
               ? 'Preview available after journey run starts'
               : isPreviewSelected
                 ? 'Preview (click for Journey)'
                 : 'Journey (click for Preview)'
           }
+        >
+        <button
+          type="button"
+          className="app-canvas__view-toggle-pill"
+          role="switch"
+          aria-checked={!isPreviewSelected}
+          aria-label="Toggle between Preview and Journey"
           onClick={() => {
             if (!journeyRunStarted) return;
             if (isPreviewSelected) {
@@ -759,22 +761,23 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             </span>
           </span>
         </button>
+        </AppTooltip>
       </div>
       <span className="app-canvas__content-actions-separator" aria-hidden>
         |
       </span>
       <div className="app-canvas__content-actions-right">
         {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-          <button
-            key={key}
-            type="button"
-            className="app-canvas__action-icon"
-            aria-label={ariaLabel}
-            title={ariaLabel}
-            onClick={key === 'share' ? onShare : key === 'save' ? onOpenProjectConfig : undefined}
-          >
-            <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
-          </button>
+          <AppTooltip key={key} content={ariaLabel}>
+            <button
+              type="button"
+              className="app-canvas__action-icon"
+              aria-label={ariaLabel}
+              onClick={key === 'share' ? onShare : key === 'save' ? onOpenProjectConfig : undefined}
+            >
+              <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
+            </button>
+          </AppTooltip>
         ))}
       </div>
     </div>

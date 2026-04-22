@@ -5,6 +5,7 @@ import folderOpenIcon from "../icons/folderOpen.svg";
 import menuIcon from "../icons/three-dots-menu.svg";
 import saveIcon from "../icons/save-02.svg";
 import timeIcon from "../icons/time.svg";
+import AppTooltip from "./AppTooltip";
 
 interface AskModeToolbarProps {
   isCopied?: boolean;
@@ -50,30 +51,34 @@ export function AskModeToolbar({
     <div className="app-canvas__content-actions app-canvas__content-actions--ask-mode">
       <div className="app-canvas__ask-mode-icon-group">
         {TOOLBAR_ACTIONS.map(({ key, src, ariaLabel, disabled }) => (
-          <button
+          <AppTooltip
             key={key}
-            type="button"
-            className="app-canvas__ask-mode-icon-btn"
-            aria-label={key === "copy" && isCopied ? "Copied" : ariaLabel}
-            title={key === "copy" && isCopied ? "Copied" : ariaLabel}
-            disabled={disabled}
-            onClick={() => handleClick(key)}
+            content={key === "copy" && isCopied ? "Copied" : ariaLabel}
+            wrapperClassName="app-canvas__ask-mode-icon-slot"
           >
-            {key === "copy" && isCopied ? (
-              <BsCheck
-                className="app-canvas__ask-mode-icon-check"
-                aria-hidden
-                size={18}
-              />
-            ) : (
-              <img
-                src={src}
-                alt=""
-                aria-hidden
-                className="app-canvas__ask-mode-icon-img"
-              />
-            )}
-          </button>
+            <button
+              type="button"
+              className="app-canvas__ask-mode-icon-btn"
+              aria-label={key === "copy" && isCopied ? "Copied" : ariaLabel}
+              disabled={disabled}
+              onClick={() => handleClick(key)}
+            >
+              {key === "copy" && isCopied ? (
+                <BsCheck
+                  className="app-canvas__ask-mode-icon-check"
+                  aria-hidden
+                  size={18}
+                />
+              ) : (
+                <img
+                  src={src}
+                  alt=""
+                  aria-hidden
+                  className="app-canvas__ask-mode-icon-img"
+                />
+              )}
+            </button>
+          </AppTooltip>
         ))}
       </div>
     </div>
