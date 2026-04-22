@@ -5,6 +5,7 @@ import CreateAgentBottomNav from "./CreateAgentBottomNav";
 import CreateAgentIdentity from "./CreateAgentIdentity";
 import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
+import CreateAgentInstructions from "./CreateAgentInstructions";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -68,12 +69,16 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   if (isPublished) {
     return (
       <AgentPublished
-        agentName={agentState.agentName || 'Agent'}
+        agentName={agentState.agentName || "Agent"}
         onCreateAnother={() => {
           setIsPublished(false);
           setCurrentStep("identity");
           setCompletedSteps(new Set());
-          setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "" });
+          setAgentState({
+            agentName: "",
+            agentIcon: "😊",
+            agentDescription: "",
+          });
         }}
       />
     );
@@ -98,10 +103,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             )}
 
             {currentStep === "instructions" && (
-              <div className="agent-creation-step">
-                <h2>Agent Instructions</h2>
-                <p>Instructions coming soon</p>
-              </div>
+              <CreateAgentInstructions
+                state={agentState}
+                onStateChange={setAgentState}
+              />
             )}
 
             {currentStep === "intelligence" && (
@@ -128,8 +133,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             {currentStep === "publish" && (
               <ReviewAndPublish
                 identity={{
-                  name: agentState.agentName || 'Research Assistant',
-                  description: agentState.agentDescription || 'A Research Assistant agent that gathers, analyzes, and synthesizes information ...',
+                  name: agentState.agentName || "Research Assistant",
+                  description:
+                    agentState.agentDescription ||
+                    "A Research Assistant agent that gathers, analyzes, and synthesizes information ...",
                 }}
               />
             )}
