@@ -71,6 +71,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
         const chatResp = await createChatSession({
           project_id: projectId,
           journey_ids: journeyId ? [journeyId] : [],
+          created_from: 'worklist',
         });
         chatId = ((chatResp as { chat_id?: string })?.chat_id ?? '').trim();
         if (!chatId) {

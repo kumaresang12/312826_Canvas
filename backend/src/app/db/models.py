@@ -693,6 +693,7 @@ class ChatSession(SQLModel, table=True):
     user_id: str = Field(max_length=255)
     title: Optional[str] = Field(default="", max_length=255)
     status: str = Field(max_length=50)
+    created_from: Optional[str] = Field(default=None, max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),

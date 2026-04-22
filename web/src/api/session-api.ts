@@ -1680,16 +1680,15 @@ export function useGetAgentSelectionPolicies() {
 export interface CreateChatSessionResponse {
   chat_id: string;
   project_id?: string | null;
+  created_from?: string | null;
 }
 
 export interface CreateChatSessionRequest {
   project_id?: string;
   /** Optional journey ids to seed the new chat session */
   journey_ids?: string[] | string;
-}
-
-export interface CreateChatSessionRequest {
-  project_id?: string;
+  /** Marker for special creation sources (e.g. worklist). */
+  created_from?: string;
 }
 
 /** Step execution status from GET /v1/chat-sessions (per-session). */
@@ -1708,6 +1707,7 @@ export interface ChatSessionResponse {
   user_id: string;
   title?: string | null;
   status: string;
+  created_from?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -2562,6 +2562,7 @@ export interface ChatSessionData {
   user_id: string;
   title?: string | null;
   status: string;
+  created_from?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
