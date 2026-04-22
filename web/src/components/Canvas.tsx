@@ -3,7 +3,11 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { MdAdd, MdClose } from "react-icons/md";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { useGetJourneyDetails, type PublishedCodeSource } from "../api/session-api";
+import {
+  useCreateJourneyVersion,
+  useGetJourneyDetails,
+  type PublishedCodeSource,
+} from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
@@ -233,6 +237,11 @@ const Canvas: React.FC<CanvasProps> = ({
     message: string;
     variant: "success" | "error" | "info";
   } | null>(null);
+  const [journeySaveToast, setJourneySaveToast] = useState<{
+    title: string;
+    message: string;
+    variant: "success" | "error";
+  } | null>(null);
   const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
@@ -309,6 +318,8 @@ const Canvas: React.FC<CanvasProps> = ({
     (s) => s.resetActivityLogState,
   );
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
+  const createJourneyVersion = useCreateJourneyVersion();
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1438,6 +1449,37 @@ const Canvas: React.FC<CanvasProps> = ({
     );
   }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
 
+  const handleJourneySave = useCallback(async () => {
+    if (!resolvedJourneyId) {
+      setJourneySaveToast({
+        title: "Save failed",
+        message: "Journey is not available yet. Please try again.",
+        variant: "error",
+      });
+      return;
+    }
+
+    try {
+      await createJourneyVersion(
+        resolvedJourneyId,
+        draftId ? { draft_id: draftId } : undefined,
+      );
+      setJourneySaveToast({
+        title: "Journey saved",
+        message: "A new version of this journey has been saved.",
+        variant: "success",
+      });
+      window.dispatchEvent(new CustomEvent("journey-version-saved"));
+    } catch (error) {
+      console.warn("[Canvas] Failed to create journey version:", error);
+      setJourneySaveToast({
+        title: "Save failed",
+        message: "Could not save the journey. Please try again.",
+        variant: "error",
+      });
+    }
+  }, [createJourneyVersion, draftId, resolvedJourneyId]);
+
   const handleCloseMarketplaceTab = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
     if (marketplaceTab) {
@@ -1947,6 +1989,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
                             onFileExplorerClick={() => openProjectConfigurationForActiveChat('save')}
+                            onSaveJourney={handleJourneySave}
                             onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
@@ -2193,6 +2236,14 @@ const Canvas: React.FC<CanvasProps> = ({
           message={askModeCopyToast.message}
           variant={askModeCopyToast.variant}
           onClose={() => setAskModeCopyToast(null)}
+        />
+      )}
+      {journeySaveToast && (
+        <Toast
+          title={journeySaveToast.title}
+          message={journeySaveToast.message}
+          variant={journeySaveToast.variant}
+          onClose={() => setJourneySaveToast(null)}
         />
       )}
     </>

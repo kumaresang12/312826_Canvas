@@ -511,12 +511,12 @@ const StepsList: FC<StepsListProps> = ({
 
           {!collapsed && (
             <>
-              <button
+              {/* <button
                 type="button"
                 className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
               >
                 Approve Step
-              </button>
+              </button> */}
               <div className="mx-3 h-[25.5px] w-px bg-border-default" />
               <button
                 type="button"
