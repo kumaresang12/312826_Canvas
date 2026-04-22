@@ -1592,6 +1592,17 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     document.phases.forEach(phase => ids.add(phase.id));
     return ids;
   });
+  const hasHydratedInitialExpandedPhases = useRef((document.phases?.length ?? 0) > 0);
+
+  useEffect(() => {
+    if (hasHydratedInitialExpandedPhases.current) return;
+    if ((document.phases?.length ?? 0) === 0) return;
+
+    const ids = new Set<string>();
+    document.phases.forEach((phase) => ids.add(phase.id));
+    setExpandedPhases(ids);
+    hasHydratedInitialExpandedPhases.current = true;
+  }, [document.phases]);
 
   // Description expand/collapse state
   const [showFullDescription, setShowFullDescription] = useState(false);
