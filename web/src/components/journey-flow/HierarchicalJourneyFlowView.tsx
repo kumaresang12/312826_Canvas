@@ -1326,7 +1326,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
           border: `1px solid ${colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
           boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
           transition: '0.2s ease-in-out',
-          color: '#1e163c'
+          color: 'var(--color-text-default)'
         }}
       >
         {/* Phase Header - Title, Stats, and Expand Button on same line */}
@@ -1338,12 +1338,12 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
           <div className="flex-1 min-w-0 pr-4 pt-2">
             <h3 
               className="text-base font-medium mb-1"
-              style={{ color: '#1e163c' }}
+              style={{ color: 'var(--color-text-default)' }}
             >
               {phase.title}
             </h3>
             {phase.description && (
-              <p className="text-xs font-normal line-clamp-1" style={{ color: '#1e163c' }}>
+              <p className="text-xs font-normal line-clamp-1" style={{ color: 'var(--color-text-default)' }}>
                 {phase.description}
               </p>
             )}
@@ -1359,8 +1359,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: '#74777A', fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
-                <span style={{ color: '#74777A', fontWeight: '400' }}>Sub-Phases</span>
+                <span style={{ color: 'var(--color-text-default)', fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
+                <span style={{ color: 'var(--color-text-default)', fontWeight: '400' }}>Sub-Phases</span>
               </span>
               <span style={{ color: colorWithOpacity(phaseStyles.primaryColor, 0.25) }}>|</span>
               <span className="flex items-center gap-1 text-xs">
@@ -1370,8 +1370,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: '#74777A', fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
-                <span style={{ color: '#74777A', fontWeight: '400' }}>Activities</span>
+                <span style={{ color: 'var(--color-text-default)', fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
+                <span style={{ color: 'var(--color-text-default)', fontWeight: '400' }}>Activities</span>
               </span>
               <span style={{ color: colorWithOpacity(phaseStyles.primaryColor, 0.25) }}>|</span>
               <span className="flex items-center gap-1 text-xs">
@@ -1381,8 +1381,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: '#74777A', fontWeight: '500' }}>{agentsCount}</span>
-                <span style={{ color: '#74777A', fontWeight: '400' }}>Agents</span>
+                <span style={{ color: 'var(--color-text-default)', fontWeight: '500' }}>{agentsCount}</span>
+                <span style={{ color: 'var(--color-text-default)', fontWeight: '400' }}>Agents</span>
               </span>
             </div>
 
