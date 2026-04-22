@@ -147,6 +147,7 @@ export interface StrategyFlowDocument {
   edges: StrategyFlowEdge[];
   execution?: StrategyFlowExecution;
   journey_description?: string;
+  journey_title?: string;
 }
 
 /** Payload for inserting a new step (minimal required; rest optional). */
@@ -432,5 +433,6 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
     edges,
     execution: d.execution as StrategyFlowExecution | undefined,
     journey_description: typeof d.journey_description === 'string' ? d.journey_description : undefined,
+    journey_title: typeof d.journey_title === 'string' ? d.journey_title : undefined,
   };
 }

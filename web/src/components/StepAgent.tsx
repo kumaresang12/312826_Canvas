@@ -917,7 +917,7 @@ const AgentCard: FC<{
                         className="mr-2"
                         aria-hidden="true"
                       />
-                      Remove Mapping
+                      Remove Mapped Agent
                     </button>
                   ) : (
                     onMap && (
@@ -1016,7 +1016,7 @@ const AgentCard: FC<{
                   className="mr-2"
                   aria-hidden="true"
                 />
-                Remove Mapping
+                Remove Mapped Agent
               </button>
             ) : (
               onMap && (
@@ -1172,7 +1172,7 @@ const AgentSummaryCard: FC<{
                 className="mr-2"
                 aria-hidden="true"
               />
-              Remove Mapping
+              Remove Mapped Agent
             </button>
           </div>
         ) : onMapAgent ? (
@@ -1722,6 +1722,13 @@ const StepAgent: FC<StepAgentProps> = ({
   const isPending = Boolean(
     pendingAgent && (!committed || committed?.name !== pendingAgent?.name),
   );
+  const hasPrimaryMappedAgent = Boolean(
+    committed ||
+      stepAgentId ||
+      parsedAgentMatches?.primaryAgent ||
+      modelFromStepAgent ||
+      modelFromMatchedStepAgent,
+  );
   const toPendingAgent = (agentModel: AgentViewModel) => ({
     name: agentModel.name,
     description: agentModel.about,
@@ -1803,7 +1810,7 @@ const StepAgent: FC<StepAgentProps> = ({
             return;
           }
 
-          if (committed || isPending) {
+          if (hasPrimaryMappedAgent || isPending) {
             onSelectPendingAgent(null);
             return;
           }
@@ -1811,7 +1818,7 @@ const StepAgent: FC<StepAgentProps> = ({
           onSelectPendingAgent(toPendingAgent(model));
         }}
         isSelected={isSelected}
-        isMapped={Boolean(committed)}
+        isMapped={hasPrimaryMappedAgent}
         isPending={isPending}
       />
       <SimilarAgents
