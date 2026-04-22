@@ -3695,7 +3695,11 @@ export interface JourneyTemplateItem {
   title: string;
   template_prompt: string;
   role: string[];
-  function: string[];
+  buyer_persona: Array<{
+    group: string;
+    cxo_level: string[];
+    vp_level: string[];
+  }>;
   industry: string[];
 }
 

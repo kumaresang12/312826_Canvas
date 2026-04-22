@@ -282,8 +282,11 @@ const mapJourneyTemplateToCardItem = (
   item: JourneyTemplateItem,
 ): PromptLibraryCardItem => {
   const industry = item.industry[0];
-  const reinventionPartner = item.function[0];
+  const buyerPersonaData = item.buyer_persona?.[0];
+  const reinventionPartner = buyerPersonaData?.group || "";
   const sellerRole = item.role[0];
+  const cxoPersonas = buyerPersonaData?.cxo_level || [];
+  const vpPersonas = buyerPersonaData?.vp_level || [];
 
   return {
     promptId: item.template_id,
@@ -297,8 +300,8 @@ const mapJourneyTemplateToCardItem = (
         : "Industry and Enterprise",
     sellerRole:
       sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
-    cxoPersonas: [],
-    vpPersonas: [],
+    cxoPersonas: cxoPersonas,
+    vpPersonas: vpPersonas,
     variant: "journey",
   };
 };
