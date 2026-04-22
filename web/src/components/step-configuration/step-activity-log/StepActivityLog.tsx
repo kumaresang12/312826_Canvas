@@ -208,6 +208,7 @@ const StepActivityLogContent: FC = () => {
   const {
     activities,
     users,
+    isLoading,
     activityTypeOptions,
     selectedUsers,
     setSelectedUsers,
@@ -239,6 +240,10 @@ const StepActivityLogContent: FC = () => {
     });
 
   const content = (() => {
+    if (isLoading) {
+      return <ActivityLogEmptyState message="Loading step activity log..." />;
+    }
+
     if (activities.length === 0) {
       return <ActivityLogEmptyState message="No activity is available" />;
     }
@@ -273,9 +278,6 @@ const StepActivityLogContent: FC = () => {
           <h3 className="font-['Graphik'] text-[16px] font-medium leading-5 text-[color:var(--color-text-primary)]">
             Step Activity Log
           </h3>
-          <span className="rounded-full bg-[#F3F4F6] px-3 py-1 text-[12px] font-medium text-[#667085]">
-            Mock Data
-          </span>
         </div>
 
         <div className="mt-4">
