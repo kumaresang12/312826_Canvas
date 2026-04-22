@@ -8,7 +8,6 @@ import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journey
 import correctIcon from '../icons/correct.svg';
 import gitMergeIcon from '../icons/git-merge.svg';
 import xIcon from '../icons/x.svg';
-import AssignMembers from './AssignMembers';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -17,6 +16,7 @@ import StepOverview, {
   type StepOverviewFormData,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
+import AssignMembers from './step-configuration/assign-members/AssignMembers';
 
 interface StepConfigPanelProps {
   stepId?: string | null;

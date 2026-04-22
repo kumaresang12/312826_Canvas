@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class ChatSessionRequest(BaseModel):
     project_id: UUID | None = None
     journey_ids: list[UUID] = Field(default_factory=list)
+    created_from: str | None = None
 
     @model_validator(mode="after")
     def validate_journey_ids_requires_project_id(self) -> "ChatSessionRequest":
@@ -23,6 +24,7 @@ class ChatSessionResponse(BaseModel):
     user_id: str
     title: str | None = None
     status: str
+    created_from: str | None = None
     memory_id: UUID | None = None
     """Journey IDs linked to this chat, ordered by last_activity_at desc."""
     journey_ids: list[UUID] = Field(default_factory=list)
