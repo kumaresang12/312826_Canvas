@@ -412,7 +412,7 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     content = event_data.get("message")
     stream_content_event = {
         "type": "content",
-        "content": f"{content}.\n\nPlease switch to the Preview tab to review the output of each step. \n\n",
+        "content": f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n",
     }
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
