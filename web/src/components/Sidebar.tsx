@@ -1352,37 +1352,12 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Content */}
       <div
-        className={`relative z-10 flex-1 flex flex-col min-h-0 h-full w-full pt-[calc(var(--size-sidebar-collapse)+var(--spacing-xs))] px-[var(--spacing-sm)] pb-[var(--spacing-md)] ${
+        className={`relative z-10 flex-1 flex flex-col min-h-0 h-full w-full pt-[var(--spacing-md)] px-[var(--spacing-sm)] pb-[var(--spacing-md)] ${
           isCollapsed ? "cursor-pointer" : "cursor-default"
         }`}
         onClick={handleCollapsedRailClick}
       >
-        <button
-          className={`
-            collapse-toggle absolute right-[calc(var(--spacing-md)-4px)] top-[var(--spacing-xs)]
-            w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
-            bg-transparent border-none shadow-none rounded-full
-            flex items-center justify-center cursor-pointer overflow-visible
-            text-[var(--color-icon-default)] z-20
-            transition-[color,opacity,transform] duration-[250ms] ease-out
-            hover:bg-transparent hover:shadow-none hover:text-[var(--color-text-primary)]
-            ${
-              isCollapsed
-                ? "opacity-0 pointer-events-none translate-y-1 scale-95"
-                : "opacity-100 pointer-events-auto translate-y-0 scale-100"
-            }
-          `}
-          onClick={handleToggle}
-          aria-label="Collapse sidebar"
-          tabIndex={isCollapsed ? -1 : 0}
-        >
-          <span className="group/collapse relative flex items-center justify-center overflow-visible">
-            <MdKeyboardDoubleArrowLeft aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
-            <span className="pointer-events-none absolute right-[calc(100%+10px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/collapse:opacity-100 group-hover/collapse:visible">
-              Collapse
-            </span>
-          </span>
-        </button>
+        {/* Top collapse button moved beside user profile section. */}
 
         <button
           className={`
@@ -2066,11 +2041,11 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <div
-          className="relative mt-auto px-[var(--spacing-sm)] py-[var(--spacing-xs)]"
+          className="relative mt-auto px-[var(--spacing-sm)] py-[var(--spacing-xs)] flex items-center gap-[var(--spacing-2xs)]"
         >
           <button
             type="button"
-            className="w-full flex justify-start bg-transparent border-none text-left cursor-pointer"
+            className="flex-1 flex justify-start bg-transparent border-none text-left cursor-pointer"
             onClick={handleUserProfileClick}
             aria-label="User profile"
             aria-expanded={isUserMenuOpen}
@@ -2134,6 +2109,33 @@ const Sidebar: React.FC<SidebarProps> = ({
                 />
               </div>
             </div>
+          </button>
+          <button
+            className={`
+              collapse-toggle
+              w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
+              shrink-0
+              bg-transparent border-none shadow-none rounded-full
+              flex items-center justify-center cursor-pointer overflow-visible
+              text-[var(--color-icon-default)]
+              transition-[color,opacity,transform] duration-[250ms] ease-out
+              hover:bg-transparent hover:shadow-none hover:text-[var(--color-text-primary)]
+              ${
+                isCollapsed
+                  ? "opacity-0 pointer-events-none scale-95"
+                  : "opacity-100 pointer-events-auto scale-100"
+              }
+            `}
+            onClick={handleToggle}
+            aria-label="Collapse sidebar"
+            tabIndex={isCollapsed ? -1 : 0}
+          >
+            <span className="group/collapse relative flex items-center justify-center overflow-visible">
+              <MdKeyboardDoubleArrowLeft aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
+              <span className="pointer-events-none absolute right-[calc(100%+10px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/collapse:opacity-100 group-hover/collapse:visible">
+                Collapse
+              </span>
+            </span>
           </button>
         </div>
       </div>
