@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -76,3 +76,74 @@ class ProjectAuditLogResponse(BaseModel):
     project_id: str
     audit_events: ProjectAuditEventsGrouped
     users: list[ProjectAuditUser] = Field(default_factory=list)
+
+
+class StepHistoryAppliedFilters(BaseModel):
+    query: str | None = None
+    sections: list[str] = Field(default_factory=list)
+    actors: list[str] = Field(default_factory=list)
+    activity_types: list[str] = Field(default_factory=list)
+    start_date: datetime | None = None
+    end_date: datetime | None = None
+
+
+class StepHistoryUser(BaseModel):
+    user_id: str
+    username: str
+    active: bool = True
+
+
+class StepHistoryOnBehalfOf(BaseModel):
+    user_id: str
+    username: str
+
+
+class StepHistoryActor(BaseModel):
+    type: str
+    actor_id: str
+    username: str
+    active: bool | None = None
+    on_behalf_of: StepHistoryOnBehalfOf | None = None
+
+
+class StepHistoryTrace(BaseModel):
+    trace_id: str | None = None
+    request_id: str | None = None
+
+
+class StepHistoryContentLink(BaseModel):
+    surface: str | None = None
+    chat_id: str | None = None
+    message_id: str | None = None
+    anchor_key: str | None = None
+
+
+StepSection = Literal["overview", "team_member", "agent", "execution"]
+StepEventType = Literal["configuration", "execution"]
+
+
+class StepHistoryEvent(BaseModel):
+    event_id: str
+    summary: str
+    timestamp: datetime
+    event_type: StepEventType
+    sub_type: str
+    section: StepSection
+    actor: StepHistoryActor
+    content_link: StepHistoryContentLink | None = None
+    content_metadata: dict[str, Any] | None = None
+    trace: StepHistoryTrace | None = None
+
+
+class StepHistoryResponse(BaseModel):
+    project_id: str | None = None
+    journey_id: str | None = None
+    step_id: str
+    step_name: str | None = None
+    total: int
+    limit: int
+    offset: int
+    sort: str
+    applied_filters: StepHistoryAppliedFilters
+    users: list[StepHistoryUser] = Field(default_factory=list)
+    events: list[StepHistoryEvent] = Field(default_factory=list)
