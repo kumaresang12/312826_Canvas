@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { LuFileText, LuInfo, LuSparkles, LuWandSparkles } from "react-icons/lu";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -90,6 +90,28 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
   onStateChange,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!isFocused) return;
+    textareaRef.current?.focus();
+  }, [isFocused]);
+
+  useEffect(() => {
+    if (!isFocused) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && editorRef.current?.contains(target)) return;
+      setIsFocused(false);
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [isFocused]);
 
   const updateInstructions = (instructions: string) => {
     onStateChange({
@@ -133,7 +155,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
         </div>
       </div>
 
-      <div className="agent-creation-instructions__editor">
+      <div className="agent-creation-instructions__editor" ref={editorRef}>
         <div className="agent-creation-instructions__editor-top">
           <div className="agent-creation-instructions__label-wrap">
             <label
@@ -181,11 +203,11 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
 
         {isFocused ? (
           <textarea
+            ref={textareaRef}
             id="agent-instructions"
             className="agent-creation-instructions__textarea"
             value={state.instructions ?? ""}
             onChange={(event) => updateInstructions(event.target.value)}
-            onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             placeholder={DEFAULT_INSTRUCTIONS_PLACEHOLDER}
             rows={14}
@@ -193,8 +215,6 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
         ) : (
           <div
             className="agent-creation-instructions__preview"
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
             onClick={() => setIsFocused(true)}
             role="button"
             tabIndex={0}
