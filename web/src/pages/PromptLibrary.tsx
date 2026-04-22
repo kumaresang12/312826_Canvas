@@ -272,7 +272,7 @@ const resolveStringValue = (value: unknown, fallback = ""): string => {
   return fallback;
 };
 
-const resolveFirstString = (value: unknown): string => {
+const _resolveFirstString = (value: unknown): string => {
   if (!Array.isArray(value) || value.length === 0) return "";
   return resolveStringValue(value[0], "");
 };
@@ -306,8 +306,8 @@ const mapJourneyTemplateToCardItem = (
   return {
     promptId: resolveStringValue(item.template_id, ""),
     templateId: resolveStringValue(item.template_id, ""),
-    promptName,
-    prompt: promptText,
+    promptName: item.title,
+    prompt: item.template_prompt,
     industry: industry && isIndustryFilter(industry) ? industry : "Others",
     reinventionPartner:
       reinventionPartner && isReinventionPartnerFilter(reinventionPartner)
