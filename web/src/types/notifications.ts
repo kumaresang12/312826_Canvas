@@ -6,6 +6,7 @@
 /** Supported notification types (initial scope) */
 export type NotificationType =
   | 'task_assigned'
+  | 'task_unassigned'
   | 'human_in_the_loop_review'
   | 'step_failed_or_blocked'
   | 'journey_blocked'
@@ -35,6 +36,8 @@ export interface NotificationTaskContext {
   projectName?: string;
   journeyId?: string;
   journeyName?: string;
+  phaseId?: string;
+  phaseName?: string;
   stepId?: string;
   stepName?: string;
   taskId?: string;

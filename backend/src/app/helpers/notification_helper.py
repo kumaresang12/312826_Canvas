@@ -533,10 +533,14 @@ async def _notify_task_assigned(
     tenant_id: str,
     project_id: str,
     project_name: str,
+    journey_id: str,
     phase_id: str,
     phase_name: str,
     step_id: str,
     step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
     task_type: str,
     assigned_user_id: str,
     actor_id: str,
@@ -544,6 +548,18 @@ async def _notify_task_assigned(
 ) -> None:
     try:
         from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
+
+        action_params = [f"project_id={project_id}"]
+        if chat_id:
+            action_params.append(f"chat_id={chat_id}")
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if phase_id:
+            action_params.append(f"phase_id={phase_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if task_id:
+            action_params.append(f"task_id={task_id}")
 
         notif = Notification(
             title="Task assigned",
@@ -554,7 +570,7 @@ async def _notify_task_assigned(
             org_id=tenant_id,
             org_name=tenant_id,
             recipient_user_id=assigned_user_id,
-            action_url=f"/canvas/playground?project_id={project_id}",
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
             action_label="Open task",
             detail_body=(
                 f'{actor_name} assigned you a "{task_type}" worklist task in phase "{phase_name}" '
@@ -562,9 +578,16 @@ async def _notify_task_assigned(
             ),
             key_details=[
                 KeyDetail(label="Project", value=project_name),
+                KeyDetail(label="Project ID", value=project_id),
+                KeyDetail(label="Journey ID", value=journey_id),
                 KeyDetail(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
+                KeyDetail(label="Phase ID", value=phase_id),
                 KeyDetail(label="Step", value=f"{step_name} ({step_id})" if step_id else step_name),
+                KeyDetail(label="Step ID", value=step_id),
+                KeyDetail(label="Task ID", value=task_id),
                 KeyDetail(label="Task type", value=task_type),
+                KeyDetail(label="Task status", value=task_status),
+                KeyDetail(label="Chat ID", value=chat_id),
             ],
             actor_name=actor_name,
             actor_id=actor_id,
@@ -582,10 +605,14 @@ def fire_task_assigned(
     tenant_id: str,
     project_id: str,
     project_name: str,
+    journey_id: str,
     phase_id: str,
     phase_name: str,
     step_id: str,
     step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
     task_type: str,
     assigned_user_id: str,
     actor_id: str,
@@ -602,10 +629,14 @@ def fire_task_assigned(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
+            journey_id=journey_id,
             phase_id=phase_id,
             phase_name=phase_name,
             step_id=step_id,
             step_name=step_name,
+            task_id=task_id,
+            chat_id=chat_id,
+            task_status=task_status,
             task_type=task_type,
             assigned_user_id=assigned_user_id,
             actor_id=actor_id,
@@ -619,10 +650,14 @@ async def _notify_task_unassigned(
     tenant_id: str,
     project_id: str,
     project_name: str,
+    journey_id: str,
     phase_id: str,
     phase_name: str,
     step_id: str,
     step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
     task_type: str,
     unassigned_user_id: str,
     actor_id: str,
@@ -630,6 +665,18 @@ async def _notify_task_unassigned(
 ) -> None:
     try:
         from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
+
+        action_params = [f"project_id={project_id}"]
+        if chat_id:
+            action_params.append(f"chat_id={chat_id}")
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if phase_id:
+            action_params.append(f"phase_id={phase_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if task_id:
+            action_params.append(f"task_id={task_id}")
 
         notif = Notification(
             title="Task unassigned",
@@ -640,7 +687,7 @@ async def _notify_task_unassigned(
             org_id=tenant_id,
             org_name=tenant_id,
             recipient_user_id=unassigned_user_id,
-            action_url=f"/canvas/playground?project_id={project_id}",
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
             action_label="Open project",
             detail_body=(
                 f'{actor_name} removed your "{task_type}" worklist assignment in phase "{phase_name}" '
@@ -648,9 +695,16 @@ async def _notify_task_unassigned(
             ),
             key_details=[
                 KeyDetail(label="Project", value=project_name),
+                KeyDetail(label="Project ID", value=project_id),
+                KeyDetail(label="Journey ID", value=journey_id),
                 KeyDetail(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
+                KeyDetail(label="Phase ID", value=phase_id),
                 KeyDetail(label="Step", value=f"{step_name} ({step_id})" if step_id else step_name),
+                KeyDetail(label="Step ID", value=step_id),
+                KeyDetail(label="Task ID", value=task_id),
                 KeyDetail(label="Task type", value=task_type),
+                KeyDetail(label="Task status", value=task_status),
+                KeyDetail(label="Chat ID", value=chat_id),
             ],
             actor_name=actor_name,
             actor_id=actor_id,
@@ -668,10 +722,14 @@ def fire_task_unassigned(
     tenant_id: str,
     project_id: str,
     project_name: str,
+    journey_id: str,
     phase_id: str,
     phase_name: str,
     step_id: str,
     step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
     task_type: str,
     unassigned_user_id: str,
     actor_id: str,
@@ -688,10 +746,14 @@ def fire_task_unassigned(
             tenant_id=tenant_id,
             project_id=project_id,
             project_name=project_name,
+            journey_id=journey_id,
             phase_id=phase_id,
             phase_name=phase_name,
             step_id=step_id,
             step_name=step_name,
+            task_id=task_id,
+            chat_id=chat_id,
+            task_status=task_status,
             task_type=task_type,
             unassigned_user_id=unassigned_user_id,
             actor_id=actor_id,

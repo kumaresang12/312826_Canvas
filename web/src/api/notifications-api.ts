@@ -13,6 +13,7 @@ import type {
   NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
+  NotificationTaskContext,
   NotificationsListParams,
   NotificationsListResponse,
   NotificationType,
@@ -46,6 +47,80 @@ function authHeaders(userId?: string): Record<string, string> {
   return headers;
 }
 
+function keyDetailValue(keyDetails: NotificationKeyDetail[], label: string): string {
+  const target = label.trim().toLowerCase();
+  return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+}
+
+function normalizeTaskStatus(value: string): NotificationTaskContext['taskStatus'] {
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, '_');
+  if (normalized === 'completed') return 'completed';
+  if (normalized === 'in_progress') return 'in_progress';
+  if (normalized === 'reassigned') return 'reassigned';
+  if (normalized === 'cancelled') return 'cancelled';
+  return 'pending';
+}
+
+function buildTaskContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  notificationType: NotificationType,
+  fallbackProjectId: string,
+  fallbackProjectName: string
+): NotificationTaskContext | undefined {
+  const projectId =
+    String(
+      keyDetailValue(keyDetails, 'Chat ID') ||
+      keyDetailValue(keyDetails, 'Project ID') ||
+      raw.chat_id ||
+      raw.project_id ||
+      fallbackProjectId
+    ).trim();
+  const projectName =
+    keyDetailValue(keyDetails, 'Project') ||
+    fallbackProjectName;
+  const journeyId =
+    keyDetailValue(keyDetails, 'Journey ID') ||
+    String(raw.journey_id ?? '').trim();
+  const phaseId =
+    keyDetailValue(keyDetails, 'Phase ID') ||
+    String(raw.phase_id ?? '').trim();
+  const phaseName =
+    keyDetailValue(keyDetails, 'Phase') ||
+    String(raw.phase_name ?? '').trim();
+  const stepId =
+    keyDetailValue(keyDetails, 'Step ID') ||
+    String(raw.step_id ?? '').trim();
+  const stepName =
+    keyDetailValue(keyDetails, 'Step') ||
+    String(raw.step_name ?? '').trim();
+  const taskId =
+    keyDetailValue(keyDetails, 'Task ID') ||
+    String(raw.task_id ?? '').trim();
+  const taskStatus = normalizeTaskStatus(
+    keyDetailValue(keyDetails, 'Task status') ||
+    String(raw.task_status ?? '')
+  );
+
+  const hasContext = Boolean(projectId || journeyId || phaseId || stepId || taskId);
+  const isTaskNotification = notificationType === 'task_assigned' || notificationType === 'task_unassigned';
+  if (!hasContext && !isTaskNotification) {
+    return undefined;
+  }
+
+  return {
+    projectId: projectId || fallbackProjectId,
+    projectName: projectName || undefined,
+    journeyId: journeyId || undefined,
+    phaseId: phaseId || undefined,
+    phaseName: phaseName || undefined,
+    stepId: stepId || undefined,
+    stepName: stepName || undefined,
+    taskId: taskId || undefined,
+    taskStatus,
+  };
+}
+
 /** Map a raw notification record from the backend to the frontend Notification type. */
 function mapBackendNotification(raw: Record<string, unknown>): Notification {
   const priority = String(raw.priority ?? 'medium');
@@ -57,6 +132,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
 
   const id = String(raw.id ?? '');
   const entityId = String(raw.entity_id ?? id);
+  const notificationType = (raw.type as NotificationType) ?? 'mention_or_collaboration';
   const keyDetailsRaw = Array.isArray(raw.key_details) ? raw.key_details : [];
   const keyDetails: NotificationKeyDetail[] = keyDetailsRaw
     .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
@@ -69,10 +145,17 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
   const projectDisplayName = String(
     raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? ''
   );
+  const taskContext = buildTaskContext(
+    raw,
+    keyDetails,
+    notificationType,
+    entityId,
+    projectDisplayName
+  );
 
   return {
     id,
-    type: (raw.type as NotificationType) ?? 'mention_or_collaboration',
+    type: notificationType,
     title: String(raw.title ?? ''),
     description: String(raw.description ?? ''),
     createdAt: String(raw.created_at ?? new Date().toISOString()),
@@ -87,6 +170,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     actor: String(raw.actor_name ?? ''),
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
+    taskContext,
     projectId: entityId,
     icon: String(raw.type ?? 'alert'),
     raw,

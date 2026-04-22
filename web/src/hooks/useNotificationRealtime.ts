@@ -8,6 +8,7 @@ import type {
   NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
+  NotificationTaskContext,
   NotificationType,
 } from '../types/notifications';
 
@@ -34,6 +35,64 @@ function toStatus(value: unknown): NotificationStatus {
   return normalized === 'read' ? 'read' : 'unread';
 }
 
+function keyDetailValue(keyDetails: NotificationKeyDetail[], label: string): string {
+  const target = label.trim().toLowerCase();
+  return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+}
+
+function normalizeTaskStatus(value: string): NotificationTaskContext['taskStatus'] {
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, '_');
+  if (normalized === 'completed') return 'completed';
+  if (normalized === 'in_progress') return 'in_progress';
+  if (normalized === 'reassigned') return 'reassigned';
+  if (normalized === 'cancelled') return 'cancelled';
+  return 'pending';
+}
+
+function buildTaskContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  notificationType: NotificationType,
+  fallbackProjectId: string,
+  fallbackProjectName: string
+): NotificationTaskContext | undefined {
+  const projectId =
+    String(
+      keyDetailValue(keyDetails, 'Chat ID') ||
+      keyDetailValue(keyDetails, 'Project ID') ||
+      raw.chat_id ||
+      raw.project_id ||
+      fallbackProjectId
+    ).trim();
+  const projectName = keyDetailValue(keyDetails, 'Project') || fallbackProjectName;
+  const journeyId = keyDetailValue(keyDetails, 'Journey ID') || String(raw.journey_id ?? '').trim();
+  const phaseId = keyDetailValue(keyDetails, 'Phase ID') || String(raw.phase_id ?? '').trim();
+  const phaseName = keyDetailValue(keyDetails, 'Phase') || String(raw.phase_name ?? '').trim();
+  const stepId = keyDetailValue(keyDetails, 'Step ID') || String(raw.step_id ?? '').trim();
+  const stepName = keyDetailValue(keyDetails, 'Step') || String(raw.step_name ?? '').trim();
+  const taskId = keyDetailValue(keyDetails, 'Task ID') || String(raw.task_id ?? '').trim();
+  const taskStatus = normalizeTaskStatus(
+    keyDetailValue(keyDetails, 'Task status') || String(raw.task_status ?? '')
+  );
+
+  const hasContext = Boolean(projectId || journeyId || phaseId || stepId || taskId);
+  const isTaskNotification = notificationType === 'task_assigned' || notificationType === 'task_unassigned';
+  if (!hasContext && !isTaskNotification) {
+    return undefined;
+  }
+
+  return {
+    projectId: projectId || fallbackProjectId,
+    projectName: projectName || undefined,
+    journeyId: journeyId || undefined,
+    phaseId: phaseId || undefined,
+    phaseName: phaseName || undefined,
+    stepId: stepId || undefined,
+    stepName: stepName || undefined,
+    taskId: taskId || undefined,
+    taskStatus,
+  };
+}
 function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   const id = String(raw.id ?? crypto.randomUUID());
   const projectId = String(raw.entity_id ?? raw.project_id ?? id);
@@ -50,6 +109,7 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   const projectDisplayName = String(
     raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? 'Project'
   );
+  const taskContext = buildTaskContext(raw, keyDetails, type, projectId, projectDisplayName);
 
   return {
     id,
@@ -68,6 +128,7 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     actor: String(raw.actor_name ?? ''),
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
+    taskContext,
     projectId,
     icon: String(raw.type ?? 'alert'),
     raw,
