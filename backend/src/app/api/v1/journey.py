@@ -927,7 +927,7 @@ async def api_save_journey_template(
             template_title=request.template_title,
             template_prompt=request.template_prompt,
             role=request.role,
-            function=request.function,
+            buyer_persona=[item.model_dump() for item in request.buyer_persona],
             industry=request.industry,
         )
 
@@ -1007,17 +1007,18 @@ async def api_draft_for_journey_template(
         #     template=template,
         #     access_token=credentials.credentials,
         # )   
-        journey_id_from_ih = "j-c266ade2bec6" 
-        logger.info("api_draft_for_journey_template: journey_id_from_ih=%s", journey_id_from_ih)
+        # journey_id_from_ih = "j-c266ade2bec6" 
+        # logger.info("api_draft_for_journey_template: journey_id_from_ih=%s", journey_id_from_ih)
 
-        if not journey_id_from_ih:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Failed to create journey from IH",
-            )
+        # if not journey_id_from_ih:
+        #     raise HTTPException(
+        #         status_code=status.HTTP_502_BAD_GATEWAY,
+        #         detail="Failed to create journey from IH",
+        #     )
         
         # If Journey creation in IH is successful, we have to create a payload as message and send it to stream_log_chat_completion
-        message = f"<!-- workflow_id: `{journey_id_from_ih}` -->\n {template.get('execution_payload', {})}"
+        # message = f"<!-- workflow_id: `{journey_id_from_ih}` -->\n {template.get('execution_payload', {})}"
+        message = f"{template.get('execution_payload', {})}"
         logger.info("Streaming journey template execution with message: %s", message)
         
         stream = stream_and_log_chat_completion(

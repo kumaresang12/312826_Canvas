@@ -12,6 +12,16 @@ interface PromptCardProps {
   onClick: () => void;
 }
 
+const toText = (value: unknown, fallback = ""): string => {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    const v = value as { label?: unknown; value?: unknown };
+    if (typeof v.label === "string") return v.label;
+    if (typeof v.value === "string") return v.value;
+  }
+  return fallback;
+};
+
 const PromptCard: React.FC<PromptCardProps> = ({
   variant,
   title,
@@ -19,11 +29,13 @@ const PromptCard: React.FC<PromptCardProps> = ({
   chips,
   onClick,
 }) => {
+  const [isExpanded, setIsExpanded] = React.useState(false);
   const visibleChips = chips.slice(0, 2);
   const hiddenChips = chips.slice(2);
   const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
+  const normalizedTitle = toText(title);
   const headerTitle =
-    title?.trim() || (variant === "journey" ? "Journey Name" : "Prompt Name");
+    normalizedTitle.trim() || (variant === "journey" ? "Journey Name" : "Prompt Name");
   const iconSrc = variant === "journey" ? Journey : Stars;
 
   return (
@@ -39,12 +51,26 @@ const PromptCard: React.FC<PromptCardProps> = ({
         <Typography className="prompt-card-name text-left text-text-primary">
           {headerTitle}
         </Typography>
-        <Typography
-          variant="body-md"
-          className="prompt-card-description text-left text-text-secondary"
+        <div
+          className={`prompt-card-description-wrap ${isExpanded ? "is-expanded" : ""}`}
         >
-          {description}
-        </Typography>
+          <Typography
+            variant="body-md"
+            className="prompt-card-description text-left text-text-secondary"
+          >
+            {description}
+          </Typography>
+          <button
+            type="button"
+            className="prompt-card-see-more"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExpanded((prev) => !prev);
+            }}
+          >
+            {isExpanded ? "See less" : "See more"}
+          </button>
+        </div>
 
         <div className="prompt-card-chip-row" aria-label="Card tags">
           {visibleChips.map((chip) => (

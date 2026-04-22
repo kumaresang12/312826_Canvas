@@ -8,7 +8,6 @@ import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journey
 import correctIcon from '../icons/correct.svg';
 import gitMergeIcon from '../icons/git-merge.svg';
 import xIcon from '../icons/x.svg';
-import AssignMembers from './AssignMembers';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -17,6 +16,7 @@ import StepOverview, {
   type StepOverviewFormData,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
+import AssignMembers from './step-configuration/assign-members/AssignMembers';
 
 interface StepConfigPanelProps {
   stepId?: string | null;
@@ -94,18 +94,6 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     },
     [step?.id, updateDocument],
   );
-
-  const handleApproveStep = useCallback(() => {
-    const stepId = step?.id;
-    if (!stepId) return;
-
-    updateDocument((prev) => ({
-      ...prev,
-      steps: prev.steps.map((s) =>
-        s.id === stepId ? { ...s, status: 'ready' } : s,
-      ),
-    }));
-  }, [step?.id, updateDocument]);
 
   const handleSaveStep = useCallback(async () => {
     const stepId = step?.id;
@@ -312,13 +300,13 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
 
         {/* Right side: Buttons and icons */}
         <div className="flex items-center gap-3">
-          <button
+          {/* <button
             type="button"
             onClick={handleApproveStep}
             className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
           >
             Approve Step
-          </button>
+          </button> */}
           <div className="mx-1 h-[25.5px] w-px bg-border-default" />
           <button
             type="button"

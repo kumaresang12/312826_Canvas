@@ -526,6 +526,12 @@ body.login-no-scroll::-webkit-scrollbar {
   transition: filter 800ms ease-in-out;
 }
 
+.dark .sidebar-container img.sidebar-icon-16,
+.dark .sidebar-container img.sidebar-icon-14 {
+  filter: var(--filter-icon-default);
+  opacity: 1;
+}
+
 .dark .project-context {
   .text-xs.text-\[color\:var\(--color-text-secondary\)\],
   .text-sm.text-\[color\:var\(--color-text-secondary\)\],
@@ -558,17 +564,17 @@ body.login-no-scroll::-webkit-scrollbar {
   background-color: var(--color-bg-muted);
 }
 
-.dark .sidebar-nav-item__label {
-  color: #74777a !important;
-  transition:
-    color 300ms ease-in-out,
-    opacity 300ms ease-in-out;
-}
+// .dark .sidebar-nav-item__label {
+//   // color: #74777a !important;
+//   transition:
+//     color 300ms ease-in-out,
+//     opacity 300ms ease-in-out;
+// }
 
-.dark .sidebar-nav-item__tooltip {
-  color: #74777a;
-  transition: color 300ms ease-in-out;
-}
+// .dark .sidebar-nav-item__tooltip {
+//   // color: #74777a;
+//   transition: color 300ms ease-in-out;
+// }
 
 /* Home page: feature card outer wrapper */
 .home-feature-card-wrapper {

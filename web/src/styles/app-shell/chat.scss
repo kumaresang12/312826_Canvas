@@ -1903,8 +1903,16 @@
   stroke: currentColor;
 }
 
+.dark .brain-model-menu__trigger {
+  color: var(--color-text-primary);
+}
+
+.dark .brain-model-menu__trigger-chevron {
+  color: var(--color-icon-default);
+}
+
 .dark .chat-agent-dropdown [role="combobox"] {
-  color: #74777a;
+  color: var(--color-text-primary);
 
   span,
   svg {
@@ -1913,26 +1921,26 @@
 }
 
 .dark .chat-agent-dropdown [role="combobox"] svg {
-  color: #dfe7e8;
+  color: var(--color-icon-default);
 }
 
 .dark .chat-agent-dropdown__panel {
   background: var(--color-bg-elevated);
 
   [role="option"] {
-    color: #74777a;
+    color: var(--color-text-primary);
   }
 
   [role="option"][aria-selected="true"] {
-    color: #74777a;
+    color: var(--color-text-primary);
   }
 
   [role="option"] span:first-child {
-    color: #74777a;
+    color: var(--color-text-primary);
   }
 
   [role="option"] span:last-child {
-    color: #dfe7e8;
+    color: var(--color-icon-default);
   }
 }
 
