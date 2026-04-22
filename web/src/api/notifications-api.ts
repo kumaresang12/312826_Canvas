@@ -13,11 +13,17 @@ import type {
   NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
+  NotificationTaskContext,
   NotificationsListParams,
   NotificationsListResponse,
   NotificationType,
 } from '../types/notifications';
 import { NOTIFICATIONS_PAGE_SIZE } from '../types/notifications';
+
+export interface NotificationProjectOption {
+  id: string;
+  name: string;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -41,6 +47,85 @@ function authHeaders(userId?: string): Record<string, string> {
   return headers;
 }
 
+function keyDetailValue(keyDetails: NotificationKeyDetail[], label: string): string {
+  const target = label.trim().toLowerCase();
+  return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+}
+
+function normalizeTaskStatus(value: string): NotificationTaskContext['taskStatus'] {
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, '_');
+  if (normalized === 'completed') return 'completed';
+  if (normalized === 'in_progress') return 'in_progress';
+  if (normalized === 'reassigned') return 'reassigned';
+  if (normalized === 'cancelled') return 'cancelled';
+  return 'pending';
+}
+
+function buildTaskContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  notificationType: NotificationType,
+  fallbackProjectId: string,
+  fallbackProjectName: string
+): NotificationTaskContext | undefined {
+  const projectId =
+    String(
+      keyDetailValue(keyDetails, 'Project ID') ||
+      raw.project_id ||
+      fallbackProjectId
+    ).trim();
+  const chatId =
+    String(
+      keyDetailValue(keyDetails, 'Chat ID') ||
+      raw.chat_id ||
+      ''
+    ).trim();
+  const projectName =
+    keyDetailValue(keyDetails, 'Project') ||
+    fallbackProjectName;
+  const journeyId =
+    keyDetailValue(keyDetails, 'Journey ID') ||
+    String(raw.journey_id ?? '').trim();
+  const phaseId =
+    keyDetailValue(keyDetails, 'Phase ID') ||
+    String(raw.phase_id ?? '').trim();
+  const phaseName =
+    keyDetailValue(keyDetails, 'Phase') ||
+    String(raw.phase_name ?? '').trim();
+  const stepId =
+    keyDetailValue(keyDetails, 'Step ID') ||
+    String(raw.step_id ?? '').trim();
+  const stepName =
+    keyDetailValue(keyDetails, 'Step') ||
+    String(raw.step_name ?? '').trim();
+  const taskId =
+    keyDetailValue(keyDetails, 'Task ID') ||
+    String(raw.task_id ?? '').trim();
+  const taskStatus = normalizeTaskStatus(
+    keyDetailValue(keyDetails, 'Task status') ||
+    String(raw.task_status ?? '')
+  );
+
+  const hasContext = Boolean(projectId || chatId || journeyId || phaseId || stepId || taskId);
+  const isTaskNotification = notificationType === 'task_assigned' || notificationType === 'task_unassigned';
+  if (!hasContext && !isTaskNotification) {
+    return undefined;
+  }
+
+  return {
+    projectId: projectId || fallbackProjectId,
+    chatId: chatId || undefined,
+    projectName: projectName || undefined,
+    journeyId: journeyId || undefined,
+    phaseId: phaseId || undefined,
+    phaseName: phaseName || undefined,
+    stepId: stepId || undefined,
+    stepName: stepName || undefined,
+    taskId: taskId || undefined,
+    taskStatus,
+  };
+}
+
 /** Map a raw notification record from the backend to the frontend Notification type. */
 function mapBackendNotification(raw: Record<string, unknown>): Notification {
   const priority = String(raw.priority ?? 'medium');
@@ -52,6 +137,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
 
   const id = String(raw.id ?? '');
   const entityId = String(raw.entity_id ?? id);
+  const notificationType = (raw.type as NotificationType) ?? 'mention_or_collaboration';
   const keyDetailsRaw = Array.isArray(raw.key_details) ? raw.key_details : [];
   const keyDetails: NotificationKeyDetail[] = keyDetailsRaw
     .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
@@ -64,10 +150,17 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
   const projectDisplayName = String(
     raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? ''
   );
+  const taskContext = buildTaskContext(
+    raw,
+    keyDetails,
+    notificationType,
+    entityId,
+    projectDisplayName
+  );
 
   return {
     id,
-    type: (raw.type as NotificationType) ?? 'mention_or_collaboration',
+    type: notificationType,
     title: String(raw.title ?? ''),
     description: String(raw.description ?? ''),
     createdAt: String(raw.created_at ?? new Date().toISOString()),
@@ -82,6 +175,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     actor: String(raw.actor_name ?? ''),
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
+    taskContext,
     projectId: entityId,
     icon: String(raw.type ?? 'alert'),
     raw,
@@ -143,6 +237,24 @@ function mockFetchNotifications(params: NotificationsListParams): NotificationsL
   };
 }
 
+function buildUniqueProjectOptions(items: Notification[]): NotificationProjectOption[] {
+  const deduped = new Map<string, NotificationProjectOption>();
+
+  for (const item of items) {
+    const name = item.relatedObject.projectName?.trim() || item.relatedObject.name?.trim() || '';
+    if (!name) continue;
+    const dedupeKey = name.toLowerCase();
+    if (!deduped.has(dedupeKey)) {
+      deduped.set(dedupeKey, {
+        id: item.projectId,
+        name,
+      });
+    }
+  }
+
+  return [...deduped.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Public API functions
 // ─────────────────────────────────────────────────────────────────────────────
@@ -193,6 +305,44 @@ export async function fetchNotifications(
     nextPage: hasMore ? page + 1 : undefined,
     nextCursor: hasMore ? `page_${page + 1}` : undefined,
   };
+}
+
+/**
+ * Fetch unique project names from notification data for project filter options.
+ * Deduplication is based on project name (case-insensitive).
+ */
+export async function fetchNotificationProjectOptions(userId?: string): Promise<NotificationProjectOption[]> {
+  if (!isRealApiConfigured()) {
+    return buildUniqueProjectOptions(MOCK_NOTIFICATIONS);
+  }
+
+  const base = getNotifBaseUrl();
+  const allItems: Notification[] = [];
+  let page = 1;
+  let hasMore = true;
+
+  while (hasMore) {
+    const url = new URL(`${base}/api/v1/notifications`);
+    url.searchParams.set('page', String(page));
+    url.searchParams.set('page_size', '100');
+    url.searchParams.set('sort', 'newest');
+
+    const res = await fetch(url.toString(), { headers: authHeaders(userId) });
+    if (!res.ok) {
+      throw new Error(`fetchNotificationProjectOptions: ${res.status} ${res.statusText}`);
+    }
+
+    const json = await res.json() as {
+      items: Record<string, unknown>[];
+      has_more: boolean;
+    };
+
+    allItems.push(...json.items.map(mapBackendNotification));
+    hasMore = Boolean(json.has_more);
+    page += 1;
+  }
+
+  return buildUniqueProjectOptions(allItems);
 }
 
 /** Mark a single notification as read. */

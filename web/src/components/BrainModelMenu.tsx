@@ -10,8 +10,8 @@ const MODEL_OPTIONS = [
   { id: 'gpt-4o', label: 'GPT-4o', value: 'gpt-4o', comingSoon: true },
   { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro', comingSoon: true },
   { id: 'gemini-1.5-ultra', label: 'Gemini 1.5 Ultra', value: 'gemini-1.5-ultra', comingSoon: true },
-  { id: 'claude-haiku-4.5', label: 'Claude Haiku 4.5', value: 'claude-haiku-4.5', comingSoon: true },
-  { id: 'sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'sonnet-4-5', comingSoon: true },
+  { id: 'bedrock-claude-haiku-4-5', label: 'Claude Haiku 4.5', value: 'bedrock-claude-haiku-4-5', comingSoon: true },
+  { id: 'bedrock-claude-sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'bedrock-claude-sonnet-4-5', comingSoon: true },
   { id: 'claude-sonnet-3.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3.7', comingSoon: true },
   { id: 'gpt-4o-mini', label: 'GPT-4o Mini', value: 'gpt-4o-mini', comingSoon: true },
 ];
@@ -193,7 +193,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               onReinventionBrainChange?.(nextReinvention);
               onIntelligentDigitalBrainChange?.(!nextReinvention);
               if (nextReinvention) {
-                onChange('sonnet-4-5');
+                onChange('bedrock-claude-sonnet-4-5');
               } else {
                 onChange('');
               }
@@ -288,7 +288,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               if (nextIntelligent) {
                 onChange('');
               } else {
-                onChange('sonnet-4-5');
+                onChange('bedrock-claude-sonnet-4-5');
               }
             }}
           >

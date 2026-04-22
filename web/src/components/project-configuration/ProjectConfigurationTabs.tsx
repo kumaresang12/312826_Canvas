@@ -328,6 +328,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const setSessionIds = useCanvasSessionStore((s) => s.setSessionIds);
   const resetActivityLogState = useCanvasSessionStore((s) => s.resetActivityLogState);
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
@@ -739,7 +740,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             kind: 'renamed',
           });
         }
-
+        useCanvasSessionStore.getState().setProjectTeamMembers(
+          editProjectId,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name: `${member.first_name} ${member.last_name}`.trim() || member.email || member.id,
+            email: member.email || undefined,
+          }))
+        );
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
         window.dispatchEvent(
@@ -787,8 +796,21 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           files: contextData.attachments ?? [],
         });
 
-        addProject(finalProjectName, res.project_id);
+        setSessionIds({
+          projectId: res.project_id,
+          projectName: finalProjectName,
+        });
 
+        addProject(finalProjectName, res.project_id);
+         useCanvasSessionStore.getState().setProjectTeamMembers(
+          res.project_id,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name: `${member.first_name} ${member.last_name}`.trim() || member.email || member.id,
+            email: member.email || undefined,
+          }))
+        );
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
         const attachments = contextData.attachments ?? [];
@@ -974,7 +996,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       {/* Header Section */}
       <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-bg-default shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
         <div className="flex items-center gap-2 text-[color:var(--color-text-primary)] text-base font-medium font-['Graphik'] leading-4">
-          <img src={saveIcon} alt="" aria-hidden className="w-5 h-5" />
+          <img src={saveIcon} alt="" aria-hidden className="project-config-icon w-5 h-5" />
           <span>{isEditMode ? 'Project Details' : 'Create Project'}</span>
         </div>
         <div className="flex items-center gap-2">
@@ -994,7 +1016,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             aria-label="Close"
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <img src={closeIcon} alt="" aria-hidden className="w-3.5 h-3.5" />
+            <img src={closeIcon} alt="" aria-hidden className="project-config-icon w-3.5 h-3.5" />
           </button>
         </div>
       </div>

@@ -30,14 +30,14 @@ import {
 
 import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
-import StepExecutionHistory from "./StepExecutionHistory";
 import StepOverview, {
   getInitialStepOverviewFormData,
   type StepOverviewFormData,
   type Step as StepOverviewType,
 } from "./StepOverview";
 import StepTabs, { type StepTabId } from "./StepTabs";
-import AssignMembers from "./AssignMembers";
+import AssignMembers from "./step-configuration/assign-members/AssignMembers";
+import StepActivityLog from "./step-configuration/step-activity-log/StepActivityLog";
 
 interface StepsListProps {
   selectedStepId?: string | null;
@@ -120,7 +120,7 @@ const StepsList: FC<StepsListProps> = ({
   useEffect(() => {
     if (step) {
       const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
-      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : (step.agent ? 'agent' : 'human');
+      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
 
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
@@ -255,7 +255,7 @@ const StepsList: FC<StepsListProps> = ({
           />
         );
       case "history":
-        return <StepExecutionHistory />;
+        return <StepActivityLog />;
       default:
         return null;
     }
@@ -544,6 +544,7 @@ const StepsList: FC<StepsListProps> = ({
               onTabChange={setActiveTab}
               orientation="vertical"
               allowAgent={overviewFormData.execution_mode === 'agent'}
+              allowStepActivityLog
             />
         </aside>
 

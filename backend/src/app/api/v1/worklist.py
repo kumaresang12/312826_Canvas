@@ -126,6 +126,66 @@ async def create_worklists_handler(
 
         result = create_worklist_tasks(tenant_id=tenant_id, request=request)
 
+        def _read_task_field(task: object, field: str, default: object = None) -> object:
+            if isinstance(task, dict):
+                return task.get(field, default)
+            return getattr(task, field, default)
+
+        def _normalize_task_status(value: object) -> str:
+            if isinstance(value, WorklistTaskStatus):
+                return value.value
+            normalized = str(value or "").strip().lower().replace(" ", "_")
+            if normalized == WorklistTaskStatus.COMPLETED.value:
+                return WorklistTaskStatus.COMPLETED.value
+            if normalized == WorklistTaskStatus.IN_PROGRESS.value:
+                return WorklistTaskStatus.IN_PROGRESS.value
+            return WorklistTaskStatus.PENDING.value
+
+        def _extract_phase(task: object) -> tuple[str, str]:
+            phase = _read_task_field(task, "phase")
+            if isinstance(phase, dict):
+                return (
+                    str(phase.get("phase_id") or ""),
+                    str(phase.get("phase_name") or ""),
+                )
+            if phase is not None:
+                return (
+                    str(getattr(phase, "phase_id", "") or ""),
+                    str(getattr(phase, "phase_name", "") or ""),
+                )
+            return "", ""
+
+        request_task_ids = {
+            str(assignee.task_id)
+            for assignee in request.assignees
+            if assignee.task_id is not None
+        }
+        persisted_by_task_id: dict[str, dict[str, str]] = {}
+        persisted_new_assignments: list[dict[str, str]] = []
+        for task in result:
+            task_id = str(_read_task_field(task, "task_id") or "")
+            phase_id, phase_name = _extract_phase(task)
+            task_type_value = _read_task_field(task, "task_type")
+            task_type = str(getattr(task_type_value, "value", task_type_value) or "")
+            task_meta = {
+                "task_id": task_id,
+                "assignee_user_id": str(_read_task_field(task, "user_id") or ""),
+                "task_type": task_type,
+                "project_id": str(_read_task_field(task, "project_id") or ""),
+                "project_name": str(_read_task_field(task, "project_name") or ""),
+                "journey_id": str(_read_task_field(task, "journey_id") or ""),
+                "chat_id": str(_read_task_field(task, "chat_id") or ""),
+                "step_id": str(_read_task_field(task, "step_id") or ""),
+                "step_name": str(_read_task_field(task, "step_name") or ""),
+                "phase_id": phase_id,
+                "phase_name": phase_name,
+                "task_status": _normalize_task_status(_read_task_field(task, "task_status")),
+            }
+            if task_id:
+                persisted_by_task_id[task_id] = task_meta
+                if task_id not in request_task_ids:
+                    persisted_new_assignments.append(task_meta)
+
         # Fire task_assigned notifications for newly created assignments (task_id was None)
         newly_assigned = [
             assignee
@@ -133,19 +193,41 @@ async def create_worklists_handler(
             if assignee.task_id is None
         ]
         if newly_assigned:
-            _project_name = (
-                request.project_name
-                or str(request.project_id)
-            )
             for assignee in newly_assigned:
+                matching_index = next(
+                    (
+                        idx
+                        for idx, item in enumerate(persisted_new_assignments)
+                        if item.get("assignee_user_id") == assignee.user_id
+                        and item.get("task_type", "").strip().lower()
+                        == assignee.task_type.value.strip().lower()
+                    ),
+                    None,
+                )
+                persisted_meta = (
+                    persisted_new_assignments.pop(matching_index)
+                    if matching_index is not None
+                    else {}
+                )
+
+                project_id = persisted_meta.get("project_id") or str(request.project_id)
+                project_name = (
+                    persisted_meta.get("project_name")
+                    or request.project_name
+                    or project_id
+                )
                 fire_task_assigned(
                     tenant_id=tenant_id,
-                    project_id=str(request.project_id),
-                    project_name=_project_name,
-                    phase_id=request.phase.phase_id,
-                    phase_name=request.phase.phase_name,
-                    step_id=request.step_id,
-                    step_name=request.step_name,
+                    project_id=project_id,
+                    project_name=project_name,
+                    journey_id=persisted_meta.get("journey_id") or str(request.journey_id),
+                    phase_id=persisted_meta.get("phase_id") or request.phase.phase_id,
+                    phase_name=persisted_meta.get("phase_name") or request.phase.phase_name,
+                    step_id=persisted_meta.get("step_id") or request.step_id,
+                    step_name=persisted_meta.get("step_name") or request.step_name,
+                    task_id=persisted_meta.get("task_id") or "",
+                    chat_id=persisted_meta.get("chat_id") or str(request.chat_id or ""),
+                    task_status=persisted_meta.get("task_status") or WorklistTaskStatus.PENDING.value,
                     task_type=assignee.task_type.value,
                     assigned_user_id=assignee.user_id,
                     actor_id=str(actor_user_id),
@@ -164,22 +246,60 @@ async def create_worklists_handler(
             if previous_context["task_type"] == assignee.task_type.value:
                 continue
 
-            _project_id = previous_context.get("project_id") or str(request.project_id)
+            persisted_meta = persisted_by_task_id.get(str(assignee.task_id), {})
+            _project_id = (
+                persisted_meta.get("project_id")
+                or previous_context.get("project_id")
+                or str(request.project_id)
+            )
             _project_name = (
-                request.project_name
+                persisted_meta.get("project_name")
+                or request.project_name
                 or previous_context.get("project_name")
                 or _project_id
             )
-            _step_name = previous_context.get("step_name") or request.step_name
+            _step_name = (
+                persisted_meta.get("step_name")
+                or previous_context.get("step_name")
+                or request.step_name
+            )
 
             fire_task_assigned(
                 tenant_id=tenant_id,
                 project_id=_project_id,
                 project_name=_project_name,
-                phase_id=previous_context.get("phase_id") or request.phase.phase_id,
-                phase_name=previous_context.get("phase_name") or request.phase.phase_name,
-                step_id=previous_context.get("step_id") or request.step_id,
+                journey_id=(
+                    persisted_meta.get("journey_id")
+                    or previous_context.get("journey_id")
+                    or str(request.journey_id)
+                ),
+                phase_id=(
+                    persisted_meta.get("phase_id")
+                    or previous_context.get("phase_id")
+                    or request.phase.phase_id
+                ),
+                phase_name=(
+                    persisted_meta.get("phase_name")
+                    or previous_context.get("phase_name")
+                    or request.phase.phase_name
+                ),
+                step_id=(
+                    persisted_meta.get("step_id")
+                    or previous_context.get("step_id")
+                    or request.step_id
+                ),
                 step_name=_step_name,
+                task_id=persisted_meta.get("task_id") or str(assignee.task_id),
+                chat_id=(
+                    persisted_meta.get("chat_id")
+                    or previous_context.get("chat_id")
+                    or str(request.chat_id or "")
+                ),
+                task_status=(
+                    persisted_meta.get("task_status")
+                    or previous_context.get("task_status")
+                    or WorklistTaskStatus.PENDING.value
+                ),
                 task_type=assignee.task_type.value,
                 assigned_user_id=assignee.user_id,
                 actor_id=str(actor_user_id),
@@ -204,10 +324,14 @@ async def create_worklists_handler(
                     or ctx.get("project_name")
                     or str(request.project_id)
                 ),
+                journey_id=ctx.get("journey_id") or str(request.journey_id),
                 phase_id=ctx.get("phase_id") or request.phase.phase_id,
                 phase_name=ctx.get("phase_name") or request.phase.phase_name,
                 step_id=ctx.get("step_id") or request.step_id,
                 step_name=ctx.get("step_name") or request.step_name,
+                task_id=removed_task_id,
+                chat_id=ctx.get("chat_id") or str(request.chat_id or ""),
+                task_status=ctx.get("task_status") or WorklistTaskStatus.PENDING.value,
                 task_type=ctx["task_type"],
                 unassigned_user_id=ctx["assignee_user_id"],
                 actor_id=str(actor_user_id),

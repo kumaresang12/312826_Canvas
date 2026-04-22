@@ -31,8 +31,10 @@ import { useProjectRestore } from "../hooks/useProjectRestore";
 import chatIcon from "../icons/chat.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
 import folderPlusIcon from "../icons/folder-plus.svg";
+import recentChatIcon from "../icons/message-circle-01.svg";
+import startNewChatIcon from "../icons/message-plus.svg";
 import projectsIcon from "../icons/projectsIcon.svg";
-import startNewChatIcon from "../icons/StartNewChat.svg";
+import bookmarkIcon from "../icons/bookmarkIcon.svg";
 import { ROUTE_PATHS } from "../router/routes";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -159,6 +161,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const visibleRecentChats = recentChats.filter(
+    (chat) => chat.created_from !== "worklist",
+  );
   const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [isLoadingArchivedProjects, setIsLoadingArchivedProjects] =
@@ -591,7 +596,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
-    { id: "Favorites", label: "Favorites", iconSrc: img("bookmark.svg") },
+    { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
@@ -1287,7 +1292,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const contentScrollClasses = disableScroll
     ? "overflow-hidden"
-    : "overflow-y-auto overflow-x-visible [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full";
+    : "overflow-y-auto overflow-x-visible [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full";
+
+  const sidebarSectionHeaderClass =
+    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[8px] px-0 py-[var(--spacing-xs)] bg-transparent border-none text-left cursor-pointer transition-colors duration-[var(--transition-base)] hover:text-[var(--color-text-primary)]";
 
   return (
     <div
@@ -1298,7 +1306,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         sidebar-container group overflow-visible h-full min-h-0
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
-        transition-all duration-[var(--transition-slow)] ease-in-out
+        transition-[width,box-shadow] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]
         ${
           isCollapsed
             ? "w-[var(--size-sidebar-collapsed)] border-r border-b border-[var(--color-border-light)] rounded-r-lg"
@@ -1313,44 +1321,67 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Content */}
       <div
-        className={`
-          relative z-10 flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
-          ${
-            isCollapsed
-              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
-              : "pt-[calc(var(--size-sidebar-collapse)+var(--spacing-xs))] px-[var(--spacing-md)] pb-0"
-          }
-        `}
+        className="relative z-10 flex-1 flex flex-col min-h-0 h-full w-full pt-[calc(var(--size-sidebar-collapse)+var(--spacing-xs))] px-[var(--spacing-sm)] pb-[var(--spacing-md)]"
       >
         <button
           className={`
-            collapse-toggle absolute w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
+            collapse-toggle absolute right-[calc(var(--spacing-md)-4px)] top-[var(--spacing-xs)]
+            w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
             bg-transparent border-none shadow-none rounded-full
-            flex items-center justify-center cursor-pointer overflow-hidden
+            flex items-center justify-center cursor-pointer overflow-visible
             text-[var(--color-icon-default)] z-20
-            transition-all duration-[var(--transition-base)] ease-in-out
+            transition-[color,opacity,transform] duration-[250ms] ease-out
             hover:bg-transparent hover:shadow-none hover:text-[var(--color-text-primary)]
             ${
               isCollapsed
-                ? "left-1/2 bottom-[calc(var(--size-avatar-outer)+var(--spacing-xl))] -translate-x-1/2"
-                : "right-[var(--spacing-md)] top-[var(--spacing-xs)]"
+                ? "opacity-0 pointer-events-none translate-y-1 scale-95"
+                : "opacity-100 pointer-events-auto translate-y-0 scale-100"
             }
           `}
           onClick={handleToggle}
-          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label="Collapse sidebar"
+          tabIndex={isCollapsed ? -1 : 0}
         >
-          {isCollapsed ? (
-            <MdKeyboardDoubleArrowRight aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
-          ) : (
+          <span className="group/collapse relative flex items-center justify-center overflow-visible">
             <MdKeyboardDoubleArrowLeft aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
-          )}
+            <span className="pointer-events-none absolute right-[calc(100%+10px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/collapse:opacity-100 group-hover/collapse:visible">
+              Collapse
+            </span>
+          </span>
+        </button>
+
+        <button
+          className={`
+            collapse-toggle absolute left-1/2 bottom-[calc(var(--size-avatar-outer)+var(--spacing-xl))] -translate-x-1/2
+            w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)]
+            bg-transparent border-none shadow-none rounded-full
+            flex items-center justify-center cursor-pointer overflow-visible
+            text-[var(--color-icon-default)] z-20
+            transition-[color,opacity,transform] duration-[250ms] ease-out
+            hover:bg-transparent hover:shadow-none hover:text-[var(--color-text-primary)]
+            ${
+              isCollapsed
+                ? "opacity-100 pointer-events-auto translate-y-0 scale-100"
+                : "opacity-0 pointer-events-none translate-y-1 scale-95"
+            }
+          `}
+          onClick={handleToggle}
+          aria-label="Expand sidebar"
+          tabIndex={isCollapsed ? 0 : -1}
+        >
+          <span className="group/expand relative flex items-center justify-center overflow-visible">
+            <MdKeyboardDoubleArrowRight aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
+            <span className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/expand:opacity-100 group-hover/expand:visible">
+              Expand
+            </span>
+          </span>
         </button>
 
         {/* Fixed menu items - not scrollable */}
         <div
           className={`
-            flex-shrink-0 flex flex-col w-full px-[var(--spacing-2xs)] pt-0 pb-0 gap-[var(--spacing-md)]
-            ${isCollapsed ? "overflow-visible" : ""}
+            flex-shrink-0 flex flex-col w-full gap-[var(--spacing-sm)]
+            overflow-visible
           `}
         >
           {menuItems.map((item) => (
@@ -1362,9 +1393,9 @@ const Sidebar: React.FC<SidebarProps> = ({
               aria-current={activeItem === item.id ? "page" : undefined}
               data-active={activeItem === item.id}
               className={`
-                sidebar-nav-item flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] cursor-pointer
+                sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
                 transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                ${isCollapsed ? "justify-center p-0 self-center" : "min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--spacing-sm)]"}
+                min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--size-sidebar-nav-inline-padding)] justify-start
                 ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
               `}
               onClick={() => handleMenuItemClick(item.id)}
@@ -1378,7 +1409,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div
                 className={`
                   flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--spacing-2xs)]
-                  transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
+                  transition-colors duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
                   ${
                     activeItem === item.id
                       ? "rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]"
@@ -1389,7 +1420,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 <img
                   src={item.iconSrc}
                   alt=""
-                  className="svg-icon w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
+                  className="sidebar-nav-item__icon svg-icon justify-self-center w-[14px] h-[14px]"
                   style={
                     activeItem === item.id
                       ? { filter: "brightness(0) invert(1)" }
@@ -1398,10 +1429,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                 />
               </div>
               <span
-                className={`
-                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
-                  ${activeItem === item.id ? "font-medium text-[var(--color-black)]" : "font-normal text-[var(--color-text-secondary)]"}
-                  ${isCollapsed ? "w-0 hidden" : "opacity-100"}
+                className={`sidebar-nav-item__label
+                  min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
+                  ${activeItem === item.id ? "font-medium text-[var(--color-text-primary)]" : "font-normal text-[var(--color-text-secondary)]"}
+                  ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
                 `}
               >
                 {item.label}
@@ -1416,25 +1447,30 @@ const Sidebar: React.FC<SidebarProps> = ({
         {/* Scrollable content - Projects & Recent Chats */}
         <div
           className={`
-            flex-1 flex flex-col w-full min-h-0 px-[var(--spacing-sm)]
-            ${isCollapsed ? "overflow-visible" : contentScrollClasses}
+            flex-1 flex flex-col w-full min-h-0 px-[var(--size-sidebar-nav-inline-padding)]
+            ${isCollapsed ? "overflow-hidden" : contentScrollClasses}
           `}
         >
-          {!isCollapsed && (
-            <>
-              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+          <div
+            className={`flex flex-col w-full transition-[max-height,opacity,transform] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isCollapsed
+                ? "opacity-0 pointer-events-none max-h-0 overflow-hidden select-none translate-y-1"
+                : "opacity-100 flex-1 min-h-0 max-h-[2000px] translate-y-0"
+            }`}
+          >
+              <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className={sidebarSectionHeaderClass}
                   onClick={handleRecentProjectsToggle}
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal text-[12px] text-text-primary leading-[1rem] pr-[6px]">
+                  <span className="min-w-0 font-normal text-[14px] text-[var(--color-text-primary)] leading-[1.25rem]">
                     Projects
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                    className={`svg-icon shrink-0 text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isProjectsOpen ? "rotate-180" : ""
                     }`}
                     viewBox="0 0 20 20"
@@ -1457,18 +1493,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {/* Create Project action */}
                     <button
                       type="button"
-                      className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-10)] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left disabled:cursor-not-allowed disabled:opacity-60"
+                      className="grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-0 min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left disabled:cursor-not-allowed disabled:opacity-60"
                       onClick={() => {
                         void handleOpenProjectPanel();
                       }}
                       disabled={isCreatingProjectSession}
                     >
-                      <img
-                        src={folderPlusIcon}
-                        alt=""
-                        className="flex-shrink-0 w-[14px] h-[14px]"
-                      />
-                      <span className="font-normal text-[14px] text-text-secondary pl-[8px]">
+                      <img src={folderPlusIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
+                      <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] truncate">
                         {isCreatingProjectSession
                           ? "Opening panel..."
                           : "Create Project"}
@@ -1493,13 +1525,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                             key={project.project_id}
                             className="flex flex-col"
                           >
-                            <div className="group/project-item relative flex items-center gap-[var(--spacing-2xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]">
-                              <div className="flex items-center gap-[var(--spacing-xs)] flex-1 min-w-0">
-                                <img
-                                  src={folderCheckIcon}
-                                  alt=""
-                                  className="flex-shrink-0 w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
-                                />
+                            <div className="group/project-item relative flex items-center gap-[var(--spacing-2xs)] w-full rounded-[var(--radius-md)] px-0 py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]">
+                              <div className="grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] flex-1 min-w-0">
+                                  <img src={folderCheckIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
                                 {projectRename?.projectId ===
                                 project.project_id ? (
                                   <input
@@ -1538,7 +1566,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 ) : (
                                   <button
                                     type="button"
-                                    className="font-normal text-[14px] text-text-secondary pl-[8px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer font-normal text-[var(--font-size-tag-label)] text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate pl-[var(--spacing-sm)] disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="font-normal text-[14px] leading-[20px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate disabled:cursor-not-allowed disabled:opacity-60"
                                     onClick={() =>
                                       handleOpenProject(project.project_id)
                                     }
@@ -1563,8 +1591,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     toggleProjectExpanded(project.project_id);
                                   }}
                                 >
-                                  <svg
-                                    className={`svg-icon !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] transition-transform duration-[var(--transition-base)] ${
+                                    <svg
+                                      className={`svg-icon text-[var(--color-icon-default)] !w-[16px] !h-[16px] transition-transform duration-[var(--transition-base)] ${
                                       isExpanded ? "rotate-180" : ""
                                     }`}
                                     viewBox="0 0 20 20"
@@ -1612,18 +1640,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   return (
                                     <div
                                       key={chat.chat_id}
-                                      className="group/nested-chat relative flex items-center gap-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                                      className="group/nested-chat relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[8px] w-full rounded-[var(--radius-md)] px-0 py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
                                     >
-                                      <img
-                                        src={chatIcon}
-                                        alt=""
-                                        className="flex-shrink-0"
-                                        width={14}
-                                        height={14}
-                                      />
+                                      <img src={chatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
                                       <button
                                         type="button"
-                                        className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${
+                                        className={`min-w-0 text-left bg-transparent border-none cursor-pointer ${
                                           chatRename?.chatId === chat.chat_id &&
                                           chatRename.source === "project"
                                             ? "flex items-center py-0"
@@ -1686,7 +1708,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             aria-label="Chat name"
                                           />
                                         ) : (
-                                          <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                          <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
                                             {chat.title || "Untitled"}
                                           </span>
                                         )}
@@ -1725,19 +1747,19 @@ const Sidebar: React.FC<SidebarProps> = ({
               </div>
 
               {/* Recent Chats Accordion */}
-              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+              <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className={sidebarSectionHeaderClass}
                   onClick={handleRecentChatsToggle}
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="font-normal text-[12px] text-[var(--color-text-primary)] leading-[1rem] pr-[6px]">
+                  <span className="min-w-0 font-normal text-[14px] text-[var(--color-text-primary)] leading-[1.25rem]">
                     Recent Chats
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                    className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isRecentChatsOpen ? "rotate-180" : ""
                     }`}
                     viewBox="0 0 20 20"
@@ -1756,10 +1778,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                 </button>
                 {isRecentChatsOpen && (
-                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-2xs)]">
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
                     <button
                       type="button"
-                      className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-10)] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                      className="grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-0 min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
                       onClick={() => {
                         if (location.pathname !== ROUTE_PATHS.HOME) {
                           navigate(ROUTE_PATHS.HOME);
@@ -1767,21 +1789,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                         setActiveItem("NewChat");
                       }}
                     >
-                      <img
-                        src={startNewChatIcon}
-                        alt=""
-                        className="flex-shrink-0"
-                        width={14}
-                        height={14}
-                      />
-                      <span className="font-normal text-[14px] text-[var(--color-text-secondary)] pl-[2px] truncate">
+                      <img src={startNewChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
+                      <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] truncate">
                         Start new chat
                       </span>
                     </button>
                     {isLoadingRecentChats && (
                       <Typography
                         variant="caption"
-                        className="text-[var(--color-text-tertiary)]"
+                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
                         as="div"
                       >
                         Loading...
@@ -1790,7 +1806,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {!isLoadingRecentChats && recentChatsError && (
                       <Typography
                         variant="caption"
-                        className="text-[var(--color-danger)]"
+                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-danger)]"
                         as="div"
                       >
                         {recentChatsError}
@@ -1798,22 +1814,22 @@ const Sidebar: React.FC<SidebarProps> = ({
                     )}
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
-                      recentChats.length === 0 && (
+                      visibleRecentChats.length === 0 && (
                         <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
                           <IoAlertCircleOutline
-                            className="w-[var(--size-16)] h-[var(--size-16)] shrink-0"
+                            className="w-[16px] h-[16px] shrink-0"
                             aria-hidden="true"
                           />
-                          <span className="text-[var(--font-size-tag-label)] font-normal leading-[1.4]">
+                          <span className="text-[14px] font-normal leading-[20px]">
                             No recent chats
                           </span>
                         </div>
                       )}
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
-                      recentChats.length > 0 && (
-                        <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                          {recentChats
+                      visibleRecentChats.length > 0 && (
+                        <div className="flex flex-col gap-[var(--spacing-5)]">
+                          {visibleRecentChats
                             .filter(
                               (
                                 chat,
@@ -1824,18 +1840,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                             .map((chat) => (
                               <div
                                 key={chat.chat_id}
-                                className="group/chat-item relative flex items-center gap-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                                className="group/chat-item relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[8px] w-full rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
                               >
-                                <img
-                                  src={chatIcon}
-                                  alt=""
-                                  className="flex-shrink-0"
-                                  width={14}
-                                  height={14}
-                                />
+                                <img src={recentChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
                                 <button
                                   type="button"
-                                  className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${
+                                  className={`min-w-0 text-left bg-transparent border-none cursor-pointer ${
                                     chatRename?.chatId === chat.chat_id &&
                                     chatRename.source === "recent"
                                       ? "flex items-center py-0"
@@ -1891,7 +1901,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       aria-label="Chat name"
                                     />
                                   ) : (
-                                    <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                    <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
                                       {chat.title || "Untitled"}
                                     </span>
                                   )}
@@ -1926,19 +1936,19 @@ const Sidebar: React.FC<SidebarProps> = ({
               </div>
 
               {/* Archive Accordion */}
-              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+              <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className={sidebarSectionHeaderClass}
                   onClick={handleArchiveToggle}
                   aria-label="Toggle archive"
                   aria-expanded={isArchiveOpen}
                 >
-                  <span className="font-normal text-[12px] text-[var(--color-text-primary)] leading-[1rem] pr-[6px]">
+                  <span className="min-w-0 font-normal text-[14px] text-[var(--color-text-primary)] leading-[1.25rem]">
                     Archive
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                    className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isArchiveOpen ? "rotate-180" : ""
                     }`}
                     viewBox="0 0 20 20"
@@ -1957,11 +1967,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                 </button>
                 {isArchiveOpen && (
-                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-2xs)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)]">
+                  <div className="mt-[var(--spacing-xs)] flex flex-col py-[var(--spacing-2xs)]">
                     {isLoadingArchivedProjects ? (
                       <Typography
                         variant="caption"
-                        className="text-[var(--color-text-tertiary)]"
+                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
                         as="div"
                       >
                         Loading archived items...
@@ -1969,7 +1979,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     ) : archivedProjectsError ? (
                       <Typography
                         variant="caption"
-                        className="text-[var(--color-text-tertiary)]"
+                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
                         as="div"
                       >
                         {archivedProjectsError}
@@ -1977,7 +1987,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     ) : archivedProjects.length === 0 ? (
                       <Typography
                         variant="caption"
-                        className="text-[var(--color-text-tertiary)]"
+                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
                         as="div"
                       >
                         No archived items
@@ -1990,17 +2000,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                         >
                           <button
                             type="button"
-                            className="flex w-full items-center gap-[var(--spacing-xs)] rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] pr-8 text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                            className="grid w-full grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] rounded-[var(--radius-md)] px-0 py-[var(--spacing-2xs)] pr-8 text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
                             onClick={() => handleOpenArchivedProject(project.project_id)}
                           >
-                            <img
-                              src={folderCheckIcon}
-                              alt=""
-                              className="flex-shrink-0"
-                              width={14}
-                              height={14}
-                            />
-                            <span className="block min-w-0 truncate text-[14px] text-[var(--color-text-secondary)]">
+                            <img src={folderCheckIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
+                            <span className="block min-w-0 truncate text-[14px] leading-[20px] text-[var(--color-text-secondary)]">
                               {project.project_name}
                             </span>
                           </button>
@@ -2024,39 +2028,27 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 )}
               </div>
-            </>
-          )}
+          </div>
         </div>
 
         <div
-          className={`relative mt-auto pb-[var(--spacing-xs)] ${
-            isCollapsed
-              ? "translate-y-[calc(var(--size-sidebar-avatar-collapsed-offset-y)+var(--spacing-2xs))]"
-              : ""
-          }`}
+          className="relative mt-auto px-[var(--spacing-sm)] py-[var(--spacing-xs)]"
         >
           <button
             type="button"
-            className={`
-              pt-[var(--spacing-xs)] w-full flex bg-transparent border-none text-left cursor-pointer
-              ${isCollapsed ? "justify-center" : "justify-start"}
-            `}
+            className="w-full flex justify-start bg-transparent border-none text-left cursor-pointer"
             onClick={handleUserProfileClick}
             aria-label="User profile"
             aria-expanded={isUserMenuOpen}
           >
             <div
-              className={`
-                user_avatar flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-[var(--radius-md)]
-                transition-all duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]
-                ${isCollapsed ? "justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-[var(--size-avatar-ring)]" : "w-full"}
-              `}
+              className="user_avatar flex w-full items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] py-[var(--spacing-xs)] px-0 transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
             >
               <div
-                className={`relative flex-shrink-0 ${isCollapsed ? "w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)]" : ""}`}
+                className="relative flex-shrink-0 w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)]"
               >
                 <div
-                  className="relative w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full border border-transparent box-border flex items-center justify-center"
+                  className="relative w-full h-full rounded-full border border-transparent box-border flex items-center justify-center"
                   style={{
                     backgroundImage:
                       "linear-gradient(var(--color-bg-default), var(--color-bg-default)), linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212))",
@@ -2067,8 +2059,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                   <div
                     className="rounded-full flex items-center justify-center overflow-hidden"
                     style={{
-                      width: "var(--size-avatar-inner)",
-                      height: "var(--size-avatar-inner)",
+                      width: "calc(100% - 0.375rem)",
+                      height: "calc(100% - 0.375rem)",
                     }}
                   >
                     <img
@@ -2085,7 +2077,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 <div
                   className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
-                  style={{ top: "7px", right: isCollapsed ? "8px" : 0 }}
+                  style={{ top: "7px", right: 0 }}
                 />
               </div>
               <div
@@ -2096,14 +2088,14 @@ const Sidebar: React.FC<SidebarProps> = ({
               >
                 <Typography
                   variant="body-sm"
-                  className="!text-[var(--font-size-body-sm)] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
+                  className="!text-[12px] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
                   {user?.name || "Matthew Hogger"}
                 </Typography>
                 <ClampedText
                   text={getRoleByEmail(user?.email)}
-                  className="!text-[var(--font-notification-caption)] !font-normal text-[color:var(--color-text-tertiary)] leading-[1.3]"
+                  className="!text-[10px] !font-normal text-[color:var(--color-text-tertiary)] leading-[1.3]"
                   lines={2}
                 />
               </div>
