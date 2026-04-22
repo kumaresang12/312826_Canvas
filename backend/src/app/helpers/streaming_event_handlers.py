@@ -1372,6 +1372,7 @@ def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Di
 async def generate_ask_mode_output(
     user_question: str,
     ih_content: str,
+    model:str | None = None,
 ) -> tuple[str, str]:
     """Call LLM to generate a concise chat response and a rich canvas Markdown document.
 

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional, List
+from typing import Any, Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint
@@ -693,6 +693,7 @@ class ChatSession(SQLModel, table=True):
     user_id: str = Field(max_length=255)
     title: Optional[str] = Field(default="", max_length=255)
     status: str = Field(max_length=50)
+    created_from: Optional[str] = Field(default=None, max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
@@ -909,7 +910,7 @@ class JourneyTemplate(SQLModel, table=True):
         )
     )
     role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
-    function: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),

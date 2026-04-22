@@ -29,12 +29,10 @@ const PromptCard: React.FC<PromptCardProps> = ({
   chips,
   onClick,
 }) => {
-  const normalizedTitle = toText(title, "");
-  const normalizedDescription = toText(description, "");
-  const normalizedChips = chips.map((chip) => toText(chip, "")).filter((chip) => chip.length > 0);
-  const visibleChips = normalizedChips.slice(0, 2);
-  const hiddenChips = normalizedChips.slice(2);
-  const extraChipCount = Math.max(normalizedChips.length - visibleChips.length, 0);
+  const [isExpanded, setIsExpanded] = React.useState(false);
+  const visibleChips = chips.slice(0, 2);
+  const hiddenChips = chips.slice(2);
+  const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
   const headerTitle =
     normalizedTitle.trim() || (variant === "journey" ? "Journey Name" : "Prompt Name");
   const iconSrc = variant === "journey" ? Journey : Stars;
@@ -52,12 +50,26 @@ const PromptCard: React.FC<PromptCardProps> = ({
         <Typography className="prompt-card-name text-left text-text-primary">
           {headerTitle}
         </Typography>
-        <Typography
-          variant="body-md"
-          className="prompt-card-description text-left text-text-secondary"
+        <div
+          className={`prompt-card-description-wrap ${isExpanded ? "is-expanded" : ""}`}
         >
-          {normalizedDescription}
-        </Typography>
+          <Typography
+            variant="body-md"
+            className="prompt-card-description text-left text-text-secondary"
+          >
+            {description}
+          </Typography>
+          <button
+            type="button"
+            className="prompt-card-see-more"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExpanded((prev) => !prev);
+            }}
+          >
+            {isExpanded ? "See less" : "See more"}
+          </button>
+        </div>
 
         <div className="prompt-card-chip-row" aria-label="Card tags">
           {visibleChips.map((chip) => (

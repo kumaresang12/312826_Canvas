@@ -117,7 +117,7 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
-        model: selectedModel || 'sonnet-4-5',
+        model: selectedModel || 'bedrock-claude-sonnet-4-5',
         askMode: selectedAgent === 'Ask',
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }

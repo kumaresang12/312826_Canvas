@@ -50,6 +50,7 @@ from app.services.chat_summary_service import invoke_cumulative_summary_tool, re
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
+from app.helpers.ih_debug_logger import IHDebugLogger
 
 logger = logging.getLogger(__name__)
 
@@ -866,6 +867,7 @@ def create_chat_session(
     memory_id: str | None = None,
     project_id: str | UUID | None = None,
     journey_ids: list[str | UUID] | None = None,
+    created_from: str | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -939,6 +941,7 @@ def create_chat_session(
                 user_id=user_id,
                 title="",
                 status=status,
+                created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
@@ -1710,6 +1713,9 @@ async def stream_and_log_chat_completion(
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
+    _ih_debug = IHDebugLogger()
+    _ih_debug.set_outgoing_payload(payload)
+
     # Update the user's conversation_history record with the IH payload in system_event
     if user_message_id:
         update_conversation_system_event(user_message_id, payload)
@@ -1852,6 +1858,7 @@ async def stream_and_log_chat_completion(
                         except Exception:
                             continue
 
+                        _ih_debug.record_ih_event(event_data)
                         print(f"\n[IH STREAM EVENT] type={event_data.get('type')} eventName={event_data.get('eventName')} eventStatus={event_data.get('eventStatus')}\n{event_data}\n", flush=True)
 
                         try:
@@ -1982,7 +1989,7 @@ async def stream_and_log_chat_completion(
                                             # For ask_mode only: LLM generates rich canvas MD + concise chat response
                                             if ask_mode and _stream_state.get("ask_mode_context_data"):
                                                 chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
-                                                    message, chat_response_for_formatting
+                                                    message, chat_response_for_formatting , model=model_for_payload
                                                 )
                                                 canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
                                                 if canvas_sse:
@@ -2279,6 +2286,13 @@ async def stream_and_log_chat_completion(
                         logger.debug("Failed to persist auto-generated conversation title")
         except Exception:
             logger.debug("Failed to auto-generate conversation title")
+
+        # Emit IH debug logger events (outgoing payload + all raw IH events in order)
+        try:
+            for _dbg_evt in _ih_debug.build_sse_events():
+                yield _dbg_evt
+        except Exception:
+            logger.debug("Failed to yield IH debug logger events")
 
         # ensure stream_end and final [DONE] are emitted if handlers didn't
         try:

@@ -128,7 +128,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           ? JSON.stringify(options.overrideBody)
           : JSON.stringify({
               message: userMessage,
-              model: model || 'sonnet-4-5',
+              model: model || 'bedrock-claude-sonnet-4-5',
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
             });
