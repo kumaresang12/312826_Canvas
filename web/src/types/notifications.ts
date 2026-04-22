@@ -33,6 +33,7 @@ export type RelatedObjectKind = 'project' | 'journey' | 'step' | 'task';
 /** Context for "Go to Task" navigation */
 export interface NotificationTaskContext {
   projectId: string;
+  chatId?: string;
   projectName?: string;
   journeyId?: string;
   journeyName?: string;

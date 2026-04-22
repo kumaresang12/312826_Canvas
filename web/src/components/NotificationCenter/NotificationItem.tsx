@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
+import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
@@ -40,13 +41,15 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
   const navigate = useNavigate();
+  const createChatSession = useCreateChatSession();
+  const patchWorklistTask = useUpdateWorklistTask();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
 
   const isUnread = notification.status === 'unread';
-  const hasTaskAction = Boolean(notification.taskContext);
+  const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
 
   const handleClick = () => {
@@ -57,31 +60,47 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     }
   };
 
-  const handleGoToTask = (e: React.MouseEvent) => {
+  const handleGoToTask = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!notification.taskContext) return;
-    const { projectId, projectName, journeyId, stepId, taskStatus } = notification.taskContext;
-    if (taskStatus === 'completed' || taskStatus === 'reassigned') {
-      // Show status message; for now still navigate
+    const { projectId, chatId: existingChatId, projectName, journeyId, stepId, stepName, taskId } = notification.taskContext;
+
+    try {
+      let chatId = (existingChatId ?? '').trim();
+      if (!chatId) {
+        const chatResp = await createChatSession({
+          project_id: projectId,
+          journey_ids: journeyId ? [journeyId] : [],
+        });
+        chatId = ((chatResp as { chat_id?: string })?.chat_id ?? '').trim();
+        if (!chatId) {
+          throw new Error('Missing chat_id from create chat response');
+        }
+        if (taskId) {
+          await patchWorklistTask(taskId, { chat_id: chatId });
+        }
+      }
+
+      if (isUnread) {
+        markAsRead(notification.id);
+      }
+      closePanel();
+      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+        state: {
+          sessionId: chatId,
+          conversationTitle: projectName ?? notification.relatedObject?.name,
+          journey_ids: journeyId ? [journeyId] : [],
+          project_id: projectId,
+          projectId,
+          task_id: taskId,
+          step_id: stepId,
+          step_name: stepName,
+        },
+      });
+      setMenuOpen(false);
+    } catch (error) {
+      console.error('Failed to open task from notification:', error);
     }
-    if (isUnread) {
-      markAsRead(notification.id);
-    }
-    // Use URL path so when already on project/journey screen the route param changes and the session loads.
-    // State matches Sidebar "Recent Sessions" for useSession resume/hydration.
-    closePanel();
-    const path = `${ROUTE_PATHS.PLAYGROUND}/${projectId}`;
-    navigate(path, {
-      state: {
-        sessionId: projectId,
-        conversationTitle: projectName ?? notification.relatedObject?.name,
-        journey_ids: journeyId ? [journeyId] : [],
-        project_id: projectId,
-        projectId,
-        stepId,
-      },
-    });
-    setMenuOpen(false);
   };
 
   const handleMarkAsRead = (e: React.MouseEvent) => {
@@ -178,7 +197,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
                 onClick={handleGoToTask}
                 className="notification-view-task-btn text-notification-caption font-medium hover:underline shrink-0 px-2 py-1"
               >
-                View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
+                View <span className="notification-view-task-arrow" aria-hidden>→</span>
               </button>
             )}
           </div>

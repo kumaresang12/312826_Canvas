@@ -58,11 +58,15 @@ function buildTaskContext(
 ): NotificationTaskContext | undefined {
   const projectId =
     String(
-      keyDetailValue(keyDetails, 'Chat ID') ||
       keyDetailValue(keyDetails, 'Project ID') ||
-      raw.chat_id ||
       raw.project_id ||
       fallbackProjectId
+    ).trim();
+  const chatId =
+    String(
+      keyDetailValue(keyDetails, 'Chat ID') ||
+      raw.chat_id ||
+      ''
     ).trim();
   const projectName = keyDetailValue(keyDetails, 'Project') || fallbackProjectName;
   const journeyId = keyDetailValue(keyDetails, 'Journey ID') || String(raw.journey_id ?? '').trim();
@@ -75,7 +79,7 @@ function buildTaskContext(
     keyDetailValue(keyDetails, 'Task status') || String(raw.task_status ?? '')
   );
 
-  const hasContext = Boolean(projectId || journeyId || phaseId || stepId || taskId);
+  const hasContext = Boolean(projectId || chatId || journeyId || phaseId || stepId || taskId);
   const isTaskNotification = notificationType === 'task_assigned' || notificationType === 'task_unassigned';
   if (!hasContext && !isTaskNotification) {
     return undefined;
@@ -83,6 +87,7 @@ function buildTaskContext(
 
   return {
     projectId: projectId || fallbackProjectId,
+    chatId: chatId || undefined,
     projectName: projectName || undefined,
     journeyId: journeyId || undefined,
     phaseId: phaseId || undefined,
