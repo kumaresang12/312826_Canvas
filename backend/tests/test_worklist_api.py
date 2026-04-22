@@ -637,6 +637,9 @@ class WorklistApiTest(unittest.TestCase):
         call_kwargs = fire_task_assigned.call_args.kwargs
         self.assertEqual(call_kwargs["assigned_user_id"], "user-1")
         self.assertEqual(call_kwargs["task_type"], "Approve")
+        self.assertEqual(call_kwargs["journey_id"], str(journey_id))
+        self.assertEqual(call_kwargs["task_id"], existing_task_id)
+        self.assertEqual(call_kwargs["task_status"], "pending")
 
 
 if __name__ == "__main__":

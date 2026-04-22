@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import {
   deleteNotification as apiDeleteNotification,
   fetchNotifications,
+  fetchNotificationProjectOptions,
   fetchUnreadCount,
   hideNotification as apiHideNotification,
   markAllNotificationsRead as apiMarkAllRead,
@@ -14,7 +15,6 @@ import { getCurrentUser } from '../auth/authUtils';
 function currentUserId(): string | undefined {
   return getCurrentUser()?.id ?? undefined;
 }
-import { MOCK_PROJECT_OPTIONS } from '../mocks/notificationFixtures';
 import type {
   Notification,
   NotificationPriority,
@@ -85,7 +85,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   nextCursor: null,
   filters: DEFAULT_FILTERS,
   sortBy: 'newest_first',
-  projectOptions: MOCK_PROJECT_OPTIONS,
+  projectOptions: [],
 
   openPanel: () => set({ isOpen: true }),
   closePanel: () => set({ isOpen: false, isExpanded: false }),
@@ -239,6 +239,12 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         page: pageToFetch,
         cursor,
       }, currentUserId());
+
+      const shouldRefreshProjectOptions = !append && state.projectOptions.length === 0;
+      const projectOptions = shouldRefreshProjectOptions
+        ? await fetchNotificationProjectOptions(currentUserId())
+        : state.projectOptions;
+
       const hasMore = Boolean(res.nextPage ?? res.nextCursor);
       if (append) {
         set((s) => ({
@@ -253,6 +259,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
           hasMore,
           nextPage: res.nextPage,
           nextCursor: res.nextCursor ?? null,
+          projectOptions,
         });
       }
     } catch (error) {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="50px"
+	 height="64px" viewBox="0 0 50 64" style="enable-background:new 0 0 50 64;" xml:space="preserve">
+<g id="Layer_12">
+	<g>
+		<path style="fill:#FCD063;" d="M0,52.001l12,12h36c1.1,0,2-0.9,2-2V10H0V52.001z"/>
+		<path style="fill:#B05E2C;" d="M50,2c0-1.1-0.9-2-2-2H2c-1.1,0-2,0.9-2,2v8h50V2z"/>
+		<rect y="10" style="fill:#87441F;" width="50" height="2"/>
+		<rect y="19" style="fill:#F7B84E;" width="50" height="2"/>
+		<rect y="27" style="fill:#F7B84E;" width="50" height="2"/>
+		<rect y="35.001" style="fill:#F7B84E;" width="50" height="2"/>
+		<rect y="43.001" style="fill:#F7B84E;" width="50" height="2"/>
+		<polygon style="fill:#F7B84E;" points="50,53.001 1,53.001 0,52.001 0,51.001 50,51.001 		"/>
+		<rect x="9" y="12" style="fill:#F15642;" width="2" height="42"/>
+		<path style="fill:#D89C45;" d="M12,56.001v8l-12-12h8C10.2,52.001,12,53.801,12,56.001z"/>
+		<polygon style="fill:#F7B84E;" points="20,64.001 12,56.001 12,64.001 		"/>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

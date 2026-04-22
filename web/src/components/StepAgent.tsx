@@ -293,15 +293,19 @@ const toAgentMatchPayload = (value: unknown): AgentMatchPayload | null => {
   const marketplaceRecord = getObject(record.marketplaceInfo);
 
   return {
-    agentId: getString(record.agentId),
-    agentName: getString(record.agentName),
-    agentType: getString(record.agentType),
+    agentId: getString(record.agentId ?? record.agent_id),
+    agentName: getString(record.agentName ?? record.agent_name),
+    agentType: getString(record.agentType ?? record.agent_type),
     description: getString(record.description),
     provider: getString(record.provider),
     version: getString(record.version),
     tags: getStringArray(record.tags),
-    supportedInputModes: getStringArray(record.supportedInputModes),
-    supportedOutputModes: getStringArray(record.supportedOutputModes),
+    supportedInputModes: getStringArray(
+      record.supportedInputModes ?? record.supported_input_modes,
+    ),
+    supportedOutputModes: getStringArray(
+      record.supportedOutputModes ?? record.supported_output_modes,
+    ),
     skills: toSkillPayloadList(record.skills),
     agentCard: agentCardRecord
       ? {
@@ -375,13 +379,26 @@ const parseAgentMatchesPayload = (
     return null;
   }
 
-  const primaryAgent = toAgentMatchPayload(record.primaryAgent);
+  const primaryAgent = toAgentMatchPayload(
+    record.primaryAgent ?? record.primary_agent,
+  );
   const primaryScore =
-    typeof record.primaryScore === "number" ? record.primaryScore : undefined;
+    typeof record.primaryScore === "number"
+      ? record.primaryScore
+      : typeof record.primary_score === "number"
+        ? record.primary_score
+        : undefined;
   const secondaryAgents: SecondaryAgentMatchPayload[] = [];
 
-  if (Array.isArray(record.secondaryAgents)) {
-    record.secondaryAgents.forEach((entry) => {
+  const secondaryAgentEntries =
+    (Array.isArray(record.secondaryAgents)
+      ? record.secondaryAgents
+      : Array.isArray(record.secondary_agents)
+        ? record.secondary_agents
+        : []) as unknown[];
+
+  if (secondaryAgentEntries.length > 0) {
+    secondaryAgentEntries.forEach((entry) => {
       const entryRecord = getObject(entry);
       if (!entryRecord) {
         return;
@@ -401,7 +418,13 @@ const parseAgentMatchesPayload = (
         agent: nestedAgent ?? undefined,
         agentId: resolvedAgentId,
         score:
-          typeof entryRecord.score === "number" ? entryRecord.score : undefined,
+          typeof entryRecord.score === "number"
+            ? entryRecord.score
+            : typeof entryRecord.agentScore === "number"
+              ? entryRecord.agentScore
+              : typeof entryRecord.agent_score === "number"
+                ? entryRecord.agent_score
+                : undefined,
       });
     });
   }
@@ -1472,8 +1495,9 @@ const StepAgent: FC<StepAgentProps> = ({
     useState(false);
   const stepId = step?.id;
   const isSelected = Boolean(stepId && selectedStepIds[stepId]);
-  const rawAgentMatches = (step as Record<string, unknown> | undefined)
-    ?.agent_matches;
+  const stepRecord = step as Record<string, unknown> | undefined;
+  const rawAgentMatches =
+    stepRecord?.agent_matches ?? stepRecord?.agentMatches ?? stepRecord;
   const parsedAgentMatches = useMemo(
     () => parseAgentMatchesPayload(rawAgentMatches),
     [rawAgentMatches],

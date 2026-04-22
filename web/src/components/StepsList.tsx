@@ -120,7 +120,7 @@ const StepsList: FC<StepsListProps> = ({
   useEffect(() => {
     if (step) {
       const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
-      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : (step.agent ? 'agent' : 'human');
+      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
 
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
