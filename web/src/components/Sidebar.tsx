@@ -86,6 +86,8 @@ const CHAT_MENU_PAD = 8;
 const CHAT_MENU_GAP = 4;
 const SIDEBAR_STATUS_TEXT_CLASS =
   "px-[var(--spacing-xs)] py-[var(--spacing-2xs)] text-[14px] leading-[20px] break-words";
+const SIDEBAR_ITEM_TEXT_CLASS =
+  "text-[var(--color-text-secondary)] dark:text-[var(--color-text-primary)]";
 const SIDEBAR_INTERACTIVE_SELECTOR = [
   "button",
   "a",
@@ -1463,7 +1465,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <span
                 className={`sidebar-nav-item__label
                   min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
-                  ${activeItem === item.id ? "font-medium text-[var(--color-text-primary)]" : "font-normal text-[var(--color-text-secondary)]"}
+                  ${activeItem === item.id ? "font-medium text-[var(--color-text-primary)]" : `font-normal ${SIDEBAR_ITEM_TEXT_CLASS}`}
                   ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
                 `}
               >
@@ -1502,7 +1504,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Projects
                   </span>
                   <svg
-                    className={`svg-icon shrink-0 text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
+                    className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isProjectsOpen ? "rotate-180" : ""
                     }`}
                     viewBox="0 0 20 20"
@@ -1532,7 +1534,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       disabled={isCreatingProjectSession}
                     >
                       <img src={folderPlusIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
-                      <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] truncate">
+                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} truncate`}>
                         {isCreatingProjectSession
                           ? "Opening panel..."
                           : "Create Project"}
@@ -1598,7 +1600,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 ) : (
                                   <button
                                     type="button"
-                                    className="font-normal text-[14px] leading-[20px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate disabled:cursor-not-allowed disabled:opacity-60"
+                                    className={`font-normal text-[14px] leading-[20px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer ${SIDEBAR_ITEM_TEXT_CLASS} group-hover/project-item:text-[var(--color-text-primary)] truncate disabled:cursor-not-allowed disabled:opacity-60`}
                                     onClick={() =>
                                       handleOpenProject(project.project_id)
                                     }
@@ -1740,7 +1742,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             aria-label="Chat name"
                                           />
                                         ) : (
-                                          <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                          <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
                                             {chat.title || "Untitled"}
                                           </span>
                                         )}
@@ -1822,7 +1824,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       }}
                     >
                       <img src={startNewChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
-                      <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] truncate">
+                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} truncate`}>
                         Start new chat
                       </span>
                     </button>
@@ -1933,7 +1935,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       aria-label="Chat name"
                                     />
                                   ) : (
-                                    <span className="font-normal text-[14px] leading-[20px] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                    <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
                                       {chat.title || "Untitled"}
                                     </span>
                                   )}
@@ -2036,7 +2038,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             onClick={() => handleOpenArchivedProject(project.project_id)}
                           >
                             <img src={folderCheckIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
-                            <span className="block min-w-0 truncate text-[14px] leading-[20px] text-[var(--color-text-secondary)]">
+                            <span className={`block min-w-0 truncate text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS}`}>
                               {project.project_name}
                             </span>
                           </button>
