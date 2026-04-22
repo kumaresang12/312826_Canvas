@@ -1,10 +1,10 @@
-import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { EllipseLoader, Typography } from "@reinvention-ai/canvas-core";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { useCreateChatSession } from '../api/session-api';
-import AppShell from '../components/AppShell';
-import { ROUTE_PATHS } from '../router/routes';
+import { useCreateChatSession } from "../api/session-api";
+import AppShell from "../components/AppShell";
+import { ROUTE_PATHS } from "../router/routes";
 
 /**
  * Strategy Page (Playground)
@@ -16,13 +16,17 @@ import { ROUTE_PATHS } from '../router/routes';
  * Initial message from Home is sent once via location state.
  */
 const JourneyPage: React.FC = () => {
-  const { chatSessionId: chatSessionIdParam } = useParams<{ chatSessionId: string }>();
+  const { chatSessionId: chatSessionIdParam } = useParams<{
+    chatSessionId: string;
+  }>();
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
-  const [playgroundChatSessions, setPlaygroundChatSessions] = useState<string[]>([]);
+  const [playgroundChatSessions, setPlaygroundChatSessions] = useState<
+    string[]
+  >([]);
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -47,7 +51,9 @@ const JourneyPage: React.FC = () => {
 
   const trackPlaygroundChatSession = useCallback((sessionId: string) => {
     if (!sessionId) return;
-    setPlaygroundChatSessions((prev) => (prev.includes(sessionId) ? prev : [...prev, sessionId]));
+    setPlaygroundChatSessions((prev) =>
+      prev.includes(sessionId) ? prev : [...prev, sessionId],
+    );
   }, []);
 
   // Initialize active chat session for playground route.
@@ -61,14 +67,14 @@ const JourneyPage: React.FC = () => {
       initialMessage?: string;
       initialFiles?: File[];
       combinedUserMessage?: boolean;
-      chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+      chatInitiator?: "home" | "new-tab" | "journey-page";
       openProjectConfiguration?: boolean;
-      projectConfigMode?: 'save' | 'view';
+      projectConfigMode?: "save" | "view";
       isReadOnly?: boolean;
     } | null;
     const stateSessionId = state?.sessionId;
     const requestedSessionId = chatSessionIdParam || stateSessionId || null;
-    const initKey = requestedSessionId || '__create__';
+    const initKey = requestedSessionId || "__create__";
 
     if (requestedSessionId && requestedSessionId === currentChatID) {
       setIsPageLoading(false);
@@ -147,12 +153,14 @@ const JourneyPage: React.FC = () => {
       setError(null);
 
       try {
-        let resolvedSessionId = requestedSessionId || createdSessionIdRef.current;
+        let resolvedSessionId =
+          requestedSessionId || createdSessionIdRef.current;
 
         if (!resolvedSessionId) {
           // Pass project_id when creating the session (e.g. when user selected a project from the home chat panel)
-          const stateProjectId = (locationStateRef.current as { projectId?: string } | null)
-            ?.projectId;
+          const stateProjectId = (
+            locationStateRef.current as { projectId?: string } | null
+          )?.projectId;
           const created = await createChatSessionRef.current(
             stateProjectId ? { project_id: stateProjectId } : undefined,
           );
@@ -161,7 +169,7 @@ const JourneyPage: React.FC = () => {
         }
 
         if (!resolvedSessionId) {
-          throw new Error('Unable to resolve active chat session id');
+          throw new Error("Unable to resolve active chat session id");
         }
 
         setCurrentChatID(resolvedSessionId);
@@ -172,18 +180,20 @@ const JourneyPage: React.FC = () => {
           initialMessage?: string;
           initialFiles?: File[];
           combinedUserMessage?: boolean;
-          chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+          chatInitiator?: "home" | "new-tab" | "journey-page";
           askMode?: boolean | null;
           openProjectConfiguration?: boolean;
-          projectConfigMode?: 'save' | 'view';
+          openAgentCreation?: boolean;
+          projectConfigMode?: "save" | "view";
           isReadOnly?: boolean;
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
           ? latestState.chatInitiator
-          : latestState?.initialMessage || (latestState?.initialFiles?.length ?? 0) > 0
-            ? 'home'
-            : 'journey-page';
+          : latestState?.initialMessage ||
+              (latestState?.initialFiles?.length ?? 0) > 0
+            ? "home"
+            : "journey-page";
         navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
           replace: true,
           state: {
@@ -194,18 +204,31 @@ const JourneyPage: React.FC = () => {
             combinedUserMessage: latestState?.combinedUserMessage,
             chatInitiator,
             openProjectConfiguration: latestState?.openProjectConfiguration,
+            openAgentCreation: latestState?.openAgentCreation,
             projectConfigMode: latestState?.projectConfigMode,
-            projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId,
-            project_id: (locationStateRef.current as { project_id?: string } | null)?.project_id,
-            journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)
-              ?.journey_ids,
+            projectId: (
+              locationStateRef.current as { projectId?: string } | null
+            )?.projectId,
+            project_id: (
+              locationStateRef.current as { project_id?: string } | null
+            )?.project_id,
+            journey_ids: (
+              locationStateRef.current as { journey_ids?: string[] } | null
+            )?.journey_ids,
             askMode: latestState?.askMode,
-            model: (locationStateRef.current as { model?: string } | null)?.model,
-            task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
-            step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,
-            step_name: (locationStateRef.current as { step_name?: string } | null)?.step_name,
+            model: (locationStateRef.current as { model?: string } | null)
+              ?.model,
+            task_id: (locationStateRef.current as { task_id?: string } | null)
+              ?.task_id,
+            step_id: (locationStateRef.current as { step_id?: string } | null)
+              ?.step_id,
+            step_name: (
+              locationStateRef.current as { step_name?: string } | null
+            )?.step_name,
             isReadOnly: latestState?.isReadOnly,
-            templateId: (locationStateRef.current as { templateId?: string } | null)?.templateId,
+            templateId: (
+              locationStateRef.current as { templateId?: string } | null
+            )?.templateId,
           },
         });
 
@@ -214,11 +237,11 @@ const JourneyPage: React.FC = () => {
         if (!requestedSessionId) {
           createdSessionIdRef.current = null;
         }
-        console.error('Failed to initialize playground chat session:', err);
+        console.error("Failed to initialize playground chat session:", err);
         setError(
           err instanceof Error
             ? err
-            : new Error('Unable to initialize chat session. Please try again.')
+            : new Error("Unable to initialize chat session. Please try again."),
         );
         setIsPageLoading(false);
       } finally {
@@ -227,10 +250,18 @@ const JourneyPage: React.FC = () => {
     };
 
     initializePlayground();
-  }, [chatSessionIdParam, currentChatID, location.state, trackPlaygroundChatSession]);
+  }, [
+    chatSessionIdParam,
+    currentChatID,
+    location.state,
+    trackPlaygroundChatSession,
+  ]);
 
   const handleCurrentChatCreated = useCallback(
-    (chatId: string, initiator: 'new-tab' | 'home' | 'journey-page' = 'new-tab') => {
+    (
+      chatId: string,
+      initiator: "new-tab" | "home" | "journey-page" = "new-tab",
+    ) => {
       if (!chatId) return;
       setCurrentChatID(chatId);
       trackPlaygroundChatSession(chatId);
@@ -247,7 +278,7 @@ const JourneyPage: React.FC = () => {
         },
       });
     },
-    [trackPlaygroundChatSession]
+    [trackPlaygroundChatSession],
   );
 
   // Show fullscreen loader only before the first session is resolved.
@@ -276,8 +307,12 @@ const JourneyPage: React.FC = () => {
         <div className="fixed top-spacing-16 left-1/2 transform -translate-x-1/2 z-[10000] bg-red-50 border border-red-200 rounded-lg p-spacing-16 shadow-lg max-w-md">
           <div className="flex items-start justify-between">
             <div className="flex-1">
-              <h3 className="text-sm font-semibold text-red-800 mb-spacing-4">Error</h3>
-              <p className="text-sm text-red-600 mb-spacing-12">{error.message}</p>
+              <h3 className="text-sm font-semibold text-red-800 mb-spacing-4">
+                Error
+              </h3>
+              <p className="text-sm text-red-600 mb-spacing-12">
+                {error.message}
+              </p>
               <button
                 onClick={() => {
                   setError(null);
