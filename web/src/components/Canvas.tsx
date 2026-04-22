@@ -1922,7 +1922,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       className="app-canvas__flow-and-detail"
                       style={{
                         display:
-                          viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
+                          viewTab === 'journey-canvas' && (!(journeyRunStarted && contentPanelOnly) || previewPublishedCodeSource)
                             ? 'flex'
                             : 'none',
                       }}
@@ -2002,6 +2002,24 @@ const Canvas: React.FC<CanvasProps> = ({
                             {isHierarchicalLoading
                               ? 'Loading journey...'
                               : 'Journey draft not available.'}
+                          </div>
+                        )}
+                        {/* MonacoExplorer overlay on top of journey flow (opened from "Go to editor") */}
+                        {previewPublishedCodeSource && activeChatSessionId && (
+                          <div className="absolute inset-0 z-30 flex flex-col overflow-hidden bg-[var(--color-bg-default)]">
+                            <MonacoExplorer
+                              key={`${activeChatSessionId}:overlay:${previewPublishedCodeSource}`}
+                              className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                              source="published"
+                              publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
+                              publishedSource={previewPublishedCodeSource}
+                              publishedRepoId={previewPublishedCodeRequest?.repoId}
+                              publishedRef={previewPublishedCodeRequest?.ref}
+                              publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
+                              publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
+                              sessionKey={activeChatSessionId}
+                              onClose={() => setPreviewPanelForActiveChat(false)}
+                            />
                           </div>
                         )}
                         {/* Project Configuration Panel */}
@@ -2171,7 +2189,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     <Preview document={journeyDocument} />
                   </div>
                   {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
-                  {journeyRunStarted && contentPanelOnly && (
+                  {journeyRunStarted && contentPanelOnly && !previewPublishedCodeSource && (
                     <div
                       style={{
                         display: "flex",
@@ -2181,41 +2199,11 @@ const Canvas: React.FC<CanvasProps> = ({
                         zIndex: 10,
                       }}
                     >
-                      {previewPublishedCodeSource && activeChatSessionId ? (
-                        <MonacoExplorer
-                          key={`${activeChatSessionId}:preview:${previewPublishedCodeSource}`}
-                          className="min-h-0 flex-1 rounded-none border-0 shadow-none"
-                          source="published"
-                          publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
-                          publishedSource={previewPublishedCodeSource}
-                          publishedRepoId={previewPublishedCodeRequest?.repoId}
-                          publishedRef={previewPublishedCodeRequest?.ref}
-                          publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
-                          publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
-                          sessionKey={activeChatSessionId}
-                          onClose={() => {
-                            setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
-                              ...prev,
-                              [activeChatSessionId]: null,
-                            }));
-                            setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
-                              ...prev,
-                              [activeChatSessionId]: null,
-                            }));
-                            setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
-                              ...prev,
-                              [activeChatSessionId]: null,
-                            }));
-                            setPreviewPanelForActiveChat(true);
-                          }}
-                        />
-                      ) : (
-                        <FullScreenMarkdownPreview
-                          chatSessionId={activeChatSessionId}
-                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
-                          onClose={() => setPreviewPanelForActiveChat(false)}
-                        />
-                      )}
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
                     </div>
                   )}
                 </div>

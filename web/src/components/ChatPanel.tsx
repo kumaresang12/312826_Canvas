@@ -1380,11 +1380,34 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       URL.revokeObjectURL(url);
     };
 
+    const handleOpenCanvas = () => {
+      if (cd.kind === "ask" && cd.markdown) {
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "ask_mode_context",
+              markdown: cd.markdown,
+              title: cd.title,
+              chatSessionId,
+            },
+          }),
+        );
+      }
+    };
+
     const subLabel = cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
 
     return (
       <div key={`canvas-btn-${message.id}`} className="canvasRefBtn">
-        <div className="canvasRefBtn__text">
+        <div
+          className="canvasRefBtn__text"
+          role="button"
+          tabIndex={0}
+          onClick={handleOpenCanvas}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") handleOpenCanvas();
+          }}
+        >
           <div className="canvasRefBtn__title">{cd.title}</div>
           <div className="canvasRefBtn__sub">{subLabel}</div>
         </div>
@@ -1770,6 +1793,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               aria-hidden="true"
             ></span>
           )}
+          {renderCanvasButton(message)}
           {showReactionsOnAssistantBubble(message) &&
             renderAssistantReactionBar(message)}
         </div>
@@ -1778,7 +1802,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return (
         <React.Fragment key={message.id}>
           {messageContent}
-          {renderCanvasButton(message)}
         </React.Fragment>
       );
     }
@@ -1819,6 +1842,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
+        {renderCanvasButton(message)}
         {showReactionsOnAssistantBubble(message) &&
           renderAssistantReactionBar(message)}
       </div>
@@ -1870,7 +1894,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       >
         {messageContent}
       </FormMessagePlugin>
-      {renderCanvasButton(message)}
     </React.Fragment>
     );
   };

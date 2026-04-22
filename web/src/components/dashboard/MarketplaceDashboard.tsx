@@ -7,6 +7,7 @@ import {
   fetchFavorites,
   fetchListProjects,
   PROJECT_TYPE_OPPORTUNITY,
+  PROJECT_TYPE_PRE_OPPORTUNITY,
   useGetMarketplaceAgents,
   useListWorklistTasks,
   type FavoriteResponse,
@@ -40,6 +41,7 @@ import {
 } from './dashboardOverview';
 
 const EMPTY_OPPORTUNITIES = 'There are no active opportunities currently.';
+const EMPTY_PRE_OPPORTUNITIES = 'There are no pre opportunities currently.';
 const EMPTY_PROJECTS = 'There are no active projects to show.';
 const EMPTY_TASKS = 'There are no key tasks at the moment.';
 const EMPTY_FAVORITES = 'No favorites yet.';
@@ -125,6 +127,10 @@ const MARKETPLACE_VIEW_ALL_HREF = '/home/marketplace';
  */
 const DASHBOARD_PROJECT_LIST_SCROLL_CLASS =
   'min-h-0 max-h-dashboard-project-list overflow-y-auto overflow-x-hidden flex flex-col gap-3 pr-1 [scrollbar-gutter:stable]';
+const DASHBOARD_STACKED_PROJECT_SECTION_CLASS =
+  'flex min-h-[288px] w-full min-w-0 flex-1 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel';
+const DASHBOARD_SINGLE_PROJECT_SECTION_CLASS =
+  'flex min-h-[600px] w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel';
 
 /** App dashboard routes (see `routes.tsx`: `/home/dashboard` and `/dashboard`). */
 function isDashboardPathname(pathname: string): boolean {
@@ -153,6 +159,10 @@ function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
 
 function isOpportunityProject(p: ListProjectItem): boolean {
   return (p.project_type?.trim() ?? '') === PROJECT_TYPE_OPPORTUNITY;
+}
+
+function isPreOpportunityProject(p: ListProjectItem): boolean {
+  return (p.project_type?.trim() ?? '') === PROJECT_TYPE_PRE_OPPORTUNITY;
 }
 
 const GridIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -646,6 +656,10 @@ export const MarketplaceDashboard: React.FC = () => {
     () => allProjects.filter(isOpportunityProject).map(listProjectToDashboardRow),
     [allProjects],
   );
+  const preOpportunityItems = useMemo(
+    () => allProjects.filter(isPreOpportunityProject).map(listProjectToDashboardRow),
+    [allProjects],
+  );
   const projectItems = useMemo(
     () => allProjects.filter((p) => !!p.updated_at?.trim()).map(listProjectToDashboardRow),
     [allProjects],
@@ -677,6 +691,11 @@ export const MarketplaceDashboard: React.FC = () => {
         viewAllHref: PROJECTS_VIEW_ALL_HREF,
         items: opportunityItems,
       },
+      preOpportunities: {
+        title: 'Pre Opportunities',
+        viewAllHref: PROJECTS_VIEW_ALL_HREF,
+        items: preOpportunityItems,
+      },
       activeProjects: {
         title: 'Active Projects',
         viewAllHref: PROJECTS_VIEW_ALL_HREF,
@@ -692,7 +711,7 @@ export const MarketplaceDashboard: React.FC = () => {
         viewAllHref: FAVORITES_VIEW_ALL_HREF,
       },
     }),
-    [opportunityItems, projectItems, marketplaceStats, keyTaskRows],
+    [opportunityItems, preOpportunityItems, projectItems, marketplaceStats, keyTaskRows],
   );
   const userData = getStoredUserData();
   const firstName =
@@ -756,34 +775,63 @@ export const MarketplaceDashboard: React.FC = () => {
 
           {/* Column rhythm: gap-6 (24px); nested list rows use muted surface inside white/panel sections */}
           <div className="grid min-h-0 min-w-0 grid-cols-1 items-start gap-6 pb-1 xl:grid-cols-3 xl:gap-6">
-            <section className="flex min-h-[600px] w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
-              <SectionHeader
-                title={data.activeOpportunities.title}
-                href={data.activeOpportunities.viewAllHref}
-                leadingIcon={
-                  <span className="text-primary shrink-0">
-                    <SummaryMetricIcon iconKey="opportunities" className="h-4 w-4" />
-                  </span>
-                }
-              />
-              <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
-                {projectsLoadError ? (
-                  <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
-                    <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                    <p>Unable to load opportunities. Please try again later.</p>
-                  </div>
-                ) : data.activeOpportunities.items.length === 0 ? (
-                  <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
-                    <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                    <p>{EMPTY_OPPORTUNITIES}</p>
-                  </div>
-                ) : (
-                  data.activeOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
-                )}
-              </div>
-            </section>
+            <div className="flex min-h-[600px] min-w-0 flex-col gap-6">
+              <section className={DASHBOARD_STACKED_PROJECT_SECTION_CLASS}>
+                <SectionHeader
+                  title={data.activeOpportunities.title}
+                  href={data.activeOpportunities.viewAllHref}
+                  leadingIcon={
+                    <span className="text-primary shrink-0">
+                      <SummaryMetricIcon iconKey="opportunities" className="h-4 w-4" />
+                    </span>
+                  }
+                />
+                <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+                  {projectsLoadError ? (
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>Unable to load opportunities. Please try again later.</p>
+                    </div>
+                  ) : data.activeOpportunities.items.length === 0 ? (
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>{EMPTY_OPPORTUNITIES}</p>
+                    </div>
+                  ) : (
+                    data.activeOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
+                  )}
+                </div>
+              </section>
 
-            <section className="flex min-h-[600px] w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className={DASHBOARD_STACKED_PROJECT_SECTION_CLASS}>
+                <SectionHeader
+                  title={data.preOpportunities.title}
+                  href={data.preOpportunities.viewAllHref}
+                  leadingIcon={
+                    <span className="text-primary shrink-0">
+                      <SummaryMetricIcon iconKey="opportunities" className="h-4 w-4" />
+                    </span>
+                  }
+                />
+                <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+                  {projectsLoadError ? (
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>Unable to load pre opportunities. Please try again later.</p>
+                    </div>
+                  ) : data.preOpportunities.items.length === 0 ? (
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>{EMPTY_PRE_OPPORTUNITIES}</p>
+                    </div>
+                  ) : (
+                    data.preOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
+                  )}
+                </div>
+              </section>
+            </div>
+
+            <section className={DASHBOARD_SINGLE_PROJECT_SECTION_CLASS}>
               <SectionHeader
                 title={data.activeProjects.title}
                 href={data.activeProjects.viewAllHref}
@@ -807,7 +855,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </section>
 
             <aside className="flex h-full flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="flex flex-1 min-h-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
                 <SectionHeader
                   title={data.keyTasks.title}
                   href={data.keyTasks.viewAllHref}
@@ -817,7 +865,7 @@ export const MarketplaceDashboard: React.FC = () => {
                     </span>
                   }
                 />
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-3 overflow-y-auto min-h-0">
                   {keyTasksLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />

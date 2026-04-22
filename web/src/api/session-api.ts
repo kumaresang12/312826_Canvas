@@ -469,6 +469,7 @@ export interface ListProjectsFetchResult {
 
 /** Optional `project_type` query for GET /v1/projects/ (e.g. dashboard Active Opportunities). */
 export const PROJECT_TYPE_OPPORTUNITY = "Opportunity";
+export const PROJECT_TYPE_PRE_OPPORTUNITY = "Pre Opportunity";
 
 /** Plain async fetch for GET /v1/projects/ — usable from Zustand and hooks. */
 export async function fetchListProjects(options?: {
@@ -3073,7 +3074,7 @@ function applyDefaultStepStatusesForDraft(
   const updatedSteps = steps.map((step) => {
     const currentStatus =
       typeof step.status === "string" ? step.status.trim() : "";
-    const resolvedStatus = currentStatus.length > 0 ? currentStatus : "ready";
+    const resolvedStatus = currentStatus.length > 0 || currentStatus === 'pending' ? currentStatus : "ready";
     const isReviewStatus = resolvedStatus.toLowerCase() === "review";
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
