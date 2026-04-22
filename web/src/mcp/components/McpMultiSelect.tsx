@@ -15,10 +15,8 @@ export interface McpMultiSelectProps {
   onChange: (label: string, value: string[]) => void;
 }
 
-function getOptionValue(option: McpMultiSelectOption): string {
-  return typeof option === "string"
-    ? option
-    : option.value ?? option.label;
+function getOptionResponseValue(option: McpMultiSelectOption): string {
+  return typeof option === "string" ? option : option.label;
 }
 
 function getOptionLabel(option: McpMultiSelectOption): string {
@@ -41,7 +39,7 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
     : "mcp-multiselect";
 
   const handleToggle = (option: McpMultiSelectOption) => {
-    const optionValue = getOptionValue(option);
+    const optionValue = getOptionResponseValue(option);
     const next = selectedSet.has(optionValue)
       ? value.filter((v) => v !== optionValue)
       : [...value, optionValue];
@@ -63,7 +61,7 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
       )}
       <div className="mcp-field__options">
         {options.map((opt) => {
-          const optionValue = getOptionValue(opt);
+          const optionValue = getOptionResponseValue(opt);
           return (
             <label key={optionValue} className="mcp-field__option">
               <Checkbox
