@@ -3,6 +3,8 @@ import type { AgentCreationStep, AgentCreationState } from "./types";
 import CreateAgentSidebar from "./CreateAgentSidebar";
 import CreateAgentBottomNav from "./CreateAgentBottomNav";
 import CreateAgentIdentity from "./CreateAgentIdentity";
+import { AgentPublished } from "./AgentPublished";
+import { ReviewAndPublish } from "./ReviewAndPublish";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -32,6 +34,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     agentIcon: "😊",
     agentDescription: "",
   });
+  const [isPublished, setIsPublished] = useState(false);
 
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
@@ -53,7 +56,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (isLastStep) {
       // Publish the agent
       onPublish?.(agentState);
-      onClose?.();
+      setIsPublished(true);
     } else {
       setCurrentStep(STEP_ORDER[currentStepIndex + 1]);
     }
@@ -61,6 +64,20 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   const canProceedFromIdentity =
     currentStep === "identity" ? agentState.agentName.trim().length > 0 : true;
+
+  if (isPublished) {
+    return (
+      <AgentPublished
+        agentName={agentState.agentName || 'Agent'}
+        onCreateAnother={() => {
+          setIsPublished(false);
+          setCurrentStep("identity");
+          setCompletedSteps(new Set());
+          setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "" });
+        }}
+      />
+    );
+  }
 
   return (
     <div className="agent-creation-page">
@@ -109,10 +126,12 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             )}
 
             {currentStep === "publish" && (
-              <div className="agent-creation-step">
-                <h2>Publish Agent</h2>
-                <p>Publishing coming soon</p>
-              </div>
+              <ReviewAndPublish
+                identity={{
+                  name: agentState.agentName || 'Research Assistant',
+                  description: agentState.agentDescription || 'A Research Assistant agent that gathers, analyzes, and synthesizes information ...',
+                }}
+              />
             )}
           </div>
         </div>

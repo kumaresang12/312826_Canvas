@@ -156,8 +156,11 @@
 
 .agent-creation-main {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   padding: 40px;
+  background: #F6F9F8;
 }
 
 .agent-creation-step {
