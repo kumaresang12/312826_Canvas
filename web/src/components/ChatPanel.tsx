@@ -392,6 +392,7 @@ interface ChatPanelProps {
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
+  isAgentCreationTab?: boolean;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
@@ -430,6 +431,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
+  isAgentCreationTab = false,
   initialAgent,
   initialModel,
   isReadOnly = false,
@@ -608,7 +610,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       // Persist to backend and notify sidebar so "Untitled" becomes the real title
       if (chatSessionId) {
-        renameChatSession(chatSessionId, { title }).catch(() => {/* best-effort */});
+        renameChatSession(chatSessionId, { title }).catch(() => {
+          /* best-effort */
+        });
         markChatUpdated({ chatId: chatSessionId, title, kind: "renamed" });
       }
       const current = storeDocumentRef.current;
@@ -632,7 +636,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, chatSessionId, setDocument, updateDocument, renameChatSession, markChatUpdated],
+    [
+      setConversationTitle,
+      chatSessionId,
+      setDocument,
+      updateDocument,
+      renameChatSession,
+      markChatUpdated,
+    ],
   );
 
   useEffect(() => {
@@ -1376,7 +1387,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       URL.revokeObjectURL(url);
     };
 
-    const subLabel = cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
+    const subLabel =
+      cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
 
     return (
       <div key={`canvas-btn-${message.id}`} className="canvasRefBtn">
@@ -1393,10 +1405,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               title="Download as Markdown"
               onClick={handleDownload}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
+                if (e.key === "Enter" || e.key === " ")
+                  handleDownload(e as unknown as React.MouseEvent);
               }}
             >
-              <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
+              <img
+                src={downloadIcon}
+                alt="Download"
+                width={18}
+                height={18}
+                aria-hidden
+              />
             </span>
           )}
         </div>
@@ -1822,51 +1841,51 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // Wrap with form plugin (always enabled for metadata detection)
     // Pass post-metadata text separately so it renders after forms
     return (
-    <React.Fragment key={message.id}>
-      <FormMessagePlugin
-        key={message.id}
-        message={message}
-        postMetadataText={hasMetadata ? postMetadataText : undefined}
-        renderedPostContent={
-          hasMetadata && postMetadataText ? (
-            <MarkdownRenderer content={postMetadataText} />
-          ) : undefined
-        }
-        onConversationTitleDetected={handleConversationTitleDetected}
-        onFormResponse={async (responseText) => {
-          if (isReadOnly) return;
-          // Send form response directly to API as a user message
-          // Don't display in input box, just send it
-          if (onSendMessage && responseText.trim()) {
-            try {
-              await onSendMessage(responseText, selectedModel, streamOptions);
-            } catch (error) {
-              console.error("Failed to send form response:", error);
-            }
+      <React.Fragment key={message.id}>
+        <FormMessagePlugin
+          key={message.id}
+          message={message}
+          postMetadataText={hasMetadata ? postMetadataText : undefined}
+          renderedPostContent={
+            hasMetadata && postMetadataText ? (
+              <MarkdownRenderer content={postMetadataText} />
+            ) : undefined
           }
-        }}
-        onMetadataSubmit={(messageId) => {
-          onMetadataSubmit?.(messageId);
-        }}
-        projectId={projectId}
-        chatSessionId={chatSessionId}
-        onAppendPPTArtifact={onAppendPPTArtifact}
-        onGeneratePPTFailed={() =>
-          setPptErrorToast({
-            title: "Error",
-            message: "Failed to generate PPT",
-          })
-        }
-        onAddUserMessageOnly={onAddUserMessageOnly}
-        onActivateGeneratePPTLock={(msgId) =>
-          setActiveToolLock({ messageId: msgId, toolName: "generate_ppt" })
-        }
-        onReleaseToolLock={() => setActiveToolLock(null)}
-      >
-        {messageContent}
-      </FormMessagePlugin>
-      {renderCanvasButton(message)}
-    </React.Fragment>
+          onConversationTitleDetected={handleConversationTitleDetected}
+          onFormResponse={async (responseText) => {
+            if (isReadOnly) return;
+            // Send form response directly to API as a user message
+            // Don't display in input box, just send it
+            if (onSendMessage && responseText.trim()) {
+              try {
+                await onSendMessage(responseText, selectedModel, streamOptions);
+              } catch (error) {
+                console.error("Failed to send form response:", error);
+              }
+            }
+          }}
+          onMetadataSubmit={(messageId) => {
+            onMetadataSubmit?.(messageId);
+          }}
+          projectId={projectId}
+          chatSessionId={chatSessionId}
+          onAppendPPTArtifact={onAppendPPTArtifact}
+          onGeneratePPTFailed={() =>
+            setPptErrorToast({
+              title: "Error",
+              message: "Failed to generate PPT",
+            })
+          }
+          onAddUserMessageOnly={onAddUserMessageOnly}
+          onActivateGeneratePPTLock={(msgId) =>
+            setActiveToolLock({ messageId: msgId, toolName: "generate_ppt" })
+          }
+          onReleaseToolLock={() => setActiveToolLock(null)}
+        >
+          {messageContent}
+        </FormMessagePlugin>
+        {renderCanvasButton(message)}
+      </React.Fragment>
     );
   };
 
@@ -2112,12 +2131,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
+        ) : isAgentCreationTab ? (
+          <div className="app-chat__message app-chat__message--assistant">
+            <p className="app-chat__message-text">
+              Create an agent to automate tasks, generate insights, and support
+              your workflows. Customize its behavior, knowledge, and
+              capabilities to get consistent, goal-driven results.
+            </p>
+          </div>
         ) : showEmptyStateMessage ? (
           <div className="app-chat__message app-chat__message--assistant">
             <p className="app-chat__message-text">
-              I see you're currently working with the Citibank account. Would
-              you like help identifying the next best strategic move for this
-              client?
+              I see you&apos;re currently working with the Citibank account.
+              Would you like help identifying the next best strategic move for
+              this client?
             </p>
           </div>
         ) : null}

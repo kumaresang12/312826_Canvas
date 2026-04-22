@@ -1,10 +1,19 @@
 import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { MdAdd, MdClose } from "react-icons/md";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 
-import { useGetJourneyDetails, type PublishedCodeSource } from "../api/session-api";
+import {
+  useGetJourneyDetails,
+  type PublishedCodeSource,
+} from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
+import { CreateAgentPage } from "../components/agent-creation";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
 import ProjectsPage from "../pages/ProjectsPage";
@@ -16,36 +25,36 @@ import {
   useStrategyFlowChannel,
   useStrategyFlowStore,
   useTabContentStore,
-} from '../stores';
-import type { TabMetadataStore } from '../stores/useTabMetadataStore';
-import { useTabMetadataStore } from '../stores/useTabMetadataStore';
-import type { ProjectConfigPanelMode } from '../stores/useTabUiStore';
+} from "../stores";
+import type { TabMetadataStore } from "../stores/useTabMetadataStore";
+import { useTabMetadataStore } from "../stores/useTabMetadataStore";
+import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import {
   getStepDisplayDescription,
   parseAndValidateStrategyFlow,
-} from '../utils/journeyFlowTypes';
-import type { StrategyFlowStep as StrategyFlowPanelStep } from '../utils/journeyFlowTypes';
+} from "../utils/journeyFlowTypes";
+import type { StrategyFlowStep as StrategyFlowPanelStep } from "../utils/journeyFlowTypes";
 import type {
   StrategyFlowPhase,
   StrategyFlowStep as StrategyFlowStepV3,
   StrategyFlowSubStep as StrategyFlowSubStepV3,
-} from '../utils/journeyFlowTypesV3';
+} from "../utils/journeyFlowTypesV3";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
-import AgentMarketplacePanel from './AgentMarketplacePanel';
-import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
-import ErrorState from './ErrorState';
-import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
-import HierarchicalJourneyFlowView from './journey-flow/HierarchicalJourneyFlowView';
+import AgentMarketplacePanel from "./AgentMarketplacePanel";
+import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
+import ErrorState from "./ErrorState";
+import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
+import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
 import MonacoExplorer from "./MonacoExplorer";
-import { useHierarchicalJourneyFlow } from '../hooks/useHierarchicalJourneyFlow';
-import Preview from './Preview';
-import PreviewMarkdown from './PreviewMarkdown';
-import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
-import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView';
-import StepsList from './StepsList';
-import Worklist from './WorklistView';
+import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
+import Preview from "./Preview";
+import PreviewMarkdown from "./PreviewMarkdown";
+import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
+import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
+import StepsList from "./StepsList";
+import Worklist from "./WorklistView";
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -74,7 +83,7 @@ interface CanvasProps {
   /** Journey status from session API (journey_started, journey_completed, etc.) */
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
-  onActiveTabChange?: (isJourneyTab: boolean) => void;
+  onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
 }
 
 /**
@@ -95,6 +104,7 @@ type DocTab = {
   isProjects?: boolean;
   isFavorites?: boolean;
   isDashboard?: boolean;
+  isAgentCreation?: boolean;
 };
 type ViewTab = "journey-canvas" | "preview";
 
@@ -113,13 +123,15 @@ const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
 function createPanelStepFromHierarchicalStep(
   step: StrategyFlowStepV3,
-  phaseId?: string | null
+  phaseId?: string | null,
 ): StrategyFlowPanelStep {
-  const resolvedDescription = getStepDisplayDescription(step as Record<string, unknown>);
+  const resolvedDescription = getStepDisplayDescription(
+    step as Record<string, unknown>,
+  );
 
   return {
     id: step.id,
-    phaseId: phaseId ?? step.phaseId ?? '',
+    phaseId: phaseId ?? step.phaseId ?? "",
     parentStepId: step.parentStepId ?? null,
     title: step.title,
     description: resolvedDescription,
@@ -142,21 +154,25 @@ function createPanelStepFromHierarchicalStep(
 function createPanelStepFromHierarchicalSubStep(
   subStep: StrategyFlowSubStepV3,
   parentStep: StrategyFlowStepV3,
-  fallbackDescription?: string
+  fallbackDescription?: string,
 ): StrategyFlowPanelStep {
   const resolvedSubStepDescription = getStepDisplayDescription(
-    subStep as Record<string, unknown>
+    subStep as Record<string, unknown>,
   );
   const resolvedParentDescription = getStepDisplayDescription(
-    parentStep as Record<string, unknown>
+    parentStep as Record<string, unknown>,
   );
 
   return {
     id: subStep.id,
-    phaseId: parentStep.phaseId ?? '',
+    phaseId: parentStep.phaseId ?? "",
     parentStepId: subStep.parentStepId ?? parentStep.id,
     title: subStep.title,
-    description: resolvedSubStepDescription || resolvedParentDescription || fallbackDescription || '',
+    description:
+      resolvedSubStepDescription ||
+      resolvedParentDescription ||
+      fallbackDescription ||
+      "",
     order: subStep.order,
     status: subStep.status,
     stepType: subStep.stepType,
@@ -198,33 +214,79 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || "New tab";
-  const [docTabs, setDocTabs] = useState<DocTab[]>(() => [
-    { id: "default", title: defaultTitle, chatSessionId: activeChatSessionId },
-  ]);
-  const [activeDocTabId, setActiveDocTabId] = useState<string>("default");
+  const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
+    // Read route state synchronously so the correct tab is active on the very
+    // first render (avoids a flash of the journey canvas before the effect fires).
+    const routeState = (
+      window.history.state as { usr?: Record<string, unknown> } | null
+    )?.usr;
+    const isAgentCreation =
+      routeState?.openAgentCreation === true ||
+      sessionStorage.getItem("agentCreationActive") === "true";
+    if (isAgentCreation) {
+      return [
+        {
+          id: "default",
+          title: "Create Agent",
+          chatSessionId: activeChatSessionId,
+          isAgentCreation: true,
+        },
+      ];
+    }
+    return [
+      {
+        id: "default",
+        title: defaultTitle,
+        chatSessionId: activeChatSessionId,
+      },
+    ];
+  });
+  const [activeDocTabId, setActiveDocTabId] = useState<string>(() => {
+    const routeState = (
+      window.history.state as { usr?: Record<string, unknown> } | null
+    )?.usr;
+    return "default";
+  });
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
-  const [isMonacoExplorerOpenByChatSessionId, setIsMonacoExplorerOpenByChatSessionId] = useState<
-    Record<string, boolean>
+  const [
+    isMonacoExplorerOpenByChatSessionId,
+    setIsMonacoExplorerOpenByChatSessionId,
+  ] = useState<Record<string, boolean>>({});
+  const [
+    monacoExplorerSourceByChatSessionId,
+    _setMonacoExplorerSourceByChatSessionId,
+  ] = useState<Record<string, "local" | "published">>({});
+  const [
+    previewPublishedCodeSourceByChatSessionId,
+    setPreviewPublishedCodeSourceByChatSessionId,
+  ] = useState<Record<string, PublishedCodeSource | null>>({});
+  const [
+    previewPublishedCodeLabelByChatSessionId,
+    setPreviewPublishedCodeLabelByChatSessionId,
+  ] = useState<
+    Record<string, { phaseTitle: string; stepTitle: string } | null>
   >({});
-  const [monacoExplorerSourceByChatSessionId, _setMonacoExplorerSourceByChatSessionId] = useState<
-    Record<string, 'local' | 'published'>
-  >({});
-  const [previewPublishedCodeSourceByChatSessionId, setPreviewPublishedCodeSourceByChatSessionId] =
-    useState<Record<string, PublishedCodeSource | null>>({});
-  const [previewPublishedCodeLabelByChatSessionId, setPreviewPublishedCodeLabelByChatSessionId] =
-    useState<Record<string, { phaseTitle: string; stepTitle: string } | null>>({});
-  const [previewPublishedCodeRequestByChatSessionId, setPreviewPublishedCodeRequestByChatSessionId] =
-    useState<Record<string, PublishedCodeLaunchRequest | null>>({});
-  const [publishedExplorerSourceByChatSessionId, _setPublishedExplorerSourceByChatSessionId] = useState<
-    Record<string, PublishedCodeSource>
-  >({});
-  const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
-  const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
+  const [
+    previewPublishedCodeRequestByChatSessionId,
+    setPreviewPublishedCodeRequestByChatSessionId,
+  ] = useState<Record<string, PublishedCodeLaunchRequest | null>>({});
+  const [
+    publishedExplorerSourceByChatSessionId,
+    _setPublishedExplorerSourceByChatSessionId,
+  ] = useState<Record<string, PublishedCodeSource>>({});
+  const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(
+    BOTTOM_PANEL_HEIGHT_DEFAULT_VH,
+  );
+  const [contentPanelHeightVh, setContentPanelHeightVh] = useState(
+    CONTENT_PANEL_HEIGHT_DEFAULT_VH,
+  );
   const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
-  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
+  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(
+    PROJECT_PANEL_HEIGHT_DEFAULT_PX,
+  );
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const [askModeCopied, setAskModeCopied] = useState(false);
@@ -233,7 +295,9 @@ const Canvas: React.FC<CanvasProps> = ({
     message: string;
     variant: "success" | "error" | "info";
   } | null>(null);
-  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
     useState<null | {
@@ -244,6 +308,7 @@ const Canvas: React.FC<CanvasProps> = ({
   >(sessionProjectId);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
+  const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
@@ -252,9 +317,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const dragStartRef = useRef<
-    | { panel: 'content'; y: number; heightVh: number }
-    | { panel: 'step'; y: number; heightVh: number }
-    | { panel: 'project'; y: number; heightPx: number }
+    | { panel: "content"; y: number; heightVh: number }
+    | { panel: "step"; y: number; heightVh: number }
+    | { panel: "project"; y: number; heightPx: number }
     | null
   >(null);
   const docTabsRef = useRef(docTabs);
@@ -317,6 +382,7 @@ const Canvas: React.FC<CanvasProps> = ({
     sessionId?: string;
     conversationTitle?: string;
     openProjectConfiguration?: boolean;
+    openAgentCreation?: boolean;
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
@@ -324,39 +390,40 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const requestedSidebarChatId = locationState?.sessionId;
-  
+
   // Check if location state targets the active chat session
   const isMonacoExplorerOpen = activeChatSessionId
     ? isMonacoExplorerOpenByChatSessionId[activeChatSessionId] === true
     : false;
   const monacoExplorerSource = activeChatSessionId
-    ? monacoExplorerSourceByChatSessionId[activeChatSessionId] ?? 'local'
-    : 'local';
+    ? (monacoExplorerSourceByChatSessionId[activeChatSessionId] ?? "local")
+    : "local";
   const previewPublishedCodeSource = activeChatSessionId
-    ? previewPublishedCodeSourceByChatSessionId[activeChatSessionId] ?? null
+    ? (previewPublishedCodeSourceByChatSessionId[activeChatSessionId] ?? null)
     : null;
   const previewPublishedCodeLabel = activeChatSessionId
-    ? previewPublishedCodeLabelByChatSessionId[activeChatSessionId] ?? null
+    ? (previewPublishedCodeLabelByChatSessionId[activeChatSessionId] ?? null)
     : null;
   const previewPublishedCodeRequest = activeChatSessionId
-    ? previewPublishedCodeRequestByChatSessionId[activeChatSessionId] ?? null
+    ? (previewPublishedCodeRequestByChatSessionId[activeChatSessionId] ?? null)
     : null;
   const publishedExplorerSource = activeChatSessionId
-    ? publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? 'minio'
-    : 'minio';
+    ? (publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? "minio")
+    : "minio";
   const publishedJourneyId =
     sessionJourneyId ??
-    (activeChatSessionId ? getCachedSessionSnapshot(activeChatSessionId)?.journeyId : undefined) ??
+    (activeChatSessionId
+      ? getCachedSessionSnapshot(activeChatSessionId)?.journeyId
+      : undefined) ??
     undefined;
-  const publishedFolderPath = publishedJourneyId ? `source-code/${publishedJourneyId}` : undefined;
-  const locationStateTargetsActiveChat = 
-    !requestedSidebarChatId || 
-    requestedSidebarChatId === activeChatSessionId;
+  const publishedFolderPath = publishedJourneyId
+    ? `source-code/${publishedJourneyId}`
+    : undefined;
+  const locationStateTargetsActiveChat =
+    !requestedSidebarChatId || requestedSidebarChatId === activeChatSessionId;
 
   const resolvedJourneyId =
-    sessionJourneyId ??
-    activeTabSessionSnapshot?.journeyId ??
-    undefined;
+    sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? undefined;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
   useEffect(() => {
@@ -368,26 +435,30 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // Load hierarchical journey data (V3) from /drafts API only
   // Don't show anything until API response is received
-  const { 
-    document: hierarchicalDocument, 
-    isLoading: isHierarchicalLoading 
-  } = useHierarchicalJourneyFlow({ 
-    journeyId: resolvedJourneyId,
-    contextKey: activeChatSessionId,
-    useSampleData: false  // Never use sample data - wait for API response only
-  });
+  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
+    useHierarchicalJourneyFlow({
+      journeyId: resolvedJourneyId,
+      contextKey: activeChatSessionId,
+      useSampleData: false, // Never use sample data - wait for API response only
+    });
 
   // Debug logging
   useEffect(() => {
-    console.log('[Canvas] Journey state:', {
+    console.log("[Canvas] Journey state:", {
       sessionJourneyId,
       persistedJourneyId,
       resolvedJourneyId,
-      hierarchicalDocument: hierarchicalDocument ? 'present' : 'null',
+      hierarchicalDocument: hierarchicalDocument ? "present" : "null",
       isHierarchicalLoading,
-      phasesCount: hierarchicalDocument?.phases?.length ?? 0
+      phasesCount: hierarchicalDocument?.phases?.length ?? 0,
     });
-  }, [sessionJourneyId, persistedJourneyId, resolvedJourneyId, hierarchicalDocument, isHierarchicalLoading]);
+  }, [
+    sessionJourneyId,
+    persistedJourneyId,
+    resolvedJourneyId,
+    hierarchicalDocument,
+    isHierarchicalLoading,
+  ]);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -427,46 +498,52 @@ const Canvas: React.FC<CanvasProps> = ({
         heightVh: bottomPanelHeightVh,
       };
     },
-    [bottomPanelHeightVh]
+    [bottomPanelHeightVh],
   );
 
   const _handleProjectPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
-      dragStartRef.current = { panel: 'project', y: e.clientY, heightPx: projectPanelHeightPx };
+      dragStartRef.current = {
+        panel: "project",
+        y: e.clientY,
+        heightPx: projectPanelHeightPx,
+      };
     },
-    [projectPanelHeightPx]
+    [projectPanelHeightPx],
   );
 
   const handlePanelPointerMove = useCallback((e: PointerEvent) => {
     const start = dragStartRef.current;
     if (start === null) return;
     const deltaY = start.y - e.clientY;
-    
-    if (start.panel === 'project') {
+
+    if (start.panel === "project") {
       const deltaPx = deltaY;
       const newHeightPx = start.heightPx + deltaPx;
-      const canvasElement = document.querySelector('.app-canvas__flow-and-detail');
-      const maxHeightPx = canvasElement 
+      const canvasElement = document.querySelector(
+        ".app-canvas__flow-and-detail",
+      );
+      const maxHeightPx = canvasElement
         ? canvasElement.clientHeight * (PROJECT_PANEL_HEIGHT_MAX_PERCENT / 100)
         : window.innerHeight * 0.6;
       const clampedHeight = Math.max(
         PROJECT_PANEL_HEIGHT_MIN_PX,
-        Math.min(newHeightPx, maxHeightPx)
+        Math.min(newHeightPx, maxHeightPx),
       );
       setProjectPanelHeightPx(clampedHeight);
     } else {
       const deltaVh = (deltaY / window.innerHeight) * 100;
-      if (start.panel === 'content') {
+      if (start.panel === "content") {
         const next = Math.min(
           CONTENT_PANEL_HEIGHT_MAX_VH,
-          Math.max(CONTENT_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+          Math.max(CONTENT_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh),
         );
         setContentPanelHeightVh(next);
       } else {
         const next = Math.min(
           BOTTOM_PANEL_HEIGHT_MAX_VH,
-          Math.max(BOTTOM_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+          Math.max(BOTTOM_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh),
         );
         setBottomPanelHeightVh(next);
       }
@@ -527,6 +604,43 @@ const Canvas: React.FC<CanvasProps> = ({
     docTabsRef.current = docTabs;
   }, [docTabs]);
 
+  // Open agent creation tab if openAgentCreation flag is set in location state
+  useEffect(() => {
+    const openAgentCreation = locationState?.openAgentCreation === true;
+    if (!openAgentCreation) return;
+    if (handledAgentCreationLocationKeyRef.current === location.key) {
+      return;
+    }
+    handledAgentCreationLocationKeyRef.current = location.key;
+
+    // Mark the default tab as agent-creation (or activate existing agent-creation tab).
+    sessionStorage.setItem("agentCreationActive", "true");
+    const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
+    if (existingAgentCreationTab) {
+      setActiveDocTabId(existingAgentCreationTab.id);
+    } else {
+      // Fallback: mark the default tab in-place so no second tab is created.
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === "default"
+            ? { ...tab, title: "Create Agent", isAgentCreation: true }
+            : tab,
+        ),
+      );
+      setActiveDocTabId("default");
+    }
+
+    // Consume one-time navigation intent to prevent reopening on re-renders.
+    const nextState = { ...(location.state as Record<string, unknown> | null) };
+    if (nextState) {
+      delete nextState.openAgentCreation;
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: nextState,
+      });
+    }
+  }, [docTabs, location, locationState?.openAgentCreation, navigate]);
+
   useEffect(() => {
     if (!activeChatSessionId) {
       lastActiveChatSessionIdRef.current = undefined;
@@ -540,6 +654,23 @@ const Canvas: React.FC<CanvasProps> = ({
     const isSpecialTabActive =
       currentActiveTab !== undefined &&
       currentActiveTab.chatSessionId === undefined;
+
+    // Never auto-switch away from a special tab (agent creation, marketplace, etc.)
+    // that was intentionally opened via navigation state.
+    if (isSpecialTabActive && currentActiveTab?.isAgentCreation) {
+      // Still bind the new chatSessionId to the default/background tab so the
+      // session isn't lost, but keep the agent-creation tab active.
+      if (activeChatSessionId) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default" && tab.chatSessionId !== activeChatSessionId
+              ? { ...tab, chatSessionId: activeChatSessionId }
+              : tab,
+          ),
+        );
+      }
+      return;
+    }
 
     // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
     // Avoid forcing selection back to the previous active chat in that brief transition.
@@ -670,6 +801,9 @@ const Canvas: React.FC<CanvasProps> = ({
     const requestedChatId = locationState?.sessionId;
     if (!requestedChatId) return;
 
+    // When opening agent creation, don't auto-switch to the chat tab.
+    if (locationState?.openAgentCreation) return;
+
     handledSidebarIntentLocationKeyRef.current = location.key;
 
     const existingTab = docTabs.find(
@@ -746,8 +880,15 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, setConversationTitle]);
 
   const { projectId } = useParams<{ projectId?: string }>();
-  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType: _setContentType } = useRightPanel();
-  const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+  const {
+    openStepConfig,
+    serializePanelState,
+    contentProps,
+    setContentProps,
+    setContentType: _setContentType,
+  } = useRightPanel();
+  const showProjectConfiguration =
+    activeTabMetadata?.ui.isProjectConfigOpen ?? false;
 
   useEffect(() => {
     if (!showProjectConfiguration) {
@@ -871,13 +1012,18 @@ const Canvas: React.FC<CanvasProps> = ({
       setPreviewPublishedCodeSourceByChatSessionId,
       setPreviewPublishedCodeLabelByChatSessionId,
       setPreviewPublishedCodeRequestByChatSessionId,
-    ]
+    ],
   );
 
   const openPublishedCodeInPreviewPanel = useCallback(
     (request: PublishedCodeLaunchRequest) => {
       if (!activeChatSessionId) return;
-      if (request.source === 'minio' && !request.folderPath && !publishedFolderPath) return;
+      if (
+        request.source === "minio" &&
+        !request.folderPath &&
+        !publishedFolderPath
+      )
+        return;
 
       setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
         ...prev,
@@ -885,7 +1031,10 @@ const Canvas: React.FC<CanvasProps> = ({
       }));
       setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
         ...prev,
-        [activeChatSessionId]: { phaseTitle: request.phaseTitle, stepTitle: request.stepTitle },
+        [activeChatSessionId]: {
+          phaseTitle: request.phaseTitle,
+          stepTitle: request.stepTitle,
+        },
       }));
       setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
         ...prev,
@@ -897,7 +1046,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }));
       setPreviewPanelForActiveChat(true);
     },
-    [activeChatSessionId, publishedFolderPath, setPreviewPanelForActiveChat]
+    [activeChatSessionId, publishedFolderPath, setPreviewPanelForActiveChat],
   );
 
   useEffect(() => {
@@ -919,7 +1068,12 @@ const Canvas: React.FC<CanvasProps> = ({
   // Cache the active step configuration per chat id so it disappears on tab switch
   // and reappears when switching back to that tab.
   useEffect(() => {
-    console.log('[Canvas Effect 1] activeChatSessionId:', activeChatSessionId, 'contentProps:', contentProps);
+    console.log(
+      "[Canvas Effect 1] activeChatSessionId:",
+      activeChatSessionId,
+      "contentProps:",
+      contentProps,
+    );
     if (!activeChatSessionId) {
       return;
     }
@@ -928,10 +1082,10 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
     if (arePanelPropsEquivalent(activeStepConfigForCurrentChat, contentProps)) {
-      console.log('[Canvas Effect 1] Props equivalent, skipping');
+      console.log("[Canvas Effect 1] Props equivalent, skipping");
       return;
     }
-    console.log('[Canvas Effect 1] Calling setStepConfig with:', contentProps);
+    console.log("[Canvas Effect 1] Calling setStepConfig with:", contentProps);
     setStepConfig(activeChatSessionId, contentProps);
   }, [
     activeChatSessionId,
@@ -976,16 +1130,21 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const hasStepInClassicJourney =
-      journeyDocument?.steps?.some((step) => step.id === activeStepIdForCurrentChat) ?? false;
+      journeyDocument?.steps?.some(
+        (step) => step.id === activeStepIdForCurrentChat,
+      ) ?? false;
 
     const hasStepInHierarchicalJourney =
       hierarchicalDocument?.phases?.some((phase) =>
         phase.subPhases?.some((subPhase) =>
-          subPhase.steps?.some((step) =>
-            step.id === activeStepIdForCurrentChat ||
-            step.subSteps?.some((subStep) => subStep.id === activeStepIdForCurrentChat)
-          )
-        )
+          subPhase.steps?.some(
+            (step) =>
+              step.id === activeStepIdForCurrentChat ||
+              step.subSteps?.some(
+                (subStep) => subStep.id === activeStepIdForCurrentChat,
+              ),
+          ),
+        ),
       ) ?? false;
 
     if (hasStepInClassicJourney || hasStepInHierarchicalJourney) {
@@ -1017,7 +1176,11 @@ const Canvas: React.FC<CanvasProps> = ({
   void _handleAddStep;
 
   const handleHierarchicalStepClick = useCallback(
-    (step: StrategyFlowStepV3, _subPhase: unknown, phase: StrategyFlowPhase) => {
+    (
+      step: StrategyFlowStepV3,
+      _subPhase: unknown,
+      phase: StrategyFlowPhase,
+    ) => {
       const panelStep = createPanelStepFromHierarchicalStep(
         step,
         phase.id ?? step.phaseId ?? null,
@@ -1133,10 +1296,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     // Load journey document when journey_created or journey_updated
-    if (
-      meta.event === "journey_created" ||
-      meta.event === "journey_updated"
-    ) {
+    if (meta.event === "journey_created" || meta.event === "journey_updated") {
       const journeyId = meta.journey_id ?? meta.journeyId;
       const effectiveProjectId =
         meta.project_id ?? meta.projectId ?? sessionProjectId;
@@ -1162,11 +1322,7 @@ const Canvas: React.FC<CanvasProps> = ({
         setAskModeMarkdown(null);
       }
 
-      if (
-        journeyId &&
-        typeof journeyId === "string" &&
-        journeyId.length > 0
-      ) {
+      if (journeyId && typeof journeyId === "string" && journeyId.length > 0) {
         if (targetChatSessionId) {
           setTabSessionSnapshot(targetChatSessionId, {
             journeyId,
@@ -1250,7 +1406,8 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const cachedDocument = getCachedCanvasDocument(activeChatSessionId);
-    const _cachedSessionSnapshot = getCachedSessionSnapshot(activeChatSessionId);
+    const _cachedSessionSnapshot =
+      getCachedSessionSnapshot(activeChatSessionId);
 
     if (cachedDocument) {
       draftLoadedForChatKeyRef.current = draftLoadKey;
@@ -1707,7 +1864,8 @@ const Canvas: React.FC<CanvasProps> = ({
 
   useEffect(() => {
     const isJourneyTab = !!activeTab?.chatSessionId;
-    onActiveTabChange?.(isJourneyTab);
+    const isAgentCreation = activeTab?.isAgentCreation === true;
+    onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, onActiveTabChange]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
@@ -1716,6 +1874,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isAgentCreationActive = activeTab?.isAgentCreation === true;
 
   return (
     <>
@@ -1875,6 +2034,32 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <MarketplaceDashboard />
             </div>
+          ) : isAgentCreationActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <CreateAgentPage
+                onClose={() => {
+                  sessionStorage.removeItem("agentCreationActive");
+                  const tabId = activeTab?.id;
+                  if (tabId) {
+                    handleCloseDocTab(
+                      { stopPropagation: () => {} } as React.MouseEvent,
+                      tabId,
+                    );
+                  }
+                }}
+                onPublish={(agent) => {
+                  sessionStorage.removeItem("agentCreationActive");
+                  console.log("Agent published:", agent);
+                  // Handle agent publication here
+                }}
+              />
+            </div>
           ) : (
             <>
               {error ? (
@@ -1900,9 +2085,10 @@ const Canvas: React.FC<CanvasProps> = ({
                       className="app-canvas__flow-and-detail"
                       style={{
                         display:
-                          viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
-                            ? 'flex'
-                            : 'none',
+                          viewTab === "journey-canvas" &&
+                          !(journeyRunStarted && contentPanelOnly)
+                            ? "flex"
+                            : "none",
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
@@ -1915,7 +2101,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                 if (!el?.innerText?.trim()) {
                                   setAskModeCopyToast({
                                     title: "Nothing to copy",
-                                    message: "This message has no text content to copy.",
+                                    message:
+                                      "This message has no text content to copy.",
                                     variant: "info",
                                   });
                                   return;
@@ -1933,17 +2120,21 @@ const Canvas: React.FC<CanvasProps> = ({
                                   ]);
                                   setAskModeCopyToast({
                                     title: "Copied",
-                                    message: "Assistant message copied to clipboard.",
+                                    message:
+                                      "Assistant message copied to clipboard.",
                                     variant: "success",
                                   });
                                   if (askModeCopyTimeoutRef.current) {
                                     clearTimeout(askModeCopyTimeoutRef.current);
                                   }
                                   setAskModeCopied(true);
-                                  askModeCopyTimeoutRef.current = setTimeout(() => {
-                                    setAskModeCopied(false);
-                                    askModeCopyTimeoutRef.current = null;
-                                  }, 3000);
+                                  askModeCopyTimeoutRef.current = setTimeout(
+                                    () => {
+                                      setAskModeCopied(false);
+                                      askModeCopyTimeoutRef.current = null;
+                                    },
+                                    3000,
+                                  );
                                 } catch {
                                   setAskModeCopyToast({
                                     title: "Copy failed",
@@ -1968,8 +2159,12 @@ const Canvas: React.FC<CanvasProps> = ({
                             journeyTitle={activeJourneyHeaderTitle}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
-                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('save')}
-                            onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                            onFileExplorerClick={() =>
+                              openProjectConfigurationForActiveChat("save")
+                            }
+                            onOpenPublishedCode={
+                              openPublishedCodeInPreviewPanel
+                            }
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
@@ -1977,8 +2172,8 @@ const Canvas: React.FC<CanvasProps> = ({
                         ) : (
                           <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">
                             {isHierarchicalLoading
-                              ? 'Loading journey...'
-                              : 'Journey draft not available.'}
+                              ? "Loading journey..."
+                              : "Journey draft not available."}
                           </div>
                         )}
                         {/* Project Configuration Panel */}
@@ -1986,16 +2181,23 @@ const Canvas: React.FC<CanvasProps> = ({
                           <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
                             {(() => {
                               const requestedProjectIdFromLocation =
-                                locationState?.projectId ?? locationState?.project_id;
+                                locationState?.projectId ??
+                                locationState?.project_id;
                               const isForcedCreateFromNavigation =
-                                locationState?.openProjectConfiguration === true &&
-                                (locationState?.projectConfigMode ?? 'save') === 'save' &&
+                                locationState?.openProjectConfiguration ===
+                                  true &&
+                                (locationState?.projectConfigMode ?? "save") ===
+                                  "save" &&
                                 !requestedProjectIdFromLocation;
-                              const resolvedProjectId = isForcedCreateFromNavigation
-                                ? undefined
-                                : (effectiveProjectId ?? requestedProjectIdFromLocation ?? undefined);
+                              const resolvedProjectId =
+                                isForcedCreateFromNavigation
+                                  ? undefined
+                                  : (effectiveProjectId ??
+                                    requestedProjectIdFromLocation ??
+                                    undefined);
                               const shouldShowDetailsPanel =
-                                projectConfigurationMode === 'view' && Boolean(resolvedProjectId);
+                                projectConfigurationMode === "view" &&
+                                Boolean(resolvedProjectId);
 
                               if (!shouldShowDetailsPanel) {
                                 return (
@@ -2004,7 +2206,10 @@ const Canvas: React.FC<CanvasProps> = ({
                                     onSave={handleProjectSave}
                                     onClose={handleProjectClose}
                                     existingProjectId={resolvedProjectId}
-                                    onProjectSaveLoadingChange={(loading, mode) => {
+                                    onProjectSaveLoadingChange={(
+                                      loading,
+                                      mode,
+                                    ) => {
                                       if (loading && mode) {
                                         setCanvasProjectSaveOverlay({ mode });
                                       } else if (!loading) {
@@ -2020,7 +2225,11 @@ const Canvas: React.FC<CanvasProps> = ({
                                   projectId={resolvedProjectId}
                                   onClose={handleProjectClose}
                                   isReadOnly={isReadOnly}
-                                  onEdit={() => openProjectConfigurationForActiveChat('save')}
+                                  onEdit={() =>
+                                    openProjectConfigurationForActiveChat(
+                                      "save",
+                                    )
+                                  }
                                 />
                               );
                             })()}
@@ -2058,11 +2267,16 @@ const Canvas: React.FC<CanvasProps> = ({
                                     </div>
                                     <button
                                       type="button"
-                                      onClick={() => setPreviewPanelForActiveChat(false)}
+                                      onClick={() =>
+                                        setPreviewPanelForActiveChat(false)
+                                      }
                                       aria-label="Close content panel"
                                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
                                     >
-                                      <MdClose className="w-5 h-5" aria-hidden />
+                                      <MdClose
+                                        className="w-5 h-5"
+                                        aria-hidden
+                                      />
                                     </button>
                                   </div>
                                   <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
@@ -2097,7 +2311,9 @@ const Canvas: React.FC<CanvasProps> = ({
                                   <div className="flex flex-col flex-1 min-h-0 pt-3">
                                     <StepsList
                                       collapsed={false}
-                                      selectedStepId={activeStepIdForCurrentChat}
+                                      selectedStepId={
+                                        activeStepIdForCurrentChat
+                                      }
                                       chatSessionId={activeChatSessionId}
                                     />
                                   </div>
@@ -2112,10 +2328,10 @@ const Canvas: React.FC<CanvasProps> = ({
                           aria-busy="true"
                           aria-label={
                             canvasProjectSaveOverlay
-                              ? canvasProjectSaveOverlay.mode === 'edit'
-                                ? 'Saving project details'
-                                : 'Creating project'
-                              : 'Loading session'
+                              ? canvasProjectSaveOverlay.mode === "edit"
+                                ? "Saving project details"
+                                : "Creating project"
+                              : "Loading session"
                           }
                         >
                           <div className="flex flex-col items-center gap-4">
@@ -2125,9 +2341,9 @@ const Canvas: React.FC<CanvasProps> = ({
                                 variant="body-lg"
                                 className="text-[color:var(--color-text-primary)]"
                               >
-                                {canvasProjectSaveOverlay.mode === 'edit'
-                                  ? 'Saving project details...'
-                                  : 'Creating project...'}
+                                {canvasProjectSaveOverlay.mode === "edit"
+                                  ? "Saving project details..."
+                                  : "Creating project..."}
                               </Typography>
                             )}
                           </div>
@@ -2163,26 +2379,39 @@ const Canvas: React.FC<CanvasProps> = ({
                           key={`${activeChatSessionId}:preview:${previewPublishedCodeSource}`}
                           className="min-h-0 flex-1 rounded-none border-0 shadow-none"
                           source="published"
-                          publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
+                          publishedFolderPath={
+                            previewPublishedCodeRequest?.folderPath ??
+                            publishedFolderPath
+                          }
                           publishedSource={previewPublishedCodeSource}
                           publishedRepoId={previewPublishedCodeRequest?.repoId}
                           publishedRef={previewPublishedCodeRequest?.ref}
-                          publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
-                          publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
+                          publishedHeaderTitle={
+                            previewPublishedCodeLabel?.phaseTitle
+                          }
+                          publishedHeaderSubtitle={
+                            previewPublishedCodeLabel?.stepTitle
+                          }
                           sessionKey={activeChatSessionId}
                           onClose={() => {
-                            setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
-                              ...prev,
-                              [activeChatSessionId]: null,
-                            }));
-                            setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
-                              ...prev,
-                              [activeChatSessionId]: null,
-                            }));
-                            setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
-                              ...prev,
-                              [activeChatSessionId]: null,
-                            }));
+                            setPreviewPublishedCodeSourceByChatSessionId(
+                              (prev) => ({
+                                ...prev,
+                                [activeChatSessionId]: null,
+                              }),
+                            );
+                            setPreviewPublishedCodeLabelByChatSessionId(
+                              (prev) => ({
+                                ...prev,
+                                [activeChatSessionId]: null,
+                              }),
+                            );
+                            setPreviewPublishedCodeRequestByChatSessionId(
+                              (prev) => ({
+                                ...prev,
+                                [activeChatSessionId]: null,
+                              }),
+                            );
                             setPreviewPanelForActiveChat(true);
                           }}
                         />
@@ -2222,5 +2451,3 @@ const Canvas: React.FC<CanvasProps> = ({
 };
 
 export default Canvas;
-
-
