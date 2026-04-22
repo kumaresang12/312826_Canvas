@@ -61,6 +61,7 @@ export interface DashboardOverviewData {
     stats: MarketplaceStat[];
   };
   activeOpportunities: DashboardOverviewSection<DashboardListRow[]>;
+  preOpportunities: DashboardOverviewSection<DashboardListRow[]>;
   activeProjects: DashboardOverviewSection<DashboardListRow[]>;
   keyTasks: {
     title: string;
