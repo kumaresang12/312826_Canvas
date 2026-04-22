@@ -9,6 +9,7 @@ import type { KnowledgeFile } from "./CreateAgentKnowledge";
 import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
+import AgentIntelligence from "./AgentIntelligence";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -113,10 +114,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             )}
 
             {currentStep === "intelligence" && (
-              <div className="agent-creation-step">
-                <h2>Intelligence Settings</h2>
-                <p>Intelligence settings coming soon</p>
-              </div>
+              <AgentIntelligence
+                state={agentState}
+                onStateChange={setAgentState}
+              />
             )}
 
           {currentStep === "knowledge" && (

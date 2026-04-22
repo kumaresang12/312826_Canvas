@@ -238,8 +238,7 @@
   transition: border-color 150ms ease;
 
   &:focus {
-    outline: none;
-    border-color: var(--color-accent-teal, #46afb8);
+    outline: 1px solid var(--color-accent-teal, #46afb8);
     box-shadow: 0 0 0 3px rgba(70, 175, 184, 0.1);
   }
 
