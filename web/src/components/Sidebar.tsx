@@ -176,6 +176,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const visibleRecentChats = recentChats.filter(
+    (chat) => chat.created_from !== "worklist",
+  );
   const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [isLoadingArchivedProjects, setIsLoadingArchivedProjects] =
@@ -1887,8 +1890,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                     )}
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
-                      recentChats.length === 0 && (
-                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] py-[var(--spacing-2xs)] text-[var(--color-text-tertiary)]">
+                      visibleRecentChats.length === 0 && (
+                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
                           <IoAlertCircleOutline
                             className="w-[16px] h-[16px] shrink-0"
                             aria-hidden="true"
@@ -1900,9 +1903,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                       )}
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
-                      recentChats.length > 0 && (
+                      visibleRecentChats.length > 0 && (
                         <div className="flex flex-col gap-[var(--spacing-5)]">
-                          {recentChats
+                          {visibleRecentChats
                             .filter(
                               (
                                 chat,
