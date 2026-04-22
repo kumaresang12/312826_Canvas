@@ -179,11 +179,6 @@ export const PHASE_COLORS = [
   '#66859C', // Slate Blue
 ] as const;
 
-const PHASE_TEXT_COLORS = {
-  title: 'var(--color-text-default)',
-  muted: 'var(--color-text-muted)',
-} as const;
-
 const ICON_FILTER_TRANSITION = 'filter 0.2s ease-in-out';
 
 /**
@@ -223,7 +218,7 @@ function getPhaseOpacity(elementType: PhaseElementType, state: PhaseState = 'def
     },
     background: {
       default: 0.05,
-      selected: 0.12,
+      selected: 0.04,
       hover: 0.08,
       completed: 0.08,
       active: 0.1,
@@ -713,7 +708,7 @@ const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; ha
 
   const isCompleted = ns === 'completed';
   const isInProgress = ns === 'active' || ns === 'running' || ns === 'in_progress' || ns === 'started';
-  const isReady = ns === 'ready';
+  const isReady = ns === 'ready' || ns === 'pending';
   const isReview = ns === 'review';
   const isUnderReview = ns === 'under_review' || ns === 'under review';
   const isFailed = ns === 'failed' || (ns.length > 0 && ns.endsWith('_failed'));
@@ -917,7 +912,7 @@ const StepItem: React.FC<StepItemProps> = ({
           <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
           <span 
             className="text-sm font-medium truncate flex-1"
-            style={{ color: phaseStyles.primaryColor }}
+          
           >
             {step.title}
           </span>
@@ -1205,7 +1200,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
       {/* SubPhase Card */}
       <div 
-        className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-visible p-2"
+        className="flex flex-col min-w-[280px] max-w-[280px] rounded overflow-visible p-2"
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         style={{ 
@@ -1318,14 +1313,15 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
 
       {/* Phase Card */}
       <div 
-        className="rounded-lg overflow-hidden transition-shadow cursor-pointer border border-[#BFDDF4]"
+        className="rounded-lg overflow-hidden transition-shadow cursor-pointer"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{ 
-          backgroundColor: phaseStyles.backgroundColor,
-          border: "1px solid #BFDDF4",
-          boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
-          transition: 'all 0.2s ease-in-out'
+          backgroundColor: colorWithOpacity(phaseStyles.primaryColor, 0.04),
+          border: `1px solid ${colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
+          boxShadow: 'none',
+          transition: '0.2s ease-in-out',
+          color: '#1e163c'
         }}
       >
         {/* Phase Header - Title, Stats, and Expand Button on same line */}
@@ -1337,12 +1333,12 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
           <div className="flex-1 min-w-0 pr-4">
             <h3 
               className="text-base font-semibold mb-1"
-              style={{ color: PHASE_TEXT_COLORS.title }}
+              style={{ color: '#1e163c' }}
             >
               {phase.title}
             </h3>
             {phase.description && (
-              <p className="text-xs font-normal line-clamp-1" style={{ color: PHASE_TEXT_COLORS.muted }}>
+              <p className="text-xs font-normal line-clamp-1" style={{ color: '#1e163c' }}>
                 {phase.description}
               </p>
             )}
@@ -1358,8 +1354,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
-                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Sub-Phases</span>
+                <span style={{ color: '#1e163c', fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
+                <span style={{ color: '#1e163c', fontWeight: '400' }}>Sub-Phases</span>
               </span>
               <span className="flex items-center gap-1 text-xs">
                 <img 
@@ -1368,8 +1364,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
-                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Activities</span>
+                <span style={{ color: '#1e163c', fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
+                <span style={{ color: '#1e163c', fontWeight: '400' }}>Activities</span>
               </span>
               <span className="flex items-center gap-1 text-xs">
                 <img 
@@ -1378,8 +1374,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{agentsCount}</span>
-                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Agents</span>
+                <span style={{ color: '#1e163c', fontWeight: '500' }}>{agentsCount}</span>
+                <span style={{ color: '#1e163c', fontWeight: '400' }}>Agents</span>
               </span>
             </div>
 
@@ -1596,6 +1592,17 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     document.phases.forEach(phase => ids.add(phase.id));
     return ids;
   });
+  const hasHydratedInitialExpandedPhases = useRef((document.phases?.length ?? 0) > 0);
+
+  useEffect(() => {
+    if (hasHydratedInitialExpandedPhases.current) return;
+    if ((document.phases?.length ?? 0) === 0) return;
+
+    const ids = new Set<string>();
+    document.phases.forEach((phase) => ids.add(phase.id));
+    setExpandedPhases(ids);
+    hasHydratedInitialExpandedPhases.current = true;
+  }, [document.phases]);
 
   // Description expand/collapse state
   const [showFullDescription, setShowFullDescription] = useState(false);
