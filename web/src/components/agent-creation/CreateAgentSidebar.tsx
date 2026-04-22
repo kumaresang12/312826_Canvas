@@ -23,11 +23,27 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
   completedSteps,
   onStepClick,
 }) => {
+  const totalSteps = STEP_ORDER.length;
+  const completedCount = completedSteps.size;
+  const progressPercent = Math.round((completedCount / totalSteps) * 100);
+
   return (
     <aside className="agent-creation-sidebar">
       <div className="agent-creation-sidebar__header">
         <h3 className="agent-creation-sidebar__title">Create Agent</h3>
-        <span className="agent-creation-sidebar__progress">0% completed</span>
+        <div className="agent-creation-sidebar__progress-bar-track">
+          <div
+            className="agent-creation-sidebar__progress-bar-fill"
+            style={{ width: `${progressPercent}%` }}
+            role="progressbar"
+            aria-valuenow={progressPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          />
+        </div>
+        <span className="agent-creation-sidebar__progress">
+          {progressPercent}% completed
+        </span>
       </div>
 
       <nav
@@ -51,12 +67,15 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
               aria-current={isCurrent ? "step" : undefined}
               disabled={!isCompleted && !isCurrent}
             >
-              <span className="agent-creation-sidebar__step-icon">
+              <span
+                className="agent-creation-sidebar__step-radio"
+                aria-hidden="true"
+              >
                 {isCompleted ? (
-                  <LuCheck size={16} />
-                ) : (
-                  <span>{stepInfo.order + 1}</span>
-                )}
+                  <LuCheck size={10} strokeWidth={3} />
+                ) : isCurrent ? (
+                  <span className="agent-creation-sidebar__step-radio-dot" />
+                ) : null}
               </span>
               <span className="agent-creation-sidebar__step-label">
                 {stepInfo.label}

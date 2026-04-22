@@ -64,65 +64,67 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   return (
     <div className="agent-creation-page">
-      <CreateAgentSidebar
-        currentStep={currentStep}
-        completedSteps={completedSteps}
-        onStepClick={handleStepClick}
-      />
-
-      <div className="agent-creation-content">
-        <div className="agent-creation-main">
-          {currentStep === "identity" && (
-            <CreateAgentIdentity
-              state={agentState}
-              onStateChange={setAgentState}
-            />
-          )}
-
-          {currentStep === "instructions" && (
-            <div className="agent-creation-step">
-              <h2>Agent Instructions</h2>
-              <p>Instructions coming soon</p>
-            </div>
-          )}
-
-          {currentStep === "intelligence" && (
-            <div className="agent-creation-step">
-              <h2>Intelligence Settings</h2>
-              <p>Intelligence settings coming soon</p>
-            </div>
-          )}
-
-          {currentStep === "knowledge" && (
-            <div className="agent-creation-step">
-              <h2>Knowledge Base</h2>
-              <p>Knowledge base configuration coming soon</p>
-            </div>
-          )}
-
-          {currentStep === "preview" && (
-            <div className="agent-creation-step">
-              <h2>Preview</h2>
-              <p>Preview coming soon</p>
-            </div>
-          )}
-
-          {currentStep === "publish" && (
-            <div className="agent-creation-step">
-              <h2>Publish Agent</h2>
-              <p>Publishing coming soon</p>
-            </div>
-          )}
-        </div>
-
-        <CreateAgentBottomNav
+      <div className="agent-creation-page__body">
+        <CreateAgentSidebar
           currentStep={currentStep}
-          onPrevious={handlePrevious}
-          onNext={handleNext}
-          isLastStep={isLastStep}
-          canProceed={canProceedFromIdentity}
+          completedSteps={completedSteps}
+          onStepClick={handleStepClick}
         />
+
+        <div className="agent-creation-content">
+          <div className="agent-creation-main">
+            {currentStep === "identity" && (
+              <CreateAgentIdentity
+                state={agentState}
+                onStateChange={setAgentState}
+              />
+            )}
+
+            {currentStep === "instructions" && (
+              <div className="agent-creation-step">
+                <h2>Agent Instructions</h2>
+                <p>Instructions coming soon</p>
+              </div>
+            )}
+
+            {currentStep === "intelligence" && (
+              <div className="agent-creation-step">
+                <h2>Intelligence Settings</h2>
+                <p>Intelligence settings coming soon</p>
+              </div>
+            )}
+
+            {currentStep === "knowledge" && (
+              <div className="agent-creation-step">
+                <h2>Knowledge Base</h2>
+                <p>Knowledge base configuration coming soon</p>
+              </div>
+            )}
+
+            {currentStep === "preview" && (
+              <div className="agent-creation-step">
+                <h2>Preview</h2>
+                <p>Preview coming soon</p>
+              </div>
+            )}
+
+            {currentStep === "publish" && (
+              <div className="agent-creation-step">
+                <h2>Publish Agent</h2>
+                <p>Publishing coming soon</p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      <CreateAgentBottomNav
+        currentStep={currentStep}
+        onPrevious={handlePrevious}
+        onNext={handleNext}
+        isLastStep={isLastStep}
+        canProceed={canProceedFromIdentity}
+      />
     </div>
   );
 };
