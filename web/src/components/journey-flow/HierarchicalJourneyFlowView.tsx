@@ -117,6 +117,7 @@ interface HierarchicalJourneyFlowViewProps {
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
   onFileExplorerClick?: () => void;
+  onSaveJourney?: () => void;
   isReadOnly?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
@@ -178,11 +179,6 @@ export const PHASE_COLORS = [
   '#66859C', // Slate Blue
 ] as const;
 
-const PHASE_TEXT_COLORS = {
-  title: 'var(--color-text-default)',
-  muted: 'var(--color-text-muted)',
-} as const;
-
 const ICON_FILTER_TRANSITION = 'filter 0.2s ease-in-out';
 
 /**
@@ -222,7 +218,7 @@ function getPhaseOpacity(elementType: PhaseElementType, state: PhaseState = 'def
     },
     background: {
       default: 0.05,
-      selected: 0.12,
+      selected: 0.04,
       hover: 0.08,
       completed: 0.08,
       active: 0.1,
@@ -712,7 +708,7 @@ const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; ha
 
   const isCompleted = ns === 'completed';
   const isInProgress = ns === 'active' || ns === 'running' || ns === 'in_progress' || ns === 'started';
-  const isReady = ns === 'ready';
+  const isReady = ns === 'ready' || ns === 'pending';
   const isReview = ns === 'review';
   const isUnderReview = ns === 'under_review' || ns === 'under review';
   const isFailed = ns === 'failed' || (ns.length > 0 && ns.endsWith('_failed'));
@@ -916,7 +912,7 @@ const StepItem: React.FC<StepItemProps> = ({
           <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0 cursor-pointer" size={18} onClick={handleToggle} />
           <span 
             className="text-sm font-medium truncate flex-1"
-            style={{ color: phaseStyles.primaryColor }}
+          
           >
             {step.title}
           </span>
@@ -1204,7 +1200,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
       {/* SubPhase Card */}
       <div 
-        className="flex flex-col min-w-[280px] max-w-[320px] rounded overflow-visible p-2"
+        className="flex flex-col min-w-[280px] max-w-[280px] rounded overflow-visible p-2"
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         style={{ 
@@ -1317,14 +1313,15 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
 
       {/* Phase Card */}
       <div 
-        className="rounded-2xl overflow-hidden transition-shadow cursor-pointer"
+        className="rounded-lg overflow-hidden transition-shadow cursor-pointer"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{ 
-          backgroundColor: phaseStyles.backgroundColor,
-          border: isHovered ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
-          boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
-          transition: 'all 0.2s ease-in-out'
+          backgroundColor: colorWithOpacity(phaseStyles.primaryColor, 0.04),
+          border: `1px solid ${colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
+          boxShadow: 'none',
+          transition: '0.2s ease-in-out',
+          color: '#1e163c'
         }}
       >
         {/* Phase Header - Title, Stats, and Expand Button on same line */}
@@ -1336,12 +1333,12 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
           <div className="flex-1 min-w-0 pr-4">
             <h3 
               className="text-base font-semibold mb-1"
-              style={{ color: PHASE_TEXT_COLORS.title }}
+              style={{ color: '#1e163c' }}
             >
               {phase.title}
             </h3>
             {phase.description && (
-              <p className="text-xs font-normal line-clamp-1" style={{ color: PHASE_TEXT_COLORS.muted }}>
+              <p className="text-xs font-normal line-clamp-1" style={{ color: '#1e163c' }}>
                 {phase.description}
               </p>
             )}
@@ -1357,8 +1354,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
-                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Sub-Phases</span>
+                <span style={{ color: '#1e163c', fontWeight: '500' }}>{String(subPhasesCount).padStart(2, '0')}</span>
+                <span style={{ color: '#1e163c', fontWeight: '400' }}>Sub-Phases</span>
               </span>
               <span className="flex items-center gap-1 text-xs">
                 <img 
@@ -1367,8 +1364,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
-                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Activities</span>
+                <span style={{ color: '#1e163c', fontWeight: '500' }}>{String(activitiesCount).padStart(2, '0')}</span>
+                <span style={{ color: '#1e163c', fontWeight: '400' }}>Activities</span>
               </span>
               <span className="flex items-center gap-1 text-xs">
                 <img 
@@ -1377,8 +1374,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   className="w-3.5 h-3.5" 
                   style={getPhaseIconStyle(phaseIndex)}
                 />
-                <span style={{ color: PHASE_TEXT_COLORS.title, fontWeight: '500' }}>{agentsCount}</span>
-                <span style={{ color: PHASE_TEXT_COLORS.muted, fontWeight: '400' }}>Agents</span>
+                <span style={{ color: '#1e163c', fontWeight: '500' }}>{agentsCount}</span>
+                <span style={{ color: '#1e163c', fontWeight: '400' }}>Agents</span>
               </span>
             </div>
 
@@ -1441,9 +1438,9 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   isOpen,
   onClose,
   triggerRef,
-  workflowView,
+  workflowView: _workflowView,
   dependencyView,
-  onWorkflowViewChange,
+  onWorkflowViewChange: _onWorkflowViewChange,
   onDependencyViewChange,
   onFlowClick
 }) => {
@@ -1524,7 +1521,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       }}
     >
       {/* Workflow Section */}
-      <div className="mb-4">
+      {/* <div className="mb-4">
         <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
           WORKFLOW
         </div>
@@ -1542,7 +1539,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
             onClick={() => onWorkflowViewChange('end-to-end')}
           />
         </div>
-      </div>
+      </div> */}
 
       {/* Dependency View Section */}
       <div>
@@ -1583,45 +1580,29 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   onStepClick,
   onSubStepClick,
   onFileExplorerClick,
+  onSaveJourney,
   isReadOnly: _isReadOnly = false,
   journeyRunStarted = false,
   chatSessionId,
   onOpenPublishedCode,
 }) => {
-  if ((document?.phases?.length ?? 0) === 0) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img
-              src={JOURNEY_HEXAGON_ICON}
-              alt=""
-              className="svg-icon"
-              width={20}
-              height={20}
-            />
-          </div>
-          <h2 className="journey-flow-empty__title">
-            Start your reinvention journey
-          </h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   // Track expanded phases - all expanded by default
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
     const ids = new Set<string>();
     document.phases.forEach(phase => ids.add(phase.id));
     return ids;
   });
+  const hasHydratedInitialExpandedPhases = useRef((document.phases?.length ?? 0) > 0);
+
+  useEffect(() => {
+    if (hasHydratedInitialExpandedPhases.current) return;
+    if ((document.phases?.length ?? 0) === 0) return;
+
+    const ids = new Set<string>();
+    document.phases.forEach((phase) => ids.add(phase.id));
+    setExpandedPhases(ids);
+    hasHydratedInitialExpandedPhases.current = true;
+  }, [document.phases]);
 
   // Description expand/collapse state
   const [showFullDescription, setShowFullDescription] = useState(false);
@@ -1746,6 +1727,34 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     return statusMap;
   }, [document.phases, completedSteps, failedSteps, currentStartedStepKey]);
 
+  if ((document?.phases?.length ?? 0) === 0) {
+    return (
+      <div
+        className="journey-flow-view journey-flow-view--empty"
+        data-state="empty"
+        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
+      >
+        <div className="journey-flow-empty__content">
+          <div className="journey-flow-empty__icon" aria-hidden>
+            <img
+              src={JOURNEY_HEXAGON_ICON}
+              alt=""
+              className="svg-icon"
+              width={20}
+              height={20}
+            />
+          </div>
+          <h2 className="journey-flow-empty__title">
+            Start your reinvention journey
+          </h2>
+          <p className="journey-flow-empty__subtitle">
+            Leverage intelligence, signals, and agents to drive change
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
@@ -1786,6 +1795,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             <button
               className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
               title="Save"
+              onClick={() => onSaveJourney?.()}
             >
               <img src={img('journey-save.svg')} alt="Save" className="w-5 h-5" />
             </button>
@@ -1928,11 +1938,11 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       {activeTab === 'Journey' && !isJourneyModeView && (
       <div className="absolute bottom-6 left-6 flex items-center gap-2">
         {/* Zoom and Pan Controls Group */}
-        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
           <button 
             onClick={handleZoomOut}
             disabled={zoomLevel <= MIN_ZOOM}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
             title="Zoom Out"
           >
             <img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-6 h-6" />
@@ -1941,7 +1951,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           <button 
             onClick={handleZoomIn}
             disabled={zoomLevel >= MAX_ZOOM}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
             title="Zoom In"
           >
             <img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-6 h-6" />
@@ -1949,14 +1959,14 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           
           <button 
             onClick={handleFitView}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Fit to View"
           >
             <img src={img('journey-maximise.svg')} alt="Fit to View" className="w-6 h-6" />
           </button>
           
           <button 
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Pan"
           >
             <img src={img('journey-move.svg')} alt="Pan" className="w-6 h-6" />
@@ -1964,11 +1974,11 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         </div>
         
         {/* Filter/Settings Button */}
-        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
           <button 
             ref={viewOptionsButtonRef}
             onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="View Options"
           >
             <img src={img('journey-sliders.svg')} alt="View Options" className="w-6 h-6" />
@@ -1991,9 +2001,9 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         />
         
         {/* Refresh/Sync Button */}
-        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl p-1">
+        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
           <button 
-            className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             title="Refresh"
           >
             <img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />
