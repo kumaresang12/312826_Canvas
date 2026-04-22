@@ -309,7 +309,6 @@ async def get_step_history(
 				if row.get("user_id") is not None and str(row.get("user_id")).strip()
 			}
 		)
-		username_map = _load_username_map(connection=connection, tenant_id=tenant_id, user_ids=user_ids)
 
 		resolved_project_id: str | None = None
 		for row in rows:
@@ -319,6 +318,10 @@ async def get_step_history(
 				break
 
 		active_user_ids = _load_active_team_member_ids(connection=connection, tenant_id=tenant_id, project_id=resolved_project_id)
+
+		# Load usernames for both audit-event actors AND all active team members
+		all_user_ids_to_resolve = sorted(set(user_ids) | active_user_ids)
+		username_map = _load_username_map(connection=connection, tenant_id=tenant_id, user_ids=all_user_ids_to_resolve)
 
 		events = [_build_step_history_event(row, username_map, active_user_ids) for row in rows]
 		filtered_events = [
