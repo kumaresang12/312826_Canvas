@@ -804,7 +804,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </section>
 
             <aside className="flex h-full flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="flex flex-1 min-h-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
                 <SectionHeader
                   title={data.keyTasks.title}
                   href={data.keyTasks.viewAllHref}
@@ -814,7 +814,7 @@ export const MarketplaceDashboard: React.FC = () => {
                     </span>
                   }
                 />
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-3 overflow-y-auto min-h-0">
                   {keyTasksLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
