@@ -84,6 +84,18 @@ const getCssVarPx = (name: string, fallback: number) => {
 
 const CHAT_MENU_PAD = 8;
 const CHAT_MENU_GAP = 4;
+const SIDEBAR_STATUS_TEXT_CLASS =
+  "px-[var(--spacing-xs)] py-[var(--spacing-2xs)] text-[14px] leading-[20px] break-words";
+const SIDEBAR_INTERACTIVE_SELECTOR = [
+  "button",
+  "a",
+  "input",
+  "textarea",
+  "select",
+  '[role="button"]',
+  '[role="menuitem"]',
+  '[contenteditable="true"]',
+].join(",");
 
 type ChatRenameSource = "project" | "recent";
 
@@ -602,6 +614,26 @@ const Sidebar: React.FC<SidebarProps> = ({
     setIsCollapsed(newCollapsedState);
     onToggle?.(newCollapsedState);
   };
+
+  const handleCollapsedRailClick = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!isCollapsed) {
+        return;
+      }
+
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) {
+        return;
+      }
+
+      if (target.closest(SIDEBAR_INTERACTIVE_SELECTOR)) {
+        return;
+      }
+
+      handleToggle();
+    },
+    [isCollapsed],
+  );
 
   const handleRecentProjectsToggle = () => {
     setIsProjectsOpen(!isProjectsOpen);
@@ -1318,7 +1350,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Main Content */}
       <div
-        className="relative z-10 flex-1 flex flex-col min-h-0 h-full w-full pt-[calc(var(--size-sidebar-collapse)+var(--spacing-xs))] px-[var(--spacing-sm)] pb-[var(--spacing-md)]"
+        className={`relative z-10 flex-1 flex flex-col min-h-0 h-full w-full pt-[calc(var(--size-sidebar-collapse)+var(--spacing-xs))] px-[var(--spacing-sm)] pb-[var(--spacing-md)] ${
+          isCollapsed ? "cursor-pointer" : "cursor-default"
+        }`}
+        onClick={handleCollapsedRailClick}
       >
         <button
           className={`
@@ -1794,7 +1829,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {isLoadingRecentChats && (
                       <Typography
                         variant="caption"
-                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
                       >
                         Loading...
@@ -1803,7 +1838,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {!isLoadingRecentChats && recentChatsError && (
                       <Typography
                         variant="caption"
-                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-danger)]"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-danger)]`}
                         as="div"
                       >
                         {recentChatsError}
@@ -1812,7 +1847,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {!isLoadingRecentChats &&
                       !recentChatsError &&
                       recentChats.length === 0 && (
-                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
+                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] py-[var(--spacing-2xs)] text-[var(--color-text-tertiary)]">
                           <IoAlertCircleOutline
                             className="w-[16px] h-[16px] shrink-0"
                             aria-hidden="true"
@@ -1968,7 +2003,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {isLoadingArchivedProjects ? (
                       <Typography
                         variant="caption"
-                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
                       >
                         Loading archived items...
@@ -1976,7 +2011,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     ) : archivedProjectsError ? (
                       <Typography
                         variant="caption"
-                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
                       >
                         {archivedProjectsError}
@@ -1984,7 +2019,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     ) : archivedProjects.length === 0 ? (
                       <Typography
                         variant="caption"
-                        className="px-[var(--spacing-xs)] text-[14px] leading-[20px] text-[var(--color-text-tertiary)]"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
                       >
                         No archived items
