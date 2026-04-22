@@ -272,7 +272,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-[#71717a]">
           <span className="text-[12px] font-normal text-[#71717a]">Prompt Examples</span>
           <div className="group relative">
-            <img src={infoCircleIcon} alt="" className="h-[14px] w-[14px] cursor-help" />
+            <img src={infoCircleIcon} alt="" className="h-[14px] w-[14px]" />
             <div className="pointer-events-none absolute left-full top-full ml-2 mt-2 hidden min-h-16 w-[min(24rem,calc(100vw-2rem))] rounded border border-zinc-500 bg-white px-3 py-2 shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] group-hover:block sm:w-72 md:w-80">
               <div className="text-xs font-normal text-zinc-500 leading-4">
                 Test your agent with example prompts.
