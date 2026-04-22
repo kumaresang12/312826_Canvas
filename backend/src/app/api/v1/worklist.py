@@ -34,6 +34,7 @@ from app.services.worklist_service import (
     update_worklist_task_chat_id,
 )
 from app.helpers.notification_helper import fire_task_assigned, fire_task_unassigned
+from app.services.audit_service import emit_audit_event
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,31 @@ async def create_worklists_handler(
                     actor_id=str(actor_user_id),
                     actor_name=actor_name,
                 )
+                _step_id_audit = persisted_meta.get("step_id") or request.step_id or ""
+                _step_name_audit = persisted_meta.get("step_name") or request.step_name or _step_id_audit
+                _journey_id_audit = persisted_meta.get("journey_id") or str(request.journey_id or "")
+                _project_id_audit = persisted_meta.get("project_id") or str(request.project_id or "")
+                emit_audit_event(
+                    event_type="journey_step.team_member.added",
+                    resource_type="step",
+                    resource_id=_step_id_audit,
+                    tenant_id=tenant_id,
+                    user_id=str(actor_user_id),
+                    project_id=_project_id_audit or None,
+                    journey_id=_journey_id_audit or None,
+                    step_id=_step_id_audit or None,
+                    event_data={
+                        "section": "team_member",
+                        "summary": f"Team member assigned to step \"{ _step_name_audit}\"",
+                        "message": f"Team member assigned to step \"{ _step_name_audit}\"",
+                        "fields_audited": {
+                            "step_name": _step_name_audit,
+                            "assigned_user_id": assignee.user_id,
+                            "task_type": assignee.task_type.value,
+                            "task_id": persisted_meta.get("task_id") or "",
+                        },
+                    },
+                )
 
         # Edge case: when task_type changes for an existing task, treat it as a new assignment.
         for assignee in request.assignees:
@@ -305,6 +331,42 @@ async def create_worklists_handler(
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
             )
+            _step_id_role = (
+                persisted_meta.get("step_id")
+                or previous_context.get("step_id")
+                or request.step_id
+                or ""
+            )
+            _journey_id_role = (
+                persisted_meta.get("journey_id")
+                or previous_context.get("journey_id")
+                or str(request.journey_id or "")
+            )
+            _project_id_role = persisted_meta.get("project_id") or previous_context.get("project_id") or str(request.project_id or "")
+            old_role = previous_context["task_type"]
+            new_role = assignee.task_type.value
+            emit_audit_event(
+                event_type="journey_step.team_member.role_changed",
+                resource_type="step",
+                resource_id=_step_id_role,
+                tenant_id=tenant_id,
+                user_id=str(actor_user_id),
+                project_id=_project_id_role or None,
+                journey_id=_journey_id_role or None,
+                step_id=_step_id_role or None,
+                event_data={
+                    "section": "team_member",
+                    "summary": f"Team member role changed from \"{old_role}\" to \"{new_role}\" on step \"{_step_name}\"",
+                    "message": f"Team member role changed from \"{old_role}\" to \"{new_role}\" on step \"{_step_name}\"",
+                    "fields_audited": {
+                        "step_name": _step_name,
+                        "assigned_user_id": assignee.user_id,
+                        "old_role": old_role,
+                        "new_role": new_role,
+                        "task_id": persisted_meta.get("task_id") or str(assignee.task_id),
+                    },
+                },
+            )
 
         # Fire task_unassigned notifications for tasks that were soft-deleted.
         # Any task ID that existed before the call but is absent from the request was removed.
@@ -336,6 +398,31 @@ async def create_worklists_handler(
                 unassigned_user_id=ctx["assignee_user_id"],
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
+            )
+            _step_id_rm = ctx.get("step_id") or request.step_id or ""
+            _step_name_rm = ctx.get("step_name") or request.step_name or _step_id_rm
+            _journey_id_rm = ctx.get("journey_id") or str(request.journey_id or "")
+            _project_id_rm = ctx.get("project_id") or str(request.project_id or "")
+            emit_audit_event(
+                event_type="journey_step.team_member.removed",
+                resource_type="step",
+                resource_id=_step_id_rm,
+                tenant_id=tenant_id,
+                user_id=str(actor_user_id),
+                project_id=_project_id_rm or None,
+                journey_id=_journey_id_rm or None,
+                step_id=_step_id_rm or None,
+                event_data={
+                    "section": "team_member",
+                    "summary": f"Team member removed from step \"{_step_name_rm}\"",
+                    "message": f"Team member removed from step \"{_step_name_rm}\"",
+                    "fields_audited": {
+                        "step_name": _step_name_rm,
+                        "removed_user_id": ctx["assignee_user_id"],
+                        "task_type": ctx["task_type"],
+                        "task_id": removed_task_id,
+                    },
+                },
             )
 
         return result
