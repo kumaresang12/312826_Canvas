@@ -396,7 +396,11 @@ export default function WorklistView() {
     try {
       if(chatId === ""){
       // 1) Create chat session for project
-      const chatResp = await createChatSession({ project_id: item.projectId, journey_ids: [item.journey_ids] });
+      const chatResp = await createChatSession({
+        project_id: item.projectId,
+        journey_ids: [item.journey_ids],
+        created_from: 'worklist',
+      });
       chatId = ((chatResp as { chat_id?: string })?.chat_id) ?? "";
 
       if (!chatId) {

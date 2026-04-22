@@ -56,13 +56,13 @@ type BuyerPersonaLevel = "CxO Level" | "VP Level";
 
 type MultiSelectOption<T extends string> = { value: T; label: string };
 
-const _JOURNEY_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
+const _JOURNEY_CATEGORIES: SellerRoleFilter[] = [
   "CAL",
   "Sales",
   "Solution Architect",
 ];
 
-const _PROMPT_CATEGORIES: PromptLibraryItem["sellerRole"][] = [
+const _PROMPT_CATEGORIES: SellerRoleFilter[] = [
   "Consulting",
   "Technology",
   "Operations",
@@ -262,6 +262,21 @@ const isReinventionPartnerFilter = (
 ): value is ReinventionPartnerFilter =>
   buyerPersonaGroups.some((group) => group.partner === value);
 
+const resolveStringValue = (value: unknown, fallback = ""): string => {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    const candidate = value as { label?: unknown; value?: unknown };
+    if (typeof candidate.label === "string") return candidate.label;
+    if (typeof candidate.value === "string") return candidate.value;
+  }
+  return fallback;
+};
+
+const _resolveFirstString = (value: unknown): string => {
+  if (!Array.isArray(value) || value.length === 0) return "";
+  return resolveStringValue(value[0], "");
+};
+
 const groupPromptLibraryItems = (
   items: typeof excelPromptData,
 ): PromptLibraryCardItem[] => {
@@ -282,12 +297,15 @@ const mapJourneyTemplateToCardItem = (
   item: JourneyTemplateItem,
 ): PromptLibraryCardItem => {
   const industry = item.industry[0];
-  const reinventionPartner = item.function[0];
+  const buyerPersonaData = item.buyer_persona?.[0];
+  const reinventionPartner = buyerPersonaData?.group || "";
   const sellerRole = item.role[0];
+  const cxoPersonas = buyerPersonaData?.cxo_level || [];
+  const vpPersonas = buyerPersonaData?.vp_level || [];
 
   return {
-    promptId: item.template_id,
-    templateId: item.template_id,
+    promptId: resolveStringValue(item.template_id, ""),
+    templateId: resolveStringValue(item.template_id, ""),
     promptName: item.title,
     prompt: item.template_prompt,
     industry: industry && isIndustryFilter(industry) ? industry : "Others",
@@ -297,8 +315,8 @@ const mapJourneyTemplateToCardItem = (
         : "Industry and Enterprise",
     sellerRole:
       sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
-    cxoPersonas: [],
-    vpPersonas: [],
+    cxoPersonas: cxoPersonas,
+    vpPersonas: vpPersonas,
     variant: "journey",
   };
 };
