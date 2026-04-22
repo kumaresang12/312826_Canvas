@@ -914,4 +914,84 @@ class JourneyTemplate(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
-    )    
+    )
+
+
+# --------------------
+# Agent
+# --------------------
+
+class Agent(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "agent"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'published', 'archived')",
+            name="agent_status_check"
+        ),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
+    )
+
+    agent_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+
+    tenant_id: str = Field(
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
+    )
+    user_id: str = Field(
+        sa_column=Column(String(255), nullable=False)
+    )
+
+    # Identity
+    name: str = Field(sa_column=Column(String(255), nullable=False))
+    icon: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+    description: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    # Instructions
+    instructions: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    instruction_template: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(100), nullable=True),
+    )
+
+    # Protocol (e.g. "sdk", "langgraph")
+    protocol: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+
+    # Intelligence
+    model: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+
+    # Knowledge & Tools
+    knowledge_files: Optional[list] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
+    tools: Optional[list] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
+
+    # External build reference
+    build_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+
+    # Lifecycle
+    status: str = Field(
+        default="draft",
+        sa_column=Column(String(50), nullable=False, server_default="draft"),
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    deleted_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    is_deleted: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
