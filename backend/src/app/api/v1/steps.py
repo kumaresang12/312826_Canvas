@@ -164,6 +164,16 @@ def _build_step_history_event(row: dict, username_map: dict[str, str], active_us
 	if trace.trace_id is None and trace.request_id is None:
 		trace = None
 
+	# Merge fields_audited into content_metadata so callers can see exactly what changed
+	fields_audited = event_data.get("fields_audited")
+	existing_content_metadata = event_data.get("content_metadata") if isinstance(event_data.get("content_metadata"), dict) else {}
+	if isinstance(fields_audited, dict) and fields_audited:
+		content_metadata = {**existing_content_metadata, "fields_audited": fields_audited}
+	elif existing_content_metadata:
+		content_metadata = existing_content_metadata
+	else:
+		content_metadata = None
+
 	return StepHistoryEvent(
 		event_id=event_id,
 		summary=summary,
@@ -173,7 +183,7 @@ def _build_step_history_event(row: dict, username_map: dict[str, str], active_us
 		section=section,
 		actor=_build_actor(row, username_map, active_user_ids),
 		content_link=None,
-		content_metadata=event_data.get("content_metadata") if isinstance(event_data.get("content_metadata"), dict) else None,
+		content_metadata=content_metadata,
 		trace=trace,
 	)
 
@@ -299,7 +309,6 @@ async def get_step_history(
 				if row.get("user_id") is not None and str(row.get("user_id")).strip()
 			}
 		)
-		username_map = _load_username_map(connection=connection, tenant_id=tenant_id, user_ids=user_ids)
 
 		resolved_project_id: str | None = None
 		for row in rows:
@@ -309,6 +318,10 @@ async def get_step_history(
 				break
 
 		active_user_ids = _load_active_team_member_ids(connection=connection, tenant_id=tenant_id, project_id=resolved_project_id)
+
+		# Load usernames for both audit-event actors AND all active team members
+		all_user_ids_to_resolve = sorted(set(user_ids) | active_user_ids)
+		username_map = _load_username_map(connection=connection, tenant_id=tenant_id, user_ids=all_user_ids_to_resolve)
 
 		events = [_build_step_history_event(row, username_map, active_user_ids) for row in rows]
 		filtered_events = [

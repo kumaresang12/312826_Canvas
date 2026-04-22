@@ -75,6 +75,89 @@ _IGNORED_PHASE_UPDATE_FIELDS = {
     "created_at",
 }
 
+_AGENT_RELATED_FIELDS = {
+    "agent",
+    "agentId",
+    "agent_id",
+    "agentMatches",
+    "agent_matches",
+    "agentName",
+    "agent_name",
+    "agentModel",
+    "agent_model",
+}
+
+_TEAM_MEMBER_RELATED_FIELDS = {
+    "users",
+    "teamMembers",
+    "team_members",
+    "assignees",
+    "assignee",
+    "members",
+}
+
+_SECTION_EMIT_ORDER = ("overview", "team_member", "agent", "execution")
+
+
+def _normalize_change_field(field_name: str) -> str:
+    return str(field_name or "").strip().replace("_", "").lower()
+
+
+_AGENT_RELATED_FIELDS_NORMALIZED = {_normalize_change_field(field) for field in _AGENT_RELATED_FIELDS}
+_TEAM_MEMBER_RELATED_FIELDS_NORMALIZED = {_normalize_change_field(field) for field in _TEAM_MEMBER_RELATED_FIELDS}
+
+
+def _partition_changes_by_section(changed_fields: dict[str, dict]) -> dict[str, dict[str, dict]]:
+    grouped: dict[str, dict[str, dict]] = {}
+    for field_name, delta in changed_fields.items():
+        normalized = _normalize_change_field(field_name)
+        if normalized in _AGENT_RELATED_FIELDS_NORMALIZED:
+            section = "agent"
+        elif normalized in _TEAM_MEMBER_RELATED_FIELDS_NORMALIZED:
+            section = "team_member"
+        else:
+            section = "overview"
+        grouped.setdefault(section, {})[field_name] = delta
+    return grouped
+
+
+def _build_section_update_summary(
+    section: str,
+    section_changes: dict[str, dict],
+    *,
+    item_type: str,
+) -> str:
+    if len(section_changes) == 1:
+        field_name = next(iter(section_changes.keys()))
+        delta = section_changes[field_name] if isinstance(section_changes.get(field_name), dict) else {}
+        field_normalized = _normalize_change_field(field_name)
+
+        if field_normalized == "title":
+            new_title = str(delta.get("new") or "").strip()
+            if new_title:
+                return f"Updated {item_type} name to \"{new_title}\""
+            return f"Updated {item_type} name"
+
+        if field_normalized == "description":
+            return f"Updated {item_type} description"
+
+        if field_normalized in _AGENT_RELATED_FIELDS_NORMALIZED:
+            return f"Updated {item_type} agent"
+
+        if field_normalized in _TEAM_MEMBER_RELATED_FIELDS_NORMALIZED:
+            return f"Updated {item_type} team members"
+
+        pretty_field = str(field_name).replace("_", " ").strip().lower()
+        return f"Updated {item_type} {pretty_field}"
+
+    if section == "team_member":
+        return "Team members have been updated"
+    if section == "agent":
+        return "Agent has been updated"
+    if section == "execution":
+        return "Execution has been updated"
+    return "Overview has been updated"
+
 
 def _as_uuid_text(value: object) -> str | None:
     if value is None:
@@ -95,14 +178,19 @@ def _build_identity_key(item: dict, kind: str) -> str:
     return f"tmp:{kind}:{title}:{phase_id}:{parent_id}"
 
 
-def _changed_fields(old_obj: dict, new_obj: dict, ignored: set[str]) -> list[str]:
-    keys = set(old_obj.keys()) | set(new_obj.keys())
-    changed: list[str] = []
+def _changed_fields(old_obj: dict, new_obj: dict, ignored: set[str]) -> dict[str, dict]:
+    # Only compare fields present in BOTH objects — new-only fields (added by the
+    # frontend schema evolution) would always show as "changed" (None → value) even
+    # when the user didn't touch them, so we exclude them here.
+    keys = set(old_obj.keys()) & set(new_obj.keys())
+    changed: dict[str, dict] = {}
     for key in sorted(keys):
         if key in ignored:
             continue
-        if old_obj.get(key) != new_obj.get(key):
-            changed.append(key)
+        old_val = old_obj.get(key)
+        new_val = new_obj.get(key)
+        if old_val != new_val:
+            changed[key] = {"old": old_val, "new": new_val}
     return changed
 
 
@@ -205,23 +293,36 @@ def _emit_step_phase_audits(
             if not changed:
                 continue
             step_name = new_step.get("title") or new_step.get("stepName") or old_step.get("title") or "Untitled Step"
-            emit_audit_event(
-                event_type="journey_step.updated",
-                resource_type="step",
-                resource_id=step_id,
-                tenant_id=tenant_id,
-                user_id=str(user_id),
-                project_id=project_id,
-                journey_id=journey_id,
-                step_id=_as_uuid_text(step_id),
-                event_data={
-                    "fields_audited": {
-                        "step_name": step_name,
-                        "changed_fields": changed,
+            grouped_changes = _partition_changes_by_section(changed)
+            for section in _SECTION_EMIT_ORDER:
+                section_changes = grouped_changes.get(section)
+                if not section_changes:
+                    continue
+                summary = _build_section_update_summary(
+                    section,
+                    section_changes,
+                    item_type="step",
+                )
+                emit_audit_event(
+                    event_type="journey_step.updated",
+                    resource_type="step",
+                    resource_id=step_id,
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_id,
+                    journey_id=journey_id,
+                    step_id=_as_uuid_text(step_id),
+                    event_data={
+                        "fields_audited": {
+                            "step_name": step_name,
+                            "changed_fields": list(section_changes.keys()),
+                            "changes": section_changes,
+                        },
+                        "section": section,
+                        "summary": summary,
+                        "message": summary,
                     },
-                    "message": f"The step has been successfully updated",
-                },
-            )
+                )
 
         current_phases_raw = [p for p in current_flow.get("phases", []) if isinstance(p, dict)]
         incoming_phases_raw = [p for p in incoming_flow.get("phases", []) if isinstance(p, dict)]
@@ -270,22 +371,35 @@ def _emit_step_phase_audits(
             if not changed:
                 continue
             phase_name = new_phase.get("title") or old_phase.get("title") or "Untitled Phase"
-            emit_audit_event(
-                event_type="journey_phase.updated",
-                resource_type="phase",
-                resource_id=phase_id,
-                tenant_id=tenant_id,
-                user_id=str(user_id),
-                project_id=project_id,
-                journey_id=journey_id,
-                event_data={
-                    "fields_audited": {
-                        "phase_name": phase_name,
-                        "changed_fields": changed,
+            grouped_changes = _partition_changes_by_section(changed)
+            for section in _SECTION_EMIT_ORDER:
+                section_changes = grouped_changes.get(section)
+                if not section_changes:
+                    continue
+                summary = _build_section_update_summary(
+                    section,
+                    section_changes,
+                    item_type="phase",
+                )
+                emit_audit_event(
+                    event_type="journey_phase.updated",
+                    resource_type="phase",
+                    resource_id=phase_id,
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_id,
+                    journey_id=journey_id,
+                    event_data={
+                        "fields_audited": {
+                            "phase_name": phase_name,
+                            "changed_fields": list(section_changes.keys()),
+                            "changes": section_changes,
+                        },
+                        "section": section,
+                        "summary": summary,
+                        "message": summary,
                     },
-                    "message": f"The phase has been successfully updated",
-                },
-            )
+                )
     except Exception:
         logger.exception("Failed to emit granular step/phase audit events for journey_id=%s", journey_id)
 
