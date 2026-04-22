@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.exceptions import AppException
 from app.core.security import extract_tenant_and_user
 from app.models.agent import AgentResponse
-from app.services.agent_service import list_agents_for_user
+from app.services.agent_service import list_agents_for_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -25,18 +25,18 @@ def _require_tenant_and_user(
     return tenant_id, user_id
 
 
-@router.get("", response_model=list[AgentResponse], summary="List agents for the authenticated user")
+@router.get("", response_model=list[AgentResponse], summary="List all agents for the authenticated tenant")
 def list_agents(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Return all agents belonging to the authenticated user within their tenant."""
+    """Return all agents belonging to the authenticated user's tenant."""
     try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
 
     try:
-        agents = list_agents_for_user(tenant_id=tenant_id, user_id=user_id)
+        agents = list_agents_for_tenant(tenant_id=tenant_id)
         return agents
     except AppException as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message)
