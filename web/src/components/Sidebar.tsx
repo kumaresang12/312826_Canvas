@@ -88,6 +88,7 @@ const SIDEBAR_STATUS_TEXT_CLASS =
   "px-[var(--spacing-xs)] py-[var(--spacing-2xs)] text-[14px] leading-[20px] break-words";
 const SIDEBAR_ITEM_TEXT_CLASS =
   "text-[var(--color-text-secondary)] dark:text-[var(--color-text-primary)]";
+const SIDEBAR_SECTION_ITEM_TEXT_CLASS = "text-[var(--color-text-secondary)]";
 const SIDEBAR_INTERACTIVE_SELECTOR = [
   "button",
   "a",
@@ -1325,6 +1326,59 @@ const Sidebar: React.FC<SidebarProps> = ({
     ? "overflow-hidden"
     : "overflow-y-auto overflow-x-visible [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full";
 
+  const sidebarScrollRef = useRef<HTMLDivElement>(null);
+  const [showTopScrollFade, setShowTopScrollFade] = useState(false);
+  const [showBottomScrollFade, setShowBottomScrollFade] = useState(false);
+
+  const updateSidebarScrollFades = useCallback(() => {
+    const container = sidebarScrollRef.current;
+    if (!container || isCollapsed || disableScroll) {
+      setShowTopScrollFade(false);
+      setShowBottomScrollFade(false);
+      return;
+    }
+
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const maxScrollTop = Math.max(0, scrollHeight - clientHeight);
+    const epsilon = 1;
+
+    setShowTopScrollFade(scrollTop > epsilon);
+    setShowBottomScrollFade(maxScrollTop - scrollTop > epsilon);
+  }, [disableScroll, isCollapsed]);
+
+  useEffect(() => {
+    const container = sidebarScrollRef.current;
+    updateSidebarScrollFades();
+
+    if (!container || isCollapsed || disableScroll) {
+      return;
+    }
+
+    const handleScroll = () => {
+      updateSidebarScrollFades();
+    };
+
+    container.addEventListener("scroll", handleScroll, { passive: true });
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        updateSidebarScrollFades();
+      });
+      resizeObserver.observe(container);
+
+      const contentElement = container.firstElementChild;
+      if (contentElement instanceof HTMLElement) {
+        resizeObserver.observe(contentElement);
+      }
+    }
+
+    return () => {
+      container.removeEventListener("scroll", handleScroll);
+      resizeObserver?.disconnect();
+    };
+  }, [disableScroll, isCollapsed, updateSidebarScrollFades]);
+
   const sidebarSectionHeaderClass =
     "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[8px] px-0 py-[var(--spacing-xs)] bg-transparent border-none text-left cursor-pointer transition-colors duration-[var(--transition-base)] hover:text-[var(--color-text-primary)]";
 
@@ -1402,7 +1456,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               aria-current={activeItem === item.id ? "page" : undefined}
               data-active={activeItem === item.id}
               className={`
-                sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
+                group/top-nav sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
                 transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
                 min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--size-sidebar-nav-inline-padding)] justify-start
                 ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
@@ -1440,7 +1494,11 @@ const Sidebar: React.FC<SidebarProps> = ({
               <span
                 className={`sidebar-nav-item__label
                   min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
-                  ${activeItem === item.id ? "font-medium text-[var(--color-text-primary)]" : `font-normal ${SIDEBAR_ITEM_TEXT_CLASS}`}
+                  ${
+                    activeItem === item.id
+                      ? "font-medium text-[var(--color-text-primary)]"
+                      : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/top-nav:text-[var(--color-text-primary)]`
+                  }
                   ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
                 `}
               >
@@ -1456,17 +1514,23 @@ const Sidebar: React.FC<SidebarProps> = ({
         {/* Scrollable content - Projects & Recent Chats */}
         <div
           className={`
-            flex-1 flex flex-col w-full min-h-0 px-[var(--size-sidebar-nav-inline-padding)]
-            ${isCollapsed ? "overflow-hidden" : contentScrollClasses}
+            relative flex-1 flex flex-col w-full min-h-0 px-[var(--size-sidebar-nav-inline-padding)]
           `}
         >
           <div
-            className={`flex flex-col w-full transition-[max-height,opacity,transform] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              isCollapsed
-                ? "opacity-0 pointer-events-none max-h-0 overflow-hidden select-none translate-y-1"
-                : "opacity-100 flex-1 min-h-0 max-h-[2000px] translate-y-0"
-            }`}
+            ref={sidebarScrollRef}
+            className={`
+              flex-1 flex flex-col w-full min-h-0
+              ${isCollapsed ? "overflow-hidden" : contentScrollClasses}
+            `}
           >
+            <div
+              className={`flex flex-col w-full transition-[max-height,opacity,transform] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isCollapsed
+                  ? "opacity-0 pointer-events-none max-h-0 overflow-hidden select-none translate-y-1"
+                  : "opacity-100 flex-1 min-h-0 max-h-[2000px] translate-y-0"
+              }`}
+            >
               <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
@@ -1475,7 +1539,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="min-w-0 font-normal text-[14px] text-[var(--color-text-primary)] leading-[1.25rem]">
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>
                     Projects
                   </span>
                   <svg
@@ -1502,14 +1566,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {/* Create Project action */}
                     <button
                       type="button"
-                      className="grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-0 min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left disabled:cursor-not-allowed disabled:opacity-60"
+                      className="group/create-project grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-[var(--spacing-2xs)] min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)] disabled:cursor-not-allowed disabled:opacity-60"
                       onClick={() => {
                         void handleOpenProjectPanel();
                       }}
                       disabled={isCreatingProjectSession}
                     >
                       <img src={folderPlusIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
-                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} truncate`}>
+                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/create-project:text-[var(--color-text-primary)] truncate`}>
                         {isCreatingProjectSession
                           ? "Opening panel..."
                           : "Create Project"}
@@ -1575,7 +1639,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 ) : (
                                   <button
                                     type="button"
-                                    className={`font-normal text-[14px] leading-[20px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer ${SIDEBAR_ITEM_TEXT_CLASS} group-hover/project-item:text-[var(--color-text-primary)] truncate disabled:cursor-not-allowed disabled:opacity-60`}
+                                    className={`font-normal text-[14px] leading-[20px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/project-item:text-[var(--color-text-primary)] truncate disabled:cursor-not-allowed disabled:opacity-60`}
                                     onClick={() =>
                                       handleOpenProject(project.project_id)
                                     }
@@ -1717,7 +1781,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             aria-label="Chat name"
                                           />
                                         ) : (
-                                          <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                          <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
                                             {chat.title || "Untitled"}
                                           </span>
                                         )}
@@ -1764,7 +1828,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="min-w-0 font-normal text-[14px] text-[var(--color-text-primary)] leading-[1.25rem]">
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>
                     Recent Chats
                   </span>
                   <svg
@@ -1790,7 +1854,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
                     <button
                       type="button"
-                      className="grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-0 min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                      className="group/start-chat grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-[var(--spacing-2xs)] min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
                       onClick={() => {
                         if (location.pathname !== ROUTE_PATHS.HOME) {
                           navigate(ROUTE_PATHS.HOME);
@@ -1799,7 +1863,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       }}
                     >
                       <img src={startNewChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
-                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} truncate`}>
+                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/start-chat:text-[var(--color-text-primary)] truncate`}>
                         Start new chat
                       </span>
                     </button>
@@ -1910,7 +1974,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       aria-label="Chat name"
                                     />
                                   ) : (
-                                    <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                    <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
                                       {chat.title || "Untitled"}
                                     </span>
                                   )}
@@ -1953,7 +2017,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle archive"
                   aria-expanded={isArchiveOpen}
                 >
-                  <span className="min-w-0 font-normal text-[14px] text-[var(--color-text-primary)] leading-[1.25rem]">
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>
                     Archive
                   </span>
                   <svg
@@ -2037,7 +2101,31 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 )}
               </div>
+            </div>
           </div>
+
+          {!isCollapsed && !disableScroll && (
+            <>
+              <div
+                aria-hidden
+                className={`
+                  pointer-events-none absolute left-[var(--size-sidebar-nav-inline-padding)] right-[var(--size-sidebar-nav-inline-padding)] top-0 z-10 h-[30px]
+                  bg-gradient-to-b from-[var(--color-bg-default)] to-transparent
+                  transition-opacity duration-[var(--transition-base)]
+                  ${showTopScrollFade ? "opacity-100" : "opacity-0"}
+                `}
+              />
+              <div
+                aria-hidden
+                className={`
+                  pointer-events-none absolute left-[var(--size-sidebar-nav-inline-padding)] right-[var(--size-sidebar-nav-inline-padding)] bottom-0 z-10 h-[30px]
+                  bg-gradient-to-t from-[var(--color-bg-default)] to-transparent
+                  transition-opacity duration-[var(--transition-base)]
+                  ${showBottomScrollFade ? "opacity-100" : "opacity-0"}
+                `}
+              />
+            </>
+          )}
         </div>
 
         <div
