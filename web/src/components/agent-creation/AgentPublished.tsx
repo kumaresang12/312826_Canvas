@@ -54,14 +54,6 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
 
         {/* Buttons */}
         <div className="flex flex-col gap-3 w-full">
-          {/* Primary Button */}
-          <button
-            onClick={handleOpenAgent}
-            className="w-full h-12 relative rounded-[10px] bg-accent-teal text-bg-white flex items-center justify-center text-center text-base font-medium font-['Inter'] leading-6 hover:brightness-95 transition-all duration-200 active:scale-95"
-          >
-            Open Agent
-          </button>
-
           {/* Secondary Button */}
           <button
             onClick={handleCreateAnother}
