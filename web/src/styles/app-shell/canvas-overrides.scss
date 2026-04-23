@@ -271,6 +271,23 @@
   color: var(--color-text-secondary, #6b7280);
 }
 
+.dark .app-canvas__ask-mode-icon-group {
+  background: var(--color-bg-elevated, var(--color-bg-default, #fff));
+}
+
+.dark .app-canvas__ask-mode-icon-btn:disabled {
+  opacity: 0.5;
+}
+
+.dark .app-canvas__ask-mode-icon-img {
+  filter: var(--filter-icon-default, brightness(0) opacity(0.5));
+  opacity: 0.95;
+}
+
+.dark .app-canvas__ask-mode-icon-check {
+  color: var(--color-icon-default, var(--color-text-secondary, #6b7280));
+}
+
 .app-canvas__content-actions-separator {
   color: var(--color-border-default);
   font-size: var(--font-size-helper);
