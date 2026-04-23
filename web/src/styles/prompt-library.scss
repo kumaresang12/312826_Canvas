@@ -752,8 +752,8 @@ body:has(.prompt-library-page) {
   padding: var(--spacing-12);
   border-radius: var(--radius-md);
   background: var(--color-bg-white);
-  border: 1px solid var(--color-border-light);
-  box-shadow: var(--shadow-dropdown);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-8);
@@ -780,8 +780,9 @@ body:has(.prompt-library-page) {
   width: fit-content;
   padding: 6px 12px;
   border-radius: var(--radius-md);
-  font-size: var(--font-size-tag-label);
-  line-height: 1;
+  font-size: var(--font-size-helper);
+  line-height: var(--font-line-height-helper);
+  font-weight: 500;
   color: var(--color-text-primary);
   background: var(--color-notification-priority-high-bg);
 }

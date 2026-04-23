@@ -1157,7 +1157,7 @@
   min-height: 48px;
   border-radius: 12px;
   border: none;
-  background: #F5F8F8;
+  background: var(--color-bg-muted);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1217,21 +1217,25 @@
   padding: 0;
   border-radius: 4px;
   border: none;
-  background: #F5F8F8;
+  background: var(--color-bg-muted);
   cursor: pointer;
 
   img {
-    filter: brightness(0) saturate(100%) invert(48%) sepia(6%) saturate(400%) hue-rotate(175deg) brightness(92%);
+    filter: var(--filter-icon-default, brightness(0) saturate(100%) invert(48%) sepia(6%) saturate(400%) hue-rotate(175deg) brightness(92%));
   }
 
   &:hover {
-    background: #f5f9fa;
+    background: var(--color-bg-hover-light);
   }
 
   &:focus {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+}
+
+.dark .canvasRefBtn {
+  border: 1px solid var(--color-border-default);
 }
 
 .fileCard__uploaded {

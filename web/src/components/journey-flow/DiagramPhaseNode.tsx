@@ -1,5 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
+import AppTooltip from '../AppTooltip';
 
 import type { DiagramPhaseNodeData } from '../../utils/journeyFlowToReactFlow';
 
@@ -76,7 +77,9 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
         <Handle type="source" position={Position.Right} id="right" />
         <Handle type="source" position={Position.Bottom} id="bottom" />
         <GitBranchIcon className="journey-flow-diagram__phase-icon" />
-        <span title={label || undefined}>{label}</span>
+        <AppTooltip content={label || undefined} multiline>
+          <span>{label}</span>
+        </AppTooltip>
       </div>
       {enableAddPhase && isHovered && !taskDisabled && (
         <button
