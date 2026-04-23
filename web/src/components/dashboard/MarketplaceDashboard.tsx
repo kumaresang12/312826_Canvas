@@ -18,6 +18,7 @@ import { getStoredUserData } from '../../auth/authUtils';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { useOpenFavoriteNavigation } from '../../hooks/useOpenFavoriteNavigation';
 import FolderOpenIcon from '../../icons/folder-green.svg';
+import AppTooltip from '../AppTooltip';
 import {
   useMarketplaceAgentsStore,
   type MarketplaceAgentRecord,
@@ -260,7 +261,7 @@ function SummaryMetricIcon({ iconKey, className }: { iconKey: SummaryStatIconKey
   }
 }
 
-/** Single-line ellipsis; native `title` tooltip only when text is actually clipped. */
+/** Single-line ellipsis; custom AppTooltip only when text is actually clipped. */
 function TruncatedWithTooltip({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [isTruncated, setIsTruncated] = useState(false);
@@ -278,9 +279,11 @@ function TruncatedWithTooltip({ text, className }: { text: string; className?: s
   }, [text]);
 
   return (
-    <span ref={ref} className={className} title={isTruncated ? text : undefined}>
-      {text}
-    </span>
+    <AppTooltip content={isTruncated ? text : undefined}>
+      <span ref={ref} className={className}>
+        {text}
+      </span>
+    </AppTooltip>
   );
 }
 

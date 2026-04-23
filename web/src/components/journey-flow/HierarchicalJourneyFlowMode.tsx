@@ -20,6 +20,7 @@ import layersIcon from '../../icons/layers.svg';
 import plusIcon from '../../icons/plus.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import rowsIcon from '../../icons/rows-01.svg';
+import AppTooltip from '../AppTooltip';
 import type {
 	StrategyFlowDocumentV3,
 	StrategyFlowPhase,
@@ -683,7 +684,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
 					aria-label="Execution Completed"
-					title="Execution Completed"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
 					<MdCheck size={BADGE_ICON_SIZE} />
@@ -694,7 +694,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-brand-gold)', color: 'var(--color-white)' }}
 					aria-label="Draft Step"
-					title="Draft Step"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
 					<MdDrafts size={BADGE_ICON_SIZE} />
@@ -705,7 +704,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
 					aria-label="Defined Step"
-					title="Defined Step"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
 					<MdFactCheck size={BADGE_ICON_SIZE} />
@@ -716,7 +714,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-brand-gold)', color: 'var(--color-white)' }}
 					aria-label="Execution in Progress"
-					title="Execution in Progress"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Execution in Progress</span>
 					<MdOutlineRefresh size={BADGE_ICON_SIZE} />
@@ -727,7 +724,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
 					aria-label="Ready for Execution"
-					title="Ready for Execution"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
 					<img
@@ -744,7 +740,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-error, #dc2626)', color: 'var(--color-white)' }}
 					aria-label="Agent Missing"
-					title="Agent Missing"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
 					<img
@@ -761,7 +756,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-error, #dc2626)', color: 'var(--color-white)' }}
 					aria-label="Cannot Be Executed"
-					title="Cannot Be Executed"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
 					<MdPriorityHigh size={BADGE_ICON_SIZE} />
@@ -772,7 +766,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)' }}
 					aria-label="Under Review"
-					title="Under Review"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Under Review</span>
 					<MdInfo size={BADGE_ICON_SIZE} />
@@ -783,7 +776,6 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)' }}
 					aria-label="Info"
-					title="Info"
 				>
 					<MdInfo size={BADGE_ICON_SIZE} />
 				</div>
@@ -936,26 +928,28 @@ const NewActivityDraftCard: React.FC<{
 			</div>
 
 			<div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
+				<AppTooltip content="Save Activity">
+					<button
+						type="button"
+						onClick={() => onSave(title.trim(), description.trim())}
+						className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
+						style={{ borderColor: color }}
+					>
+						<svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<path d="M4.5 10L8.5 14L15.5 6.5" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+						</svg>
+					</button>
+				</AppTooltip>
+			</div>
+			<AppTooltip content="Cancel">
 				<button
 					type="button"
-					onClick={() => onSave(title.trim(), description.trim())}
-					className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
-					style={{ borderColor: color }}
-					title="Save Activity"
+					onClick={onCancel}
+					className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
 				>
-					<svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-						<path d="M4.5 10L8.5 14L15.5 6.5" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-					</svg>
+					x
 				</button>
-			</div>
-			<button
-				type="button"
-				onClick={onCancel}
-				className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
-				title="Cancel"
-			>
-				x
-			</button>
+			</AppTooltip>
 		</div>
 	);
 };
@@ -1287,46 +1281,52 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 
 			<div className="absolute bottom-6 left-6 flex items-center gap-2">
 				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
-					<button
-						onClick={handleZoomOut}
-						disabled={zoomLevel <= MIN_ZOOM}
-						className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-						title="Zoom Out"
-					>
-						<img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-6 h-6" />
-					</button>
+					<AppTooltip content="Zoom Out">
+						<button
+							onClick={handleZoomOut}
+							disabled={zoomLevel <= MIN_ZOOM}
+							className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+						>
+							<img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-6 h-6" />
+						</button>
+					</AppTooltip>
 
-					<button
-						onClick={handleZoomIn}
-						disabled={zoomLevel >= MAX_ZOOM}
-						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-						title="Zoom In"
-					>
-						<img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-6 h-6" />
-					</button>
+					<AppTooltip content="Zoom In">
+						<button
+							onClick={handleZoomIn}
+							disabled={zoomLevel >= MAX_ZOOM}
+							className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+						>
+							<img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-6 h-6" />
+						</button>
+					</AppTooltip>
 
-					<button
-						onClick={handleFitView}
-						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
-						title="Fit to View"
-					>
-						<img src={img('journey-maximise.svg')} alt="Fit to View" className="w-6 h-6" />
-					</button>
+					<AppTooltip content="Fit to View">
+						<button
+							onClick={handleFitView}
+							className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
+						>
+							<img src={img('journey-maximise.svg')} alt="Fit to View" className="w-6 h-6" />
+						</button>
+					</AppTooltip>
 
-					<button className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" title="Pan">
-						<img src={img('journey-move.svg')} alt="Pan" className="w-6 h-6" />
-					</button>
+					<AppTooltip content="Pan">
+						<button className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors">
+							<img src={img('journey-move.svg')} alt="Pan" className="w-6 h-6" />
+						</button>
+					</AppTooltip>
 				</div>
 
 				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
-					<button 
-						ref={viewOptionsButtonRef}
-						onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
-						title="View Options"
-					>
-						<img src={img('journey-sliders.svg')} alt="View Options" className="w-6 h-6" />
-					</button>
+					<AppTooltip content="View Options">
+						<button 
+							ref={viewOptionsButtonRef}
+							onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
+							className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
+						>
+							<img src={img('journey-sliders.svg')} alt="View Options" className="w-6 h-6" />
+						</button>
+					</AppTooltip>
 				</div>
 
 				{/* View Options Dropdown */}
@@ -1342,13 +1342,14 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 				/>
 
 				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
-					<button
-						onClick={onExitMode}
-						className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
-						title="Refresh"
-					>
-						<img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />
-					</button>
+					<AppTooltip content="Refresh">
+						<button
+							onClick={onExitMode}
+							className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
+						>
+							<img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />
+						</button>
+					</AppTooltip>
 				</div>
 			</div>
 		</div>

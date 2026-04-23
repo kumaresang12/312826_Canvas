@@ -27,6 +27,7 @@ import {
   fetchPublishedCodeTree,
   type PublishedCodeSource,
 } from '../api/session-api';
+import AppTooltip from './AppTooltip';
 import { useTheme } from '@/theme';
 
 const getMonacoLanguage = (fileName: string): string => {
@@ -180,16 +181,17 @@ const TreeNodeView: React.FC<TreeNodeViewProps> = ({
   const isActive = activePath === node.path;
 
   return (
-    <button
-      type="button"
-      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-[var(--color-bg-muted)] ${isActive ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'}`}
-      style={{ paddingLeft: `${depth * 14 + 26}px` }}
-      title={node.path}
-      onClick={() => onOpenFile(node)}
-    >
-      <MdInsertDriveFile className="h-4 w-4 shrink-0 text-sky-500" aria-hidden />
-      <span className="truncate">{node.name}</span>
-    </button>
+    <AppTooltip content={node.path} multiline wrapperClassName="block w-full">
+      <button
+        type="button"
+        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-[var(--color-bg-muted)] ${isActive ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'}`}
+        style={{ paddingLeft: `${depth * 14 + 26}px` }}
+        onClick={() => onOpenFile(node)}
+      >
+        <MdInsertDriveFile className="h-4 w-4 shrink-0 text-sky-500" aria-hidden />
+        <span className="truncate">{node.name}</span>
+      </button>
+    </AppTooltip>
   );
 };
 

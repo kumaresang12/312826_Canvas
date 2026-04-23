@@ -9,6 +9,7 @@ import {
   useListFavorites,
   useListProjects,
 } from '../api/session-api';
+import AppTooltip from '../components/AppTooltip';
 import TransparentSection from '../components/TransparentSection';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
@@ -516,15 +517,15 @@ export default function ProjectsPage() {
                   <div className="mt-auto flex items-center justify-between">
                     <div className="flex items-center -space-x-2">
                       {project.teamMembers.slice(0, 2).map((member, index) => (
-                        <div
-                          key={member.id}
-                          className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
-                          title={member.name}
-                        >
-                          <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
-                            {member.initials}
+                        <AppTooltip key={member.id} content={member.name}>
+                          <div
+                            className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
+                          >
+                            <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                              {member.initials}
+                            </div>
                           </div>
-                        </div>
+                        </AppTooltip>
                       ))}
                       {project.teamMembers.length > 2 && (
                         <div className="w-7 h-7 bg-yellow-100 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">

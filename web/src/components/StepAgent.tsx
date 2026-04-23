@@ -16,6 +16,7 @@ import {
 } from "react-icons/io5";
 
 import { useGetAgentById, type AgentDetailsResponse } from "../api/session-api";
+import AppTooltip from "./AppTooltip";
 import cpuChipIcon from "../icons/cpu-chip-02.svg";
 import linkBrokenIcon from "../icons/link-broken.svg";
 import linkIcon from "../icons/link.svg";
@@ -875,14 +876,15 @@ const AgentCard: FC<{
                     height="14"
                     aria-hidden="true"
                   />
-                  <Typography
-                    variant="body-sm"
-                    as="span"
-                    title={toolName}
-                    className="block truncate text-helper text-text-secondary"
-                  >
-                    {toolName}
-                  </Typography>
+                  <AppTooltip content={toolName}>
+                    <Typography
+                      variant="body-sm"
+                      as="span"
+                      className="block truncate text-helper text-text-secondary"
+                    >
+                      {toolName}
+                    </Typography>
+                  </AppTooltip>
                 </div>
                 <div
                   className="inline-flex h-8 items-center gap-1 rounded border border-border-default bg-bg-white px-3 select-none"
@@ -982,14 +984,15 @@ const AgentCard: FC<{
                 height="14"
                 aria-hidden="true"
               />
-              <Typography
-                variant="body-sm"
-                as="span"
-                title={toolName}
-                className="block truncate text-helper text-text-secondary"
-              >
-                {toolName}
-              </Typography>
+              <AppTooltip content={toolName}>
+                <Typography
+                  variant="body-sm"
+                  as="span"
+                  className="block truncate text-helper text-text-secondary"
+                >
+                  {toolName}
+                </Typography>
+              </AppTooltip>
             </div>
             <div
               className="inline-flex h-8 items-center rounded border border-border-default bg-bg-white px-3 select-none"
@@ -1133,14 +1136,15 @@ const AgentSummaryCard: FC<{
             height="16"
             aria-hidden="true"
           />
-          <Typography
-            variant="body-sm"
-            as="span"
-            title={toolName}
-            className="block truncate text-text-secondary text-helper font-normal font-sans leading-5"
-          >
-            {toolName}
-          </Typography>
+          <AppTooltip content={toolName}>
+            <Typography
+              variant="body-sm"
+              as="span"
+              className="block truncate text-text-secondary text-helper font-normal font-sans leading-5"
+            >
+              {toolName}
+            </Typography>
+          </AppTooltip>
         </div>
         <div className="inline-flex h-10 items-center gap-2 rounded border border-border-default bg-bg-default px-3">
           <div className="justify-start text-text-primary text-helper font-medium font-sans leading-6">

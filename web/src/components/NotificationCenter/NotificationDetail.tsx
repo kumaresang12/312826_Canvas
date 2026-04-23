@@ -4,6 +4,7 @@ import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-a
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
+import AppTooltip from '../AppTooltip';
 
 import { NotificationIcon } from './notificationIcons';
 
@@ -120,9 +121,11 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           {relatedLabel && (
             <>
               <span className="shrink-0"> · </span>
-              <span className="min-w-0 truncate" title={relatedLabel}>
-                {relatedLabel}
-              </span>
+              <AppTooltip content={relatedLabel} multiline>
+                <span className="min-w-0 truncate">
+                  {relatedLabel}
+                </span>
+              </AppTooltip>
             </>
           )}
         </div>

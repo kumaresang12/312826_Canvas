@@ -1,3 +1,4 @@
+import AppTooltip from '../AppTooltip';
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void; onCancel?: () => void; primaryColor?: string; colorWithOpacityFn?: (hex: string, opacity: number) => string; }> = ({ onSave, onCancel, primaryColor = '#0079D3', colorWithOpacityFn = colorWithOpacity }) => {
   const [name, setName] = useState('Capacity Validation Check');
@@ -37,28 +38,30 @@ const SubActivityInput: React.FC<{ onSave?: (name: string, desc: string) => void
 
       {/* Save button */}
       <div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
-        <button
-          type="button"
-          className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
-          style={{ borderColor: primaryColor }}
-          title="Save Activity"
-          onClick={() => onSave?.(name.trim(), desc.trim())}
-        >
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M4.5 10L8.5 14L15.5 6.5" stroke={primaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+        <AppTooltip content="Save Activity">
+          <button
+            type="button"
+            className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
+            style={{ borderColor: primaryColor }}
+            onClick={() => onSave?.(name.trim(), desc.trim())}
+          >
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4.5 10L8.5 14L15.5 6.5" stroke={primaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </AppTooltip>
       </div>
 
       {/* Cancel button */}
-      <button
-        type="button"
-        className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
-        title="Cancel"
-        onClick={() => onCancel?.()}
-      >
-        ✕
-      </button>
+      <AppTooltip content="Cancel">
+        <button
+          type="button"
+          className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
+          onClick={() => onCancel?.()}
+        >
+          ✕
+        </button>
+      </AppTooltip>
     </div>
   );
 };
@@ -668,20 +671,21 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
 
   return (
     <div ref={containerRef} className="relative">
-      <button
-        ref={addButtonRef}
-        className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
-        style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsOpen((prev) => !prev);
-        }}
-        title="Add"
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-          <path d="M6 2.25V9.75M2.25 6H9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
+      <AppTooltip content="Add">
+        <button
+          ref={addButtonRef}
+          className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
+          style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsOpen((prev) => !prev);
+          }}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M6 2.25V9.75M2.25 6H9.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      </AppTooltip>
 
       {isOpen && createPortal(
         <div
@@ -756,7 +760,6 @@ const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; ha
       className="journey-flow-step-node__badge"
       style={{ top: -6, right: -6, background: badge.bg, color: badge.color }}
       aria-label={badge.label}
-      title={badge.label}
     >
       <span className="journey-flow-step-node__badge-tooltip">{badge.label}</span>
       {badge.icon}
@@ -1118,7 +1121,6 @@ const StepItem: React.FC<StepItemProps> = ({
                     setSelectedSubStepId(subStep.id);
                     onSubStepClick?.(subStep, step);
                   }}
-                  title={subStep.title}
                 >
                   <MdExpandMore style={{ color: phaseStyles.primaryColor }} className="shrink-0" size={16} />
                   <span 
@@ -1889,32 +1891,35 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <button
-              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
-              title="File Explorer"
-              onClick={() => onFileExplorerClick?.()}
-            >
-              <img src={img('file-explorer-journey.svg')} alt="File Explorer" className="w-5 h-5" />
-            </button>
+            <AppTooltip content="File Explorer">
+              <button
+                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
+                onClick={() => onFileExplorerClick?.()}
+              >
+                <img src={img('file-explorer-journey.svg')} alt="File Explorer" className="w-5 h-5" />
+              </button>
+            </AppTooltip>
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <button
-              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-              title="Save"
-              onClick={() => onSaveJourney?.()}
-            >
-              <img src={img('journey-save.svg')} alt="Save" className="w-5 h-5" />
-            </button>
+            <AppTooltip content="Save">
+              <button
+                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                onClick={() => onSaveJourney?.()}
+              >
+                <img src={img('journey-save.svg')} alt="Save" className="w-5 h-5" />
+              </button>
+            </AppTooltip>
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <button
-              className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-r-lg"
-              title="More Options"
-            >
-              <img src={img('journey-vertical.svg')} alt="" className="w-5 h-5" />
-            </button>
+            <AppTooltip content="More Options">
+              <button
+                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-r-lg"
+              >
+                <img src={img('journey-vertical.svg')} alt="" className="w-5 h-5" />
+              </button>
+            </AppTooltip>
           </div>
         </div>
       </div>
@@ -1973,7 +1978,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
                 )}
               </button>
               {isDisabled && tab === 'Deliverables' && (
-                <div className={`pointer-events-none absolute left-1/2 top-full z-20 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-default)] px-3 py-1.5 text-xs text-[var(--color-text-default)] shadow-md ${showDeliverablesTooltip ? 'block' : 'hidden'} group-hover:block`}>
+                <div className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? 'block' : 'hidden'} group-hover:block`}>
                   Deliverables will be available after journey execution
                 </div>
               )}
@@ -2069,50 +2074,55 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
         {/* Zoom and Pan Controls Group */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-          <button 
-            onClick={handleZoomOut}
-            disabled={zoomLevel <= MIN_ZOOM}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
-            title="Zoom Out"
-          >
-            <img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-[18px] h-[18px]" />
-          </button>
+          <AppTooltip content="Zoom Out">
+            <button 
+              onClick={handleZoomOut}
+              disabled={zoomLevel <= MIN_ZOOM}
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            >
+              <img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
           
-          <button 
-            onClick={handleZoomIn}
-            disabled={zoomLevel >= MAX_ZOOM}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
-            title="Zoom In"
-          >
-            <img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-[18px] h-[18px]" />
-          </button>
+          <AppTooltip content="Zoom In">
+            <button 
+              onClick={handleZoomIn}
+              disabled={zoomLevel >= MAX_ZOOM}
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed" 
+            >
+              <img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
           
-          <button 
-            onClick={handleFitView}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
-            title="Fit to View"
-          >
-            <img src={img('journey-maximise.svg')} alt="Fit to View" className="w-[18px] h-[18px]" />
-          </button>
+          <AppTooltip content="Fit to View">
+            <button 
+              onClick={handleFitView}
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            >
+              <img src={img('journey-maximise.svg')} alt="Fit to View" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
           
-          <button 
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
-            title="Pan"
-          >
-            <img src={img('journey-move.svg')} alt="Pan" className="w-[18px] h-[18px]" />
-          </button>
+          <AppTooltip content="Pan">
+            <button 
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            >
+              <img src={img('journey-move.svg')} alt="Pan" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
         </div>
         
         {/* Filter/Settings Button */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-          <button 
-            ref={viewOptionsButtonRef}
-            onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
-            title="View Options"
-          >
-            <img src={img('journey-sliders.svg')} alt="View Options" className="w-[18px] h-[18px]" />
-          </button>
+          <AppTooltip content="View Options">
+            <button 
+              ref={viewOptionsButtonRef}
+              onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            >
+              <img src={img('journey-sliders.svg')} alt="View Options" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
         </div>
         
         {/* View Options Dropdown */}
@@ -2132,12 +2142,13 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         
         {/* Refresh/Sync Button */}
         <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-          <button 
-            className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
-            title="Refresh"
-          >
-            <img src={img('journey-info-corner.svg')} alt="Refresh" className="w-[18px] h-[18px]" />
-          </button>
+          <AppTooltip content="Refresh">
+            <button 
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            >
+              <img src={img('journey-info-corner.svg')} alt="Refresh" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
         </div>
       </div>
       </>
