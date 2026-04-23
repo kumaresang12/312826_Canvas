@@ -63,6 +63,10 @@ interface PresetContextItem {
   description: string;
   dateLabel: string;
   attachmentLabels?: string[];
+  contextId?: string;
+  originalTitle?: string;
+  originalDescription?: string;
+  existingAttachments?: ProjectContextAttachmentMeta[];
   /** Files for upload when context was added via Add Context form (not added to uploadedFiles to avoid duplicate display) */
   files?: File[];
 }
@@ -76,6 +80,11 @@ type ContextListItem =
       description: string;
       dateLabel: string;
       attachmentLabels: string[];
+      contextId?: string;
+      originalTitle?: string;
+      originalDescription?: string;
+      existingAttachments?: ProjectContextAttachmentMeta[];
+      files?: File[];
     }
   | {
       key: string;
@@ -101,6 +110,29 @@ const normalizeContextAttachments = (attachmentLabels?: string | string[]): stri
     .map((label) => stripAttachmentSizeSuffix(label));
 };
 
+const attachmentMatchesLabel = (
+  attachment: ProjectContextAttachmentMeta,
+  normalizedLabel: string
+): boolean => {
+  if (!normalizedLabel) return false;
+  const displayLabel = stripAttachmentSizeSuffix(attachment.displayLabel ?? '');
+  const fileName = stripAttachmentSizeSuffix(attachment.filename);
+  return displayLabel === normalizedLabel || fileName === normalizedLabel;
+};
+
+const retainExistingAttachments = (
+  attachments: ProjectContextAttachmentMeta[] | undefined,
+  attachmentLabels: string[]
+): ProjectContextAttachmentMeta[] => {
+  if (!attachments || attachments.length === 0) return [];
+  const normalizedLabels = new Set(normalizeContextAttachments(attachmentLabels));
+  return attachments.filter((attachment) => {
+    const displayLabel = stripAttachmentSizeSuffix(attachment.displayLabel ?? '');
+    const fileName = stripAttachmentSizeSuffix(attachment.filename);
+    return normalizedLabels.has(displayLabel) || normalizedLabels.has(fileName);
+  });
+};
+
 const isContextLimitError = (message: string): boolean => {
   if (!message) return false;
   return (
@@ -113,6 +145,18 @@ export interface ProjectContextPayloadItem {
   name: string;
   desc: string;
   files: string[];
+  contextId?: string;
+  originalName?: string;
+  originalDesc?: string;
+  existingAttachments?: ProjectContextAttachmentMeta[];
+  dateLabel?: string;
+}
+
+export interface ProjectContextAttachmentMeta {
+  filename: string;
+  documentId?: string;
+  displayLabel?: string;
+  size?: number;
 }
 
 export interface ProjectContextData {
@@ -199,13 +243,25 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
     const converted: PresetContextItem[] = apiContexts.map(
       (ctx: ProjectContextPayloadItem, index: number) => {
-        const attLabels = Array.isArray(ctx.files) ? [...ctx.files] : [];
+        const existingAttachments = Array.isArray(ctx.existingAttachments)
+          ? ctx.existingAttachments
+          : [];
+        const attLabels =
+          existingAttachments.length > 0
+            ? existingAttachments.map((attachment) => attachment.displayLabel ?? attachment.filename)
+            : Array.isArray(ctx.files)
+              ? [...ctx.files]
+              : [];
         return {
           id: `api-${index}-${Date.now()}`,
           title: ctx.name ?? '',
           description: ctx.desc ?? '',
-          dateLabel: '—',
+          dateLabel: ctx.dateLabel ?? '—',
           attachmentLabels: Array.from(new Set(attLabels)),
+          contextId: ctx.contextId,
+          originalTitle: ctx.originalName ?? ctx.name ?? '',
+          originalDescription: ctx.originalDesc ?? ctx.desc ?? '',
+          existingAttachments,
         };
       }
     );
@@ -226,6 +282,11 @@ const ProjectContext: FC<ProjectContextProps> = ({
       description: context.description,
       dateLabel: context.dateLabel,
       attachmentLabels: context.attachmentLabels ?? [],
+      contextId: context.contextId,
+      originalTitle: context.originalTitle,
+      originalDescription: context.originalDescription,
+      existingAttachments: context.existingAttachments,
+      files: context.files,
     }));
 
     const hasUserAddedPresetWithFile = presetContexts.some(
@@ -318,6 +379,14 @@ const ProjectContext: FC<ProjectContextProps> = ({
           name: context.title.trim(),
           desc: context.description.trim(),
           files: normalizeContextAttachments(context.attachmentLabels),
+          contextId: context.kind === 'preset' ? context.contextId : undefined,
+          originalName: context.kind === 'preset' ? context.originalTitle : undefined,
+          originalDesc: context.kind === 'preset' ? context.originalDescription : undefined,
+          existingAttachments:
+            context.kind === 'preset'
+              ? retainExistingAttachments(context.existingAttachments, context.attachmentLabels)
+              : undefined,
+          dateLabel: context.dateLabel,
         }))
         .filter(
           (context) =>
@@ -359,15 +428,22 @@ const ProjectContext: FC<ProjectContextProps> = ({
       prev.map((context) => {
         if (context.id !== presetId) return context;
 
+        const removedLabel = context.attachmentLabels?.[attachmentIndex] ?? '';
+        const normalizedRemovedLabel = stripAttachmentSizeSuffix(removedLabel);
+
         const nextLabels = (context.attachmentLabels ?? []).filter(
           (_, idx) => idx !== attachmentIndex
         );
         const nextFiles = (context.files ?? []).filter((_, idx) => idx !== attachmentIndex);
+        const nextExistingAttachments = (context.existingAttachments ?? []).filter(
+          (attachment) => !attachmentMatchesLabel(attachment, normalizedRemovedLabel)
+        );
 
         return {
           ...context,
           attachmentLabels: nextLabels,
           files: nextFiles,
+          existingAttachments: nextExistingAttachments,
         };
       })
     );
@@ -546,6 +622,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                       ? selectedAttachmentLabels
                       : context.attachmentLabels,
                   files: newContextFiles.length > 0 ? newContextFiles : context.files,
+                  existingAttachments:
+                    newContextFiles.length > 0 ? [] : context.existingAttachments,
                 }
               : context
           )
