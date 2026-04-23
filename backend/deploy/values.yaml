@@ -1,0 +1,167 @@
+# =============================================================================
+# Placeholder Values Configuration for Canvas Backend
+# =============================================================================
+# This file defines placeholders used in K8s manifests and their sources.
+# The deploy workflow reads this file to resolve values at deployment time.
+#
+# Source types:
+#   ssm://     - AWS SSM Parameter Store (paths are environment-prefixed automatically)
+#   secret://  - GitHub Secret (repository or environment secret)
+#   var://     - GitHub Variable (repository or environment, supports ?default=value)
+#   env://     - From the environment config files in 312826_ci-cd
+#
+# Local development:
+#   Set environment variables in your shell or use a .env file with envsubst:
+#   $ export DB_HOST=localhost && envsubst < k8s/configmap.yaml
+#
+# =============================================================================
+
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: canvas-backend
+
+values:
+  # ---------------------------------------------------------------------------
+  # Infrastructure - Base URLs
+  # ---------------------------------------------------------------------------
+  
+  # Base environment URL (e.g., https://dev.example.com)
+  ENVIRONMENT_URL: "ssm:///riai/environment/base_url"
+  
+  # ---------------------------------------------------------------------------
+  # Keycloak Authentication
+  # ---------------------------------------------------------------------------
+  
+  KEYCLOAK_URL: "ssm:///riai/canvas/keycloak/url"
+  KEYCLOAK_REALM: "ssm:///riai/canvas/keycloak/realm"
+  KEYCLOAK_CLIENT_ID: "ssm:///riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_ADMIN_CLIENT_ID: "ssm:///riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_AUDIENCE: "ssm:///riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET: "ssm:///riai/canvas/keycloak/backend_client_secret"
+  REDIRECT_URI: "ssm:///riai/canvas/external_url"
+  POST_LOGOUT_REDIRECT_URI: "ssm:///riai/canvas/external_url"
+  
+  # ---------------------------------------------------------------------------
+  # Database (Aurora PostgreSQL)
+  # ---------------------------------------------------------------------------
+  
+  DB_HOST: "ssm:///riai/aurora/cluster_endpoint"
+  DB_NAME: "ssm:///riai/aurora/database_name"
+  DB_USER: "ssm:///riai/aurora/master_username"
+  DB_PASSWORD: "ssm:///riai/aurora/master_password"
+  DB_PORT: "ssm:///riai/aurora/port"
+  
+  # ---------------------------------------------------------------------------
+  # MinIO Object Storage
+  # ---------------------------------------------------------------------------
+  
+  MINIO_ENDPOINT: "ssm:///riai/minio/api_subdomain"
+  MINIO_ACCESS_KEY: "ssm:///riai/minio/access_key"
+  MINIO_SECRET_KEY: "ssm:///riai/minio/secret_key"
+  MINIO_ROOT_USER: "ssm:///riai/minio/root_user"
+  MINIO_ROOT_PASSWORD: "ssm:///riai/minio/root_password"
+  
+  # ---------------------------------------------------------------------------
+  # Integration Hub
+  # ---------------------------------------------------------------------------
+  
+  IH_URL: "ssm:///riai/integration_hub/external_url"
+  IH_AUDIENCE: "ssm:///riai/integration_hub/keycloak/backend_client_id"
+  IH_API_KEY: "var://IH_API_KEY?default="
+  
+  # ---------------------------------------------------------------------------
+  # Enterprise Memory
+  # ---------------------------------------------------------------------------
+  
+  EM_API_URL: "ssm:///riai/enterprise_memory/external_url"
+  EM_AUDIENCE: "ssm:///riai/enterprise_memory/keycloak/backend_client_id"
+  EM_API_KEY: "var://EM_API_KEY?default="
+  
+  # ---------------------------------------------------------------------------
+  # Tools Service (AWS Region and URL)
+  # ---------------------------------------------------------------------------
+  
+  TOOLS_REGION: "ssm:///riai/environment/aws_region"
+  # TOOLS_SERVICE_URL: Constructed from ENVIRONMENT_URL in configmap
+  
+  # ---------------------------------------------------------------------------
+  # LiteLLM Proxy
+  # ---------------------------------------------------------------------------
+  
+  LLM_PROXY_URL: "ssm:///riai/litellm/external_url"
+  LLM_PROXY_API_KEY: "ssm:///riai/litellm/keys/key-canvas-tenant1"
+  LLM_DB_URL: "ssm:///riai/litellm/host"
+  
+  # ---------------------------------------------------------------------------
+  # Marketplace
+  # ---------------------------------------------------------------------------
+  
+  MP_CLIENT_ID: "ssm:///riai/marketplace/keycloak/backend_client_id"
+  MP_CLIENT_SECRET: "ssm:///riai/marketplace/keycloak/backend_client_secret"
+  
+  # ---------------------------------------------------------------------------
+  # API Keys and Secrets (GitHub Secrets or empty defaults)
+  # ---------------------------------------------------------------------------
+  
+  VALID_API_KEYS: "var://VALID_API_KEYS?default="
+  AZURE_OPENAI_API_KEY: "var://AZURE_OPENAI_API_KEY?default="
+  
+  # ---------------------------------------------------------------------------
+  # Environment Configuration (from environment config files)
+  # ---------------------------------------------------------------------------
+  
+  # Environment name mapped through environment config files
+  ENVIRONMENT: "env://ENVIRONMENT"
+  LOG_LEVEL: "env://LOG_LEVEL"
+  DEBUG: "env://DEBUG"
+
+# =============================================================================
+# Local Development Defaults
+# =============================================================================
+# These values are suggested for local development.
+# Copy to a .env file or export in your shell.
+#
+# Usage:
+#   cp backend/deploy/.env.example .env
+#   source .env
+#   envsubst < backend/k8s/configmap.yaml
+# =============================================================================
+
+localDefaults:
+  ENVIRONMENT_URL: "http://localhost:3000"
+  KEYCLOAK_URL: "http://localhost:8080"
+  KEYCLOAK_REALM: "dev"
+  KEYCLOAK_CLIENT_ID: "canvas-backend-local"
+  KEYCLOAK_ADMIN_CLIENT_ID: "canvas-backend-local"
+  KEYCLOAK_CLIENT_AUDIENCE: "canvas-backend-local"
+  KEYCLOAK_CLIENT_SECRET: "local-secret"
+  REDIRECT_URI: "http://localhost:8000/auth/callback"
+  POST_LOGOUT_REDIRECT_URI: "http://localhost:8000/auth/logout"
+  DB_HOST: "localhost"
+  DB_NAME: "canvas"
+  DB_USER: "postgres"
+  DB_PASSWORD: "postgres"
+  DB_PORT: "5432"
+  MINIO_ENDPOINT: "localhost:9000"
+  MINIO_ACCESS_KEY: "minioadmin"
+  MINIO_SECRET_KEY: "minioadmin"
+  MINIO_ROOT_USER: "minioadmin"
+  MINIO_ROOT_PASSWORD: "minioadmin"
+  IH_URL: "http://localhost:8001"
+  IH_AUDIENCE: "integration-hub"
+  IH_API_KEY: ""
+  EM_API_URL: "http://localhost:8002"
+  EM_AUDIENCE: "enterprise-memory"
+  EM_API_KEY: ""
+  TOOLS_REGION: "us-east-1"
+  LLM_PROXY_URL: "http://localhost:4000"
+  LLM_PROXY_API_KEY: "local-key"
+  LLM_DB_URL: "http://localhost:5432"
+  MP_CLIENT_ID: "marketplace-client"
+  MP_CLIENT_SECRET: "marketplace-secret"
+  VALID_API_KEYS: ""
+  AZURE_OPENAI_API_KEY: ""
+  ENVIRONMENT: "local"
+  LOG_LEVEL: "DEBUG"
+  DEBUG: "true"
