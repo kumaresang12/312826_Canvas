@@ -144,7 +144,7 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
   return (
     <div className="agent-knowledge">
       <div className="agent-knowledge__header">
-        <h2 className="agent-knowledge__title">Connect knowledge</h2>
+        <div className="justify-start text-indigo-950 text-lg font-medium font-['Inter']">Connect knowledge</div>
         <p className="agent-knowledge__subtitle">
           Upload files to make your agent smarter.
         </p>

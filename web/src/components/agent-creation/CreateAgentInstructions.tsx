@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { LuFileText, LuInfo, LuSparkles, LuWandSparkles } from "react-icons/lu";
+import { LuInfo, LuSparkles, LuWandSparkles } from "react-icons/lu";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AgentCreationState } from "./types";
+import newsIcon from "../../icons/news.png";
 
 interface CreateAgentInstructionsProps {
   state: AgentCreationState;
@@ -148,7 +149,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
               role="listitem"
               onClick={() => handleTemplateClick(template)}
             >
-              <LuFileText size={14} />
+              <img src={newsIcon} alt="" width={14} height={14} aria-hidden="true" />
               <span>{template}</span>
             </button>
           ))}

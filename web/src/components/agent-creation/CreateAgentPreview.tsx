@@ -306,7 +306,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     <div className="agent-preview">
       {/* Outer header */}
       <div className="agent-preview__header">
-        <h2 className="agent-preview__title">Preview Your Agent</h2>
+        <h3 className="agent-preview__title">Preview Your Agent</h3>
         <p className="agent-preview__subtitle">
           Chat with your agent live using the instructions you defined. Refine
           before publishing.

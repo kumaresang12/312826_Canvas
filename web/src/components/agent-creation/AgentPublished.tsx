@@ -9,19 +9,11 @@ interface AgentPublishedProps {
 }
 
 export const AgentPublished: React.FC<AgentPublishedProps> = ({
-  onOpenAgent,
+  onOpenAgent: _onOpenAgent,
   onCreateAnother,
-  agentName = 'Agent'
+  agentName: _agentName = 'Agent'
 }) => {
   const navigate = useNavigate();
-
-  const handleOpenAgent = () => {
-    if (onOpenAgent) {
-      onOpenAgent();
-    } else {
-      navigate('/agents');
-    }
-  };
 
   const handleCreateAnother = () => {
     if (onCreateAnother) {
@@ -32,7 +24,7 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
   };
 
   return (
-    <div className="w-full min-h-screen flex items-center justify-center bg-bg-canvas px-4 py-8 md:py-12">
+    <div className="w-full min-h-screen flex items-center justify-center bg-bg-canvas dark:bg-[#111827] px-4 py-8 md:py-12">
       <div className="flex flex-col items-center justify-center max-w-sm w-full gap-6 md:gap-8 -translate-y-12 md:-translate-y-16">
         {/* Icon Circle with Gradient Background */}
         <div className="relative">
@@ -43,10 +35,8 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
 
         {/* Heading */}
         <div className="text-center space-y-2">
-          <h1 className="text-center justify-start text-text-primary text-2xl md:text-3xl font-medium font-['Inter'] leading-8 md:leading-9 tracking-tight">
-            {agentName} Published!
-          </h1>
-          <p className="w-full max-w-[26rem] text-center justify-start text-text-secondary text-sm md:text-base font-normal font-['Inter'] leading-6 px-2 md:px-0">
+          <div className="text-center justify-start text-text-primary text-3xl font-medium font-['Inter'] leading-9 tracking-tight">Agent Published! 🎉</div>
+          <p className="w-full max-w-[26rem] text-center justify-start text-text-secondary dark:text-[#9CA3AF] text-sm md:text-base font-normal font-['Inter'] leading-6 px-2 md:px-0">
             <span className="block whitespace-nowrap">Your agent is now live and ready to use. Start using it or</span>
             <span className="block">create another one.</span>
           </p>
@@ -57,7 +47,7 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
           {/* Secondary Button */}
           <button
             onClick={handleCreateAnother}
-            className="w-full h-12 relative rounded-[10px] outline outline-1 outline-offset-[-1px] outline-accent-teal flex items-center justify-center text-center text-text-primary text-base font-medium font-['Inter'] leading-6 hover:bg-accent-teal/10 transition-all duration-200 active:scale-95"
+            className="w-full h-12 relative rounded-[10px] outline outline-1 outline-offset-[-1px] outline-accent-teal flex items-center justify-center text-center text-text-primary dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-6 hover:bg-accent-teal/10 dark:hover:bg-white/5 transition-all duration-200 active:scale-95"
           >
             Create Another Agent
           </button>

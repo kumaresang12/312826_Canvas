@@ -45,6 +45,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
           {progressPercent}% completed
         </span>
       </div>
+      <div className="agent-creation-sidebar__divider" aria-hidden="true" />
 
       <nav
         className="agent-creation-sidebar__steps"

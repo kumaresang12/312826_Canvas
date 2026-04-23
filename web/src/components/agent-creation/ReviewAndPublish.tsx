@@ -35,28 +35,28 @@ const SectionCard: React.FC<{
   onEdit?: () => void;
   children: React.ReactNode;
 }> = ({ title, onEdit, children }) => (
-  <div className="w-full bg-bg-white rounded-xl border border-border-default p-4 md:p-6">
+  <div className="w-full bg-white dark:bg-[#111827] rounded-xl border border-border-default dark:border-[#334155] p-4 md:p-6">
     <div className="flex items-center justify-between mb-2">
-      <h2 className="text-text-primary text-sm md:text-base font-medium font-['Inter'] leading-6">
+      <h2 className="text-text-primary dark:text-[#E5E7EB] text-sm md:text-base font-medium font-['Inter'] leading-6">
         {title}
       </h2>
       {onEdit && (
         <button
           onClick={onEdit}
-          className="flex items-center gap-1.5 text-text-primary text-sm font-medium font-['Inter'] leading-5 hover:opacity-80 transition-opacity"
+          className="flex items-center gap-1.5 text-text-primary dark:text-[#E5E7EB] text-sm font-medium font-['Inter'] leading-5 hover:opacity-80 transition-opacity"
         >
           <img src={EditIcon} alt="Edit" className="w-3.5 h-3.5" />
           Edit
         </button>
       )}
       {!onEdit && (
-        <span className="flex items-center gap-1.5 text-text-primary text-sm font-medium font-['Inter'] leading-5">
+        <span className="flex items-center gap-1.5 text-text-primary dark:text-[#E5E7EB] text-sm font-medium font-['Inter'] leading-5">
           <img src={EditIcon} alt="Edit" className="w-4 h-4" />
           Edit
         </span>
       )}
     </div>
-    <div className="w-full h-px bg-border-default mb-4" />
+    <div className="w-full h-px bg-border-default dark:bg-[#334155] mb-4" />
     {children}
   </div>
 );
@@ -78,14 +78,14 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   onPublish: _onPublish,
 }) => {
   return (
-    <div className="w-full h-full overflow-y-auto px-1 py-6 md:px-1 md:py-1 bg-bg-canvas">
+    <div className="w-full h-full overflow-y-auto px-1 py-6 md:px-1 md:py-1 bg-[#F6F9F8] dark:bg-[#0F172A]">
       <div className="w-full px-2 flex flex-col gap-2 md:gap-4">
         {/* Header */}
         <div className="flex flex-col gap-1">
-          <h1 className="text-text-primary text-base md:text-lg font-medium font-['Inter']">
+          <h1 className="text-text-primary dark:text-[#F8FAFC] text-base md:text-lg font-medium font-['Inter']">
             Review & Publish
           </h1>
-          <p className="text-text-secondary text-xs md:text-sm font-normal font-['Inter']">
+          <p className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter']">
             Everything looks good? Hit publish to deploy your agent to the workspace.
           </p>
         </div>
@@ -93,7 +93,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         {/* Identity Section */}
         <SectionCard title="Identity" onEdit={identity.onEdit}>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 md:w-12 md:h-12 px-2.5 py-2 bg-bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-border-default inline-flex justify-center items-center">
+            <div className="w-10 h-10 md:w-12 md:h-12 px-2.5 py-2 bg-white dark:bg-[#1E293B] rounded-lg outline outline-1 outline-offset-[-1px] outline-border-default dark:outline-[#334155] inline-flex justify-center items-center">
               <div className="w-6 h-6 md:w-7 md:h-7 relative rounded-3xl shadow-[0px_55px_55px_0px_rgba(235,158,87,0.48)] overflow-hidden">
                 <img
                   src={identity.iconSrc ?? BotIcon}
@@ -103,10 +103,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
               </div>
             </div>
             <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-text-primary text-xs md:text-sm font-medium font-['Inter'] leading-6 truncate">
+              <span className="text-text-primary dark:text-[#E5E7EB] text-xs md:text-sm font-medium font-['Inter'] leading-6 truncate">
                 {identity.name}
               </span>
-              <span className="text-text-secondary text-xs md:text-sm font-normal font-['Inter'] leading-5 line-clamp-2">
+              <span className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter'] leading-5 line-clamp-2">
                 {identity.description}
               </span>
             </div>
@@ -116,10 +116,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         {/* Instructions Section */}
         <SectionCard title="Instructions" onEdit={instructions.onEdit}>
           <div className="flex flex-col gap-1">
-            <span className="text-text-primary text-xs md:text-sm font-medium font-['Inter'] leading-6">
+            <span className="text-text-primary dark:text-[#E5E7EB] text-xs md:text-sm font-medium font-['Inter'] leading-6">
               {instructions.templateName}
             </span>
-            <span className="text-text-secondary text-xs md:text-sm font-normal font-['Inter'] leading-5 line-clamp-2">
+            <span className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter'] leading-5 line-clamp-2">
               {instructions.instructionText}
             </span>
           </div>
@@ -129,17 +129,17 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         <SectionCard title="Intelligence Model" onEdit={intelligenceModel.onEdit}>
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1 min-w-0">
-              <span className="text-text-primary text-xs md:text-sm font-medium font-['Inter'] leading-6">
+              <span className="text-text-primary dark:text-[#E5E7EB] text-xs md:text-sm font-medium font-['Inter'] leading-6">
                 {intelligenceModel.modelName}
               </span>
-              <span className="text-text-secondary text-xs md:text-sm font-normal font-['Inter'] leading-5">
+              <span className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter'] leading-5">
                 {intelligenceModel.modelDescription}
               </span>
             </div>
             {intelligenceModel.isRecommended && (
-              <span className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 bg-bg-white rounded border border-border-default whitespace-nowrap">
+              <span className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 bg-white dark:bg-[#1E293B] rounded border border-border-default dark:border-[#334155] whitespace-nowrap">
                 <span className="w-1.5 h-1.5 bg-accent-teal rounded-full" />
-                <span className="text-text-primary text-xs font-normal font-['Inter'] leading-4">Recommended</span>
+                <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-normal font-['Inter'] leading-4">Recommended</span>
               </span>
             )}
           </div>

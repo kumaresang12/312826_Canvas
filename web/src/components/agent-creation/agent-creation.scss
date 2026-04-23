@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--color-bg-muted);
+  background: #f6f9f8;
 }
 
 .agent-creation-page__body {
@@ -10,6 +10,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  padding: 16px 0 0 16px;
 }
 
 /* ===== SIDEBAR ===== */
@@ -17,15 +18,22 @@
   width: 220px;
   min-width: 220px;
   background: var(--color-bg-primary, #ffffff);
-  border-right: 1px solid var(--color-border-default, #e5e7eb);
-  padding: 24px 16px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 12px 12px 0 0;
+  padding: 19px 16px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
 }
 
 .agent-creation-sidebar__header {
-  margin-bottom: 24px;
+  margin-bottom: 12px;
+}
+
+.agent-creation-sidebar__divider {
+  height: 1px;
+  background: var(--color-border-default, #e5e7eb);
+  margin: 0 -16px 12px;
 }
 
 .agent-creation-sidebar__title {
@@ -47,7 +55,7 @@
 .agent-creation-sidebar__progress-bar-fill {
   height: 100%;
   border-radius: 2px;
-  background: var(--color-accent-teal, #46afb8);
+  background: linear-gradient(135deg, #46afb8 0%, #d9a439 100%);
   transition: width 300ms ease;
 }
 
@@ -159,16 +167,16 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 40px;
+  padding: 10px 20px 20px 20px;
+  background: #f6f9f8;
 
   // When the preview step is active the full height must be usable
   &:has(.agent-preview) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding: 32px;
+    padding: 12px 16px 12px 16px;
   }
-  background: var(--color-bg-canvas, #f6f9f8);
 }
 
 .agent-creation-step {
@@ -194,6 +202,7 @@
   font-weight: 500;
   color: var(--color-text-primary);
   line-height: normal;
+  padding-bottom: 10px;
 }
 
 .agent-creation-identity__subtitle {
@@ -205,7 +214,7 @@
 .agent-creation-identity__form {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 20px;
 }
 
 .agent-creation-identity__field {
@@ -362,7 +371,7 @@
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 10px 25px 10px 25px;
+  padding: 10px 15px;
   border-radius: 8px;
   border: 1px solid var(--color-border-default, #dbe1e6);
   background: var(--color-bg-primary, #ffffff);
@@ -875,7 +884,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 600px;
+  width: 100%;
+  max-width: none;
 }
 
 .agent-knowledge__section-label {
@@ -887,6 +897,8 @@
 }
 
 .agent-knowledge__dropzone {
+  width: 100%;
+  box-sizing: border-box;
   border: 2px dashed var(--color-border-default, #e5e7eb);
   border-radius: 12px;
   padding: 48px 24px;
@@ -1186,21 +1198,24 @@
 
 .agent-preview__mini-chat-input {
   flex-shrink: 0;
-  padding: 10px 16px 14px;
+  padding: 8px 12px 10px;
   border-top: 1px solid var(--color-border-default, #e5e7eb);
   background: var(--color-bg-primary, #fff);
 
   .chatTextareaContainer {
-    border-radius: 12px;
-    border: 1.5px solid var(--color-border-default, #e5e7eb);
-    background: var(--color-bg-secondary, #f9fafb);
-    padding: 8px 10px 6px;
+    border-radius: 10px;
+    border: 1px solid #c7d1d4;
+    background: #ffffff;
+    padding: 6px 8px 4px;
     display: flex;
     flex-direction: column;
-    transition: border-color 0.15s;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
 
     &.active {
-      border-color: var(--color-primary, #6366f1);
+      border-color: var(--color-accent-teal, #46afb8);
+      box-shadow: 0 0 0 2px rgba(70, 175, 184, 0.12);
     }
   }
 
@@ -1232,13 +1247,33 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    margin-top: 4px;
+    margin-top: 2px;
   }
 
   .rightUtilities {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+  }
+
+  .bubbleIcon {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid #c7d1d4;
+    background: #f2f5f6;
+    color: #66717a;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s;
+
+    &:hover:not(:disabled) {
+      background: #e8eeef;
+      border-color: #b8c5ca;
+      color: #4f5b65;
+      opacity: 1;
+    }
   }
 }
 

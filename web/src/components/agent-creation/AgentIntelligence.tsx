@@ -26,32 +26,52 @@ interface PromptExampleState {
 
 const MODEL_OPTIONS: ModelOption[] = [
   {
-    value: "gpt-5.4",
-    label: "GPT-5.4",
-    description: "Most capable model for complex reasoning",
+    value: "nova-pro",
+    label: "Nova Pro 1.0",
+    description: "Input: Text, Image, Video | Output: Text | Max input: 300K tokens",
     recommended: true,
   },
   {
-    value: "gpt-5.3",
-    label: "GPT-5.3",
-    description: "Balanced performance and speed",
+    value: "nova-premier",
+    label: "Nova Premier 1.0",
+    description: "Input: Text, Image, Video | Output: Text | Max input: 1M tokens",
   },
   {
-    value: "gpt-40",
-    label: "GPT-40",
-    description: "Optimized for speed",
+    value: "nova-lite",
+    label: "Nova Lite 1.0",
+    description: "Input: Text, Image, Video | Output: Text | Max input: 300K tokens",
   },
   {
-    value: "claude-sonnet",
-    label: "Claude Sonnet",
-    description: "Great for creative tasks",
+    value: "nova-micro",
+    label: "Nova Micro 1.0",
+    description: "Input: Text | Output: Text | Max input: 128K tokens",
+  },
+  {
+    value: "claude-3-sonnet",
+    label: "Claude 3 Sonnet v1",
+    description: "Input: Text, Image | Output: Text | Max input: 200k tokens",
+  },
+  {
+    value: "claude-3-haiku",
+    label: "Claude 3 Haiku v1",
+    description: "Input: Text, Image | Output: Text | Max input: 200k tokens",
+  },
+  {
+    value: "claude-3-7-sonnet",
+    label: "Claude 3.7 Sonnet v1",
+    description: "Input: Text, Image | Output: Text | Max input: 200k tokens",
+  },
+  {
+    value: "claude-3-5-haiku",
+    label: "Claude 3.5 Haiku v1",
+    description: "Input: Text | Output: Text | Max input: 200k tokens",
   },
 ];
 
 const MODEL_EXAMPLES = [
-  "Give me a comprehensive overview with key insights and recent trends.",
-  "Analyze the current market landscape and identify key players.",
-  "Break down into key concepts, pros/cons, and real-world examples.",
+  "Summarize the key points from this document with insights.",
+  "Analyze the content and identify important patterns.",
+  "Provide a structured breakdown with key takeaways.",
 ];
 
 const MODEL_SELECTION_PLACEHOLDER = "Select the model the agent will use";
