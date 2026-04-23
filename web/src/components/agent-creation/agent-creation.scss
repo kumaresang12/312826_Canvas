@@ -168,7 +168,7 @@
     overflow: hidden;
     padding: 32px;
   }
-  background: #f6f9f8;
+  background: var(--color-bg-canvas, #f6f9f8);
 }
 
 .agent-creation-step {
@@ -841,8 +841,13 @@
     }
   }
 
-  .agent-creation-main {
+  .agent-creation-bottom-nav {
+    background: var(--color-bg-panel);
     border-top-color: var(--color-border-default);
+  }
+
+  .agent-creation-main {
+    background: var(--color-bg-canvas);
   }
 }
 
@@ -1282,5 +1287,15 @@
   .agent-preview__card-header {
     background: var(--color-bg-primary);
     border-bottom-color: var(--color-border-default);
+  }
+
+  .agent-preview__mini-chat-input {
+    background: var(--color-bg-panel);
+    border-top-color: var(--color-border-default);
+
+    .chatTextareaContainer {
+      background: var(--color-bg-elevated);
+      border-color: var(--color-border-default);
+    }
   }
 }
