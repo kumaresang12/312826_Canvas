@@ -1084,6 +1084,7 @@ const Canvas: React.FC<CanvasProps> = ({
         projectId?: string;
         message?: string;
         markdown?: string;
+        replayedFromHistory?: boolean;
       }>
     ).detail;
 
@@ -1149,6 +1150,7 @@ const Canvas: React.FC<CanvasProps> = ({
       meta.event === "journey_created" ||
       meta.event === "journey_updated"
     ) {
+      const isReplayedHistoryEvent = meta.replayedFromHistory === true;
       const journeyId = meta.journey_id ?? meta.journeyId;
       const effectiveProjectId =
         meta.project_id ?? meta.projectId ?? sessionProjectId;
@@ -1167,8 +1169,11 @@ const Canvas: React.FC<CanvasProps> = ({
         // Keeping it true here caused cross-tab state collision: tab 1's completed
         // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
         setJourneyRunStarted(false);
-        // Reset progress for new journey to clear badges/localStorage from previous journey
-        resetProgress();
+        // Reset progress only for real-time creates. Skip replayed history events during hydration,
+        // otherwise journey_step_statuses seeded from session API are wiped for resumed sessions.
+        if (!isReplayedHistoryEvent) {
+          resetProgress();
+        }
         // Clear ask-mode markdown so the journey flow is visible (user may have switched
         // from ask mode to agent mode within the same chat session)
         setAskModeMarkdown(null);
