@@ -56,7 +56,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const teamMembers = members;
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-[var(--color-bg-white)] font-sans">
+    <div className="flex flex-col bg-[var(--color-bg-white)] font-sans">
       <input
         ref={dateInputRef}
         type="date"
@@ -94,7 +94,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
               <button
                 type="button"
                 onClick={() => setShowNoProjectModal(false)}
-                className="mt-6 w-full rounded-lg bg-[#1b203c] py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                className="mt-6 w-full rounded-lg bg-[#1b203c] py-2.5 text-body-sm font-medium text-white transition-opacity hover:opacity-90"
               >
                 Close
               </button>
@@ -103,15 +103,15 @@ const AssignMembers: FC<AssignMembersProps> = ({
           document.body
         )}
 
-      <div className="flex-1 overflow-y-auto px-6 py-4">
-        <div className="mb-4">
-          <h3 className="text-sm font-semibold text-[color:var(--color-text-primary)]">
+      <div className="flex flex-col">
+        <div className="mb-3">
+          <h3 className="text-body-sm font-semibold text-[color:var(--color-text-primary)]">
             Team Members ({teamMembers.length})
           </h3>
         </div>
 
-        <div ref={dropdownRef} className="relative flex flex-col gap-1.5 mb-6">
-          <label htmlFor={inputId} className="text-xs font-medium text-[color:var(--color-text-primary)]">
+        <div ref={dropdownRef} className="relative flex flex-col gap-1.5 mb-4">
+          <label htmlFor={inputId} className="mt-1 mb-[0.1rem] text-helper font-medium text-text-secondary">
             Add Members
           </label>
           <div className="relative">
@@ -135,7 +135,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-lg overflow-hidden">
               <div className="flex max-h-48 flex-col gap-1 overflow-y-auto p-2">
                 {filteredUsers.length === 0 ? (
-                  <div className="py-3 text-center text-sm text-[color:var(--color-text-secondary)]">
+                  <div className="py-3 text-center text-body-sm text-[color:var(--color-text-secondary)]">
                     No users found
                   </div>
                 ) : (
@@ -146,7 +146,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                         key={user.id}
                         type="button"
                         onClick={() => toggleSelection(user.id)}
-                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition-colors ${
+                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-body-sm transition-colors ${
                           isSelected
                             ? 'border border-[var(--color-border-default)] bg-[var(--color-bg-muted)]'
                             : 'border border-transparent bg-transparent hover:bg-[var(--color-bg-hover)]'
@@ -158,7 +158,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                           >
                             {getInitial(user.name)}
                           </div>
-                          <span className="text-sm text-[color:var(--color-text-primary)]">
+                          <span className="text-body-sm text-[color:var(--color-text-primary)]">
                             {user.name}
                             <span className="font-normal text-[color:var(--color-text-secondary)]">
                               {user.email}
@@ -175,7 +175,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                 <button
                   type="button"
                   onClick={handleCancel}
-                  className="px-3 py-1 text-sm text-[color:var(--color-text-secondary)] hover:text-[color:var(--color-text-primary)] transition-colors"
+                  className="px-3 py-1 text-body-sm text-[color:var(--color-text-secondary)] hover:text-[color:var(--color-text-primary)] transition-colors"
                 >
                   Cancel
                 </button>
@@ -206,10 +206,10 @@ const AssignMembers: FC<AssignMembersProps> = ({
                     {getInitial(member.name)}
                   </div>
                   <div className="min-w-0 flex flex-col">
-                    <span className="text-sm font-semibold text-[color:var(--color-text-primary)] truncate">
+                    <span className="text-body-sm font-semibold text-[color:var(--color-text-primary)] truncate">
                       {member.name}
                     </span>
-                    <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
+                    <span className="text-helper text-[color:var(--color-text-secondary)] truncate">
                       {member.email}
                     </span>
                   </div>
