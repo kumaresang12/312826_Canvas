@@ -12,7 +12,6 @@ import {
 } from 'react-icons/md';
 
 import { useStepProgress } from '../../stores/stepProgressStore';
-import { img } from '../../utils/assets';
 import agentIcon from '../../icons/agent.svg';
 import botIcon from '../../icons/bot.svg';
 import gitMergeIcon from '../../icons/git-merge.svg';
@@ -31,9 +30,6 @@ import type {
 import PhaseToPhaseEdgeComponent from './PhaseToPhaseEdge';
 import PhaseToStepEdge from './PhaseToStepEdge';
 import StepToStepEdge from './StepToStepEdge';
-
-type WorkflowView = 'focus' | 'end-to-end';
-type DependencyView = 'section' | 'flow';
 
 const normalizeExecutionStatus = (status?: string): string =>
 	typeof status === 'string' ? status.trim().toLowerCase() : '';
@@ -55,150 +51,6 @@ const isInProgressExecutionStatus = (status?: string): boolean => {
 	);
 };
 
-interface ViewOptionsDropdownProps {
-  isOpen: boolean;
-  onClose: () => void;
-  triggerRef: React.RefObject<HTMLButtonElement>;
-  workflowView: WorkflowView;
-  dependencyView: DependencyView;
-  onWorkflowViewChange: (view: WorkflowView) => void;
-  onDependencyViewChange: (view: DependencyView) => void;
-  onSectionClick: () => void;
-}
-
-const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
-  isOpen,
-  onClose,
-  triggerRef,
-	workflowView: _workflowView,
-  dependencyView,
-	onWorkflowViewChange: _onWorkflowViewChange,
-  onDependencyViewChange,
-  onSectionClick
-}) => {
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-
-  useEffect(() => {
-    if (isOpen && triggerRef.current && dropdownRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const dropdownHeight = dropdownRef.current.offsetHeight || 400;
-      const viewportHeight = window.innerHeight;
-      const spaceBelow = viewportHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      
-      const shouldPlaceAbove = spaceBelow < dropdownHeight + 8 && spaceAbove > spaceBelow;
-      
-      setPosition({
-        top: shouldPlaceAbove ? rect.top - dropdownHeight - 8 : rect.bottom + 8,
-        left: rect.left
-      });
-    }
-  }, [isOpen, triggerRef]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(event.target as Node)
-      ) {
-        onClose();
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [isOpen, onClose, triggerRef]);
-
-  if (!isOpen) return null;
-
-  const MenuItem: React.FC<{
-    icon: React.ReactNode;
-    label: string;
-    isSelected: boolean;
-    onClick: () => void;
-  }> = ({ icon, label, isSelected, onClick }) => (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-[var(--color-bg-subtle)] transition-colors rounded-lg"
-      style={{
-        backgroundColor: isSelected ? 'var(--color-bg-hover)' : 'transparent'
-      }}
-    >
-      <div className="shrink-0 w-6 h-6 flex items-center justify-center">{icon}</div>
-      <span className="flex-1 text-left text-base font-medium text-[var(--color-text-default)]">
-        {label}
-      </span>
-      {isSelected && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="shrink-0">
-          <path d="M16.6668 5L7.50016 14.1667L3.3335 10" stroke="#0079D3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      )}
-    </button>
-  );
-
-  return createPortal(
-    <div
-      ref={dropdownRef}
-      className="fixed bg-[var(--color-bg-default)] rounded-2xl shadow-lg border border-[var(--color-border-default)] z-50"
-      style={{
-        top: `${position.top}px`,
-        left: `${position.left}px`,
-        padding: '16px'
-      }}
-    >
-      {/* <div className="mb-4">
-        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
-          WORKFLOW
-        </div>
-        <div className="space-y-1">
-          <MenuItem
-            icon={<img src={img('journey-focus.svg')} alt="" className="w-6 h-6" />}
-            label="Focus (100%)"
-            isSelected={workflowView === 'focus'}
-            onClick={() => onWorkflowViewChange('focus')}
-          />
-          <MenuItem
-            icon={<img src={img('journey-end-end.svg')} alt="" className="w-6 h-6" />}
-            label="End-to-End"
-            isSelected={workflowView === 'end-to-end'}
-            onClick={() => onWorkflowViewChange('end-to-end')}
-          />
-        </div>
-      </div> */}
-
-      <div>
-        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
-          DEPENDENCY VIEW
-        </div>
-        <div className="space-y-1">
-          <MenuItem
-            icon={<img src={img('journey-section.svg')} alt="" className="w-6 h-6" />}
-            label="Section"
-            isSelected={dependencyView === 'section'}
-            onClick={() => {
-              onDependencyViewChange('section');
-              onSectionClick();
-              onClose();
-            }}
-          />
-          <MenuItem
-            icon={<img src={img('journey-route.svg')} alt="" className="w-6 h-6" />}
-            label="Flow"
-            isSelected={dependencyView === 'flow'}
-            onClick={() => onDependencyViewChange('flow')}
-          />
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-};
-
 interface HierarchicalJourneyFlowModeProps {
 	document: StrategyFlowDocumentV3;
 	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
@@ -209,6 +61,7 @@ interface HierarchicalJourneyFlowModeProps {
 	fitViewRequest?: number;
 	isPanModeActive?: boolean;
 	onTogglePanMode?: () => void;
+	isCollapsedAll?: boolean;
 }
 
 interface DragPanState {
@@ -1312,13 +1165,14 @@ interface PhaseRowProps {
 	phaseIndex: number;
 	totalPhases: number;
 	color: string;
+	isCollapsedAll: boolean;
 	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	liveStatusByStepId: Map<string, string>;
 }
 
-const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId }) => {
+const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhases = phase.subPhases ?? [];
@@ -1345,7 +1199,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 					/>
 				</div>
 
-				{subPhases.length > 0 ? (
+				{!isCollapsedAll && (subPhases.length > 0 ? (
 					<div className="flex items-start gap-0">
 						<PhaseToSubPhaseEdges count={subPhases.length} />
 						<div className="flex flex-col gap-6 lg:gap-8 shrink-0">
@@ -1380,7 +1234,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 							]}
 						/>
 					</div>
-				)}
+				))}
 			</div>
 
 			{phaseIndex < totalPhases - 1 && <HierarchyPhaseToPhaseEdge rowRef={rowRef} phaseCardRef={phaseCardRef} />}
@@ -1392,12 +1246,13 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	document,
 	onStepClick,
 	onSubStepClick,
-	onExitMode,
+	onExitMode: _onExitMode,
 	getPhaseColor,
 	colorWithOpacity,
 	fitViewRequest,
 	isPanModeActive = false,
-	onTogglePanMode,
+	onTogglePanMode: _onTogglePanMode,
+	isCollapsedAll = false,
 }) => {
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
 
@@ -1450,26 +1305,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		return statusMap;
 	}, [phases, completedSteps, failedSteps, currentStartedStepKey]);
 
-	// View options state
-	const [isViewOptionsOpen, setIsViewOptionsOpen] = useState(false);
-	const [workflowView, setWorkflowView] = useState<WorkflowView>('focus');
-	const [dependencyView, setDependencyView] = useState<DependencyView>('flow');
-	const viewOptionsButtonRef = useRef<HTMLButtonElement>(null);
-
 	const [zoomLevel, setZoomLevel] = useState(100);
 	const contentRef = useRef<HTMLDivElement>(null);
-	const MIN_ZOOM = 25;
-	const MAX_ZOOM = 200;
-	const ZOOM_STEP = 10;
 	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive);
-
-	const handleZoomIn = useCallback(() => {
-		setZoomLevel(prev => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
-	}, []);
-
-	const handleZoomOut = useCallback(() => {
-		setZoomLevel(prev => Math.max(prev - ZOOM_STEP, MIN_ZOOM));
-	}, []);
 
 	const handleFitView = useCallback(() => {
 		setZoomLevel(100);
@@ -1493,9 +1331,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 				className="flex-1 overflow-auto relative"
 				style={{
 					scrollbarWidth: 'thin',
-					backgroundColor: 'var(--color-bg-subtle)',
-					backgroundImage: `radial-gradient(circle, var(--color-border-default) 1px, transparent 1px)`,
-					backgroundSize: `${20 * (zoomLevel / 100)}px ${20 * (zoomLevel / 100)}px`,
+					backgroundColor: '#FCFCFC',
+					backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
+					backgroundSize: '20px 20px',
 				}}
 			>
 				<div
@@ -1514,6 +1352,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 								phaseIndex={phaseIndex}
 								totalPhases={phases.length}
 								color={getPhaseColor(phaseIndex)}
+								isCollapsedAll={isCollapsedAll}
 								onStepClick={onStepClick}
 								onSubStepClick={onSubStepClick}
 								colorWithOpacityFn={colorWithOpacity}
@@ -1531,79 +1370,6 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 				) : null}
 			</div>
 
-			<div className="absolute bottom-6 left-6 flex items-center gap-2">
-				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
-					<AppTooltip content="Zoom Out">
-						<button
-							onClick={handleZoomOut}
-							disabled={zoomLevel <= MIN_ZOOM}
-							className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-						>
-							<img src={img('journey-zoom-out.svg')} alt="Zoom Out" className="w-6 h-6" />
-						</button>
-					</AppTooltip>
-
-					<AppTooltip content="Zoom In">
-						<button
-							onClick={handleZoomIn}
-							disabled={zoomLevel >= MAX_ZOOM}
-							className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-						>
-							<img src={img('journey-zoom-in.svg')} alt="Zoom In" className="w-6 h-6" />
-						</button>
-					</AppTooltip>
-
-					<AppTooltip content="Fit to View">
-						<button
-							onClick={handleFitView}
-							className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
-						>
-							<img src={img('journey-maximise.svg')} alt="Fit to View" className="w-6 h-6" />
-						</button>
-					</AppTooltip>
-
-					<AppTooltip content="Pan">
-						<button className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors">
-							<img src={img('journey-move.svg')} alt="Pan" className="w-6 h-6" />
-						</button>
-					</AppTooltip>
-				</div>
-
-				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
-					<AppTooltip content="View Options">
-						<button 
-							ref={viewOptionsButtonRef}
-							onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-							className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" 
-						>
-							<img src={img('journey-sliders.svg')} alt="View Options" className="w-6 h-6" />
-						</button>
-					</AppTooltip>
-				</div>
-
-				{/* View Options Dropdown */}
-				<ViewOptionsDropdown
-					isOpen={isViewOptionsOpen}
-					onClose={() => setIsViewOptionsOpen(false)}
-					triggerRef={viewOptionsButtonRef}
-					workflowView={workflowView}
-					dependencyView={dependencyView}
-					onWorkflowViewChange={setWorkflowView}
-					onDependencyViewChange={setDependencyView}
-					onSectionClick={() => onExitMode?.()}
-				/>
-
-				<div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-xl">
-					<AppTooltip content="Refresh">
-						<button
-							onClick={onExitMode}
-							className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
-						>
-							<img src={img('journey-info-corner.svg')} alt="Refresh" className="w-6 h-6" />
-						</button>
-					</AppTooltip>
-				</div>
-			</div>
 		</div>
 	);
 };

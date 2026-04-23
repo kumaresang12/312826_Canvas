@@ -1673,3 +1673,11 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .journey-flow-diagram__phase-node-rf--disabled span {
   color: #6b7280;
 }
+
+.journey-bottom-gradient {
+  background: linear-gradient(360deg, white 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.dark .journey-bottom-gradient {
+  background: linear-gradient(360deg, #000000 0%, rgba(255, 255, 255, 0) 100%);
+}

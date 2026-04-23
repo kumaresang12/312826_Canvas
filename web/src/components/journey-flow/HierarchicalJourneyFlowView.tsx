@@ -1470,7 +1470,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         style={{ 
           // border: isActiveFocus ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
           // boxShadow: isActiveFocus ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
-          backgroundColor: colorWithOpacity(phaseStyles.primaryColor, 0.04),
+          backgroundColor: `color-mix(in srgb, ${phaseStyles.primaryColor} 4%, var(--color-bg-default))`,
           border: `1px solid ${colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
           boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
           transition: '0.2s ease-in-out',
@@ -1593,6 +1593,7 @@ interface ViewOptionsDropdownProps {
   dependencyView: DependencyView;
   onWorkflowViewChange: (view: WorkflowView) => void;
   onDependencyViewChange: (view: DependencyView) => void;
+  onSectionClick: () => void;
   onFlowClick: () => void;
 }
 
@@ -1604,6 +1605,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   dependencyView,
   onWorkflowViewChange: _onWorkflowViewChange,
   onDependencyViewChange,
+  onSectionClick,
   onFlowClick
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -1710,13 +1712,17 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
         </div>
         <div className="space-y-1">
           <MenuItem
-            icon={<img src={img('journey-section.svg')} alt="" className="w-6 h-6" />}
+            icon={<img src={img('journey-section.svg')} alt="" className="w-4 h-4" />}
             label="Section"
             isSelected={dependencyView === 'section'}
-            onClick={() => onDependencyViewChange('section')}
+            onClick={() => {
+              onDependencyViewChange('section');
+              onSectionClick();
+              onClose();
+            }}
           />
           <MenuItem
-            icon={<img src={img('journey-route.svg')} alt="" className="w-6 h-6" />}
+            icon={<img src={img('journey-route.svg')} alt="" className="w-4 h-4" />}
             label="Flow"
             isSelected={dependencyView === 'flow'}
             onClick={() => {
@@ -1808,6 +1814,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
   const [flowFitViewRequest, setFlowFitViewRequest] = useState(0);
+  const [isFlowCollapsedAll, setIsFlowCollapsedAll] = useState(false);
   const [isPanModeActive, setIsPanModeActive] = useState(false);
 
   // Zoom state
@@ -1850,6 +1857,23 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       return next;
     });
   }, []);
+
+  const isSectionAllCollapsed = expandedPhases.size === 0;
+  const isAllCollapsed = isJourneyModeView ? isFlowCollapsedAll : isSectionAllCollapsed;
+
+  const handleToggleAll = useCallback(() => {
+    if (isJourneyModeView) {
+      setIsFlowCollapsedAll(prev => !prev);
+      return;
+    }
+
+    setExpandedPhases(prev => {
+      if (prev.size === 0) {
+        return new Set(document.phases.map(phase => phase.id));
+      }
+      return new Set<string>();
+    });
+  }, [document.phases, isJourneyModeView]);
 
   const _totalActivities = useMemo(() => {
     return document.phases.reduce((total, phase) => total + countActivities(phase), 0);
@@ -1989,12 +2013,10 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
       <div
-        className="flex items-center justify-between px-6 py-4 bg-transparent border-b border-[var(--color-border-default)]"
+        className="flex items-center justify-between px-6 py-4 bg-[#FCFCFC] border-b border-[var(--color-border-default)]"
         style={{
           scrollbarWidth: 'thin',
-          backgroundColor: 'var(--color-bg-subtle)',
-          backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
-          backgroundSize: '20px 20px',
+          backgroundColor: '#FCFCFC',
         }}
       >
         <div className="flex flex-col gap-0.5">
@@ -2058,12 +2080,13 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         className="bg-transparent border-b border-[var(--color-border-default)]"
         style={{
           scrollbarWidth: 'thin',
-          backgroundColor: 'var(--color-bg-subtle)',
+          backgroundColor: '#FCFCFC',
           backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
           backgroundSize: '20px 20px',
         }}
       >
-        <div className="flex items-center gap-8 px-6">
+        <div className="flex items-center justify-between px-6">
+          <div className="flex items-center gap-8">
           {['Journey', 'Deliverables'].map((tab) => {
             const isDisabled = tab === 'Deliverables' && !journeyRunStarted;
             return (
@@ -2114,6 +2137,36 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             </div>
           );
           })}
+          </div>
+
+          {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
+          {activeTab === 'Journey' && (
+            <div className="flex items-center gap-2 py-2">
+              <button
+                className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
+                onClick={handleToggleAll}
+              >
+                {isAllCollapsed ? 'Expand all' : 'Collapse all'}
+              </button>
+              <button
+                className="w-8 h-8 flex items-center justify-center rounded-[6px] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-subtle)] transition-colors"
+                title={isAllCollapsed ? 'Expand all phases' : 'Collapse all phases'}
+                onClick={handleToggleAll}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  style={{ transform: isAllCollapsed ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}
+                >
+                  <path d="M11 9L8 6L5 9" stroke="var(--color-text-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  <path d="M11 13L8 10L5 13" stroke="var(--color-text-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -2143,6 +2196,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           fitViewRequest={flowFitViewRequest}
           isPanModeActive={isPanModeActive}
           onTogglePanMode={() => setIsPanModeActive(prev => !prev)}
+          isCollapsedAll={isFlowCollapsedAll}
         />
       ) : activeTab === 'Journey' ? (
       <div
@@ -2150,7 +2204,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
         className="flex-1 overflow-auto relative"
         style={{
           scrollbarWidth: 'thin',
-          backgroundColor: 'var(--color-bg-subtle)',
+          backgroundColor: '#FCFCFC',
           backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
           backgroundSize: '20px 20px',
         }}
@@ -2196,12 +2250,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       {activeTab === 'Journey' && (
       <>
       <div
-        className="absolute bottom-0 left-0 right-0 pointer-events-none"
-        style={{
-          height: '133px',
-          background: 'linear-gradient(360deg, white 0%, rgba(255, 255, 255, 0) 100%)',
-          borderRadius: '8px',
-        }}
+        className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]"
       />
       <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
         {/* Zoom and Pan Controls Group */}
@@ -2269,6 +2318,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           dependencyView={dependencyView}
           onWorkflowViewChange={setWorkflowView}
           onDependencyViewChange={setDependencyView}
+          onSectionClick={() => setIsJourneyModeView(false)}
           onFlowClick={() => {
             setActiveTab('Journey');
             setIsJourneyModeView(true);
