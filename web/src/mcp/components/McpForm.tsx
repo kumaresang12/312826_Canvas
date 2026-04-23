@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import type { McpFieldConfig } from "../hooks/useMcpParser";
 import { getMcpFieldKey } from "../utils/fieldKey";
@@ -14,14 +14,24 @@ export interface McpFormConfig {
 
 export interface McpFormProps {
   config: McpFormConfig;
-  /** Notify parent of formData changes so Confirm CTA (outside form) can use latest values */
-  onFormDataChange?: (formData: Record<string, unknown>) => void;
+  /**
+   * Notify parent of formData changes.
+   * `isUserChange` is `true` only when the user actively modified a field
+   * (false on initial hydration from sessionStorage).
+   */
+  onFormDataChange?: (formData: Record<string, unknown>, isUserChange: boolean) => void;
   /** Called when a button with action=invokeTool is clicked */
   onButtonInvoke?: (toolName?: string, label?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
   onButtonRefresh?: (value: string) => void;
   /** Inline field-level validation errors keyed by field label */
   fieldErrors?: Record<string, string>;
+  /**
+   * When provided, form values are persisted to sessionStorage under this key
+   * so that user selections (checkboxes, text inputs) survive page refreshes.
+   * Composed by McpRenderer as `mcp-form-{chatSessionId}-{messageId}`.
+   */
+  persistKey?: string;
 }
 
 type FieldRenderContext = {
@@ -105,16 +115,49 @@ export const McpForm: React.FC<McpFormProps> = ({
   onButtonInvoke,
   onButtonRefresh,
   fieldErrors = {},
+  persistKey,
 }) => {
-  const [formData, setFormData] = useState<Record<string, unknown>>({});
+  // True when the current formData came from sessionStorage on mount and the user
+  // hasn't actively changed anything yet.  Resets to false on first user interaction.
+  const isHydratedRef = useRef(false);
+
+  const [formData, setFormData] = useState<Record<string, unknown>>(() => {
+    if (!persistKey) return {};
+    try {
+      const raw = sessionStorage.getItem(persistKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (Object.keys(parsed).length > 0) {
+          isHydratedRef.current = true;
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore parse/storage errors
+    }
+    return {};
+  });
   const fields = config.fields ?? [];
 
   useEffect(() => {
-    onFormDataChange?.(formData);
-  }, [formData, onFormDataChange]);
+    if (persistKey) {
+      try {
+        if (Object.keys(formData).length > 0) {
+          sessionStorage.setItem(persistKey, JSON.stringify(formData));
+        }
+      } catch {
+        // ignore storage errors (private mode, quota exceeded, etc.)
+      }
+    }
+    // isHydratedRef.current is true only on the initial render with restored values.
+    // The parent uses this flag to suppress the Continue button until the user
+    // actively changes something.
+    onFormDataChange?.(formData, !isHydratedRef.current);
+  }, [formData, onFormDataChange, persistKey]);
 
   const handleChange = useCallback(
     (fieldKey: string, value: string | string[]) => {
+      isHydratedRef.current = false; // user is now actively interacting
       setFormData((prev) => ({ ...prev, [fieldKey]: value }));
     },
     [],
