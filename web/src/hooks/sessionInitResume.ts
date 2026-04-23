@@ -316,6 +316,7 @@ export async function runResumeSession(
                 detail: {
                   ...payload,
                   chatSessionId: resumedSession.sessionId,
+                  replayedFromHistory: true,
                 },
               }),
             );
