@@ -1,0 +1,58 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: canvas-web
+  namespace: canvas
+  labels:
+    app.kubernetes.io/name: canvas-web
+    app.kubernetes.io/component: frontend
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: canvas-web
+      app.kubernetes.io/component: frontend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow traffic from ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 80
+    # Allow traffic from other canvas namespace pods (e.g., backend)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: canvas
+      ports:
+        - protocol: TCP
+          port: 80
+  egress:
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+    # Allow HTTPS for external API calls (Keycloak, backend, etc.)
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+    # Allow traffic to canvas-backend in same namespace
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: canvas-backend
+      ports:
+        - protocol: TCP
+          port: 8000

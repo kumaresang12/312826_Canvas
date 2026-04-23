@@ -1,0 +1,66 @@
+# =============================================================================
+# Placeholder Values Configuration for Canvas Web
+# =============================================================================
+# This file defines placeholders used in K8s manifests and their sources.
+# The deploy workflow reads this file to resolve values at deployment time.
+#
+# Source types:
+#   ssm://     - AWS SSM Parameter Store (use ${ENVIRONMENT} for env-specific paths)
+#   secret://  - GitHub Secret (repository or environment secret)
+#   var://     - GitHub Variable (repository or environment, supports ?default=value)
+#   env://     - From the environment config files in 312826_ci-cd
+#
+# Local development:
+#   Set environment variables in your shell or use a .env file with envsubst:
+#   $ export ENVIRONMENT_URL=http://localhost && envsubst < k8s/configmap.yaml
+#
+# =============================================================================
+
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: canvas-web
+
+values:
+  # ---------------------------------------------------------------------------
+  # Infrastructure - from SSM Parameter Store
+  # ---------------------------------------------------------------------------
+  
+  # Base environment URL (e.g., https://dev.example.com)
+  ENVIRONMENT_URL: "ssm:///riai/environment/base_url"
+  
+  # Keycloak authentication configuration
+  VITE_KEYCLOAK_URL: "ssm:///riai/keycloak/external_url"
+  VITE_KEYCLOAK_REALM: "ssm:///riai/keycloak/realm_name"
+  VITE_KEYCLOAK_CLIENT_ID: "ssm:///riai/canvas/keycloak/client_id"
+  
+  # PKCE and OIDC provider configuration
+  VITE_USE_PKCE: "ssm:///riai/canvas/pkce_enabled"
+  VITE_KEYCLOAK_IDENTITY_PROVIDER: "ssm:///riai/canvas/oidc_provider"
+  
+  # ---------------------------------------------------------------------------
+  # Configuration - from GitHub Variables (with defaults)
+  # ---------------------------------------------------------------------------
+  
+  # Base path for the application (set during build, but can be overridden)
+  # VITE_BASE_PATH: "var://VITE_BASE_PATH?default=/riai/canvas-web"
+  
+# =============================================================================
+# Local Development Defaults
+# =============================================================================
+# These values are suggested for local development.
+# Copy to a .env file or export in your shell.
+#
+# Usage:
+#   cp web/deploy/.env.example .env
+#   source .env
+#   envsubst < web/k8s/configmap.yaml
+# =============================================================================
+
+localDefaults:
+  ENVIRONMENT_URL: "http://localhost:3000"
+  VITE_KEYCLOAK_URL: "http://localhost:8080"
+  VITE_KEYCLOAK_REALM: "dev"
+  VITE_KEYCLOAK_CLIENT_ID: "canvas-web-local"
+  VITE_USE_PKCE: "true"
+  VITE_KEYCLOAK_IDENTITY_PROVIDER: "accenture-oidc"
