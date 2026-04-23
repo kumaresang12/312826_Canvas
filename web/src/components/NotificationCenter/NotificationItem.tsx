@@ -97,6 +97,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
           task_id: taskId,
           step_id: stepId,
           step_name: stepName,
+          isViewTask: true,
         },
       });
       setMenuOpen(false);

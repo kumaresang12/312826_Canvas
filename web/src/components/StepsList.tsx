@@ -82,6 +82,7 @@ const StepsList: FC<StepsListProps> = ({
   const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
@@ -551,7 +552,8 @@ const StepsList: FC<StepsListProps> = ({
         {/* Right content area */}
         <div className="flex-1 overflow-hidden flex flex-col">
           <div
-            className="project-config-scroll flex-1 py-3 px-spacing-xxl"
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto py-3 px-spacing-xxl [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">

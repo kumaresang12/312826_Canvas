@@ -162,12 +162,14 @@ interface ActivityLogTreeItemProps {
   entry: StepActivityLogEntry;
   isUserActive?: boolean;
   searchQuery?: string;
+  isViewIcon?: boolean;
 }
 
 const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
   entry,
   isUserActive = true,
   searchQuery,
+  isViewIcon = false,
 }) => (
   <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-4">
     <div className="flex items-start gap-3">
@@ -197,9 +199,9 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
           </div>
         </div>
       </div>
-      <div className="m-auto pt-0.5">
+     {isViewIcon && <div className="m-auto pt-0.5">
         <ActivityLogNavigationIcon />
-      </div>
+      </div>}
     </div>
   </div>
 );

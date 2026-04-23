@@ -80,6 +80,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           task_id: taskId,
           step_id: stepId,
           step_name: stepName,
+          isViewTask: true,
         },
       });
     } catch (error) {

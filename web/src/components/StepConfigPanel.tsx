@@ -53,6 +53,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [isSaving, setIsSaving] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
@@ -311,9 +312,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         </aside>
 
         {/* Right content area */}
-        <div className="flex-1 overflow-hidden flex flex-col">
+        <div className="flex-1 min-h-0 relative overflow-hidden">
           <div
-            className="project-config-scroll flex-1 py-3 px-spacing-xxl"
+            ref={scrollContainerRef}
+            className="h-full min-h-0 overflow-y-auto py-3 px-spacing-xxl [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {step ? (
               renderContent()
