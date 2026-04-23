@@ -1419,6 +1419,16 @@ export default function ProjectDetailPage() {
   const handleCancelEdits = useCallback(() => {
     if (!project) return;
     setSaveError(null);
+    setIsAddContextModalOpen(false);
+    setEditingContextId(null);
+    setAddContextForm({
+      title: '',
+      description: '',
+      attachment: null,
+      files: [],
+      existingAttachmentLabels: [],
+      existingAttachments: [],
+    });
     const baseline = editFormBaselineRef.current;
     if (baseline) {
       setEditForm(baseline);
@@ -2151,7 +2161,12 @@ export default function ProjectDetailPage() {
                                     </button>
                                   </div>
                                 )}
-                                <div ref={contextTilesRef} className="space-y-3">
+                                <div ref={contextTilesRef} className="space-y-1">
+                                  {contextItems.length === 0 && (
+                                    <div className="flex min-h-[80px] items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-sm text-[color:var(--color-text-secondary)]">
+                                      No contexts available for this project yet.
+                                    </div>
+                                  )}
                                   {contextItems.map((item) => (
                                     <div
                                       key={item.id}
