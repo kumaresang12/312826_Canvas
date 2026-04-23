@@ -106,6 +106,56 @@ def _normalize_step_section(value: str | None) -> str:
 	return "overview"
 
 
+def _determine_user_active_status(
+	user_id: str,
+	rows: list[dict],
+	active_user_ids: set[str],
+) -> bool:
+	"""Determine if a user is currently active in the step based on audit events.
+	
+	A user is considered active if:
+	1. They are in the current project's active_user_ids AND
+	2. Their most recent team_member event is NOT a removal event
+	
+	If they have been removed (team_member.removed event), they are marked inactive.
+	"""
+	user_id_normalized = str(user_id).strip()
+	
+	# Start with whether they're in the current project team members
+	is_in_active_members = user_id_normalized in active_user_ids if active_user_ids else False
+	
+	# Find the most recent team_member event for this user
+	most_recent_event_type = None
+	most_recent_timestamp = None
+	
+	for row in rows:
+		event_data = row.get("event_data") if isinstance(row.get("event_data"), dict) else {}
+		event_type = str(row.get("event_type") or "").strip()
+		
+		# Check if this is a team_member event related to this user
+		if "team_member" not in event_type.lower():
+			continue
+		
+		timestamp = row.get("occurred_at")
+		
+		# Check if this event references this user (check fields_audited for assigned_user_id or removed_user_id)
+		fields_audited = event_data.get("fields_audited") if isinstance(event_data.get("fields_audited"), dict) else {}
+		assigned_user_id = str(fields_audited.get("assigned_user_id") or "").strip()
+		removed_user_id = str(fields_audited.get("removed_user_id") or "").strip()
+		
+		if assigned_user_id == user_id_normalized or removed_user_id == user_id_normalized:
+			if most_recent_timestamp is None or timestamp > most_recent_timestamp:
+				most_recent_timestamp = timestamp
+				most_recent_event_type = event_type
+	
+	# If the most recent team_member event is a removal, mark as inactive
+	if most_recent_event_type and "removed" in most_recent_event_type.lower():
+		return False
+	
+	# Otherwise, they're active if they're in the current project team members
+	return is_in_active_members if is_in_active_members else True
+
+
 def _build_actor(row: dict, username_map: dict[str, str], active_user_ids: set[str]) -> StepHistoryActor:
 	event_data = row.get("event_data") if isinstance(row.get("event_data"), dict) else {}
 	actor_data = event_data.get("actor") if isinstance(event_data.get("actor"), dict) else {}
@@ -352,13 +402,16 @@ async def get_step_history(
 					resolved_step_name = candidate.strip()
 					break
 
+		# Determine active status for each user based on audit events
+		# Include both users from events and currently active team members
+		all_user_ids_for_response = sorted(set(user_ids) | active_user_ids)
 		users = [
 			StepHistoryUser(
 				user_id=user_id,
 				username=username_map.get(user_id, user_id),
-				active=user_id in active_user_ids if active_user_ids else True,
+				active=_determine_user_active_status(user_id, rows, active_user_ids),
 			)
-			for user_id in sorted(set(user_ids) | active_user_ids)
+			for user_id in all_user_ids_for_response
 		]
 
 		return StepHistoryResponse(
