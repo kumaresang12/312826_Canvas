@@ -2152,16 +2152,14 @@ const Canvas: React.FC<CanvasProps> = ({
                           </>
                         )}
                       </div>
-                      {(isLoading || canvasProjectSaveOverlay) && (
+                      {canvasProjectSaveOverlay && (
                         <div
                           className="app-canvas__content-loading-overlay"
                           aria-busy="true"
                           aria-label={
-                            canvasProjectSaveOverlay
-                              ? canvasProjectSaveOverlay.mode === 'edit'
-                                ? 'Saving project details'
-                                : 'Creating project'
-                              : 'Loading session'
+                            canvasProjectSaveOverlay.mode === 'edit'
+                              ? 'Saving project details'
+                              : 'Creating project'
                           }
                         >
                           <div className="flex flex-col items-center gap-4">

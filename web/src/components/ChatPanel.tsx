@@ -2100,10 +2100,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               ))
             )}
           </div>
-        ) : isLoading && messages.length === 0 ? (
-          <div className="app-chat__messages-loading">
-            <EllipseLoader size={102} speed={2} />
-          </div>
         ) : allMessages.length > 0 ? (
           <>
             {allMessages.map((item) =>
