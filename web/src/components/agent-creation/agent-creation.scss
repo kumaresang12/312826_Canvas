@@ -1088,28 +1088,80 @@
   position: relative;
 }
 
-/* Wrapper that fills the remaining height and hosts ChatPanel */
-.agent-preview__chat-panel-wrapper {
+/* ── Mini chat panel ─────────────────────────────────────────────────────── */
+.agent-preview__mini-chat {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
 
-  // ChatPanel renders as <aside class="app-chat">, stretch it to fill
-  .app-chat {
-    flex: 1;
-    min-height: 0;
-    // Remove default border — the card border does the job
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
-    border-top: none;
+.agent-preview__mini-chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-preview__mini-chat-input {
+  flex-shrink: 0;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--color-border-default, #e5e7eb);
+  background: var(--color-bg-primary, #fff);
+
+  .chatTextareaContainer {
+    border-radius: 12px;
+    border: 1.5px solid var(--color-border-default, #e5e7eb);
+    background: var(--color-bg-secondary, #f9fafb);
+    padding: 8px 10px 6px;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s;
+
+    &.active {
+      border-color: var(--color-primary, #6366f1);
+    }
   }
 
-  // Hide ChatPanel's own header — we supply our own in .agent-preview__card-header
-  .app-chat__header {
-    display: none;
+  .chatTextarea {
+    resize: none;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-text-primary, #111);
+    width: 100%;
+    min-height: 24px;
+    max-height: 160px;
+    overflow-y: auto;
+    font-family: inherit;
+
+    &::placeholder {
+      color: var(--color-text-tertiary, #9ca3af);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .chatUtilityRow {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 4px;
+  }
+
+  .rightUtilities {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
 }
 

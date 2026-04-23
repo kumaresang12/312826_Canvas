@@ -1,91 +1,26 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
-import { useSession } from "../../hooks/useSession";
-import type { ChatMessage } from "../../hooks/useSession";
-import { useCreateChatSession } from "../../api/session-api";
-import ChatPanel from "../ChatPanel";
+import { getAccessToken } from "../../auth/authUtils";
+import { API_BASE_URL, useCreateChatSession } from "../../api/session-api";
+import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import { img } from "../../utils/assets";
+import sendIcon from "../../icons/send.svg";
 import type { AgentCreationState } from "./types";
 
 const JOURNEY_LOADER_BG = img("journey-loader-text.svg");
 
-// ── Types mirroring AppShell's SessionWorker pattern ────────────────────────
+// ── Types ────────────────────────────────────────────────────────────────────
 
-type SessionWorkerData = {
-  messages: ChatMessage[];
-  isLoading: boolean;
-  isStreaming: boolean;
-  activeStreams: number;
-};
-
-type SessionWorkerActions = {
-  sendMessage: ReturnType<typeof useSession>["sendMessage"];
-  handleMetadataSubmit: ReturnType<typeof useSession>["handleMetadataSubmit"];
-  addFileUploadMessages: ReturnType<typeof useSession>["addFileUploadMessages"];
-  startTextStreamOnly: ReturnType<typeof useSession>["startTextStreamOnly"];
-  startUploadStream: ReturnType<typeof useSession>["startUploadStream"];
-  processSSEMessage: ReturnType<typeof useSession>["processSSEMessage"];
-  clearUploadStreaming: ReturnType<typeof useSession>["clearUploadStreaming"];
-  failUploadStream: ReturnType<typeof useSession>["failUploadStream"];
-  appendPPTArtifactMessage: ReturnType<typeof useSession>["appendPPTArtifactMessage"];
-  addUserMessageOnly: ReturnType<typeof useSession>["addUserMessageOnly"];
-};
-
-// ── Preview Session Worker (keeps useSession out of conditional rendering) ───
-
-const PreviewWorker: React.FC<{
-  chatId: string;
-  onUpdate: (data: SessionWorkerData, actions: SessionWorkerActions) => void;
-}> = ({ chatId, onUpdate }) => {
-  const worker = useSession({ activeChatId: chatId, isPrimary: false });
-
-  // Expose data + actions to parent via callback
-  useEffect(() => {
-    const messages = worker.session?.messages ?? [];
-    onUpdate(
-      {
-        messages,
-        isLoading: worker.isLoading,
-        isStreaming: worker.isStreaming,
-        activeStreams: worker.activeStreams,
-      },
-      {
-        sendMessage: worker.sendMessage,
-        handleMetadataSubmit: worker.handleMetadataSubmit,
-        addFileUploadMessages: worker.addFileUploadMessages,
-        startTextStreamOnly: worker.startTextStreamOnly,
-        startUploadStream: worker.startUploadStream,
-        processSSEMessage: worker.processSSEMessage,
-        clearUploadStreaming: worker.clearUploadStreaming,
-        failUploadStream: worker.failUploadStream,
-        appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
-        addUserMessageOnly: worker.addUserMessageOnly,
-      },
-    );
-  }, [
-    onUpdate,
-    worker.session,
-    worker.isLoading,
-    worker.isStreaming,
-    worker.activeStreams,
-    worker.sendMessage,
-    worker.handleMetadataSubmit,
-    worker.addFileUploadMessages,
-    worker.startTextStreamOnly,
-    worker.startUploadStream,
-    worker.processSSEMessage,
-    worker.clearUploadStreaming,
-    worker.failUploadStream,
-    worker.appendPPTArtifactMessage,
-    worker.addUserMessageOnly,
-  ]);
-
-  return null;
-};
+interface PreviewMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  isStreaming?: boolean;
+}
 
 // ── Preview empty state ──────────────────────────────────────────────────────
 
-const PreviewEmptyState: React.FC<{ agentName: string }> = ({ agentName }) => (
+const PreviewEmptyState: React.FC = () => (
   <div
     className="agent-preview-empty journey-flow-view--empty"
     style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
@@ -93,12 +28,226 @@ const PreviewEmptyState: React.FC<{ agentName: string }> = ({ agentName }) => (
     <div className="journey-flow-empty__content">
       <h2 className="journey-flow-empty__title">Preview Agent</h2>
       <p className="journey-flow-empty__subtitle agent-preview-empty__subtitle">
-        Hello! I&apos;m your Research Assistant. I can help you analyze data, summarize
-        reports, and find insights. Try asking me a question!
+        Hello! I&apos;m your Research Assistant. I can help you analyze data,
+        summarize reports, and find insights. Try asking me a question!
       </p>
     </div>
   </div>
 );
+
+// ── Mini chat panel ──────────────────────────────────────────────────────────
+
+const PreviewMiniChat: React.FC<{
+  chatId: string;
+  messages: PreviewMessage[];
+  isStreaming: boolean;
+  onNewMessages: (updater: (prev: PreviewMessage[]) => PreviewMessage[]) => void;
+  onStreamingChange: (streaming: boolean) => void;
+}> = ({ chatId, messages, isStreaming, onNewMessages, onStreamingChange }) => {
+  const [inputText, setInputText] = useState("");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Auto-scroll to bottom
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  // Auto-resize textarea
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInputText(e.target.value);
+    const ta = e.target;
+    ta.style.height = "auto";
+    ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
+  };
+
+  const sendMessage = useCallback(async () => {
+    const text = inputText.trim();
+    if (!text || isStreaming) return;
+
+    const userMsgId = crypto.randomUUID();
+    const assistantMsgId = crypto.randomUUID();
+
+    // Add user message immediately
+    onNewMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: "user", content: text },
+      { id: assistantMsgId, role: "assistant", content: "", isStreaming: true },
+    ]);
+
+    setInputText("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+
+    onStreamingChange(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const token = getAccessToken();
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${chatId}/stream`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            message: text,
+            model: "bedrock-claude-sonnet-4-5",
+          }),
+          signal: controller.signal,
+        },
+      );
+
+      if (!response.ok || !response.body) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        if (controller.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ") || line.trim() === "data: [DONE]") {
+            continue;
+          }
+          try {
+            const data = JSON.parse(line.slice(6)) as {
+              type: string;
+              content?: string;
+            };
+            if (data.type === "content" && data.content) {
+              onNewMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantMsgId
+                    ? { ...m, content: m.content + data.content }
+                    : m,
+                ),
+              );
+            }
+          } catch {
+            // ignore malformed chunks
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        onNewMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? { ...m, content: m.content || "_Failed to get a response._" }
+              : m,
+          ),
+        );
+      }
+    } finally {
+      abortRef.current = null;
+      onStreamingChange(false);
+      // Mark assistant message as no longer streaming
+      onNewMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, isStreaming: false } : m,
+        ),
+      );
+    }
+  }, [inputText, isStreaming, chatId, onNewMessages, onStreamingChange]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void sendMessage();
+    }
+  };
+
+  const canSend = inputText.trim().length > 0 && !isStreaming;
+
+  return (
+    <div className="agent-preview__mini-chat">
+      {/* Messages area */}
+      <div className="agent-preview__mini-chat-messages app-chat__messages">
+        {messages.length === 0 ? (
+          <PreviewEmptyState />
+        ) : (
+          messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={
+                msg.role === "user"
+                  ? "app-chat__message app-chat__message--user"
+                  : "app-chat__message app-chat__message--assistant"
+              }
+            >
+              {msg.role === "user" ? (
+                <div className="app-chat__message-text">{msg.content}</div>
+              ) : (
+                <div className="app-chat__message-content">
+                  {msg.content ? (
+                    <MarkdownRenderer content={msg.content} />
+                  ) : msg.isStreaming ? (
+                    <span className="app-chat__thinking-dots">
+                      <span /><span /><span />
+                    </span>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Input area */}
+      <div className="agent-preview__mini-chat-input">
+        <div className={`chatTextareaContainer${canSend ? " active" : ""}`}>
+          <textarea
+            ref={textareaRef}
+            className="chatTextarea"
+            placeholder="Ask anything"
+            value={inputText}
+            rows={1}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            disabled={isStreaming}
+          />
+          <div className="chatUtilityRow">
+            <div className="rightUtilities">
+              <button
+                type="button"
+                className={`bubbleIcon sendBtn${canSend ? " active" : ""}`}
+                onClick={() => void sendMessage()}
+                disabled={!canSend}
+                aria-label="Send message"
+              >
+                <img
+                  src={sendIcon}
+                  className="sendIcon"
+                  width={10}
+                  height={14}
+                  alt=""
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 // ── Main component ───────────────────────────────────────────────────────────
 
@@ -111,15 +260,10 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
 }) => {
   const createChatSession = useCreateChatSession();
 
-  const [previewChatId, setPreviewChatId] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [sessionData, setSessionData] = useState<SessionWorkerData>({
-    messages: [],
-    isLoading: false,
-    isStreaming: false,
-    activeStreams: 0,
-  });
-  const actionsRef = useRef<SessionWorkerActions | null>(null);
+  const [messages, setMessages] = useState<PreviewMessage[]>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -129,48 +273,35 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     };
   }, []);
 
-  // Create a fresh chat session when the preview step is first shown
   const initSession = useCallback(async () => {
     if (isCreating) return;
     setIsCreating(true);
-    setSessionData({ messages: [], isLoading: false, isStreaming: false, activeStreams: 0 });
+    setMessages([]);
     try {
       const res = await createChatSession();
       if (isMountedRef.current) {
-        setPreviewChatId(res.chat_id);
+        setChatId(res.chat_id);
       }
     } catch {
-      // silently fail — the chat UI will just stay in loading state
+      // silently fail
     } finally {
-      if (isMountedRef.current) {
-        setIsCreating(false);
-      }
+      if (isMountedRef.current) setIsCreating(false);
     }
   }, [createChatSession, isCreating]);
 
-  // Boot on first mount
   useEffect(() => {
     void initSession();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // "Clear Chat" — create a brand-new isolated session
   const handleClearChat = useCallback(() => {
-    setPreviewChatId(null); // unmount PreviewWorker (cleans up the old session)
+    setChatId(null);
+    setMessages([]);
+    setIsStreaming(false);
     void initSession();
   }, [initSession]);
 
-  const handleWorkerUpdate = useCallback(
-    (data: SessionWorkerData, actions: SessionWorkerActions) => {
-      setSessionData(data);
-      actionsRef.current = actions;
-    },
-    [],
-  );
-
   const agentName = agentState.agentName.trim() || "Research Assistant";
-
-  const previewEmptyState = <PreviewEmptyState agentName={agentName} />;
 
   return (
     <div className="agent-preview">
@@ -188,13 +319,13 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
         {/* Card header */}
         <div className="agent-preview__card-header">
           <span className="agent-preview__card-title">
-            Research Assistant &ndash; Live Test
+            {agentName} &ndash; Live Test
           </span>
           <button
             type="button"
             className="agent-preview__clear-btn"
             onClick={handleClearChat}
-            disabled={isCreating}
+            disabled={isCreating || isStreaming}
             aria-label="Clear chat"
           >
             <LuRefreshCw size={14} aria-hidden />
@@ -202,40 +333,20 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           </button>
         </div>
 
-        {/* Chat body: session worker + chat panel */}
+        {/* Chat body */}
         <div className="agent-preview__chat-body">
-          {/* Session worker (invisible – manages useSession) */}
-          {previewChatId && (
-            <PreviewWorker
-              key={previewChatId}
-              chatId={previewChatId}
-              onUpdate={handleWorkerUpdate}
+          {isCreating || !chatId ? (
+            <PreviewEmptyState />
+          ) : (
+            <PreviewMiniChat
+              key={chatId}
+              chatId={chatId}
+              messages={messages}
+              isStreaming={isStreaming}
+              onNewMessages={setMessages}
+              onStreamingChange={setIsStreaming}
             />
           )}
-
-          {/* Actual chat UI */}
-          <div className="agent-preview__chat-panel-wrapper">
-            <ChatPanel
-              messages={sessionData.messages}
-              isLoading={isCreating || (!previewChatId && sessionData.isLoading)}
-              isStreaming={sessionData.isStreaming}
-              activeStreams={sessionData.activeStreams}
-              chatSessionId={previewChatId ?? undefined}
-              onSendMessage={actionsRef.current?.sendMessage}
-              onMetadataSubmit={actionsRef.current?.handleMetadataSubmit}
-              onAddFileUploadMessages={actionsRef.current?.addFileUploadMessages}
-              startTextStreamOnly={actionsRef.current?.startTextStreamOnly}
-              onStartUploadStream={actionsRef.current?.startUploadStream}
-              processSSEMessage={actionsRef.current?.processSSEMessage}
-              clearUploadStreaming={actionsRef.current?.clearUploadStreaming}
-              onFailUploadStream={actionsRef.current?.failUploadStream}
-              onAppendPPTArtifact={actionsRef.current?.appendPPTArtifactMessage}
-              onAddUserMessageOnly={actionsRef.current?.addUserMessageOnly}
-              showEmptyStateMessage={false}
-              isAgentCreationTab={false}
-              previewEmptyState={previewEmptyState}
-            />
-          </div>
         </div>
       </div>
     </div>
