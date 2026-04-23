@@ -2020,12 +2020,12 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <AppTooltip content="File Explorer">
+            <AppTooltip content="Project Settings">
               <button
                 className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
                 onClick={() => onFileExplorerClick?.()}
               >
-                <img src={img('file-explorer-journey.svg')} alt="File Explorer" className="w-5 h-5" />
+                <img src={img('file-explorer-journey.svg')} alt="Project Settings" className="w-5 h-5" />
               </button>
             </AppTooltip>
 
