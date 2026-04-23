@@ -20,8 +20,8 @@ async def get_marketplace_access_token() -> str:
                 settings.marketplace_access_token_generation_url,
                 data={
                     "grant_type": settings.mp_grant_type,
-                    "client_id": settings.mp_client_id,
-                    "client_secret": settings.mp_client_secret,
+                    "client_id": settings.keycloak_client_id,
+                    "client_secret": settings.keycloak_client_secret,
                 },
                 headers={
                     "Content-Type": "application/x-www-form-urlencoded",
