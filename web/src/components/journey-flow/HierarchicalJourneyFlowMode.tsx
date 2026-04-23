@@ -4,22 +4,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
 	MdCheck,
-	MdDrafts,
-	MdFactCheck,
 	MdInfo,
 	MdOutlineRefresh,
-	MdPriorityHigh,
 } from 'react-icons/md';
 
 import { useStepProgress } from '../../stores/stepProgressStore';
 import { img } from '../../utils/assets';
 import agentIcon from '../../icons/agent.svg';
 import botIcon from '../../icons/bot.svg';
+import definedIcon from '../../icons/defined.svg';
+import draftIcon from '../../icons/edit-02.svg';
 import gitMergeIcon from '../../icons/git-merge.svg';
 import layersIcon from '../../icons/layers.svg';
 import plusIcon from '../../icons/plus.svg';
-import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import readyForExecutionIcon from '../../icons/ready-for-execution.svg';
+import reviewIcon from '../../icons/review.svg';
 import rowsIcon from '../../icons/rows-01.svg';
+import xCloseIcon from '../../icons/x-close.svg';
 import AppTooltip from '../AppTooltip';
 import type {
 	StrategyFlowDocumentV3,
@@ -588,7 +589,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 		(!isCompleted && !isInProgress && isReview && !isFailed) ||
 		isFailed ||
 		isUnderReview;
-	const BADGE_ICON_SIZE = 14;
+	const BADGE_ICON_SIZE = 10;
 
 	useEffect(() => {
 		if (!isAddMenuOpen) return;
@@ -682,7 +683,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 			{labelPrefix === 'Activity' && isCompleted && !isFailed && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-completed)', color: 'var(--color-white)' }}
 					aria-label="Execution Completed"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
@@ -692,27 +693,39 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && !isFailed && isDraftDefinition && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-brand-gold)', color: 'var(--color-white)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-draft)', color: 'var(--color-white)' }}
 					aria-label="Draft Step"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
-					<MdDrafts size={BADGE_ICON_SIZE} />
+					<img
+						src={draftIcon}
+						alt=""
+						width={BADGE_ICON_SIZE}
+						height={BADGE_ICON_SIZE}
+						className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+					/>
 				</div>
 			)}
 			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && !isFailed && !isDraftDefinition && isDefinedDefinition && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-defined)', color: 'var(--color-white)' }}
 					aria-label="Defined Step"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
-					<MdFactCheck size={BADGE_ICON_SIZE} />
+					<img
+						src={definedIcon}
+						alt=""
+						width={BADGE_ICON_SIZE}
+						height={BADGE_ICON_SIZE}
+						className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+					/>
 				</div>
 			)}
 			{labelPrefix === 'Activity' && !isCompleted && isInProgress && !isFailed && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-brand-gold)', color: 'var(--color-white)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-in-progress)', color: 'var(--color-white)' }}
 					aria-label="Execution in Progress"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Execution in Progress</span>
@@ -722,12 +735,12 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && isReady && !isFailed && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-brand-teal)', color: 'var(--color-white)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-ready)', color: 'var(--color-white)' }}
 					aria-label="Ready for Execution"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
 					<img
-						src={readyforexecutionIcon}
+						src={readyForExecutionIcon}
 						alt=""
 						width={BADGE_ICON_SIZE}
 						height={BADGE_ICON_SIZE}
@@ -754,21 +767,33 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 			{labelPrefix === 'Activity' && isFailed && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-error, #dc2626)', color: 'var(--color-white)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-failed)', color: 'var(--color-white)' }}
 					aria-label="Cannot Be Executed"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
-					<MdPriorityHigh size={BADGE_ICON_SIZE} />
+					<img
+						src={xCloseIcon}
+						alt=""
+						width={BADGE_ICON_SIZE}
+						height={BADGE_ICON_SIZE}
+						className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+					/>
 				</div>
 			)}
 			{labelPrefix === 'Activity' && isUnderReview && (
 				<div
 					className="journey-flow-step-node__badge"
-					style={{ top: 4, right: -4, background: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)' }}
+					style={{ top: 4, right: -4, background: 'var(--color-journey-badge-under-review)', color: 'var(--color-white)' }}
 					aria-label="Under Review"
 				>
 					<span className="journey-flow-step-node__badge-tooltip">Under Review</span>
-					<MdInfo size={BADGE_ICON_SIZE} />
+					<img
+						src={reviewIcon}
+						alt=""
+						width={BADGE_ICON_SIZE}
+						height={BADGE_ICON_SIZE}
+						className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+					/>
 				</div>
 			)}
 			{labelPrefix === 'Activity' && !hasStatusBadge && !isDraftDefinition && !isDefinedDefinition && (
