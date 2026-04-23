@@ -311,7 +311,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               type="text"
               className="box-border h-12 w-full overflow-hidden rounded-lg border-0 bg-bg-white px-4 py-3 text-[14px] font-normal leading-6 text-text-primary outline outline-1 outline-offset-[-1px] outline-border-default placeholder:text-[14px] placeholder:font-normal placeholder:leading-6 placeholder:text-text-tertiary focus:outline-border-focus focus:ring-[3px] focus:ring-[rgba(70,175,184,0.1)]"
               value={example.text}
-              placeholder={`Example ${index + 1}: \"What are the latest tech trends?\"`}
+              placeholder={`Example ${index + 1}: "What are the latest tech trends?"`}
               onChange={(event) =>
                 handleExampleTextChange(example.id, event.target.value)
               }

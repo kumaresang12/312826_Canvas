@@ -27,7 +27,7 @@ const STEP_ORDER: AgentCreationStep[] = [
 ];
 
 const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
-  onClose,
+  onClose: _onClose,
   onPublish,
 }) => {
   const [currentStep, setCurrentStep] = useState<AgentCreationStep>("identity");

@@ -291,7 +291,6 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
 
   useEffect(() => {
     void initSession();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleClearChat = useCallback(() => {

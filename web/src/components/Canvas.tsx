@@ -250,9 +250,6 @@ const Canvas: React.FC<CanvasProps> = ({
     ];
   });
   const [activeDocTabId, setActiveDocTabId] = useState<string>(() => {
-    const routeState = (
-      window.history.state as { usr?: Record<string, unknown> } | null
-    )?.usr;
     return "default";
   });
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");

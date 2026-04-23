@@ -1,6 +1,5 @@
 import React from "react";
 import type { AgentCreationStep } from "./types";
-import { AGENT_CREATION_STEPS } from "./types";
 
 interface CreateAgentBottomNavProps {
   currentStep: AgentCreationStep;

@@ -75,7 +75,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
     modelDescription: 'Most capable model for complex reasoning',
     isRecommended: true,
   },
-  onPublish,
+  onPublish: _onPublish,
 }) => {
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-6 md:px-1 md:py-1 bg-bg-canvas">
