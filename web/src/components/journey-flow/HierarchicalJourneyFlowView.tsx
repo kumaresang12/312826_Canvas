@@ -1663,7 +1663,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       }}
     >
       <div className="shrink-0 w-6 h-6 flex items-center justify-center">{icon}</div>
-      <span className="flex-1 text-left text-base font-medium text-[var(--color-text-default)]">
+      <span className={`flex-1 text-left text-base ${isSelected ? 'font-medium' : 'font-normal'} text-[var(--color-text-default)]`}>
         {label}
       </span>
       {isSelected && (
@@ -2294,10 +2294,9 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               <img src={img('journey-hand-move.svg')} alt="Pan" className="w-[18px] h-[18px]" />
             </button>
           </AppTooltip>
-        </div>
-        
-        {/* Filter/Settings Button */}
-        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
+
+          <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
           <AppTooltip content="View Options">
             <button 
               ref={viewOptionsButtonRef}
@@ -2305,6 +2304,16 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
             >
               <img src={img('journey-sliders.svg')} alt="View Options" className="w-[18px] h-[18px]" />
+            </button>
+          </AppTooltip>
+
+          <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+          <AppTooltip content="Refresh">
+            <button 
+              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
+            >
+              <img src={img('journey-info-corner.svg')} alt="Refresh" className="w-[18px] h-[18px]" />
             </button>
           </AppTooltip>
         </div>
@@ -2325,16 +2334,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           }}
         />
         
-        {/* Refresh/Sync Button */}
-        <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-          <AppTooltip content="Refresh">
-            <button 
-              className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors" 
-            >
-              <img src={img('journey-info-corner.svg')} alt="Refresh" className="w-[18px] h-[18px]" />
-            </button>
-          </AppTooltip>
-        </div>
+
       </div>
       </>
       )}
