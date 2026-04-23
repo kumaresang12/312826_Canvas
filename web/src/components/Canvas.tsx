@@ -1990,7 +1990,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             journeyTitle={activeJourneyHeaderTitle}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
-                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('save')}
+                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('view')}
                             onSaveJourney={handleJourneySave}
                             onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                             isReadOnly={isReadOnly}
