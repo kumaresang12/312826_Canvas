@@ -122,7 +122,8 @@ class ArtifactService:
         project_id: str | None,
         chat_id: str,
         message: str = "",
-        access_token: str | None = None
+        access_token: str | None = None,
+        ask_mode: bool = False,
     ) -> AsyncGenerator[str, None]:
         """Upload a document to MinIO and Enterprise Memory, then stream IH response.
 
@@ -307,6 +308,7 @@ class ArtifactService:
             minio_bucket_name=self.bucket_name,
             document_path=object_path,
             model=None,
+            ask_mode=ask_mode,
         ):
             yield event
 
