@@ -454,8 +454,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
   position: absolute;
   top: -12px;
   right: -6px;
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   border-radius: var(--radius-full);
   display: flex;
   align-items: center;
@@ -476,14 +476,6 @@ $journey-flow-step-label-color: var(--color-text-primary);
   left: 50%;
   transform: translateX(-50%);
   margin-bottom: 6px;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--color-text-primary);
-  background: var(--color-bg-white);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -492,7 +484,6 @@ $journey-flow-step-label-color: var(--color-text-primary);
     opacity 0.15s ease,
     visibility 0.15s ease;
   z-index: 10;
-  box-shadow: var(--shadow-sm);
 }
 
 .journey-flow-step-node__badge:hover .journey-flow-step-node__badge-tooltip {
@@ -576,20 +567,19 @@ $journey-flow-step-label-color: var(--color-text-primary);
   width: 240px;
   min-width: 180px;
   max-width: 280px;
-  padding: 8px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--color-text-primary);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-default);
-  border-radius: 6px;
-  box-shadow: var(--shadow-md);
   white-space: normal;
   word-wrap: break-word;
   overflow-wrap: break-word;
   z-index: 1000;
   pointer-events: none;
+}
+
+.journey-flow-deliverables-tooltip {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  z-index: 20;
 }
 
 /* Legacy content (kept for any non-linear usage) */

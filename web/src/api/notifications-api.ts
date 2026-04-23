@@ -157,6 +157,10 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     entityId,
     projectDisplayName
   );
+  const resolvedProjectId =
+    taskContext?.projectId?.trim() ||
+    String(raw.project_id ?? '').trim() ||
+    entityId;
 
   return {
     id,
@@ -176,9 +180,88 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
     taskContext,
-    projectId: entityId,
+    projectId: resolvedProjectId,
     icon: String(raw.type ?? 'alert'),
     raw,
+  };
+}
+
+async function fetchNotificationsPageFromRealApi(
+  base: string,
+  page: number,
+  pageSize: number,
+  params: NotificationsListParams,
+  userId?: string
+): Promise<{
+  items: Notification[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}> {
+  const url = new URL(`${base}/api/v1/notifications`);
+
+  url.searchParams.set('page', String(page));
+  url.searchParams.set('page_size', String(pageSize));
+  url.searchParams.set('sort', params.sortBy === 'oldest_first' ? 'oldest' : 'newest');
+
+  params.types?.forEach((t) => url.searchParams.append('type', t));
+  params.priorities?.forEach((p) => url.searchParams.append('priority', p.toLowerCase()));
+  if (params.status) url.searchParams.set('status', params.status);
+  if (params.search) url.searchParams.set('search', params.search);
+
+  const res = await fetch(url.toString(), { headers: authHeaders(userId) });
+  if (!res.ok) throw new Error(`fetchNotifications: ${res.status} ${res.statusText}`);
+
+  const json = await res.json() as {
+    items: Record<string, unknown>[];
+    total: number;
+    page: number;
+    page_size: number;
+    has_more: boolean;
+  };
+
+  return {
+    items: json.items.map(mapBackendNotification),
+    total: json.total ?? 0,
+    page: json.page ?? page,
+    pageSize: json.page_size ?? pageSize,
+    hasMore: Boolean(json.has_more),
+  };
+}
+
+async function fetchNotificationsWithClientProjectFiltering(
+  params: NotificationsListParams,
+  userId?: string
+): Promise<NotificationsListResponse> {
+  const base = getNotifBaseUrl();
+  const serverPageSize = 100;
+  const requestedPage = params.page ?? 1;
+  const requestedPageSize = params.pageSize ?? NOTIFICATIONS_PAGE_SIZE;
+
+  const allItems: Notification[] = [];
+  let page = 1;
+  let hasMore = true;
+
+  while (hasMore) {
+    const chunk = await fetchNotificationsPageFromRealApi(base, page, serverPageSize, params, userId);
+    allItems.push(...chunk.items);
+    hasMore = chunk.hasMore;
+    page += 1;
+  }
+
+  const filtered = allItems.filter((item) => params.projectIds!.includes(item.projectId));
+
+  const start = (requestedPage - 1) * requestedPageSize;
+  const items = filtered.slice(start, start + requestedPageSize);
+  const hasNextPage = start + items.length < filtered.length;
+
+  return {
+    items,
+    total: filtered.length,
+    pageSize: requestedPageSize,
+    nextPage: hasNextPage ? requestedPage + 1 : undefined,
+    nextCursor: hasNextPage ? `page_${requestedPage + 1}` : undefined,
   };
 }
 
@@ -271,39 +354,27 @@ export async function fetchNotifications(
     return mockFetchNotifications(params);
   }
 
+  if (params.projectIds?.length) {
+    return fetchNotificationsWithClientProjectFiltering(params, userId);
+  }
+
   const base = getNotifBaseUrl();
-  const url = new URL(`${base}/api/v1/notifications`);
-
-  url.searchParams.set('page', String(params.page ?? 1));
-  url.searchParams.set('page_size', String(params.pageSize ?? NOTIFICATIONS_PAGE_SIZE));
-  url.searchParams.set('sort', params.sortBy === 'oldest_first' ? 'oldest' : 'newest');
-
-  params.types?.forEach((t) => url.searchParams.append('type', t));
-  params.priorities?.forEach((p) => url.searchParams.append('priority', p.toLowerCase()));
-  if (params.status) url.searchParams.set('status', params.status);
-  if (params.search) url.searchParams.set('search', params.search);
-
-  const res = await fetch(url.toString(), { headers: authHeaders(userId) });
-  if (!res.ok) throw new Error(`fetchNotifications: ${res.status} ${res.statusText}`);
-
-  const json = await res.json() as {
-    items: Record<string, unknown>[];
-    total: number;
-    page: number;
-    page_size: number;
-    has_more: boolean;
-  };
-
-  const pageSize = json.page_size ?? NOTIFICATIONS_PAGE_SIZE;
-  const hasMore = json.has_more ?? false;
-  const page = json.page ?? 1;
+  const requestedPage = params.page ?? 1;
+  const requestedPageSize = params.pageSize ?? NOTIFICATIONS_PAGE_SIZE;
+  const chunk = await fetchNotificationsPageFromRealApi(
+    base,
+    requestedPage,
+    requestedPageSize,
+    params,
+    userId
+  );
 
   return {
-    items: json.items.map(mapBackendNotification),
-    total: json.total ?? 0,
-    pageSize,
-    nextPage: hasMore ? page + 1 : undefined,
-    nextCursor: hasMore ? `page_${page + 1}` : undefined,
+    items: chunk.items,
+    total: chunk.total,
+    pageSize: chunk.pageSize,
+    nextPage: chunk.hasMore ? chunk.page + 1 : undefined,
+    nextCursor: chunk.hasMore ? `page_${chunk.page + 1}` : undefined,
   };
 }
 

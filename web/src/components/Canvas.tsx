@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 
 import {
+  useCreateJourneyVersion,
   useGetJourneyDetails,
   type PublishedCodeSource,
 } from "../api/session-api";
@@ -42,11 +43,12 @@ import type {
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
-import AgentMarketplacePanel from "./AgentMarketplacePanel";
-import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
-import ErrorState from "./ErrorState";
-import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
-import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
+import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AppTooltip from './AppTooltip';
+import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
+import ErrorState from './ErrorState';
+import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
+import HierarchicalJourneyFlowView from './journey-flow/HierarchicalJourneyFlowView';
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
 import Preview from "./Preview";
@@ -301,9 +303,12 @@ const Canvas: React.FC<CanvasProps> = ({
     message: string;
     variant: "success" | "error" | "info";
   } | null>(null);
-  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const [journeySaveToast, setJourneySaveToast] = useState<{
+    title: string;
+    message: string;
+    variant: "success" | "error";
+  } | null>(null);
+  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Project create/edit save: spinner in canvas content only (not full viewport). */
   const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
     useState<null | {
@@ -380,6 +385,8 @@ const Canvas: React.FC<CanvasProps> = ({
     (s) => s.resetActivityLogState,
   );
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
+  const createJourneyVersion = useCreateJourneyVersion();
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1446,32 +1453,8 @@ const Canvas: React.FC<CanvasProps> = ({
           if (activeChatSessionId) {
             setCanvasDocument(activeChatSessionId, parsed);
           }
-          // Set app-canvas__doc-tab-title only when draft has a real journey_title (not generic workflow placeholder)
-          const raw =
-            typeof parsed.workflow?.title === "string"
-              ? parsed.workflow.title.trim()
-              : "";
-          const genericWorkflowTitles = new Set([
-            "strategy",
-            "workflow",
-            "journey initializing...",
-          ]);
-          const isRealJourneyTitle =
-            raw.length > 0 && !genericWorkflowTitles.has(raw.toLowerCase());
-          if (isRealJourneyTitle) {
-            useConversationTitleStore
-              .getState()
-              .setConversationTitle(raw, activeChatSessionId ?? undefined);
-            if (activeChatSessionId) {
-              setDocTabs((prev) =>
-                prev.map((tab) =>
-                  tab.chatSessionId === activeChatSessionId
-                    ? { ...tab, title: raw }
-                    : tab,
-                ),
-              );
-            }
-          }
+          // Tab title and journey header are intentionally not updated from workflow.title;
+          // they are driven by the chat session title set via the AI stream / session API.
         }
       })
       .catch((err) => {
@@ -1624,6 +1607,37 @@ const Canvas: React.FC<CanvasProps> = ({
       }),
     );
   }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
+
+  const handleJourneySave = useCallback(async () => {
+    if (!resolvedJourneyId) {
+      setJourneySaveToast({
+        title: "Save failed",
+        message: "Journey is not available yet. Please try again.",
+        variant: "error",
+      });
+      return;
+    }
+
+    try {
+      await createJourneyVersion(
+        resolvedJourneyId,
+        draftId ? { draft_id: draftId } : undefined,
+      );
+      setJourneySaveToast({
+        title: "Journey saved",
+        message: "A new version of this journey has been saved.",
+        variant: "success",
+      });
+      window.dispatchEvent(new CustomEvent("journey-version-saved"));
+    } catch (error) {
+      console.warn("[Canvas] Failed to create journey version:", error);
+      setJourneySaveToast({
+        title: "Save failed",
+        message: "Could not save the journey. Please try again.",
+        variant: "error",
+      });
+    }
+  }, [createJourneyVersion, draftId, resolvedJourneyId]);
 
   const handleCloseMarketplaceTab = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
@@ -1862,6 +1876,9 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
+    const draftJourneyTitle = journeyDocument?.journey_title?.trim();
+    if (draftJourneyTitle) return draftJourneyTitle;
+
     const currentTitle = activeTab?.title?.trim();
     if (!currentTitle) return "Your Journey Plan";
     if (currentTitle.toLowerCase() === "new tab") return "Your Journey Plan";
@@ -1900,12 +1917,11 @@ const Canvas: React.FC<CanvasProps> = ({
                   const tabConversationTitle = tab.chatSessionId
                     ? getConversationTitle(tab.chatSessionId)
                     : null;
-                  // Bind journey_title to app-canvas__doc-tab-title for the default tab
-                  const journeyTitle =
+                  const conversationTitle =
                     tabConversationTitle != null && tabConversationTitle !== ""
                       ? tabConversationTitle
                       : null;
-                  const tabDisplayTitle = journeyTitle ?? tab.title;
+                  const tabDisplayTitle = conversationTitle ?? tab.title;
                   return (
                     <div
                       key={tab.id}
@@ -1926,7 +1942,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         {tabDisplayTitle}
                       </span>
                       <span
-                        className="app-canvas__doc-tab-hover-tooltip"
+                        className="app-canvas__doc-tab-hover-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap"
                         aria-hidden
                       >
                         {tabDisplayTitle}
@@ -1946,16 +1962,17 @@ const Canvas: React.FC<CanvasProps> = ({
                   );
                 })}
               </div>
-              <button
-                type="button"
-                className="app-canvas__doc-tab-new"
-                aria-label="New tab"
-                title="New tab"
-                onPointerDown={() => onRequestNewChatTabStart?.()}
-                onClick={handleNewDocTab}
-              >
-                <MdAdd aria-hidden />
-              </button>
+              <AppTooltip content="New tab">
+                <button
+                  type="button"
+                  className="app-canvas__doc-tab-new"
+                  aria-label="New tab"
+                  onPointerDown={() => onRequestNewChatTabStart?.()}
+                  onClick={handleNewDocTab}
+                >
+                  <MdAdd aria-hidden />
+                </button>
+              </AppTooltip>
             </div>
           </div>
           {/* Local folder explorer button — commented out intentionally
@@ -2091,10 +2108,9 @@ const Canvas: React.FC<CanvasProps> = ({
                       className="app-canvas__flow-and-detail"
                       style={{
                         display:
-                          viewTab === "journey-canvas" &&
-                          !(journeyRunStarted && contentPanelOnly)
-                            ? "flex"
-                            : "none",
+                          viewTab === 'journey-canvas' && (!(journeyRunStarted && contentPanelOnly) || previewPublishedCodeSource)
+                            ? 'flex'
+                            : 'none',
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
@@ -2165,12 +2181,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             journeyTitle={activeJourneyHeaderTitle}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
-                            onFileExplorerClick={() =>
-                              openProjectConfigurationForActiveChat("save")
-                            }
-                            onOpenPublishedCode={
-                              openPublishedCodeInPreviewPanel
-                            }
+                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('view')}
+                            onSaveJourney={handleJourneySave}
+                            onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
@@ -2180,6 +2193,24 @@ const Canvas: React.FC<CanvasProps> = ({
                             {isHierarchicalLoading
                               ? "Loading journey..."
                               : "Journey draft not available."}
+                          </div>
+                        )}
+                        {/* MonacoExplorer overlay on top of journey flow (opened from "Go to editor") */}
+                        {previewPublishedCodeSource && activeChatSessionId && (
+                          <div className="absolute inset-0 z-30 flex flex-col overflow-hidden bg-[var(--color-bg-default)]">
+                            <MonacoExplorer
+                              key={`${activeChatSessionId}:overlay:${previewPublishedCodeSource}`}
+                              className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                              source="published"
+                              publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
+                              publishedSource={previewPublishedCodeSource}
+                              publishedRepoId={previewPublishedCodeRequest?.repoId}
+                              publishedRef={previewPublishedCodeRequest?.ref}
+                              publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
+                              publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
+                              sessionKey={activeChatSessionId}
+                              onClose={() => setPreviewPanelForActiveChat(false)}
+                            />
                           </div>
                         )}
                         {/* Project Configuration Panel */}
@@ -2370,7 +2401,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     <Preview document={journeyDocument} />
                   </div>
                   {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
-                  {journeyRunStarted && contentPanelOnly && (
+                  {journeyRunStarted && contentPanelOnly && !previewPublishedCodeSource && (
                     <div
                       style={{
                         display: "flex",
@@ -2380,54 +2411,11 @@ const Canvas: React.FC<CanvasProps> = ({
                         zIndex: 10,
                       }}
                     >
-                      {previewPublishedCodeSource && activeChatSessionId ? (
-                        <MonacoExplorer
-                          key={`${activeChatSessionId}:preview:${previewPublishedCodeSource}`}
-                          className="min-h-0 flex-1 rounded-none border-0 shadow-none"
-                          source="published"
-                          publishedFolderPath={
-                            previewPublishedCodeRequest?.folderPath ??
-                            publishedFolderPath
-                          }
-                          publishedSource={previewPublishedCodeSource}
-                          publishedRepoId={previewPublishedCodeRequest?.repoId}
-                          publishedRef={previewPublishedCodeRequest?.ref}
-                          publishedHeaderTitle={
-                            previewPublishedCodeLabel?.phaseTitle
-                          }
-                          publishedHeaderSubtitle={
-                            previewPublishedCodeLabel?.stepTitle
-                          }
-                          sessionKey={activeChatSessionId}
-                          onClose={() => {
-                            setPreviewPublishedCodeSourceByChatSessionId(
-                              (prev) => ({
-                                ...prev,
-                                [activeChatSessionId]: null,
-                              }),
-                            );
-                            setPreviewPublishedCodeLabelByChatSessionId(
-                              (prev) => ({
-                                ...prev,
-                                [activeChatSessionId]: null,
-                              }),
-                            );
-                            setPreviewPublishedCodeRequestByChatSessionId(
-                              (prev) => ({
-                                ...prev,
-                                [activeChatSessionId]: null,
-                              }),
-                            );
-                            setPreviewPanelForActiveChat(true);
-                          }}
-                        />
-                      ) : (
-                        <FullScreenMarkdownPreview
-                          chatSessionId={activeChatSessionId}
-                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
-                          onClose={() => setPreviewPanelForActiveChat(false)}
-                        />
-                      )}
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
                     </div>
                   )}
                 </div>
@@ -2450,6 +2438,14 @@ const Canvas: React.FC<CanvasProps> = ({
           message={askModeCopyToast.message}
           variant={askModeCopyToast.variant}
           onClose={() => setAskModeCopyToast(null)}
+        />
+      )}
+      {journeySaveToast && (
+        <Toast
+          title={journeySaveToast.title}
+          message={journeySaveToast.message}
+          variant={journeySaveToast.variant}
+          onClose={() => setJourneySaveToast(null)}
         />
       )}
     </>

@@ -10,6 +10,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
+import AppTooltip from './AppTooltip';
+
 const STEP_TYPE_OPTIONS: DropdownOption[] = [
   { id: 'task', label: 'Task', value: 'task' },
   { id: 'checkpoint', label: 'Checkpoint', value: 'checkpoint' },
@@ -449,9 +451,11 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           <div className="mt-3 flex items-center">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/70 rounded-full border border-border-muted">
               <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
-              <Typography variant="body-sm" as="span" title={selectedFile.name}>
-                {selectedFile.name}
-              </Typography>
+              <AppTooltip content={selectedFile.name} multiline>
+                <Typography variant="body-sm" as="span">
+                  {selectedFile.name}
+                </Typography>
+              </AppTooltip>
               <IconButton
                 icon={MdClose}
                 aria-label={`Remove ${selectedFile.name}`}

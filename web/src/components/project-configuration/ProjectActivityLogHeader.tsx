@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import AppTooltip from '../AppTooltip';
 
 export type ActivityLogSortDirection = 'asc' | 'desc';
 export type ActivityLogExportFormat = 'csv' | 'pdf';
@@ -7,9 +8,16 @@ export type ActivityLogFilterCategory =
   | 'Context'
   | 'Team Members'
   | 'Chat Sessions'
-  | 'Policies';
+  | 'Policies'
+  | 'Overview'
+  | 'Agent';
 
-const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
+export interface ActivityLogAdditionalFilterOption {
+  value: string;
+  label: string;
+}
+
+export const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'General',
   'Context',
   'Team Members',
@@ -17,20 +25,28 @@ const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'Policies',
 ];
 
+
 interface ProjectActivityLogHeaderProps {
   showTitle?: boolean;
   searchValue: string;
   sortDirection: ActivityLogSortDirection;
   selectedFilters: ActivityLogFilterCategory[];
+  sectionOptions?: ActivityLogFilterCategory[];
   users?: { username: string; active: boolean }[];
   selectedUsers?: string[];
+  activityTypeOptions?: ActivityLogAdditionalFilterOption[];
+  selectedActivityTypes?: string[];
   isReadOnly?: boolean;
   hasDateFilter?: boolean;
   onSearchChange: (value: string) => void;
   onSortChange: (direction: ActivityLogSortDirection) => void;
   onExport: (format: ActivityLogExportFormat) => void;
   // onFilterApply receives selected section filters and optional selected usernames
-  onFilterApply: (filters: ActivityLogFilterCategory[], users?: string[]) => void;
+  onFilterApply: (
+    filters: ActivityLogFilterCategory[],
+    users?: string[],
+    activityTypes?: string[]
+  ) => void;
   onDateClick?: () => void;
   disableExport?: boolean;
 }
@@ -155,6 +171,9 @@ const CheckIcon: FC = () => (
   </svg>
 );
 
+const areStringArraysEqual = (left: string[], right: string[]): boolean =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+
 const ActionButton: FC<ActionButtonProps> = ({
   label,
   onClick,
@@ -163,21 +182,22 @@ const ActionButton: FC<ActionButtonProps> = ({
   className = '',
   children,
 }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={label}
-    onClick={onClick}
-    aria-disabled={disabled}
-    disabled={disabled}
-    className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
-      isActive
-        ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
-        : 'border-[var(--color-border-default)]'
-    } ${className}`}
-  >
-    {children}
-  </button>
+  <AppTooltip content={label}>
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      aria-disabled={disabled}
+      disabled={disabled}
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
+        isActive
+          ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
+          : 'border-[var(--color-border-default)]'
+      } ${className}`}
+    >
+      {children}
+    </button>
+  </AppTooltip>
 );
 
 const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
@@ -185,8 +205,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   searchValue,
   sortDirection,
   selectedFilters,
+  sectionOptions = FILTER_OPTIONS,
   users = [],
   selectedUsers = [],
+  activityTypeOptions = [],
+  selectedActivityTypes = [],
   isReadOnly = false,
   hasDateFilter = false,
   onSearchChange,
@@ -201,16 +224,39 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<ActivityLogFilterCategory[]>(selectedFilters);
   const [draftSelectedUsers, setDraftSelectedUsers] = useState<string[]>(selectedUsers ?? []);
+  const [draftSelectedActivityTypes, setDraftSelectedActivityTypes] = useState<string[]>(
+    selectedActivityTypes ?? []
+  );
   const [isSectionExpanded, setIsSectionExpanded] = useState(true);
   const [isUsersExpanded, setIsUsersExpanded] = useState(false);
+  const [isActivityTypeExpanded, setIsActivityTypeExpanded] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
+  const hasActivityTypeFilter = activityTypeOptions.length > 0;
+  const availableSectionOptions = sectionOptions;
+
   useEffect(() => {
-    setDraftFilters(selectedFilters);
-    setDraftSelectedUsers(selectedUsers ?? []);
-  }, [selectedFilters, selectedUsers]);
+    if (isFilterMenuOpen) {
+      return;
+    }
+
+    const nextSelectedUsers = selectedUsers ?? [];
+    const nextSelectedActivityTypes = selectedActivityTypes ?? [];
+
+    setDraftFilters((currentFilters) =>
+      areStringArraysEqual(currentFilters, selectedFilters) ? currentFilters : selectedFilters
+    );
+    setDraftSelectedUsers((currentUsers) =>
+      areStringArraysEqual(currentUsers, nextSelectedUsers) ? currentUsers : nextSelectedUsers
+    );
+    setDraftSelectedActivityTypes((currentActivityTypes) =>
+      areStringArraysEqual(currentActivityTypes, nextSelectedActivityTypes)
+        ? currentActivityTypes
+        : nextSelectedActivityTypes
+    );
+  }, [isFilterMenuOpen, selectedActivityTypes, selectedFilters, selectedUsers]);
 
   useEffect(() => {
     if (!isReadOnly) {
@@ -237,10 +283,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
       if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) {
         // apply drafts when the user clicks outside to close the filter menu
-        onFilterApply(draftFilters, draftSelectedUsers);
+        onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
         setIsFilterMenuOpen(false);
         setDraftFilters(selectedFilters);
         setDraftSelectedUsers(selectedUsers ?? []);
+        setDraftSelectedActivityTypes(selectedActivityTypes ?? []);
       }
     };
 
@@ -249,10 +296,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
         setIsExportMenuOpen(false);
         setIsSortMenuOpen(false);
         // apply drafts on Escape as well to avoid losing selections
-        onFilterApply(draftFilters, draftSelectedUsers);
+        onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
         setIsFilterMenuOpen(false);
         setDraftFilters(selectedFilters);
         setDraftSelectedUsers(selectedUsers ?? []);
+        setDraftSelectedActivityTypes(selectedActivityTypes ?? []);
       }
     };
 
@@ -263,10 +311,24 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isExportMenuOpen, isFilterMenuOpen, isSortMenuOpen, selectedFilters, selectedUsers]);
+  }, [
+    draftFilters,
+    draftSelectedActivityTypes,
+    draftSelectedUsers,
+    isExportMenuOpen,
+    isFilterMenuOpen,
+    isSortMenuOpen,
+    onFilterApply,
+    selectedActivityTypes,
+    selectedFilters,
+    selectedUsers,
+  ]);
 
   const sectionCount = isFilterMenuOpen ? draftFilters.length : selectedFilters.length;
   const usersCount = isFilterMenuOpen ? draftSelectedUsers.length : (selectedUsers ?? []).length;
+  const activityTypeCount = isFilterMenuOpen
+    ? draftSelectedActivityTypes.length
+    : (selectedActivityTypes ?? []).length;
 
   const handleExportOptionClick = (format: ActivityLogExportFormat): void => {
     onExport(format);
@@ -292,14 +354,23 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     );
   };
 
+  const toggleDraftActivityType = (activityType: string): void => {
+    setDraftSelectedActivityTypes((current) =>
+      current.includes(activityType)
+        ? current.filter((item) => item !== activityType)
+        : [...current, activityType]
+    );
+  };
+
   const handleFilterButtonClick = (): void => {
     setDraftFilters(selectedFilters);
     setDraftSelectedUsers(selectedUsers ?? []);
+    setDraftSelectedActivityTypes(selectedActivityTypes ?? []);
     setIsFilterMenuOpen((currentValue) => {
       const next = !currentValue;
       if (!next) {
         // menu is closing — apply drafts so selections persist
-        onFilterApply(draftFilters, draftSelectedUsers);
+        onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
       }
       return next;
     });
@@ -308,12 +379,13 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const handleClearAllFilters = (): void => {
     setDraftFilters([]);
     setDraftSelectedUsers([]);
-    onFilterApply([], []);
+    setDraftSelectedActivityTypes([]);
+    onFilterApply([], [], []);
     setIsFilterMenuOpen(false);
   };
 
   const handleApplyFilters = (): void => {
-    onFilterApply(draftFilters, draftSelectedUsers);
+    onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
     setIsFilterMenuOpen(false);
   };
 
@@ -374,6 +446,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         setIsSectionExpanded((v) => {
                           const next = !v;
                           if (next) setIsUsersExpanded(false);
+                          if (next) setIsActivityTypeExpanded(false);
                           return next;
                         })
                       }
@@ -389,10 +462,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             // toggle all section filters
-                            if (draftFilters.length === FILTER_OPTIONS.length) {
+                            if (draftFilters.length === availableSectionOptions.length) {
                               setDraftFilters([]);
                             } else {
-                              setDraftFilters([...FILTER_OPTIONS]);
+                              setDraftFilters([...availableSectionOptions]);
                             }
                           }}
                         >
@@ -407,7 +480,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
                       {isSectionExpanded ? (
                       <div className="mt-2 flex flex-col gap-[8px] pl-7">
-                        {FILTER_OPTIONS.map((category) => {
+                        {availableSectionOptions.map((category) => {
                           const isSelected = draftFilters.includes(category);
 
                           return (
@@ -444,6 +517,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         setIsUsersExpanded((v) => {
                           const next = !v;
                           if (next) setIsSectionExpanded(false);
+                          if (next) setIsActivityTypeExpanded(false);
                           return next;
                         })
                       }
@@ -513,6 +587,80 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                       </div>
                     ) : null}
                   </div>
+
+                  {hasActivityTypeFilter ? (
+                    <div className="mt-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setIsActivityTypeExpanded((v) => {
+                            const next = !v;
+                            if (next) setIsSectionExpanded(false);
+                            if (next) setIsUsersExpanded(false);
+                            return next;
+                          })
+                        }
+                        className="flex w-full items-center justify-between text-left"
+                      >
+                        <div className="flex items-center gap-[10px]">
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                              draftSelectedActivityTypes.length > 0
+                                ? 'border-[#1B203C] bg-[#1B203C] text-white'
+                                : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                            }`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const allActivityTypes = activityTypeOptions.map((item) => item.value);
+                              if (draftSelectedActivityTypes.length === allActivityTypes.length) {
+                                setDraftSelectedActivityTypes([]);
+                              } else {
+                                setDraftSelectedActivityTypes([...allActivityTypes]);
+                              }
+                            }}
+                          >
+                            <CheckIcon />
+                          </span>
+                          <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52]">
+                            Activity Type ({activityTypeCount})
+                          </span>
+                        </div>
+                        <div className="text-[12px] text-[#8A8FA3]">
+                          {isActivityTypeExpanded ? '▾' : '▸'}
+                        </div>
+                      </button>
+
+                      {isActivityTypeExpanded ? (
+                        <div className="mt-2 flex flex-col gap-[8px] pl-7">
+                          {activityTypeOptions.map((activityType) => {
+                            const isSelected = draftSelectedActivityTypes.includes(activityType.value);
+
+                            return (
+                              <button
+                                key={activityType.value}
+                                type="button"
+                                onClick={() => toggleDraftActivityType(activityType.value)}
+                                className="flex min-h-[22px] items-center gap-[10px] text-left"
+                              >
+                                <span
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                                    isSelected
+                                      ? 'border-[#1B203C] bg-[#1B203C] text-white'
+                                      : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                  }`}
+                                >
+                                  <CheckIcon />
+                                </span>
+                                <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52]">
+                                  {activityType.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="mt-[14px] flex items-center justify-between gap-3 px-[2px]">

@@ -1,11 +1,14 @@
+import contextlib
 import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from psycopg.rows import dict_row
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
+from app.db.postgres import get_connection
 from app.models.worklist import (
     SortOrder,
     WorklistAssigneeResponse,
@@ -34,12 +37,49 @@ from app.services.worklist_service import (
     update_worklist_task_chat_id,
 )
 from app.helpers.notification_helper import fire_task_assigned, fire_task_unassigned
+from app.services.audit_service import emit_audit_event
 
 logger = logging.getLogger(__name__)
 
 security = HTTPBearer(auto_error=False)
 router = APIRouter()
 
+
+def _get_all_task_ids_for_step(
+    *,
+    tenant_id: str,
+    step_id: str,
+    phase_id: str,
+    phase_name: str,
+) -> list[str]:
+    """Fetch all non-deleted task IDs for a given step and phase."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                SELECT wt.task_id::text AS task_id
+                FROM worklist_task wt
+                WHERE wt.tenant_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND wt.step_id = %s
+                  AND (
+                      wt.phase_id = %s
+                      OR LOWER(COALESCE(wt.phase_name, '')) = LOWER(%s)
+                  )
+                """,
+                (tenant_id, step_id, phase_id, phase_name),
+            )
+            rows = cursor.fetchall()
+        return [str(row.get("task_id")) for row in rows if row.get("task_id")]
+    except Exception as e:
+        logger.error("Failed to get task IDs for step: %s", e, exc_info=True)
+        return []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
 
 @router.get("/tasks", response_model=WorklistTaskListResponse)
 async def get_worklist_tasks(
@@ -114,17 +154,80 @@ async def create_worklists_handler(
     try:
         tenant_id, actor_user_id, actor_name = extract_tenant_user_and_info(credentials)
 
-        existing_task_ids = [
-            str(assignee.task_id)
-            for assignee in request.assignees
-            if assignee.task_id is not None
-        ]
+        # Fetch ALL existing task IDs for this step (not just those in the request)
+        all_existing_task_ids = _get_all_task_ids_for_step(
+            tenant_id=tenant_id,
+            step_id=request.step_id,
+            phase_id=request.phase.phase_id,
+            phase_name=request.phase.phase_name,
+        )
+        
+        # Get context for all existing tasks to detect removals
         existing_task_context = get_worklist_task_notification_context(
             tenant_id=tenant_id,
-            task_ids=existing_task_ids,
+            task_ids=all_existing_task_ids,
+        )
+
+        previous_step_name = next(
+            (
+                str(ctx.get("step_name") or "").strip()
+                for ctx in existing_task_context.values()
+                if str(ctx.get("step_name") or "").strip()
+            ),
+            "",
+        )
+        incoming_step_name = str(request.step_name or "").strip()
+        should_emit_overview_update = (
+            bool(previous_step_name)
+            and bool(incoming_step_name)
+            and previous_step_name != incoming_step_name
         )
 
         result = create_worklist_tasks(tenant_id=tenant_id, request=request)
+
+        if should_emit_overview_update:
+            _step_id_overview = request.step_id or ""
+            _journey_id_overview = next(
+                (
+                    str(ctx.get("journey_id") or "").strip()
+                    for ctx in existing_task_context.values()
+                    if str(ctx.get("journey_id") or "").strip()
+                ),
+                str(request.journey_id or ""),
+            )
+            _project_id_overview = next(
+                (
+                    str(ctx.get("project_id") or "").strip()
+                    for ctx in existing_task_context.values()
+                    if str(ctx.get("project_id") or "").strip()
+                ),
+                str(request.project_id or ""),
+            )
+            emit_audit_event(
+                event_type="journey_step.updated",
+                resource_type="step",
+                resource_id=_step_id_overview,
+                tenant_id=tenant_id,
+                user_id=str(actor_user_id),
+                project_id=_project_id_overview or None,
+                journey_id=_journey_id_overview or None,
+                step_id=_step_id_overview or None,
+                event_data={
+                    "section": "overview",
+                    "summary": f"Updated step name to \"{incoming_step_name}\"",
+                    "message": f"Updated step name to \"{incoming_step_name}\"",
+                    "fields_audited": {
+                        "step_name": incoming_step_name,
+                        "changed_fields": ["title"],
+                        "changes": {
+                            "title": {
+                                "old": previous_step_name,
+                                "new": incoming_step_name,
+                            }
+                        },
+                    },
+                },
+            )
 
         def _read_task_field(task: object, field: str, default: object = None) -> object:
             if isinstance(task, dict):
@@ -233,6 +336,31 @@ async def create_worklists_handler(
                     actor_id=str(actor_user_id),
                     actor_name=actor_name,
                 )
+                _step_id_audit = persisted_meta.get("step_id") or request.step_id or ""
+                _step_name_audit = persisted_meta.get("step_name") or request.step_name or _step_id_audit
+                _journey_id_audit = persisted_meta.get("journey_id") or str(request.journey_id or "")
+                _project_id_audit = persisted_meta.get("project_id") or str(request.project_id or "")
+                emit_audit_event(
+                    event_type="journey_step.team_member.added",
+                    resource_type="step",
+                    resource_id=_step_id_audit,
+                    tenant_id=tenant_id,
+                    user_id=str(actor_user_id),
+                    project_id=_project_id_audit or None,
+                    journey_id=_journey_id_audit or None,
+                    step_id=_step_id_audit or None,
+                    event_data={
+                        "section": "team_member",
+                        "summary": f"Team member assigned to step \"{ _step_name_audit}\"",
+                        "message": f"Team member assigned to step \"{ _step_name_audit}\"",
+                        "fields_audited": {
+                            "step_name": _step_name_audit,
+                            "assigned_user_id": assignee.user_id,
+                            "task_type": assignee.task_type.value,
+                            "task_id": persisted_meta.get("task_id") or "",
+                        },
+                    },
+                )
 
         # Edge case: when task_type changes for an existing task, treat it as a new assignment.
         for assignee in request.assignees:
@@ -305,6 +433,42 @@ async def create_worklists_handler(
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
             )
+            _step_id_role = (
+                persisted_meta.get("step_id")
+                or previous_context.get("step_id")
+                or request.step_id
+                or ""
+            )
+            _journey_id_role = (
+                persisted_meta.get("journey_id")
+                or previous_context.get("journey_id")
+                or str(request.journey_id or "")
+            )
+            _project_id_role = persisted_meta.get("project_id") or previous_context.get("project_id") or str(request.project_id or "")
+            old_role = previous_context["task_type"]
+            new_role = assignee.task_type.value
+            emit_audit_event(
+                event_type="journey_step.team_member.role_changed",
+                resource_type="step",
+                resource_id=_step_id_role,
+                tenant_id=tenant_id,
+                user_id=str(actor_user_id),
+                project_id=_project_id_role or None,
+                journey_id=_journey_id_role or None,
+                step_id=_step_id_role or None,
+                event_data={
+                    "section": "team_member",
+                    "summary": f"Team member role changed from \"{old_role}\" to \"{new_role}\" on step \"{_step_name}\"",
+                    "message": f"Team member role changed from \"{old_role}\" to \"{new_role}\" on step \"{_step_name}\"",
+                    "fields_audited": {
+                        "step_name": _step_name,
+                        "assigned_user_id": assignee.user_id,
+                        "old_role": old_role,
+                        "new_role": new_role,
+                        "task_id": persisted_meta.get("task_id") or str(assignee.task_id),
+                    },
+                },
+            )
 
         # Fire task_unassigned notifications for tasks that were soft-deleted.
         # Any task ID that existed before the call but is absent from the request was removed.
@@ -336,6 +500,31 @@ async def create_worklists_handler(
                 unassigned_user_id=ctx["assignee_user_id"],
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
+            )
+            _step_id_rm = ctx.get("step_id") or request.step_id or ""
+            _step_name_rm = ctx.get("step_name") or request.step_name or _step_id_rm
+            _journey_id_rm = ctx.get("journey_id") or str(request.journey_id or "")
+            _project_id_rm = ctx.get("project_id") or str(request.project_id or "")
+            emit_audit_event(
+                event_type="journey_step.team_member.removed",
+                resource_type="step",
+                resource_id=_step_id_rm,
+                tenant_id=tenant_id,
+                user_id=str(actor_user_id),
+                project_id=_project_id_rm or None,
+                journey_id=_journey_id_rm or None,
+                step_id=_step_id_rm or None,
+                event_data={
+                    "section": "team_member",
+                    "summary": f"Team member removed from step \"{_step_name_rm}\"",
+                    "message": f"Team member removed from step \"{_step_name_rm}\"",
+                    "fields_audited": {
+                        "step_name": _step_name_rm,
+                        "removed_user_id": ctx["assignee_user_id"],
+                        "task_type": ctx["task_type"],
+                        "task_id": removed_task_id,
+                    },
+                },
             )
 
         return result

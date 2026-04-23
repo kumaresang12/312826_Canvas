@@ -469,6 +469,7 @@ export interface ListProjectsFetchResult {
 
 /** Optional `project_type` query for GET /v1/projects/ (e.g. dashboard Active Opportunities). */
 export const PROJECT_TYPE_OPPORTUNITY = "Opportunity";
+export const PROJECT_TYPE_PRE_OPPORTUNITY = "Pre Opportunity";
 
 /** Plain async fetch for GET /v1/projects/ — usable from Zustand and hooks. */
 export async function fetchListProjects(options?: {
@@ -1006,11 +1007,13 @@ export function useUpdateWorklistTask() {
 
 export interface CreateWorklistTaskAssignee {
   user_id: string;
-  role: string;
+  task_type: string;
   status: string;
+  due_date?: string;
   message: string;
-  completed: string;
-  completed_at: string;
+  completed: boolean;
+  completed_at: string | null;
+  task_id?: string;
 }
 
 export interface CreateWorklistTaskPhase {
@@ -1027,7 +1030,7 @@ export interface CreateWorklistTaskRequest {
   step_id: string;
   chat_id: string;
   step_name: string;
-  task_type: string;
+  task_type?: string;
   due_date: string;
   assignees: CreateWorklistTaskAssignee[];
 }
@@ -1197,8 +1200,6 @@ export interface CreateProjectCreateRequest {
   attachments: ProjectAttachmentRequest[];
   project_start_date: string | null;
   project_end_date: string | null;
-  /** Actual File objects to upload to the backend (multipart). */
-  files?: File[];
 }
 
 export interface CreateProjectCreateResponse {
@@ -1359,7 +1360,7 @@ export function useEditProjectContext() {
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),
- * models, agent_selection_policy, description, project_start_date, project_end_date, files.
+ * models, agent_selection_policy, description, project_start_date, project_end_date.
  * Context is not sent; add via POST /v1/projects/{id}/context after creation.
  */
 export function useCreateProjectCreate() {
@@ -1403,14 +1404,6 @@ export function useCreateProjectCreate() {
       if (body.project_end_date) {
         formData.append("project_end_date", body.project_end_date);
       }
-
-      // Append actual file uploads if provided
-      if (body.files && body.files.length > 0) {
-        for (const file of body.files) {
-          formData.append("files", file, file.name);
-        }
-      }
-
       const requestInit: RequestInit = {
         method: "POST",
         headers: {
@@ -1680,16 +1673,15 @@ export function useGetAgentSelectionPolicies() {
 export interface CreateChatSessionResponse {
   chat_id: string;
   project_id?: string | null;
+  created_from?: string | null;
 }
 
 export interface CreateChatSessionRequest {
   project_id?: string;
   /** Optional journey ids to seed the new chat session */
   journey_ids?: string[] | string;
-}
-
-export interface CreateChatSessionRequest {
-  project_id?: string;
+  /** Marker for special creation sources (e.g. worklist). */
+  created_from?: string;
 }
 
 /** Step execution status from GET /v1/chat-sessions (per-session). */
@@ -1708,6 +1700,7 @@ export interface ChatSessionResponse {
   user_id: string;
   title?: string | null;
   status: string;
+  created_from?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -2562,6 +2555,7 @@ export interface ChatSessionData {
   user_id: string;
   title?: string | null;
   status: string;
+  created_from?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -3070,7 +3064,7 @@ function applyDefaultStepStatusesForDraft(
   const updatedSteps = steps.map((step) => {
     const currentStatus =
       typeof step.status === "string" ? step.status.trim() : "";
-    const resolvedStatus = currentStatus.length > 0 ? currentStatus : "ready";
+    const resolvedStatus = currentStatus.length > 0 || currentStatus === 'pending' ? currentStatus : "ready";
     const isReviewStatus = resolvedStatus.toLowerCase() === "review";
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
@@ -3693,7 +3687,11 @@ export interface JourneyTemplateItem {
   title: string;
   template_prompt: string;
   role: string[];
-  function: string[];
+  buyer_persona: Array<{
+    group: string;
+    cxo_level: string[];
+    vp_level: string[];
+  }>;
   industry: string[];
 }
 
@@ -4141,6 +4139,56 @@ export type AuditLogResponse =
   | AuditLogEvent[]
   | AuditLogGroupedResponse;
 
+export interface StepAuditLogAppliedFilters {
+  query: string | null;
+  sections: string[];
+  actors: string[];
+  activity_types: string[];
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface StepAuditLogUser {
+  user_id: string;
+  username: string;
+  active: boolean;
+}
+
+export interface StepAuditLogActor {
+  type: string;
+  actor_id: string | null;
+  username: string | null;
+  active: boolean | null;
+  on_behalf_of: string | null;
+}
+
+export interface StepAuditLogEvent {
+  event_id: string;
+  summary: string;
+  timestamp: string;
+  event_type: string;
+  sub_type: string;
+  section: string | null;
+  actor: StepAuditLogActor | null;
+  content_link: string | null;
+  content_metadata: Record<string, unknown> | null;
+  trace: Record<string, unknown> | null;
+}
+
+export interface StepAuditLogResponse {
+  project_id: string | null;
+  journey_id: string | null;
+  step_id: string;
+  step_name: string | null;
+  total: number;
+  limit: number;
+  offset: number;
+  sort: string;
+  applied_filters: StepAuditLogAppliedFilters;
+  users: StepAuditLogUser[];
+  events: StepAuditLogEvent[];
+}
+
 /**
  * Fetch audit log events for a project.
  * GET /v1/audit/events/{project_id}
@@ -4178,6 +4226,52 @@ export function useGetAuditLog() {
       }
 
       const data: AuditLogResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch audit log events for a step.
+ * GET /v1/steps/{step_id}/audit-events
+ */
+export function useGetStepAuditLog() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (stepId: string): Promise<StepAuditLogResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/steps/${encodeURIComponent(stepId)}/audit-events`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: StepAuditLogResponse = await response.json();
       return data;
     },
     [user],

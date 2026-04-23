@@ -184,7 +184,8 @@ const JourneyPage: React.FC = () => {
           askMode?: boolean | null;
           openProjectConfiguration?: boolean;
           openAgentCreation?: boolean;
-          projectConfigMode?: "save" | "view";
+          projectConfigMode?: 'save' | 'view';
+          isViewTask?: boolean;
           isReadOnly?: boolean;
         } | null;
 
@@ -216,15 +217,11 @@ const JourneyPage: React.FC = () => {
               locationStateRef.current as { journey_ids?: string[] } | null
             )?.journey_ids,
             askMode: latestState?.askMode,
-            model: (locationStateRef.current as { model?: string } | null)
-              ?.model,
-            task_id: (locationStateRef.current as { task_id?: string } | null)
-              ?.task_id,
-            step_id: (locationStateRef.current as { step_id?: string } | null)
-              ?.step_id,
-            step_name: (
-              locationStateRef.current as { step_name?: string } | null
-            )?.step_name,
+            model: (locationStateRef.current as { model?: string } | null)?.model,
+            task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
+            step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,
+            step_name: (locationStateRef.current as { step_name?: string } | null)?.step_name,
+            isViewTask: latestState?.isViewTask,
             isReadOnly: latestState?.isReadOnly,
             templateId: (
               locationStateRef.current as { templateId?: string } | null

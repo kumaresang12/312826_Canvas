@@ -7,6 +7,7 @@ import type {
   ProjectIndustryOption,
   ProjectTypeOption,
 } from '../../api/session-api';
+import AppTooltip from '../AppTooltip';
 import calendarIcon from '../../icons/calendar.svg';
 import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
 
@@ -172,13 +173,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
           >
             Project Name
-            <span
-              title="Required to save project"
-              aria-hidden
-              className="text-[color:var(--color-text-primary)]"
-            >
-              *
-            </span>
+            <AppTooltip content="Required to save project">
+              <span
+                aria-hidden
+                className="text-[color:var(--color-text-primary)]"
+              >
+                *
+              </span>
+            </AppTooltip>
             <span className="sr-only"> (required)</span>
           </label>
           <input
