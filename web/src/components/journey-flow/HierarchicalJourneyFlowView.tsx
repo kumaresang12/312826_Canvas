@@ -2014,10 +2014,9 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
       <div
-        className="flex items-center justify-between px-6 py-4 bg-[#FCFCFC] border-b border-[var(--color-border-default)]"
+        className="flex items-center justify-between px-6 py-4 bg-[var(--color-bg-white)] dark:bg-[var(--color-bg-default)] border-b border-[var(--color-border-default)]"
         style={{
           scrollbarWidth: 'thin',
-          backgroundColor: '#FCFCFC',
         }}
       >
         <div className="flex flex-col gap-0.5">
@@ -2078,12 +2077,9 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
       {/* Tab Navigation Bar - Transparent */}
       <div
-        className="bg-transparent border-b border-[var(--color-border-default)]"
+        className="bg-transparent border-b border-[var(--color-border-default)] journey-dotted-surface"
         style={{
           scrollbarWidth: 'thin',
-          backgroundColor: '#FCFCFC',
-          backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
-          backgroundSize: '20px 20px',
         }}
       >
         <div className="flex items-center justify-between px-6">
@@ -2198,16 +2194,14 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           isPanModeActive={isPanModeActive}
           onTogglePanMode={() => setIsPanModeActive(prev => !prev)}
           isCollapsedAll={isFlowCollapsedAll}
+          zoomLevel={zoomLevel}
         />
       ) : activeTab === 'Journey' ? (
       <div
         ref={contentRef}
-        className="flex-1 overflow-auto relative"
+        className="flex-1 overflow-auto relative journey-dotted-surface"
         style={{
           scrollbarWidth: 'thin',
-          backgroundColor: '#FCFCFC',
-          backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
-          backgroundSize: '20px 20px',
         }}
       >
         <div
