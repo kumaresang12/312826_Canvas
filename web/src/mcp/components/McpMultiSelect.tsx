@@ -48,15 +48,19 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
         </div>
       )}
       <div className="mcp-field__options">
-        {options.map((opt) => (
-          <label key={opt} className="mcp-field__option">
-            <Checkbox
-              checked={selectedSet.has(opt)}
-              onCheckedChange={() => handleToggle(opt)}
-            />
-            <span className="mcp-field__option-text">{opt}</span>
-          </label>
-        ))}
+        {options.map((rawOpt, i) => {
+          // Guard: API may send {value,label} objects despite string[] typing
+          const opt = typeof rawOpt === "string" ? rawOpt : ((rawOpt as { label?: string; value?: string }).label ?? (rawOpt as { label?: string; value?: string }).value ?? "");
+          return (
+            <label key={opt || i} className="mcp-field__option">
+              <Checkbox
+                checked={selectedSet.has(opt)}
+                onCheckedChange={() => handleToggle(opt)}
+              />
+              <span className="mcp-field__option-text">{opt}</span>
+            </label>
+          );
+        })}
       </div>
       {error && (
         <span id={errorId} className="mcp-field__error" role="alert">
