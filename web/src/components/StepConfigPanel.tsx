@@ -353,10 +353,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         </aside>
 
         {/* Right content area */}
-        <div className="flex-1 relative overflow-hidden">
+        <div className="flex-1 min-h-0 relative overflow-hidden">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="h-full min-h-0 overflow-y-auto py-3 px-spacing-xxl [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {step ? (
               renderContent()
