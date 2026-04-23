@@ -82,6 +82,7 @@ const StepsList: FC<StepsListProps> = ({
   const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
@@ -469,12 +470,12 @@ const StepsList: FC<StepsListProps> = ({
 
           {!collapsed && (
             <>
-              <button
+              {/* <button
                 type="button"
                 className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
               >
                 Approve Step
-              </button>
+              </button> */}
               <div className="mx-3 h-[25.5px] w-px bg-border-default" />
               <button
                 type="button"
@@ -551,7 +552,8 @@ const StepsList: FC<StepsListProps> = ({
         {/* Right content area */}
         <div className="flex-1 overflow-hidden flex flex-col">
           <div
-            className="project-config-scroll flex-1 py-3 px-spacing-xxl"
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto py-3 px-spacing-xxl [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">

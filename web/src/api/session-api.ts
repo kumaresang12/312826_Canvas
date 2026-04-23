@@ -469,6 +469,7 @@ export interface ListProjectsFetchResult {
 
 /** Optional `project_type` query for GET /v1/projects/ (e.g. dashboard Active Opportunities). */
 export const PROJECT_TYPE_OPPORTUNITY = "Opportunity";
+export const PROJECT_TYPE_PRE_OPPORTUNITY = "Pre Opportunity";
 
 /** Plain async fetch for GET /v1/projects/ — usable from Zustand and hooks. */
 export async function fetchListProjects(options?: {
@@ -1199,8 +1200,6 @@ export interface CreateProjectCreateRequest {
   attachments: ProjectAttachmentRequest[];
   project_start_date: string | null;
   project_end_date: string | null;
-  /** Actual File objects to upload to the backend (multipart). */
-  files?: File[];
 }
 
 export interface CreateProjectCreateResponse {
@@ -1361,7 +1360,7 @@ export function useEditProjectContext() {
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),
- * models, agent_selection_policy, description, project_start_date, project_end_date, files.
+ * models, agent_selection_policy, description, project_start_date, project_end_date.
  * Context is not sent; add via POST /v1/projects/{id}/context after creation.
  */
 export function useCreateProjectCreate() {
@@ -1405,14 +1404,6 @@ export function useCreateProjectCreate() {
       if (body.project_end_date) {
         formData.append("project_end_date", body.project_end_date);
       }
-
-      // Append actual file uploads if provided
-      if (body.files && body.files.length > 0) {
-        for (const file of body.files) {
-          formData.append("files", file, file.name);
-        }
-      }
-
       const requestInit: RequestInit = {
         method: "POST",
         headers: {
@@ -3073,7 +3064,7 @@ function applyDefaultStepStatusesForDraft(
   const updatedSteps = steps.map((step) => {
     const currentStatus =
       typeof step.status === "string" ? step.status.trim() : "";
-    const resolvedStatus = currentStatus.length > 0 ? currentStatus : "ready";
+    const resolvedStatus = currentStatus.length > 0 || currentStatus === 'pending' ? currentStatus : "ready";
     const isReviewStatus = resolvedStatus.toLowerCase() === "review";
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
@@ -3696,7 +3687,11 @@ export interface JourneyTemplateItem {
   title: string;
   template_prompt: string;
   role: string[];
-  function: string[];
+  buyer_persona: Array<{
+    group: string;
+    cxo_level: string[];
+    vp_level: string[];
+  }>;
   industry: string[];
 }
 

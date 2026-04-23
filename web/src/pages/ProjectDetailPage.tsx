@@ -36,6 +36,7 @@ import {
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
+import AppTooltip from '../components/AppTooltip';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
@@ -409,9 +410,11 @@ function AddContextDocumentInput({
               className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
             >
               <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-              <Typography variant="body-sm" as="span" title={`${f.name} (${formatFileSize(f.size)})`}>
-                {`${f.name} (${formatFileSize(f.size)})`}
-              </Typography>
+              <AppTooltip content={`${f.name} (${formatFileSize(f.size)})`} multiline>
+                <Typography variant="body-sm" as="span">
+                  {`${f.name} (${formatFileSize(f.size)})`}
+                </Typography>
+              </AppTooltip>
               <IconButton
                 icon={MdClose}
                 aria-label="Remove document"
@@ -432,9 +435,11 @@ function AddContextDocumentInput({
         <div className="mb-2 flex flex-wrap gap-2">
           <div className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1">
             <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-            <Typography variant="body-sm" as="span" title={`${file.name} (${formatFileSize(file.size)})`}>
-              {`${file.name} (${formatFileSize(file.size)})`}
-            </Typography>
+            <AppTooltip content={`${file.name} (${formatFileSize(file.size)})`} multiline>
+              <Typography variant="body-sm" as="span">
+                {`${file.name} (${formatFileSize(file.size)})`}
+              </Typography>
+            </AppTooltip>
             <IconButton
               icon={MdClose}
               aria-label="Remove document"
@@ -2029,9 +2034,11 @@ export default function ProjectDetailPage() {
                                                   className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
                                                 >
                                                   <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-                                                  <Typography variant="body-sm" as="span" title={label}>
-                                                    {label}
-                                                  </Typography>
+                                                  <AppTooltip content={label} multiline>
+                                                    <Typography variant="body-sm" as="span">
+                                                      {label}
+                                                    </Typography>
+                                                  </AppTooltip>
                                                   <IconButton
                                                     icon={MdClose}
                                                     aria-label={`Remove ${label}`}
@@ -2177,9 +2184,11 @@ export default function ProjectDetailPage() {
                                                   className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
                                                 >
                                                   <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-                                                  <Typography variant="body-sm" as="span" title={trimmed}>
-                                                    {trimmed}
-                                                  </Typography>
+                                                  <AppTooltip content={trimmed} multiline>
+                                                    <Typography variant="body-sm" as="span">
+                                                      {trimmed}
+                                                    </Typography>
+                                                  </AppTooltip>
                                                 </div>
                                               );
                                             })}

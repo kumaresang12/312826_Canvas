@@ -176,6 +176,7 @@ const JourneyPage: React.FC = () => {
           askMode?: boolean | null;
           openProjectConfiguration?: boolean;
           projectConfigMode?: 'save' | 'view';
+          isViewTask?: boolean;
           isReadOnly?: boolean;
         } | null;
 
@@ -204,6 +205,7 @@ const JourneyPage: React.FC = () => {
             task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
             step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,
             step_name: (locationStateRef.current as { step_name?: string } | null)?.step_name,
+            isViewTask: latestState?.isViewTask,
             isReadOnly: latestState?.isReadOnly,
             templateId: (locationStateRef.current as { templateId?: string } | null)?.templateId,
           },

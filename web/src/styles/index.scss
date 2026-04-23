@@ -144,6 +144,34 @@
   background: rgba(255, 255, 255, 0.35);
 }
 
+/* Shared custom tooltip surface for app-controlled tooltips */
+.app-uniform-tooltip {
+  pointer-events: none;
+  z-index: 1200;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-white);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-md, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));
+  font-size: var(--font-size-helper);
+  line-height: var(--font-line-height-helper);
+  font-weight: 500;
+}
+
+.app-uniform-tooltip--nowrap {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-uniform-tooltip--multiline {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .app-shell {
   --layout-uniform-height-reserve: var(--layout-uniform-shell-height-reserve, 0px);
 }
@@ -526,6 +554,12 @@ body.login-no-scroll::-webkit-scrollbar {
   transition: filter 800ms ease-in-out;
 }
 
+.dark .sidebar-container img.sidebar-icon-16,
+.dark .sidebar-container img.sidebar-icon-14 {
+  filter: var(--filter-icon-default);
+  opacity: 1;
+}
+
 .dark .project-context {
   .text-xs.text-\[color\:var\(--color-text-secondary\)\],
   .text-sm.text-\[color\:var\(--color-text-secondary\)\],
@@ -558,17 +592,17 @@ body.login-no-scroll::-webkit-scrollbar {
   background-color: var(--color-bg-muted);
 }
 
-.dark .sidebar-nav-item__label {
-  color: #74777a !important;
-  transition:
-    color 300ms ease-in-out,
-    opacity 300ms ease-in-out;
-}
+// .dark .sidebar-nav-item__label {
+//   // color: #74777a !important;
+//   transition:
+//     color 300ms ease-in-out,
+//     opacity 300ms ease-in-out;
+// }
 
-.dark .sidebar-nav-item__tooltip {
-  color: #74777a;
-  transition: color 300ms ease-in-out;
-}
+// .dark .sidebar-nav-item__tooltip {
+//   // color: #74777a;
+//   transition: color 300ms ease-in-out;
+// }
 
 /* Home page: feature card outer wrapper */
 .home-feature-card-wrapper {

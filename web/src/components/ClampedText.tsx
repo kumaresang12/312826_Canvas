@@ -52,16 +52,11 @@ const ClampedText: React.FC<ClampedTextProps> = ({ text, className = '', lines =
         createPortal(
           <span
             role="tooltip"
-            className="pointer-events-none fixed z-[9999] text-[11px] leading-[1.4] rounded-md px-2.5 py-1.5 whitespace-normal max-w-[220px] shadow-md"
+            className="app-uniform-tooltip app-uniform-tooltip--multiline fixed"
             style={{
               left: tooltipPos.x,
               top: tooltipPos.y,
               transform: 'translateY(-100%)',
-              background: 'rgba(255,255,255,0.15)',
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
-              border: '1px solid rgba(255,255,255,0.25)',
-              color: 'var(--color-text-primary, #111)',
             }}
           >
             {text}

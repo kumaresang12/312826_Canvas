@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import AppTooltip from '../AppTooltip';
 
 export type ActivityLogSortDirection = 'asc' | 'desc';
 export type ActivityLogExportFormat = 'csv' | 'pdf';
@@ -181,21 +182,22 @@ const ActionButton: FC<ActionButtonProps> = ({
   className = '',
   children,
 }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={label}
-    onClick={onClick}
-    aria-disabled={disabled}
-    disabled={disabled}
-    className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
-      isActive
-        ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
-        : 'border-[var(--color-border-default)]'
-    } ${className}`}
-  >
-    {children}
-  </button>
+  <AppTooltip content={label}>
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      aria-disabled={disabled}
+      disabled={disabled}
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
+        isActive
+          ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
+          : 'border-[var(--color-border-default)]'
+      } ${className}`}
+    >
+      {children}
+    </button>
+  </AppTooltip>
 );
 
 const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({

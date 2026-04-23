@@ -3,13 +3,24 @@ import React from "react";
 import { getMcpFieldKey } from "../utils/fieldKey";
 
 import { Checkbox } from "./Checkbox";
+
+type McpMultiSelectOption = string | { value?: string; label: string };
+
 export interface McpMultiSelectProps {
   label?: string;
   name?: string;
-  options?: string[];
+  options?: McpMultiSelectOption[];
   value?: string[];
   error?: string;
   onChange: (label: string, value: string[]) => void;
+}
+
+function getOptionResponseValue(option: McpMultiSelectOption): string {
+  return typeof option === "string" ? option : option.label;
+}
+
+function getOptionLabel(option: McpMultiSelectOption): string {
+  return typeof option === "string" ? option : option.label;
 }
 
 export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
@@ -27,10 +38,11 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
     ? `mcp-multiselect-${fieldKey.replace(/\s/g, "-")}`
     : "mcp-multiselect";
 
-  const handleToggle = (option: string) => {
-    const next = selectedSet.has(option)
-      ? value.filter((v) => v !== option)
-      : [...value, option];
+  const handleToggle = (option: McpMultiSelectOption) => {
+    const optionValue = getOptionResponseValue(option);
+    const next = selectedSet.has(optionValue)
+      ? value.filter((v) => v !== optionValue)
+      : [...value, optionValue];
     onChange(fieldKey, next);
   };
 
@@ -48,16 +60,15 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
         </div>
       )}
       <div className="mcp-field__options">
-        {options.map((rawOpt, i) => {
-          // Guard: API may send {value,label} objects despite string[] typing
-          const opt = typeof rawOpt === "string" ? rawOpt : ((rawOpt as { label?: string; value?: string }).label ?? (rawOpt as { label?: string; value?: string }).value ?? "");
+        {options.map((opt) => {
+          const optionValue = getOptionResponseValue(opt);
           return (
-            <label key={opt || i} className="mcp-field__option">
+            <label key={optionValue} className="mcp-field__option">
               <Checkbox
-                checked={selectedSet.has(opt)}
+                checked={selectedSet.has(optionValue)}
                 onCheckedChange={() => handleToggle(opt)}
               />
-              <span className="mcp-field__option-text">{opt}</span>
+              <span className="mcp-field__option-text">{getOptionLabel(opt)}</span>
             </label>
           );
         })}

@@ -883,11 +883,23 @@ def list_projects_for_user_categorized(
                     p.updated_at,
                     p.deleted_at,
                     (p.user_id = %s) AS is_created_by_me,
-                    EXISTS (
-                        SELECT 1
-                        FROM project_team_member ptm
-                        WHERE ptm.project_id = p.project_id
-                          AND ptm.user_id = %s
+                    (
+                        EXISTS (
+                            SELECT 1
+                            FROM project_team_member ptm
+                            WHERE ptm.project_id = p.project_id
+                              AND ptm.user_id = %s
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM jsonb_array_elements(
+                                CASE jsonb_typeof(p.team_members)
+                                    WHEN 'array' THEN p.team_members
+                                    ELSE '[]'::jsonb
+                                END
+                            ) tm
+                            WHERE tm->>'id' = %s
+                        )
                     ) AS is_assigned_to_me
                 FROM project p
                 {CHAT_SESSIONS_LATERAL_SQL}
@@ -900,7 +912,7 @@ def list_projects_for_user_categorized(
                 ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
-                                    AND (%s::text IS NULL OR LOWER(p.project_type) = LOWER(%s::text))
+                  AND (%s::text IS NULL OR LOWER(p.project_type) = LOWER(%s::text))
                   AND (
                       p.user_id = %s
                       OR EXISTS (
@@ -909,18 +921,30 @@ def list_projects_for_user_categorized(
                           WHERE ptm.project_id = p.project_id
                             AND ptm.user_id = %s
                       )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(
+                              CASE jsonb_typeof(p.team_members)
+                                  WHEN 'array' THEN p.team_members
+                                  ELSE '[]'::jsonb
+                              END
+                          ) tm
+                          WHERE tm->>'id' = %s
+                      )
                   )
                 ORDER BY p.created_at DESC
                 """,
                 (
-                    user_id,
-                    user_id,
-                    tenant_id,
-                    tenant_id,
-                    project_type,
-                    project_type,
-                    user_id,
-                    user_id,
+                    user_id,      # 1  is_created_by_me
+                    user_id,      # 2  is_assigned_to_me — project_team_member table
+                    user_id,      # 3  is_assigned_to_me — team_members JSONB
+                    tenant_id,    # 4  CHAT_SESSIONS_LATERAL_SQL: cs.tenant_id = %s
+                    tenant_id,    # 5  WHERE p.tenant_id
+                    project_type, # 6  WHERE project_type IS NULL check
+                    project_type, # 7  WHERE project_type LOWER comparison
+                    user_id,      # 8  WHERE p.user_id
+                    user_id,      # 9  WHERE project_team_member table
+                    user_id,      # 10 WHERE team_members JSONB
                 ),
             )
             rows = cur.fetchall()

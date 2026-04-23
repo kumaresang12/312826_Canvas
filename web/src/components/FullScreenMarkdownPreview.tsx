@@ -17,6 +17,7 @@ import {
   useStrategyFlowStore,
   useTabContentStore,
 } from '../stores';
+import AppTooltip from './AppTooltip';
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
@@ -956,12 +957,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
             return (
               <div key={phase.id} className="fmp-phase-section">
+                <AppTooltip content={phase.title}>
                 <button
                   type="button"
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
                   aria-expanded={isExpanded}
-                  title={phase.title}
                 >
                   <span className="fmp-phase-title">{phase.title}</span>
                   <svg
@@ -980,6 +981,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                     />
                   </svg>
                 </button>
+                </AppTooltip>
 
                 {isExpanded && phaseSteps.length > 0 && (
                   <ul className="fmp-steps-list" role="list">

@@ -111,14 +111,17 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     }
   }, [onConfirmSubmit, validate]);
 
-  /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
+  /** Handles "No, Thanks" (action=refresh): sends to stream so the AI responds */
   const handleNoThanks = useCallback(
     (value: string) => {
       const messageText = value.trim() || "No, Thanks";
-      // Send to custom API with addToChat: true so the message is displayed in the chat interface
-      void postCustomMessage(messageText, { addToChat: true });
+      if (onConfirmSubmit) {
+        void Promise.resolve(onConfirmSubmit(messageText));
+      } else {
+        void postCustomMessage(messageText, { addToChat: true });
+      }
     },
-    [postCustomMessage],
+    [onConfirmSubmit, postCustomMessage],
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
@@ -128,7 +131,10 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       return;
     }
 
-    if (label) onAddUserMessageOnly?.(label);
+    if (label) {
+      onAddUserMessageOnly?.(label);
+      void postCustomMessage(label, { addToChat: false });
+    }
 
     const token = getAccessToken();
     if (!token) {
@@ -175,6 +181,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     onAppendPPTArtifact,
     onGeneratePPTFailed,
     onAddUserMessageOnly,
+    postCustomMessage,
   ]);
 
   if (parsed == null) {
