@@ -34,6 +34,26 @@ import StepToStepEdge from './StepToStepEdge';
 type WorkflowView = 'focus' | 'end-to-end';
 type DependencyView = 'section' | 'flow';
 
+const normalizeExecutionStatus = (status?: string): string =>
+	typeof status === 'string' ? status.trim().toLowerCase() : '';
+
+const isCompletedExecutionStatus = (status?: string): boolean => {
+	const normalizedStatus = normalizeExecutionStatus(status);
+	return normalizedStatus === 'completed' || normalizedStatus === 'execution_completed' || normalizedStatus === 'journey_completed';
+};
+
+const isInProgressExecutionStatus = (status?: string): boolean => {
+	const normalizedStatus = normalizeExecutionStatus(status);
+	return (
+		normalizedStatus === 'active' ||
+		normalizedStatus === 'running' ||
+		normalizedStatus === 'in_progress' ||
+		normalizedStatus === 'started' ||
+		normalizedStatus === 'execution_started' ||
+		normalizedStatus === 'journey_started'
+	);
+};
+
 interface ViewOptionsDropdownProps {
   isOpen: boolean;
   onClose: () => void;
@@ -185,6 +205,17 @@ interface HierarchicalJourneyFlowModeProps {
 	onExitMode?: () => void;
 	getPhaseColor: (phaseIndex: number) => string;
 	colorWithOpacity: (hexColor: string, opacity: number) => string;
+	fitViewRequest?: number;
+	isPanModeActive?: boolean;
+	onTogglePanMode?: () => void;
+}
+
+interface DragPanState {
+	pointerId: number;
+	startX: number;
+	startY: number;
+	scrollLeft: number;
+	scrollTop: number;
 }
 
 const CARD_HEIGHT = 144;
@@ -192,6 +223,86 @@ const CARD_TOP_BADGE_SPACE = 12;
 const CARD_TOTAL_HEIGHT = CARD_HEIGHT + CARD_TOP_BADGE_SPACE;
 const CARD_STACK_GAP = 12;
 const CARD_CENTER_Y = CARD_TOP_BADGE_SPACE + CARD_HEIGHT / 2;
+const SUBPHASE_LANE_GAP = 32;
+
+function useDragToPan(
+	containerRef: React.RefObject<HTMLDivElement>,
+	isEnabled: boolean,
+): { isDragging: boolean; overlayProps: React.HTMLAttributes<HTMLDivElement> } {
+	const dragStateRef = useRef<DragPanState | null>(null);
+	const [isDragging, setIsDragging] = useState(false);
+
+	const endDrag = useCallback((target?: EventTarget | null, pointerId?: number) => {
+		if (
+			target instanceof Element &&
+			typeof pointerId === 'number' &&
+			target.hasPointerCapture(pointerId)
+		) {
+			target.releasePointerCapture(pointerId);
+		}
+
+		dragStateRef.current = null;
+		setIsDragging(false);
+	}, []);
+
+	useEffect(() => {
+		if (isEnabled) {
+			return;
+		}
+
+		dragStateRef.current = null;
+		setIsDragging(false);
+	}, [isEnabled]);
+
+	const onPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+		if (!isEnabled || event.button !== 0 || !containerRef.current) {
+			return;
+		}
+
+		dragStateRef.current = {
+			pointerId: event.pointerId,
+			startX: event.clientX,
+			startY: event.clientY,
+			scrollLeft: containerRef.current.scrollLeft,
+			scrollTop: containerRef.current.scrollTop,
+		};
+		setIsDragging(true);
+		event.currentTarget.setPointerCapture(event.pointerId);
+		event.preventDefault();
+	}, [containerRef, isEnabled]);
+
+	const onPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+		const dragState = dragStateRef.current;
+		if (!isEnabled || !containerRef.current || !dragState || dragState.pointerId !== event.pointerId) {
+			return;
+		}
+
+		const deltaX = event.clientX - dragState.startX;
+		const deltaY = event.clientY - dragState.startY;
+
+		containerRef.current.scrollLeft = dragState.scrollLeft - deltaX;
+		containerRef.current.scrollTop = dragState.scrollTop - deltaY;
+		event.preventDefault();
+	}, [containerRef, isEnabled]);
+
+	const onPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+		endDrag(event.currentTarget, event.pointerId);
+	}, [endDrag]);
+
+	const onPointerCancel = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+		endDrag(event.currentTarget, event.pointerId);
+	}, [endDrag]);
+
+	return {
+		isDragging,
+		overlayProps: {
+			onPointerDown,
+			onPointerMove,
+			onPointerUp,
+			onPointerCancel,
+		},
+	};
+}
 
 function createStaticEdgeProps({
 	id,
@@ -406,22 +517,47 @@ function getPhaseIconFilter(color: string): string {
 	return `hue-rotate(${hueRotation}deg)`;
 }
 
-const ColoredIcon: React.FC<{ src: string; alt: string; color: string; className?: string }> = ({
+const ColoredIcon: React.FC<{ src: string; alt: string; color: string; className?: string; mode?: 'filter' | 'mask' }> = ({
 	src,
 	alt,
 	color,
 	className = 'h-3.5 w-3.5',
-}) => (
-	<img
-		src={src}
-		alt={alt}
-		className={`inline-block shrink-0 ${className}`}
-		style={{
-			filter: getPhaseIconFilter(color),
-			transition: ICON_FILTER_TRANSITION,
-		}}
-	/>
-);
+	mode = 'filter',
+}) => {
+	if (mode === 'mask') {
+		return (
+			<span
+				role="img"
+				aria-label={alt}
+				className={`inline-block shrink-0 ${className}`}
+				style={{
+					backgroundColor: color,
+					maskImage: `url(${src})`,
+					WebkitMaskImage: `url(${src})`,
+					maskRepeat: 'no-repeat',
+					WebkitMaskRepeat: 'no-repeat',
+					maskPosition: 'center',
+					WebkitMaskPosition: 'center',
+					maskSize: 'contain',
+					WebkitMaskSize: 'contain',
+					transition: 'background-color 0.2s ease-in-out',
+				}}
+			/>
+		);
+	}
+
+	return (
+		<img
+			src={src}
+			alt={alt}
+			className={`inline-block shrink-0 ${className}`}
+			style={{
+				filter: getPhaseIconFilter(color),
+				transition: ICON_FILTER_TRANSITION,
+			}}
+		/>
+	);
+};
 
 const PhaseToSubPhaseEdge: React.FC = () => {
 	const width = 56;
@@ -438,6 +574,36 @@ const PhaseToSubPhaseEdge: React.FC = () => {
 		<div className="hidden lg:block relative shrink-0" style={{ width, height: CARD_TOTAL_HEIGHT }} aria-hidden="true">
 			<svg width={width} height={CARD_TOTAL_HEIGHT} className="absolute inset-0 overflow-visible">
 				<PhaseToStepEdge {...edgeProps} />
+			</svg>
+		</div>
+	);
+};
+
+const PhaseToSubPhaseEdges: React.FC<{ count: number }> = ({ count }) => {
+	const safeCount = Math.max(1, count);
+	const width = 64;
+	const height = safeCount * CARD_TOTAL_HEIGHT + (safeCount - 1) * SUBPHASE_LANE_GAP;
+	const spineX = 24;
+
+	const targets = Array.from({ length: safeCount }).map((_, index) => (
+		CARD_CENTER_Y + index * (CARD_TOTAL_HEIGHT + SUBPHASE_LANE_GAP)
+	));
+
+	return (
+		<div className="hidden lg:block relative shrink-0" style={{ width, height }} aria-hidden="true">
+			<svg width={width} height={height} className="absolute inset-0 overflow-visible">
+				{targets.map((targetY, index) => {
+					const edgeProps = createStaticEdgeProps({
+						id: `phase-subphase-${index}`,
+						sourceX: 0,
+						sourceY: CARD_CENTER_Y,
+						targetX: width,
+						targetY: targetY,
+						data: { variant: 'parentToSubstep' as const, spineX },
+					});
+
+					return <StepToStepEdge key={`phase-subphase-edge-${index}`} {...edgeProps} />;
+				})}
 			</svg>
 		</div>
 	);
@@ -672,7 +838,14 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 						backgroundColor: badgeBackgroundColor,
 					}}
 				>
-					{badgeIcon ? <ColoredIcon src={badgeIcon} alt={`${labelPrefix} icon`} color={badgeTextColor} /> : null}
+					{badgeIcon ? (
+						<ColoredIcon
+							src={badgeIcon}
+							alt={`${labelPrefix} icon`}
+							color={badgeTextColor}
+							mode={badgeIcon === layersIcon ? 'mask' : 'filter'}
+						/>
+					) : null}
 					{labelPrefix} {order}
 				</span>
 			</div>
@@ -883,6 +1056,16 @@ interface ActivityCardData {
 	onClick?: () => void;
 }
 
+interface SubPhaseLaneProps {
+	phase: StrategyFlowPhase;
+	subPhase: StrategyFlowSubPhase;
+	color: string;
+	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
+	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
+	liveStatusByStepId: Map<string, string>;
+}
+
 const NewActivityDraftCard: React.FC<{
 	order: number;
 	color: string;
@@ -960,6 +1143,176 @@ const NewActivityDraftCard: React.FC<{
 	);
 };
 
+const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
+	phase,
+	subPhase,
+	color,
+	onStepClick,
+	onSubStepClick,
+	colorWithOpacityFn,
+	liveStatusByStepId,
+}) => {
+	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
+	const [draftAnchorIndex, setDraftAnchorIndex] = useState<number | null>(null);
+	const [draftSeed, setDraftSeed] = useState(0);
+
+	const baseActivityCards = useMemo<ActivityCardData[]>(() => {
+		const steps = subPhase.steps ?? [];
+		return steps.flatMap((step) => {
+			const subSteps = step.subSteps ?? [];
+			if (step.stepType === 'container' && subSteps.length > 0) {
+				return subSteps.map((subStep) => ({
+					id: subStep.id,
+					title: subStep.title,
+					description: subStep.description ?? step.description,
+					subActivityCount: 0,
+					status: liveStatusByStepId.get(subStep.id) ?? subStep.status,
+					definitionStatus:
+						(subStep as Record<string, unknown>).definition_status as string | undefined ??
+						((subStep as Record<string, unknown>).definitionStatus as string | undefined),
+					hasAgent: Boolean(subStep.agent?.name),
+					onClick: () => onSubStepClick?.(subStep, step),
+				}));
+			}
+
+			return [{
+				id: step.id,
+				title: step.title,
+				description: step.description,
+				subActivityCount: step.subSteps?.length ?? 0,
+				status: liveStatusByStepId.get(step.id) ?? step.status,
+				definitionStatus:
+					(step as Record<string, unknown>).definition_status as string | undefined ??
+					((step as Record<string, unknown>).definitionStatus as string | undefined),
+				hasAgent: Boolean(step.agent?.name),
+				onClick: () => onStepClick?.(step, subPhase, phase),
+			}];
+		});
+	}, [subPhase, onStepClick, onSubStepClick, phase, liveStatusByStepId]);
+
+	useEffect(() => {
+		setLocalActivities(baseActivityCards);
+		setDraftAnchorIndex(null);
+	}, [baseActivityCards]);
+
+	const handleOpenAddActivityDraft = useCallback((anchorIndex: number) => {
+		setDraftAnchorIndex(anchorIndex);
+		setDraftSeed((prev) => prev + 1);
+	}, []);
+
+	const handleSaveDraftActivity = useCallback((draftTitle: string, draftDescription: string) => {
+		const newActivity: ActivityCardData = {
+			id: `new-activity-${Date.now()}`,
+			title: draftTitle || 'Capacity Validation Check',
+			description: draftDescription || 'Ensures tasks or workflows do not exceed available system',
+			subActivityCount: 0,
+			status: 'not_started',
+		};
+
+		setLocalActivities((prev) => {
+			const insertAt = draftAnchorIndex === null ? prev.length : Math.min(prev.length, draftAnchorIndex + 1);
+			const next = [...prev];
+			next.splice(insertAt, 0, newActivity);
+			return next;
+		});
+
+		setDraftAnchorIndex(null);
+	}, [draftAnchorIndex]);
+
+	const activityCount = (localActivities.length > 0 ? localActivities.length : 1) + (draftAnchorIndex !== null ? 1 : 0);
+	const baseSubPhaseActivityCount = subPhase.steps?.reduce((sum, step) => sum + getActivityCountForStep(step), 0) ?? 0;
+	const addedActivitiesCount = Math.max(0, localActivities.length - baseActivityCards.length);
+	const subPhaseActivityCount = baseSubPhaseActivityCount + addedActivitiesCount;
+	const subPhaseStatusText = isInProgressExecutionStatus(subPhase.status) ? 'In Progress' :
+		isCompletedExecutionStatus(subPhase.status) ? 'Completed' : 'Yet to start';
+
+	return (
+		<div className="flex items-start gap-0">
+			<JourneyInfoCard
+				title={subPhase.title ?? phase.title}
+				description={subPhase.description ?? phase.description}
+				color={color}
+				variant="sub"
+				labelPrefix="Sub Phase"
+				colorWithOpacityFn={colorWithOpacityFn}
+				order={subPhase.order ?? 1}
+				stats={[
+					{ icon: gitMergeIcon, alt: 'Activities', text: `${String(subPhaseActivityCount)} Activities` },
+					{ icon: rowsIcon, alt: 'Status', text: subPhaseStatusText },
+				]}
+			/>
+
+			<SubPhaseToActivityEdges count={activityCount} />
+
+			<div className="flex flex-col gap-3 shrink-0">
+				{localActivities.length > 0 ? (
+					localActivities.map((activity, activityIndex) => (
+						<React.Fragment key={activity.id}>
+							<JourneyInfoCard
+								title={activity.title}
+								description={activity.description}
+								color={color}
+								variant="sub"
+								labelPrefix="Activity"
+								status={activity.status}
+								definitionStatus={activity.definitionStatus}
+								hasAgent={activity.hasAgent}
+								colorWithOpacityFn={colorWithOpacityFn}
+								order={activityIndex + 1}
+								onClick={activity.onClick}
+								onAddActivity={() => handleOpenAddActivityDraft(activityIndex)}
+								stats={[
+									...(activity.subActivityCount > 0
+										? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} Sub-Activities` }]
+										: []),
+									{ icon: rowsIcon, alt: 'Status', text: isInProgressExecutionStatus(activity.status) ? 'In Progress' : isCompletedExecutionStatus(activity.status) ? 'Completed' : 'Yet to start' },
+								]}
+							/>
+							{draftAnchorIndex === activityIndex ? (
+								<NewActivityDraftCard
+									key={`activity-draft-${subPhase.id}-${draftSeed}`}
+									order={activityIndex + 2}
+									color={color}
+									colorWithOpacityFn={colorWithOpacityFn}
+									onSave={handleSaveDraftActivity}
+									onCancel={() => setDraftAnchorIndex(null)}
+								/>
+							) : null}
+						</React.Fragment>
+					))
+				) : (
+					<>
+						<JourneyInfoCard
+							title={subPhase.title ?? phase.title}
+							description={subPhase.description ?? phase.description}
+							color={color}
+							variant="sub"
+							labelPrefix="Activity"
+							status={subPhase.status}
+							colorWithOpacityFn={colorWithOpacityFn}
+							order={1}
+							onAddActivity={() => handleOpenAddActivityDraft(0)}
+							stats={[
+								{ icon: rowsIcon, alt: 'Status', text: subPhaseStatusText },
+							]}
+						/>
+						{draftAnchorIndex !== null ? (
+							<NewActivityDraftCard
+								key={`activity-draft-empty-${subPhase.id}-${draftSeed}`}
+								order={2}
+								color={color}
+								colorWithOpacityFn={colorWithOpacityFn}
+								onSave={handleSaveDraftActivity}
+								onCancel={() => setDraftAnchorIndex(null)}
+							/>
+						) : null}
+					</>
+				)}
+			</div>
+		</div>
+	);
+};
+
 interface PhaseRowProps {
 	phase: StrategyFlowPhase;
 	phaseIndex: number;
@@ -974,81 +1327,8 @@ interface PhaseRowProps {
 const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
-	const firstSubPhase = phase.subPhases?.[0];
-	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
-	const [draftAnchorIndex, setDraftAnchorIndex] = useState<number | null>(null);
-	const [draftSeed, setDraftSeed] = useState(0);
-
-	const baseActivityCards = useMemo<ActivityCardData[]>(() => {
-		const steps = firstSubPhase?.steps ?? [];
-		const cards = steps.flatMap(step => {
-			const subSteps = step.subSteps ?? [];
-			if (step.stepType === 'container' && subSteps.length > 0) {
-				return subSteps.map(subStep => ({
-					id: subStep.id,
-					title: subStep.title,
-					description: subStep.description ?? step.description,
-					subActivityCount: 0,
-					status: liveStatusByStepId.get(subStep.id) ?? subStep.status,
-					definitionStatus: (subStep as Record<string, unknown>).definition_status as string | undefined ?? (subStep as Record<string, unknown>).definitionStatus as string | undefined,
-					hasAgent: Boolean(subStep.agent?.name),
-					onClick: () => onSubStepClick?.(subStep, step),
-				}));
-			}
-
-			return [{
-				id: step.id,
-				title: step.title,
-				description: step.description,
-				subActivityCount: step.subSteps?.length ?? 0,
-				status: liveStatusByStepId.get(step.id) ?? step.status,
-				definitionStatus: (step as Record<string, unknown>).definition_status as string | undefined ?? (step as Record<string, unknown>).definitionStatus as string | undefined,
-				hasAgent: Boolean(step.agent?.name),
-				onClick: () => onStepClick?.(step, firstSubPhase as StrategyFlowSubPhase, phase),
-			}];
-		});
-
-		return cards;
-	}, [firstSubPhase, onStepClick, onSubStepClick, phase, liveStatusByStepId]);
-
-	useEffect(() => {
-		setLocalActivities(baseActivityCards);
-		setDraftAnchorIndex(null);
-	}, [baseActivityCards]);
-
-	const handleOpenAddActivityDraft = useCallback((anchorIndex: number) => {
-		setDraftAnchorIndex(anchorIndex);
-		setDraftSeed(prev => prev + 1);
-	}, []);
-
-	const handleSaveDraftActivity = useCallback((draftTitle: string, draftDescription: string) => {
-		const newActivity: ActivityCardData = {
-			id: `new-activity-${Date.now()}`,
-			title: draftTitle || 'Capacity Validation Check',
-			description: draftDescription || 'Ensures tasks or workflows do not exceed available system',
-			subActivityCount: 0,
-			status: 'not_started',
-		};
-
-		setLocalActivities(prev => {
-			const insertAt = draftAnchorIndex === null ? prev.length : Math.min(prev.length, draftAnchorIndex + 1);
-			const next = [...prev];
-			next.splice(insertAt, 0, newActivity);
-			return next;
-		});
-
-		setDraftAnchorIndex(null);
-	}, [draftAnchorIndex]);
-
-	const activityCount = (localActivities.length > 0 ? localActivities.length : 1) + (draftAnchorIndex !== null ? 1 : 0);
-	const baseSubPhaseActivityCount = firstSubPhase?.steps?.reduce((sum, step) => sum + getActivityCountForStep(step), 0) ?? 0;
-	const addedActivitiesCount = Math.max(0, localActivities.length - baseActivityCards.length);
-	const subPhaseActivityCount = baseSubPhaseActivityCount + addedActivitiesCount;
-	const phaseActivityCount = countActivities(phase) + addedActivitiesCount;
-	const subPhaseStatusText = firstSubPhase?.status === 'active' ? 'In Progress' :
-		firstSubPhase?.status === 'completed' ? 'Completed' : 'Yet to start';
-	const phaseStatusText = phase.status === 'active' ? 'In Progress' :
-		phase.status === 'completed' ? 'Completed' : 'Yet to start';
+	const subPhases = phase.subPhases ?? [];
+	const phaseActivityCount = countActivities(phase);
 
 	return (
 		<div ref={rowRef} className="relative">
@@ -1071,89 +1351,42 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 					/>
 				</div>
 
-				<PhaseToSubPhaseEdge />
-
-				<JourneyInfoCard
-					title={firstSubPhase?.title ?? phase.title}
-					description={firstSubPhase?.description ?? phase.description}
-					color={color}
-					variant="sub"
-					labelPrefix="Sub Phase"
-					colorWithOpacityFn={colorWithOpacityFn}
-					order={firstSubPhase?.order ?? 1}
-					stats={[
-						{ icon: gitMergeIcon, alt: 'Activities', text: `${String(subPhaseActivityCount)} Activities` },
-					{ icon: rowsIcon, alt: 'Status', text: subPhaseStatusText },
-					]}
-				/>
-
-				<SubPhaseToActivityEdges count={activityCount} />
-
-				<div className="flex flex-col gap-3 shrink-0">
-					{localActivities.length > 0 ? (
-						localActivities.map((activity, activityIndex) => (
-							<React.Fragment key={activity.id}>
-								<JourneyInfoCard
-									title={activity.title}
-									description={activity.description}
+				{subPhases.length > 0 ? (
+					<div className="flex items-start gap-0">
+						<PhaseToSubPhaseEdges count={subPhases.length} />
+						<div className="flex flex-col gap-6 lg:gap-8 shrink-0">
+							{subPhases.map((subPhase) => (
+								<SubPhaseLane
+									key={subPhase.id}
+									phase={phase}
+									subPhase={subPhase}
 									color={color}
-									variant="sub"
-									labelPrefix="Activity"
-									status={activity.status}
-									definitionStatus={activity.definitionStatus}
-									hasAgent={activity.hasAgent}
+									onStepClick={onStepClick}
+									onSubStepClick={onSubStepClick}
 									colorWithOpacityFn={colorWithOpacityFn}
-									order={activityIndex + 1}
-									onClick={activity.onClick}
-									onAddActivity={() => handleOpenAddActivityDraft(activityIndex)}
-									stats={[
-										...(activity.subActivityCount > 0
-											? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} Sub-Activities` }]
-											: []),
-										{ icon: rowsIcon, alt: 'Status', text: activity.status === 'active' || activity.status === 'running' ? 'In Progress' : activity.status === 'completed' ? 'Completed' : 'Yet to start' },
-									]}
+									liveStatusByStepId={liveStatusByStepId}
 								/>
-								{draftAnchorIndex === activityIndex ? (
-									<NewActivityDraftCard
-										key={`activity-draft-${draftSeed}`}
-										order={activityIndex + 2}
-										color={color}
-										colorWithOpacityFn={colorWithOpacityFn}
-										onSave={handleSaveDraftActivity}
-										onCancel={() => setDraftAnchorIndex(null)}
-									/>
-								) : null}
-							</React.Fragment>
-						))
-					) : (
-						<>
-							<JourneyInfoCard
-								title={phase.title}
-								description={phase.description}
-								color={color}
-								variant="sub"
-								labelPrefix="Activity"
-								status={phase.status}
-								colorWithOpacityFn={colorWithOpacityFn}
-								order={1}
-								onAddActivity={() => handleOpenAddActivityDraft(0)}
-								stats={[
-									{ icon: rowsIcon, alt: 'Status', text: phaseStatusText },
-								]}
-							/>
-							{draftAnchorIndex !== null ? (
-								<NewActivityDraftCard
-									key={`activity-draft-empty-${draftSeed}`}
-									order={2}
-									color={color}
-									colorWithOpacityFn={colorWithOpacityFn}
-									onSave={handleSaveDraftActivity}
-									onCancel={() => setDraftAnchorIndex(null)}
-								/>
-							) : null}
-						</>
-					)}
-				</div>
+							))}
+						</div>
+					</div>
+				) : (
+					<div className="flex items-start gap-0">
+						<PhaseToSubPhaseEdge />
+						<JourneyInfoCard
+							title={phase.title}
+							description={phase.description}
+							color={color}
+							variant="sub"
+							labelPrefix="Sub Phase"
+							colorWithOpacityFn={colorWithOpacityFn}
+							order={1}
+							stats={[
+								{ icon: gitMergeIcon, alt: 'Activities', text: '0 Activities' },
+								{ icon: rowsIcon, alt: 'Status', text: isInProgressExecutionStatus(phase.status) ? 'In Progress' : isCompletedExecutionStatus(phase.status) ? 'Completed' : 'Yet to start' },
+							]}
+						/>
+					</div>
+				)}
 			</div>
 
 			{phaseIndex < totalPhases - 1 && <HierarchyPhaseToPhaseEdge rowRef={rowRef} phaseCardRef={phaseCardRef} />}
@@ -1168,6 +1401,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	onExitMode,
 	getPhaseColor,
 	colorWithOpacity,
+	fitViewRequest,
+	isPanModeActive = false,
+	onTogglePanMode,
 }) => {
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
 
@@ -1231,6 +1467,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	const MIN_ZOOM = 25;
 	const MAX_ZOOM = 200;
 	const ZOOM_STEP = 10;
+	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive);
 
 	const handleZoomIn = useCallback(() => {
 		setZoomLevel(prev => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
@@ -1246,6 +1483,14 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 			contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
 		}
 	}, []);
+
+	useEffect(() => {
+		if (typeof fitViewRequest !== 'number' || fitViewRequest <= 0) {
+			return;
+		}
+
+		handleFitView();
+	}, [fitViewRequest, handleFitView]);
 
 	return (
 		<div className="flex flex-col flex-1 min-h-0 relative bg-[var(--color-bg-subtle)]">
@@ -1283,6 +1528,13 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						))}
 					</div>
 				</div>
+				{isPanModeActive ? (
+					<div
+						aria-hidden="true"
+						className={`absolute inset-0 z-[5] ${flowPanHandlers.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+						{...flowPanHandlers.overlayProps}
+					/>
+				) : null}
 			</div>
 
 			<div className="absolute bottom-6 left-6 flex items-center gap-2">
@@ -1313,8 +1565,14 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						<img src={img('journey-maximise.svg')} alt="Fit to View" className="w-6 h-6" />
 					</button>
 
-					<button className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors" title="Pan">
-						<img src={img('journey-move.svg')} alt="Pan" className="w-6 h-6" />
+					<button
+						onClick={onTogglePanMode}
+						aria-pressed={isPanModeActive}
+						className="p-2.5 rounded-lg hover:bg-[var(--color-bg-subtle)] transition-colors"
+						style={isPanModeActive ? { backgroundColor: 'var(--color-bg-subtle)' } : undefined}
+						title="Pan"
+					>
+						<img src={img('journey-hand-move.svg')} alt="Pan" className="w-6 h-6" />
 					</button>
 				</div>
 
