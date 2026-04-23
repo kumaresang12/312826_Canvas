@@ -65,7 +65,6 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
               } ${isCompleted ? "agent-creation-sidebar__step--completed" : ""}`}
               onClick={() => onStepClick(step)}
               aria-current={isCurrent ? "step" : undefined}
-              disabled={!isCompleted && !isCurrent}
             >
               <span
                 className="agent-creation-sidebar__step-radio"

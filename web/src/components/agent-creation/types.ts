@@ -12,6 +12,12 @@ export interface AgentCreationState {
   agentDescription: string;
   instructions?: string;
   intelligence?: string;
+  intelligenceModel?: string;
+  intelligencePromptExamples?: Array<{
+    id: string;
+    text: string;
+    enabled: boolean;
+  }>;
   knowledgeFiles?: import("./CreateAgentKnowledge").KnowledgeFile[];
 }
 

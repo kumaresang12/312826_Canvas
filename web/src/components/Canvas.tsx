@@ -220,9 +220,15 @@ const Canvas: React.FC<CanvasProps> = ({
     const routeState = (
       window.history.state as { usr?: Record<string, unknown> } | null
     )?.usr;
-    const isAgentCreation =
-      routeState?.openAgentCreation === true ||
+    const shouldResumeAgentCreation =
       sessionStorage.getItem("agentCreationActive") === "true";
+    const isAgentCreation =
+      routeState?.openAgentCreation === true || shouldResumeAgentCreation;
+
+    if (shouldResumeAgentCreation) {
+      sessionStorage.removeItem("agentCreationActive");
+    }
+
     if (isAgentCreation) {
       return [
         {
