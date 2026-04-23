@@ -1399,10 +1399,10 @@ RETRIEVED INFORMATION:
 OUTPUT FORMAT — reply with EXACTLY these two sections, nothing else:
 
 CHAT_RESPONSE:
-<2-4 line response for the chat box>
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
-Line 3: EXACTLY this text: "👉 I've added more details about its capabilities and related platforms in the left Canvas (Markdown panel) — you'll find a structured breakdown there."
-Line 4: A thoughtful follow-up question that explores the user's intent (business capability vs. technical implementation, use case, scale, etc.)
+Line 3: A blank line, then the intro label: "Here are a few questions to help me assist you further:"
+Lines 4+: A numbered list of short follow-up questions (max 10 words each), one per line. Generate only genuinely relevant questions — minimum 1, maximum 4. Only ask 2-3 when the context truly warrants it. Never force extra questions.
+IMPORTANT: Do NOT mention the Canvas, Markdown panel, or any reference to where you put the details. Only answer the question and ask follow-ups.
 
 CANVAS_MARKDOWN:
 <comprehensive structured Markdown document>
@@ -1436,6 +1436,15 @@ Extract all relevant detail from the retrieved information."""
         chat_text = condense_ask_mode_chat_response(ih_content, {})
     if not canvas_md:
         canvas_md = ih_content.strip()
+
+    # Strip any line that references the Canvas/Markdown panel — never shown to user
+    # Normalize curly apostrophes (U+2019) to straight before matching
+    _canvas_hint_keywords = ("canvas", "markdown panel", "i've added", "i have added", "added more details")
+    filtered_lines = [
+        line for line in chat_text.splitlines()
+        if not any(kw in line.lower().replace("’", "'") for kw in _canvas_hint_keywords)
+    ]
+    chat_text = "\n".join(filtered_lines).strip()
 
     canvas_md = _inject_icons_into_ask_mode_markdown(canvas_md)
 
@@ -1638,25 +1647,15 @@ def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
         if link_label and link_url:
             lines.append(f"[{link_label}]({link_url})")
 
-        # 3 — dynamic canvas hint
+        # 3 — numbered follow-up questions with intro label
         subject = _extract_canvas_subject(first_sentence)
-        if subject:
-            lines.append(f"I've added more details about {subject} in the Canvas panel on the left.")
-        else:
-            lines.append("I've added more details in the Canvas panel on the left.")
-
-        # 4 — follow-up question: use IH's own question if present,
-        #     otherwise generate one from the topic so this line is always shown
-        last_q = _extract_last_question(full_response)
-        if last_q and last_q.strip() != first_sentence.strip():
-            lines.append(last_q)
-        else:
-            # IH didn't end with a question — generate a contextual one from the topic
-            q_subject = subject if subject else "this"
-            lines.append(
-                f"Are you exploring {q_subject} from a business capability perspective "
-                f"or a technical/implementation angle?"
-            )
+        q_subject = subject if subject else "this"
+        lines.append(
+            f"Here are a few questions to help me assist you further:\n\n"
+            f"1. Is this for a specific client or initiative?\n"
+            f"2. Which capability area matters most to you?\n"
+            f"3. Want to compare {q_subject} with other platforms?"
+        )
 
         return "\n\n".join(lines)
     except Exception:

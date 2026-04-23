@@ -84,11 +84,8 @@ import {
   MdExpandMore, 
   MdExpandLess,
   MdCheck,
-  MdDrafts,
-  MdFactCheck,
   MdInfo,
-  MdOutlineRefresh,
-  MdPriorityHigh
+  MdOutlineRefresh
 } from 'react-icons/md';
 
 import type { 
@@ -102,7 +99,11 @@ import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
 import agentIcon from '../../icons/agent.svg';
-import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import definedIcon from '../../icons/defined.svg';
+import draftIcon from '../../icons/edit-02.svg';
+import readyForExecutionIcon from '../../icons/ready-for-execution.svg';
+import reviewIcon from '../../icons/review.svg';
+import xCloseIcon from '../../icons/x-close.svg';
 import { useStepProgress } from '../../stores/stepProgressStore';
 import { PublishedCodeSource } from '@/api/session-api';
 
@@ -839,7 +840,7 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({ onAddActivity, onAddS
 // Step Status Badge Component (matches DiagramStepNode / HierarchicalJourneyFlowMode badges)
 // =============================================================================
 
-const STEP_BADGE_ICON_SIZE = 14;
+const STEP_BADGE_ICON_SIZE = 10;
 
 const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; hasAgent?: boolean }> = ({ status, definitionStatus }) => {
   const ns = typeof status === 'string' ? status.trim().toLowerCase() : '';
@@ -857,21 +858,21 @@ const StepStatusBadge: React.FC<{ status?: string; definitionStatus?: string; ha
   let badge: { bg: string; color: string; label: string; icon: React.ReactNode } | null = null;
 
   if (isCompleted && !isFailed) {
-    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Execution Completed', icon: <MdCheck size={STEP_BADGE_ICON_SIZE} /> };
+    badge = { bg: 'var(--color-journey-badge-completed)', color: 'var(--color-white)', label: 'Execution Completed', icon: <MdCheck size={STEP_BADGE_ICON_SIZE} /> };
   } else if (isFailed) {
-    badge = { bg: 'var(--color-error, #dc2626)', color: 'var(--color-white)', label: 'Cannot Be Executed', icon: <MdPriorityHigh size={STEP_BADGE_ICON_SIZE} /> };
+    badge = { bg: 'var(--color-journey-badge-failed)', color: 'var(--color-white)', label: 'Cannot Be Executed', icon: <img src={xCloseIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
   } else if (isInProgress) {
-    badge = { bg: 'var(--color-brand-gold)', color: 'var(--color-white)', label: 'Execution in Progress', icon: <MdOutlineRefresh size={STEP_BADGE_ICON_SIZE} /> };
+    badge = { bg: 'var(--color-journey-badge-in-progress)', color: 'var(--color-white)', label: 'Execution in Progress', icon: <MdOutlineRefresh size={STEP_BADGE_ICON_SIZE} /> };
   } else if (isReady) {
-    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Ready for Execution', icon: <img src={readyforexecutionIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
+    badge = { bg: 'var(--color-journey-badge-ready)', color: 'var(--color-white)', label: 'Ready for Execution', icon: <img src={readyForExecutionIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
   } else if (isReview) {
     badge = { bg: 'var(--color-error, #dc2626)', color: 'var(--color-white)', label: 'Agent Missing', icon: <img src={agentIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon" /> };
   } else if (isUnderReview) {
-    badge = { bg: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)', label: 'Under Review', icon: <MdInfo size={STEP_BADGE_ICON_SIZE} /> };
+    badge = { bg: 'var(--color-journey-badge-under-review)', color: 'var(--color-white)', label: 'Under Review', icon: <img src={reviewIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
   } else if (isDraft) {
-    badge = { bg: 'var(--color-brand-gold)', color: 'var(--color-white)', label: 'Draft Step', icon: <MdDrafts size={STEP_BADGE_ICON_SIZE} /> };
+    badge = { bg: 'var(--color-journey-badge-draft)', color: 'var(--color-white)', label: 'Draft Step', icon: <img src={draftIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
   } else if (isDefined) {
-    badge = { bg: 'var(--color-brand-teal)', color: 'var(--color-white)', label: 'Defined Step', icon: <MdFactCheck size={STEP_BADGE_ICON_SIZE} /> };
+    badge = { bg: 'var(--color-journey-badge-defined)', color: 'var(--color-white)', label: 'Defined Step', icon: <img src={definedIcon} alt="" width={STEP_BADGE_ICON_SIZE} height={STEP_BADGE_ICON_SIZE} className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white" /> };
   } else {
     badge = { bg: 'var(--color-border-default, #e5e7eb)', color: 'var(--color-text-secondary, #6b7280)', label: 'Info', icon: <MdInfo size={STEP_BADGE_ICON_SIZE} /> };
   }
