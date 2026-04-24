@@ -573,7 +573,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
           </p>
         </div>
         <div className="shrink-0 pt-0.5 flex items-center gap-2">
-          <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} dateOnly />
+          <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} />
           {!isUserActive && entry.username ? (
             <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-tertiary)]">
               Inactive

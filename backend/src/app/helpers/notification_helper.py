@@ -139,6 +139,37 @@ def _fire(coro) -> None:
         logger.exception("Failed to schedule notification task")
 
 
+def _build_task_key_details(
+    *,
+    key_detail_cls,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+    step_name: str,
+    task_id: str,
+    task_type: str,
+    task_status: str,
+    chat_id: str,
+):
+    """Build task key details for API consumers and task-context reconstruction."""
+    return [
+        key_detail_cls(label="Project", value=project_name),
+        key_detail_cls(label="Project ID", value=project_id),
+        key_detail_cls(label="Journey ID", value=journey_id),
+        key_detail_cls(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
+        key_detail_cls(label="Phase ID", value=phase_id),
+        key_detail_cls(label="Step", value=f"{step_name} ({step_id})" if step_id else step_name),
+        key_detail_cls(label="Step ID", value=step_id),
+        key_detail_cls(label="Task ID", value=task_id),
+        key_detail_cls(label="Task type", value=task_type),
+        key_detail_cls(label="Task status", value=task_status),
+        key_detail_cls(label="Chat ID", value=chat_id),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Notification builders
 # ---------------------------------------------------------------------------
@@ -576,19 +607,20 @@ async def _notify_task_assigned(
                 f'{actor_name} assigned you a "{task_type}" worklist task in phase "{phase_name}" '
                 f'for step "{step_name}" under project "{project_name}".'
             ),
-            key_details=[
-                KeyDetail(label="Project", value=project_name),
-                KeyDetail(label="Project ID", value=project_id),
-                KeyDetail(label="Journey ID", value=journey_id),
-                KeyDetail(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
-                KeyDetail(label="Phase ID", value=phase_id),
-                KeyDetail(label="Step", value=f"{step_name} ({step_id})" if step_id else step_name),
-                KeyDetail(label="Step ID", value=step_id),
-                KeyDetail(label="Task ID", value=task_id),
-                KeyDetail(label="Task type", value=task_type),
-                KeyDetail(label="Task status", value=task_status),
-                KeyDetail(label="Chat ID", value=chat_id),
-            ],
+            key_details=_build_task_key_details(
+                key_detail_cls=KeyDetail,
+                project_id=project_id,
+                project_name=project_name,
+                journey_id=journey_id,
+                phase_id=phase_id,
+                phase_name=phase_name,
+                step_id=step_id,
+                step_name=step_name,
+                task_id=task_id,
+                task_type=task_type,
+                task_status=task_status,
+                chat_id=chat_id,
+            ),
             actor_name=actor_name,
             actor_id=actor_id,
             entity_id=project_id,
@@ -693,19 +725,20 @@ async def _notify_task_unassigned(
                 f'{actor_name} removed your "{task_type}" worklist assignment in phase "{phase_name}" '
                 f'for step "{step_name}" under project "{project_name}".'
             ),
-            key_details=[
-                KeyDetail(label="Project", value=project_name),
-                KeyDetail(label="Project ID", value=project_id),
-                KeyDetail(label="Journey ID", value=journey_id),
-                KeyDetail(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
-                KeyDetail(label="Phase ID", value=phase_id),
-                KeyDetail(label="Step", value=f"{step_name} ({step_id})" if step_id else step_name),
-                KeyDetail(label="Step ID", value=step_id),
-                KeyDetail(label="Task ID", value=task_id),
-                KeyDetail(label="Task type", value=task_type),
-                KeyDetail(label="Task status", value=task_status),
-                KeyDetail(label="Chat ID", value=chat_id),
-            ],
+            key_details=_build_task_key_details(
+                key_detail_cls=KeyDetail,
+                project_id=project_id,
+                project_name=project_name,
+                journey_id=journey_id,
+                phase_id=phase_id,
+                phase_name=phase_name,
+                step_id=step_id,
+                step_name=step_name,
+                task_id=task_id,
+                task_type=task_type,
+                task_status=task_status,
+                chat_id=chat_id,
+            ),
             actor_name=actor_name,
             actor_id=actor_id,
             entity_id=project_id,
