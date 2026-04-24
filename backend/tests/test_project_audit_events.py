@@ -175,6 +175,62 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
         self.assertIn("Ajith Rajendran", users_map)
         self.assertTrue(users_map["Ajith Rajendran"])
 
+    def test_excludes_case_specific_general_messages(self):
+        project_id = uuid4()
+
+        audit_rows = [
+            {
+                "event_type": "journey.created",
+                "user_id": "user-active",
+                "event_data": {"message": "The journey has been succesfully saved"},
+                "occurred_at": "2026-04-13T06:05:22.903693Z",
+            },
+            {
+                "event_type": "journey_step.updated",
+                "user_id": "user-active",
+                "event_data": {"message": "The step has been successfully updated"},
+                "occurred_at": "2026-04-13T06:05:23.903693Z",
+            },
+            {
+                "event_type": "project.updated",
+                "user_id": "user-active",
+                "event_data": {"message": "Project description updated"},
+                "occurred_at": "2026-04-13T06:05:24.903693Z",
+            },
+        ]
+
+        user_rows_by_id = {
+            "user-active": {"user_id": "user-active", "username": "Ajith Rajendran"},
+        }
+
+        team_members = [
+            {
+                "user_id": "user-active",
+                "first_name": "Ajith",
+                "last_name": "Rajendran",
+                "role": "Owner",
+            }
+        ]
+
+        fake_connection = _FakeConnection(
+            audit_rows=audit_rows,
+            user_rows_by_id=user_rows_by_id,
+            team_members=team_members,
+        )
+
+        with patch.object(
+            project_api,
+            "extract_tenant_and_user",
+            return_value=("tenant-1", "user-active"),
+        ), patch.object(project_api, "get_connection", return_value=fake_connection):
+            response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
+
+        general_messages = [entry.message for entry in response.audit_events.general]
+
+        self.assertNotIn("The journey has been succesfully saved", general_messages)
+        self.assertNotIn("The step has been successfully updated", general_messages)
+        self.assertIn("Project description updated", general_messages)
+
 
 if __name__ == "__main__":
     unittest.main()
