@@ -1347,9 +1347,9 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         onMouseLeave={() => setIsHovered(false)}
         style={{ 
           backgroundColor: 'var(--color-bg-default)',
-          border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
+          border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           // Keep border width fixed at 1px to prevent layout shift
-          boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
+          boxShadow: isActiveFocus ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
           transition: 'box-shadow 0.2s ease-in-out, border-color 0.2s ease-in-out',
           cursor: 'pointer',
         }}
@@ -1445,9 +1445,9 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         <span 
           className="flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded transition-all duration-200"
           style={{ 
-            backgroundColor: isHovered ? phaseStyles.primaryColor : 'var(--color-bg-default)',
-            color: isHovered ? 'white' : phaseStyles.primaryColor,
-            border: `1px solid ${isHovered ? phaseStyles.primaryColor : phaseStyles.primaryColor}`,
+            backgroundColor: isActiveFocus ? phaseStyles.primaryColor : 'var(--color-bg-default)',
+            color: isActiveFocus ? 'white' : phaseStyles.primaryColor,
+            border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : phaseStyles.primaryColor}`,
           }}
         >
           <img 
@@ -1469,11 +1469,9 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{ 
-          // border: isActiveFocus ? `1.50px solid ${phaseStyles.primaryColor}` : `1px solid ${phaseStyles.strokeColor}`,
-          // boxShadow: isActiveFocus ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : phaseStyles.selectionShadow,
           backgroundColor: `color-mix(in srgb, ${phaseStyles.primaryColor} 4%, var(--color-bg-default))`,
-          border: `1px solid ${colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
-          boxShadow: isHovered ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
+          border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
+          boxShadow: isActiveFocus ? `0px 4px 16px 0px ${colorWithOpacity(phaseStyles.primaryColor, 0.22)}` : 'none',
           transition: '0.2s ease-in-out',
           color: 'var(--color-text-default)'
         }}
