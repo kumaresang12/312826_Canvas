@@ -182,12 +182,6 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
             {
                 "event_type": "journey.created",
                 "user_id": "user-active",
-                "event_data": {"message": "The journey has been succesfully saved"},
-                "occurred_at": "2026-04-13T06:05:22.903693Z",
-            },
-            {
-                "event_type": "journey.created",
-                "user_id": "user-active",
                 "event_data": {"message": "The journey has been successfully saved"},
                 "occurred_at": "2026-04-13T06:05:22.953693Z",
             },

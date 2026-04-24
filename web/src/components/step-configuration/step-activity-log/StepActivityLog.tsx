@@ -65,7 +65,7 @@ const ActivityLogEmptyState: FC<ActivityLogEmptyStateProps> = ({ message }) => (
           className="max-h-full max-w-full object-contain"
         />
       </div>
-      <p className="mt-4 font-['Graphik'] text-[15px] font-medium leading-6 text-[#11153B]">
+      <p className="mt-4 font-['Graphik'] text-[15px] font-medium leading-6 text-[color:var(--color-text-primary)]">
         {message}
       </p>
     </div>
@@ -176,7 +176,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
       <div className="min-w-0 flex-1">
         <div className="flex flex-col gap-2">
           <p className="flex flex-wrap items-center gap-2 font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
-            <span className="min-w-0 break-words font-medium text-[#11153B]">
+            <span className="min-w-0 break-words font-medium text-[color:var(--color-text-primary)]">
               <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
             </span>
            
