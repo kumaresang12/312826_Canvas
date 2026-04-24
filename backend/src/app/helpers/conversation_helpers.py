@@ -462,6 +462,43 @@ def get_messages_since_latest_summary(
 
 
 # ---------------------------------------------------------------------------
+# Last-assistant-response helper
+# ---------------------------------------------------------------------------
+
+def _get_last_assistant_content(chat_id: str, tenant_id: str, user_id: str) -> str | None:
+    """Return the content of the most recent assistant ``chat_message`` row.
+
+    Used to inject a "where we are right now" context entry into the IH payload
+    immediately after the summary block, so IH understands the last response
+    the user received before this turn.
+    """
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.user_id == user_id)
+                .where(ConversationHistory.role == "assistant")
+                .where(ConversationHistory.type == "chat_message")
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .order_by(desc(ConversationHistory.created_at))
+                .limit(1)
+            )
+            row = session.exec(stmt).first()
+            if row:
+                # Prefer raw_content; strip IH state comments so they are not duplicated
+                raw = row.raw_content or row.content or ""
+                return _strip_ih_state_comments(raw) or None
+            return None
+    except Exception as exc:
+        logger.error(
+            "Error fetching last assistant message for chat %s: %s", chat_id, exc, exc_info=True
+        )
+        return None
+
+
+# ---------------------------------------------------------------------------
 # IH state (workflow_id / execution_payload) helpers
 # ---------------------------------------------------------------------------
 
@@ -612,11 +649,38 @@ async def build_ih_messages_with_summary(
     # ------------------------------------------------------------------
     messages: list[dict] = []
 
-    # Summary block
+    # Summary block — wrapped with <!-- chat_summary --> markers so IH can
+    # clearly identify it as a synthesised history block, not a live message.
     if summary_row:
-        messages.append({"role": "system", "content": summary_row["content"]})
+        summary_content = (
+            f"<!-- chat_summary -->\n{summary_row['content']}\n<!-- /chat_summary -->"
+        )
+        messages.append({"role": "system", "content": summary_content})
+        logger.debug(
+            "build_ih_messages_with_summary: injected chat_summary (%d chars) for chat %s",
+            len(summary_row["content"]), chat_id_str,
+        )
 
-    # IH state block — workflow_id and execution_payload injected exactly once
+    # "Previous response" — the last assistant message tells IH exactly where
+    # the conversation stands right now.  When recent_messages already contains
+    # assistant turns this context is already present; we only need to add it
+    # explicitly when the recent window is empty (right after a summarization
+    # turn, before any new exchange has been completed).
+    recent_has_assistant = any(
+        (m.get("role") or "").lower() == "assistant" for m in recent_messages
+    )
+    if summary_row and not recent_has_assistant:
+        last_asst = _get_last_assistant_content(chat_id_str, tenant_id, user_id)
+        if last_asst:
+            messages.append({"role": "assistant", "content": last_asst})
+            logger.debug(
+                "build_ih_messages_with_summary: injected last assistant response (%d chars) "
+                "after summary for chat %s",
+                len(last_asst), chat_id_str,
+            )
+
+    # IH state block — workflow_id and execution_payload injected exactly once,
+    # stripped from all recent messages to avoid duplication.
     ih_comment_parts = []
     if ih_state.get("workflow_id_raw"):
         ih_comment_parts.append(ih_state["workflow_id_raw"])
@@ -625,11 +689,20 @@ async def build_ih_messages_with_summary(
     if ih_comment_parts:
         messages.append({"role": "assistant", "content": "\n\n".join(ih_comment_parts)})
 
-    # Recent unsummarized exchanges
+    # Recent unsummarized exchanges (IH comments already stripped)
     messages.extend(recent_messages)
 
     # Current user message (ensure it's the last entry and not duplicated)
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
         messages.append({"role": "user", "content": message})
+
+    logger.info(
+        "build_ih_messages_with_summary: built payload for chat %s — "
+        "%d total messages (summary=%s, recent=%d, current_user=1)",
+        chat_id_str,
+        len(messages),
+        "yes" if summary_row else "no",
+        len(recent_messages),
+    )
 
     return messages
