@@ -70,9 +70,9 @@ interface AddContextFormData {
 
 /** Shared input border style: thin light-grey border, rounded corners, matches reference design */
 const INPUT_STYLE =
-  'w-full rounded-md border border-[#e1e6ea] bg-white px-3 py-2 text-[15px] text-[#1b203c] placeholder:text-[#9ca3af] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
+  'w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 py-2 text-[15px] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
 const INPUT_READONLY_STYLE =
-  'w-full rounded-md border border-[#e1e6ea] bg-[#f3f4f6] px-3 py-2 text-[15px] text-[#ABB2B3]';
+  'w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted-alt)] px-3 py-2 text-[15px] text-[color:var(--color-text-tertiary)]';
 
 /** Minimum time the update overlay stays visible so the spinner is not a flash. */
 const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
@@ -481,13 +481,13 @@ function AddContextDocumentInput({
           setIsDragOver(false);
         }}
         className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${
-          isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
+          isDragOver ? 'border-primary bg-primary/5' : 'border-[var(--color-border-default)] bg-[var(--color-bg-white)]'
         }`}
         aria-label="Drag and drop document or click to browse"
       >
         Drag and Drop / Browse
       </div>
-      {error && <p className="text-[12px] text-[#dc2626] mt-1">{error}</p>}
+      {error && <p className="text-[12px] text-[color:var(--color-danger)] mt-1">{error}</p>}
     </>
   );
 }
@@ -1419,6 +1419,16 @@ export default function ProjectDetailPage() {
   const handleCancelEdits = useCallback(() => {
     if (!project) return;
     setSaveError(null);
+    setIsAddContextModalOpen(false);
+    setEditingContextId(null);
+    setAddContextForm({
+      title: '',
+      description: '',
+      attachment: null,
+      files: [],
+      existingAttachmentLabels: [],
+      existingAttachments: [],
+    });
     const baseline = editFormBaselineRef.current;
     if (baseline) {
       setEditForm(baseline);
@@ -1581,7 +1591,7 @@ export default function ProjectDetailPage() {
         <button
           type="button"
           onClick={handleBack}
-          className="flex items-center gap-1.5 text-[13px] text-[#1b203c] hover:text-primary mb-5"
+          className="flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-primary)] hover:text-primary mb-5"
         >
           <svg
             width="14"
@@ -1602,17 +1612,17 @@ export default function ProjectDetailPage() {
         </button>
 
         {/* Card: px-6 py-6 (project header) */}
-        <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full overflow-hidden px-6 py-6">
+        <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden px-6 py-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-4 min-w-0">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[rgba(89,192,183,0.1)]">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-bg-muted)]">
                 <img src={FolderOpenIcon} className="w-5 h-5" alt="" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-[18px] font-semibold text-[#1a1c1e] leading-7">
+                <h2 className="text-[18px] font-semibold text-[color:var(--color-text-primary)] leading-7">
                   {project.title}
                 </h2>
-                <p className="text-[14px] text-[#75787a] mt-0.5">{project.associatedEntity}</p>
+                <p className="text-[14px] text-[color:var(--color-text-secondary)] mt-0.5">{project.associatedEntity}</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -1633,7 +1643,7 @@ export default function ProjectDetailPage() {
           </button></>) : (<>
               <button
                 type="button"
-                className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
+                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
                 aria-label={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 onClick={() => {
                   void handleProjectFavoriteToggle();
@@ -1648,7 +1658,7 @@ export default function ProjectDetailPage() {
               <button
                 ref={menuButtonRef}
                 type="button"
-                className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
+                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
                 aria-label="More options"
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
@@ -1676,7 +1686,7 @@ export default function ProjectDetailPage() {
                 />
                 <div
                   role="menu"
-                  className="fixed z-[999] min-w-[140px] rounded-xl border border-[#e1e6ea] bg-white py-2 shadow-lg"
+                  className="fixed z-[999] min-w-[140px] rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-2 shadow-lg"
                   style={{
                     left: menuButtonRef.current.getBoundingClientRect().right - 140,
                     top: menuButtonRef.current.getBoundingClientRect().bottom + 4,
@@ -1686,7 +1696,7 @@ export default function ProjectDetailPage() {
                     type="button"
                     role="menuitem"
                     disabled={isGeneralEditing}
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-muted-alt)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!isGeneralEditing) {
@@ -1699,7 +1709,7 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-muted-alt)] transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
@@ -1715,18 +1725,18 @@ export default function ProjectDetailPage() {
               </>,
               document.body
             )}
-          <p className="text-[14px] text-[#75787a] leading-[22px] mt-4">{project.description}</p>
-          <div className="flex items-center gap-2 mt-4 text-[14px] text-[#75787a]">
+          <p className="text-[14px] text-[color:var(--color-text-secondary)] leading-[22px] mt-4">{project.description}</p>
+          <div className="flex items-center gap-2 mt-4 text-[14px] text-[color:var(--color-text-secondary)]">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0">
               <path
                 d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
-                stroke="#75787A"
+                stroke="currentColor"
                 strokeWidth="1.17"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="font-medium text-[#1b203c]">Created on</span>
+            <span className="font-medium text-[color:var(--color-text-primary)]">Created on</span>
             <span>{project.createdFormatted || project.date}</span>
           </div>
         </div>
@@ -1743,8 +1753,8 @@ export default function ProjectDetailPage() {
                 onClick={() => setActiveTab('overview')}
                 className={`pb-3 pt-4 text-[14px] transition-colors ${
                   activeTab === 'overview'
-                    ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
-                    : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                    ? 'text-[color:var(--color-text-primary)] font-medium border-b-2 border-primary -mb-px'
+                    : 'text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]'
                 }`}
               >
                 Overview
@@ -1754,8 +1764,8 @@ export default function ProjectDetailPage() {
                 onClick={() => setActiveTab('chat-sessions')}
                 className={`pb-3 pt-4 text-[14px] transition-colors ${
                   activeTab === 'chat-sessions'
-                    ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
-                    : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                    ? 'text-[color:var(--color-text-primary)] font-medium border-b-2 border-primary -mb-px'
+                    : 'text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]'
                 }`}
               >
                 Chat Sessions
@@ -1769,7 +1779,7 @@ export default function ProjectDetailPage() {
 
         {/* Tab-specific content */}
         {activeTab === 'chat-sessions' ? (
-          <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full overflow-hidden mb-5">
+          <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden mb-5">
             <ChatSessionsList
               projectId={project.id}
               chatSessions={chatSessions}
@@ -1806,7 +1816,7 @@ export default function ProjectDetailPage() {
                 <Fragment key={section}>
                   {idx > 0 && <div className="h-4 shrink-0" aria-hidden />}
                   <div
-                    className={`bg-white rounded-2xl border border-[#e1e6ea] w-full px-4 ${
+                    className={`bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full px-4 ${
                       section === 'team-members' && isOpen
                         ? 'relative z-20 overflow-visible'
                         : 'overflow-hidden'
@@ -1817,7 +1827,7 @@ export default function ProjectDetailPage() {
                       onClick={() => toggleSection(section)}
                       className="w-full flex items-center justify-between py-4 hover:bg-bg-muted/50 transition-colors"
                     >
-                      <span className="text-[15px] font-medium text-[#1b203c]">{label}</span>
+                      <span className="text-[15px] font-medium text-[color:var(--color-text-primary)]">{label}</span>
                       <ChevronIcon open={isOpen} />
                     </button>
                     {isOpen && (
@@ -1826,7 +1836,7 @@ export default function ProjectDetailPage() {
                           <div className="py-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Project Name
                                 </label>
                                 {isGeneralEditing ? (
@@ -1842,11 +1852,11 @@ export default function ProjectDetailPage() {
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">{project.title}</p>
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">{project.title}</p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Project Type
                                 </label>
                                 {isGeneralEditing ? (
@@ -1860,13 +1870,13 @@ export default function ProjectDetailPage() {
                                     className="w-full"
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.projectType || '—'}
                                   </p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Industry
                                 </label>
                                 {isGeneralEditing ? (
@@ -1874,13 +1884,13 @@ export default function ProjectDetailPage() {
                                     {project.industry ?? 'Healthcare'}
                                   </div>
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.industry ?? 'Healthcare'}
                                   </p>
                                 )}
                               </div>
                               <div className="md:col-span-3">
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Description
                                 </label>
                                 {isGeneralEditing ? (
@@ -1896,13 +1906,13 @@ export default function ProjectDetailPage() {
                                     className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c] leading-6">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)] leading-6">
                                     {project.description}
                                   </p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Client
                                 </label>
                                 {isGeneralEditing ? (
@@ -1919,13 +1929,13 @@ export default function ProjectDetailPage() {
                                     className="w-full"
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.associatedEntity}
                                   </p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Start date
                                 </label>
                                 {isGeneralEditing ? (
@@ -1941,7 +1951,7 @@ export default function ProjectDetailPage() {
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.projectStartDate
                                       ? new Date(project.projectStartDate).toLocaleDateString(
                                           'en-US'
@@ -1951,7 +1961,7 @@ export default function ProjectDetailPage() {
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   End date
                                 </label>
                                 {isGeneralEditing ? (
@@ -1967,7 +1977,7 @@ export default function ProjectDetailPage() {
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.projectEndDate
                                       ? new Date(project.projectEndDate).toLocaleDateString('en-US')
                                       : '—'}
@@ -1980,10 +1990,10 @@ export default function ProjectDetailPage() {
                         {section === 'context' && (
                           <div className="py-4">
                             {isAddContextModalOpen ? (
-                              <div className="w-full rounded-lg border border-[#ABB2B3] bg-white p-4">
+                              <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4">
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
-                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                    <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                       Context Name
                                     </label>
                                     <input
@@ -2000,7 +2010,7 @@ export default function ProjectDetailPage() {
                                     />
                                   </div>
                                   <div className="flex flex-col w-full">
-                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                    <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                       Description
                                     </label>
                                     <textarea
@@ -2016,7 +2026,7 @@ export default function ProjectDetailPage() {
                                     />
                                   </div>
                                   <div className="flex flex-col w-full">
-                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                    <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                        Document{editingContextId ? 's' : ''}
                                     </label>
                                     {editingContextId ? (
@@ -2024,7 +2034,7 @@ export default function ProjectDetailPage() {
                                         {/* ── Existing documents (Scenario 2: remove by clicking ×) ── */}
                                         {addContextForm.existingAttachmentLabels.length > 0 && (
                                           <div className="flex flex-col gap-1.5">
-                                            <p className="text-[11px] font-medium text-[#75787a] uppercase tracking-wide">
+                                            <p className="text-[11px] font-medium text-[color:var(--color-text-secondary)] uppercase tracking-wide">
                                               Existing Documents
                                             </p>
                                             <div className="flex flex-wrap gap-2">
@@ -2115,7 +2125,7 @@ export default function ProjectDetailPage() {
                                     type="button"
                                     onClick={closeAddContextModal}
                                     disabled={isSaving}
-                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     Cancel
                                   </button>
@@ -2133,7 +2143,7 @@ export default function ProjectDetailPage() {
                               <>
                                 {isGeneralEditing && (
                                   <div className="flex items-center justify-between mb-4">
-                                    <span className="text-[15px] font-medium text-[#1b203c]">
+                                    <span className="text-[15px] font-medium text-[color:var(--color-text-primary)]">
                                       Context ({contextItems.length})
                                     </span>
                                     <button
@@ -2151,26 +2161,27 @@ export default function ProjectDetailPage() {
                                     </button>
                                   </div>
                                 )}
-                                <div ref={contextTilesRef} className="space-y-3">
+                                <div ref={contextTilesRef} className="space-y-1">
+                                  {contextItems.length === 0 && (
+                                    <div className="flex min-h-[80px] items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-sm text-[color:var(--color-text-secondary)]">
+                                      No contexts available for this project yet.
+                                    </div>
+                                  )}
                                   {contextItems.map((item) => (
                                     <div
                                       key={item.id}
-                                      className={`flex items-center justify-between gap-4 rounded-lg p-4 ${
-                                        isGeneralEditing
-                                          ? 'border border-[#ABB2B3] bg-white'
-                                          : 'border border-[#e5e7eb] bg-white'
-                                      }`}
+                                      className="flex items-center justify-between gap-4 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4"
                                     >
                                       <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2 mb-1">
-                                          <p className="text-[14px] font-medium text-[#1d163d]">
+                                          <p className="text-[14px] font-medium text-[color:var(--color-text-primary)]">
                                             {item.title}
                                           </p>
-                                          <span className="shrink-0 text-[12px] text-[#6a7282]">
+                                          <span className="shrink-0 text-[12px] text-[color:var(--color-text-secondary)]">
                                             {item.date}
                                           </span>
                                         </div>
-                                        <p className="text-[12px] text-[#6a7282] mb-2">
+                                        <p className="text-[12px] text-[color:var(--color-text-secondary)] mb-2">
                                           {item.description}
                                         </p>
                                         {item.attachment && (
@@ -2213,22 +2224,25 @@ export default function ProjectDetailPage() {
                                             }))
                                           }
                                           className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-                                            contextToggles[item.id] ? 'bg-primary' : 'bg-[#d1d5db]'
+                                            contextToggles[item.id] ? 'bg-primary' : 'bg-[var(--color-border-default-alt)]'
                                           }`}
                                         >
                                           <span
-                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-[var(--color-bg-white)] shadow-sm transition-transform ${
                                               contextToggles[item.id]
                                                 ? 'translate-x-4'
                                                 : 'translate-x-0'
                                             }`}
                                           />
                                         </button>
-                                        <div className="h-5 w-px bg-[#e5e7eb]" aria-hidden />
+                                        <div
+                                          className="h-5 w-px bg-[var(--color-border-default-alt)]"
+                                          aria-hidden
+                                        />
                                         <button
                                           type="button"
                                           disabled={!isGeneralEditing}
-                                          className="flex size-8 items-center justify-center rounded hover:bg-[#f3f4f6] text-[#75787a] disabled:cursor-not-allowed"
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
                                           aria-label="Edit"
                                           onClick={() =>
                                             isGeneralEditing && handleEditContext(item)
@@ -2239,7 +2253,7 @@ export default function ProjectDetailPage() {
                                         <button
                                           type="button"
                                           disabled={!isGeneralEditing}
-                                          className="flex size-8 items-center justify-center rounded hover:bg-[#f3f4f6] text-[#75787a] disabled:cursor-not-allowed"
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
                                           aria-label="Copy"
                                           onClick={() =>
                                             isGeneralEditing && handleCopyContext(item)
@@ -2267,24 +2281,24 @@ export default function ProjectDetailPage() {
                                 {project.teamMembers.map((member) => (
                                   <div
                                     key={member.id}
-                                    className="flex w-full min-w-0 items-center justify-between p-4 rounded-xl border border-[#e1e6ea]"
+                                    className="flex w-full min-w-0 items-center justify-between p-4 rounded-xl border border-[var(--color-border-default)]"
                                   >
                                     <div className="flex items-center gap-4">
-                                      <div className="flex size-10 items-center justify-center rounded-full bg-[rgba(89,192,183,0.15)] text-[13px] font-medium text-[#59c0b7]">
+                                      <div className="flex size-10 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[13px] font-medium text-[color:var(--color-primary)]">
                                         {member.initials}
                                       </div>
                                       <div>
-                                        <p className="text-[14px] font-medium text-[#1b203c]">
+                                        <p className="text-[14px] font-medium text-[color:var(--color-text-primary)]">
                                           {member.name}
                                         </p>
-                                        <p className="text-[12px] text-[#6a7282]">
+                                        <p className="text-[12px] text-[color:var(--color-text-secondary)]">
                                           {member.email.toLowerCase()}
                                         </p>
                                       </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                      <div className="w-2 h-2 rounded-full bg-[#17b530]" />
-                                      <span className="text-[14px] text-[#1b203c]">Available</span>
+                                      <div className="w-2 h-2 rounded-full bg-[var(--color-success)]" />
+                                      <span className="text-[14px] text-[color:var(--color-text-primary)]">Available</span>
                                     </div>
                                   </div>
                                 ))}
@@ -2292,7 +2306,11 @@ export default function ProjectDetailPage() {
                             )}
                           </div>
                         )}
-                        {section === 'policies' && <div className="py-4">No Policy Available</div>}
+                        {section === 'policies' && (
+                          <div className="py-4 text-[color:var(--color-text-secondary)]">
+                            No Policy Available
+                          </div>
+                        )}
                         {section === 'activity-log' && (                          
                           <ProjectActivityLog
                             projectId={projectId}
@@ -2335,11 +2353,11 @@ export default function ProjectDetailPage() {
       {isGeneralEditing &&
         createPortal(
           <div
-            className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-white shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+            className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-[var(--color-bg-white)] shadow-[var(--shadow-card)]"
             aria-label="Edit actions"
           >
             {saveError && (
-              <p className="text-[14px] text-[#dc2626]" role="alert">
+              <p className="text-[14px] text-[color:var(--color-danger)]" role="alert">
                 {saveError}
               </p>
             )}
@@ -2347,7 +2365,7 @@ export default function ProjectDetailPage() {
               <button
                 type="button"
                 onClick={handleCancelEdits}
-                className="h-10 px-6 rounded-full border border-[#d1d5db] bg-transparent text-[#1b203c] text-[14px] font-medium hover:bg-[#f9fafb] transition-colors"
+                className="h-10 px-6 rounded-full border border-[var(--color-border-default-alt)] bg-transparent text-[color:var(--color-text-primary)] text-[14px] font-medium hover:bg-[var(--color-bg-muted)] transition-colors"
               >
                 Cancel
               </button>
@@ -2355,11 +2373,8 @@ export default function ProjectDetailPage() {
                 type="button"
                 onClick={handleSaveEdits}
                 disabled={isSaving}
-                className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[0_2px_8px_rgba(70,175,184,0.35)]"
-                style={{
-                  background:
-                    'linear-gradient(90deg, rgb(70, 175, 184) 0%, rgb(217, 164, 57) 100%)',
-                }}
+                className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[var(--shadow-md)]"
+                style={{ background: 'var(--gradient-reinvent)' }}
               >
                 {isSaving ? 'Saving...' : 'Save'}
               </button>
@@ -2435,7 +2450,13 @@ function getChatSessionDisplayTitle(title: string | null | undefined): string {
 
 function ChatSessionCardIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-[#75787A] shrink-0">
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      className="text-[color:var(--color-text-secondary)] shrink-0"
+    >
       <path
         d="M2.5 6.66667C2.5 5.28595 2.5 4.59564 2.77248 4.06086C3.01217 3.59046 3.39462 3.20801 3.86502 2.96833C4.3998 2.69583 5.09987 2.69583 6.5 2.69583H13.5C14.9001 2.69583 15.6002 2.69583 16.135 2.96833C16.6054 3.20801 16.9878 3.59046 17.2275 4.06086C17.5 4.59564 17.5 5.28595 17.5 6.66667V14.1667C17.5 14.7667 17.5 15.0667 17.363 15.3017C17.2383 15.5152 17.0484 15.6828 16.8233 15.7799C16.5741 15.8875 16.2617 15.8875 15.6367 15.8875H10.8333L7.5 18.3333V15.8875H6.5C5.09987 15.8875 4.3998 15.8875 3.86502 15.615C3.39462 15.3753 3.01217 14.9929 2.77248 14.5225C2.5 13.9877 2.5 13.2974 2.5 11.9167V6.66667Z"
         stroke="currentColor"
@@ -2480,31 +2501,31 @@ function ChatSessionsList({
 
   if (!chatSessions || chatSessions.length === 0) {
     return (
-      <div className="flex flex-col w-full border-t border-[#e1e6ea] px-6 py-12 text-center text-[#75787a]">
+      <div className="flex flex-col w-full border-t border-[var(--color-border-default)] px-6 py-12 text-center text-[color:var(--color-text-secondary)]">
         No chat sessions for this project.
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col w-full border-t border-[#e1e6ea]">
+    <div className="flex flex-col w-full border-t border-[var(--color-border-default)]">
       {chatSessions.map((session, idx) => {
         const isChatSessionFavorite = favoritedChatSessionIds.has(session.chat_id);
 
         return (
           <div
             key={session.chat_id}
-            className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
+            className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[var(--color-border-default)]' : ''}`}
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-bg-muted)]">
                 <ChatSessionCardIcon />
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
+                <h2 className="truncate text-[15px] font-semibold leading-5 text-[color:var(--color-text-primary)]">
                   {getChatSessionDisplayTitle(session.title)}
                 </h2>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
+                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-secondary)]">
                   <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
                     <path
                       d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
@@ -2514,7 +2535,7 @@ function ChatSessionsList({
                       strokeLinejoin="round"
                     />
                   </svg>
-                  <span className="font-medium text-[#1b203c]">Last accessed</span>
+                  <span className="font-medium text-[color:var(--color-text-primary)]">Last accessed</span>
                   <span>{formatLastAccessed(session.last_accessed)}</span>
                 </div>
               </div>
@@ -2523,7 +2544,7 @@ function ChatSessionsList({
               {!readOnly && (<>
               <button
                 type="button"
-                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 aria-label={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 disabled={readOnly}
                 onClick={() => {
@@ -2538,7 +2559,7 @@ function ChatSessionsList({
               </button>
               <button
                 type="button"
-                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
+                className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted"
                 aria-label="More options"
               >
                 <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
@@ -2548,10 +2569,7 @@ function ChatSessionsList({
                 type="button"
                 onClick={() => handleOpenChat(session.chat_id)}
                 className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
-                style={{
-                  background:
-                    'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
-                }}
+                style={{ background: 'var(--gradient-reinvent)' }}
                 aria-label="Open chat"
               >
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
