@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FiArrowRight, FiBookmark, FiEdit2, FiMessageSquare, FiMoreVertical } from 'react-icons/fi';
+import { RiAttachment2 } from 'react-icons/ri';
 import { useNavigate } from 'react-router-dom';
 
 import type {
@@ -162,31 +163,93 @@ function teamMemberName(member: GetProjectTeamMember): string {
   return name.length > 0 ? name : (member.id ?? 'Unknown');
 }
 
-function normalizeAttachmentLabels(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
+interface ContextViewItem {
+  id: string;
+  title: string;
+  description: string;
+  dateLabel: string;
+  attachmentLabels: string[];
+}
 
-  return input
-    .map((attachment) => {
-      if (typeof attachment === 'string') return attachment;
-      if (attachment && typeof attachment === 'object') {
-        const candidate = attachment as Record<string, unknown>;
-        if (typeof candidate.file_name === 'string' && candidate.file_name.trim().length > 0) {
-          return candidate.file_name.trim();
-        }
-        if (typeof candidate.name === 'string' && candidate.name.trim().length > 0) {
-          return candidate.name.trim();
-        }
-        if (
-          typeof candidate.document_path === 'string' &&
-          candidate.document_path.trim().length > 0
-        ) {
-          const segments = candidate.document_path.split('/');
-          return segments[segments.length - 1] ?? candidate.document_path;
-        }
-      }
-      return '';
+function formatAttachmentSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10}MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)}KB`;
+  }
+  return `${bytes}B`;
+}
+
+function formatContextDate(value: unknown): string {
+  if (typeof value !== 'string') return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: '2-digit',
+  }).format(date);
+}
+
+function toContextAttachmentLabel(entry: unknown): string {
+  if (typeof entry === 'string') return entry.trim();
+  if (!entry || typeof entry !== 'object') return '';
+
+  const candidate = entry as Record<string, unknown>;
+  const filenameRaw =
+    candidate.canvas_filename ?? candidate.filename ?? candidate.name ?? candidate.file_name;
+  const filename = typeof filenameRaw === 'string' ? filenameRaw.trim() : '';
+  if (!filename) return '';
+
+  const sizeRaw = candidate.file_size ?? candidate.size;
+  if (typeof sizeRaw === 'number' && Number.isFinite(sizeRaw) && sizeRaw > 0) {
+    return `${filename} (${formatAttachmentSize(sizeRaw)})`;
+  }
+  return filename;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeProjectContextItems(project: GetProjectResponse | null): ContextViewItem[] {
+  if (!project?.context) return [];
+
+  const rawContext: unknown[] = Array.isArray(project.context)
+    ? project.context
+    : [project.context];
+  return rawContext
+    .map((entry, index): ContextViewItem | null => {
+      if (!isRecord(entry)) return null;
+
+      const contextObj = entry;
+      const contextIdRaw = contextObj.context_id ?? contextObj.contextId ?? contextObj.id ?? index;
+      const titleRaw =
+        contextObj.context_title ?? contextObj.title ?? contextObj.name ?? contextObj.contextTitle;
+      const descRaw =
+        contextObj.context_description ??
+        contextObj.description ??
+        contextObj.desc ??
+        contextObj.contextDescription;
+      const dateRaw =
+        contextObj.updated_at ?? contextObj.updatedAt ?? contextObj.created_at ?? contextObj.createdAt;
+
+      const attachmentLabels = Array.isArray(contextObj.attachments)
+        ? contextObj.attachments.map(toContextAttachmentLabel).filter((label) => label.length > 0)
+        : [];
+
+      return {
+        id: `context-${String(contextIdRaw)}`,
+        title:
+          typeof titleRaw === 'string' && titleRaw.trim().length > 0
+            ? titleRaw.trim()
+            : `Context ${index + 1}`,
+        description: typeof descRaw === 'string' ? descRaw.trim() : '',
+        dateLabel: formatContextDate(dateRaw),
+        attachmentLabels,
+      };
     })
-    .filter((name) => name.length > 0);
+    .filter((item): item is ContextViewItem => item !== null);
 }
 
 interface DetailFieldProps {
@@ -269,7 +332,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   }, [projectId, lastProjectUpdate]);
 
   const teamMembers = useMemo(() => normalizeTeamMembers(project?.team_members), [project]);
-  const attachments = useMemo(() => normalizeAttachmentLabels(project?.attachments), [project]);
+  const contextItems = useMemo(() => normalizeProjectContextItems(project), [project]);
   const chatSessions = useMemo<ProjectChatSessionInfo[]>(
     () => project?.chat_sessions ?? [],
     [project]
@@ -452,31 +515,56 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const renderContextTab = () => {
     if (!project) return renderEmpty();
 
+    if (contextItems.length === 0) {
+      return (
+        <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
+          No contexts available for this project yet.
+        </div>
+      );
+    }
+
     return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <DetailField label="Purpose" value={toDisplayValue(project.purpose)} />
-          <DetailField label="Classification" value={toDisplayValue(project.classification)} />
+      <div className="space-y-3">
+        <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
+          Contexts ({contextItems.length})
         </div>
-        <div>
-          <h3 className="mb-2 text-sm font-medium text-[color:var(--color-text-primary)]">
-            Attachments
-          </h3>
-          {attachments.length === 0 ? (
-            <p className="text-sm text-[color:var(--color-text-secondary)]">No attachments.</p>
-          ) : (
-            <ul className="space-y-2">
-              {attachments.map((name) => (
-                <li
-                  key={name}
-                  className="rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm text-[color:var(--color-text-primary)]"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {contextItems.map((context) => (
+          <div
+            key={context.id}
+            className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="truncate text-sm font-semibold text-[color:var(--color-text-primary)]">
+                    {context.title}
+                  </p>
+                  <span className="whitespace-nowrap rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2 text-xs text-[color:var(--color-text-tertiary)]">
+                    {context.dateLabel}
+                  </span>
+                </div>
+                {context.description.length > 0 && (
+                  <p className="mt-0.5 text-xs text-[color:var(--color-text-secondary)]">
+                    {context.description}
+                  </p>
+                )}
+                {context.attachmentLabels.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {context.attachmentLabels.map((label, index) => (
+                      <div
+                        key={`${context.id}-attachment-${index}`}
+                        className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                      >
+                        <RiAttachment2 className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--color-text-secondary)]" />
+                        <span className="text-xs text-[color:var(--color-text-primary)]">{label}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     );
   };

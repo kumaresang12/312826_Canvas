@@ -25,6 +25,20 @@ export interface McpRendererProps {
   onAddUserMessageOnly?: (content: string) => void;
 }
 
+/**
+ * Stable non-cryptographic hash (djb2 variant) of a string → base-36 number.
+ * Used to generate a content-based sessionStorage key that survives page refreshes:
+ * live MCP messages use a timestamp-based id, history-hydrated ones use a backend id —
+ * but the JSON content is identical in both cases.
+ */
+function contentHash(str: string): string {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) {
+    h = (((h << 5) + h) ^ str.charCodeAt(i)) >>> 0;
+  }
+  return h.toString(36);
+}
+
 /** Serialize MCP form data to plain text (same style as metadata: "Label: value" per line) for stream API */
 function serializeFormDataToResponse(
   formData: Record<string, unknown>,
@@ -66,10 +80,24 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const [showContinueButton, setShowContinueButton] = useState(false);
   const postCustomMessage = usePostCustomMessage();
 
+  // Key by content hash so it's stable across refreshes:
+  // live MCP messages use `mcp-${Date.now()}` as id; history-hydrated ones use
+  // `${message_id}-mcp` — they never match.  The JSON content is identical in both
+  // cases, so hash(content) gives a consistent storage slot.
+  const persistKey =
+    chatSessionId && response.content
+      ? `mcp-form-${chatSessionId}-${contentHash(response.content)}`
+      : undefined;
+
   const handleFormDataChange = useCallback(
-    (formData: Record<string, unknown>) => {
+    (formData: Record<string, unknown>, isUserChange: boolean) => {
+      // Always keep the ref in sync so submit uses the latest values (including hydrated ones).
       formDataRef.current = formData;
-      setShowContinueButton(hasFormValues(formData));
+      // Only reveal the Continue button when the user actively changes a field.
+      // Hydrated (restored) values alone must not show it.
+      if (isUserChange) {
+        setShowContinueButton(hasFormValues(formData));
+      }
     },
     [],
   );
@@ -83,14 +111,17 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     }
   }, [onConfirmSubmit, validate]);
 
-  /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
+  /** Handles "No, Thanks" (action=refresh): sends to stream so the AI responds */
   const handleNoThanks = useCallback(
     (value: string) => {
       const messageText = value.trim() || "No, Thanks";
-      // Send to custom API with addToChat: true so the message is displayed in the chat interface
-      void postCustomMessage(messageText, { addToChat: true });
+      if (onConfirmSubmit) {
+        void Promise.resolve(onConfirmSubmit(messageText));
+      } else {
+        void postCustomMessage(messageText, { addToChat: true });
+      }
     },
-    [postCustomMessage],
+    [onConfirmSubmit, postCustomMessage],
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
@@ -100,7 +131,10 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       return;
     }
 
-    if (label) onAddUserMessageOnly?.(label);
+    if (label) {
+      onAddUserMessageOnly?.(label);
+      void postCustomMessage(label, { addToChat: false });
+    }
 
     const token = getAccessToken();
     if (!token) {
@@ -147,6 +181,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     onAppendPPTArtifact,
     onGeneratePPTFailed,
     onAddUserMessageOnly,
+    postCustomMessage,
   ]);
 
   if (parsed == null) {
@@ -180,6 +215,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           onButtonInvoke={(toolName, label) => void handleInvokeTool(toolName, label)}
           onButtonRefresh={handleNoThanks}
           fieldErrors={fieldErrors}
+          persistKey={persistKey}
         />
         {isInputForm && showContinueButton && (
           <button

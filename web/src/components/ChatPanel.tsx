@@ -65,6 +65,7 @@ import {
 } from "../utils/journeyFlowTypes";
 
 import BrainModelMenu from "./BrainModelMenu";
+import AppTooltip from "./AppTooltip";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
@@ -841,6 +842,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
+      if (streamOptions.askMode) params.set("ask_mode", "true");
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
@@ -1253,69 +1255,72 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <span className="reactionTime__text">{durationSeconds}s</span>
           )}
         </span>
-        <button
-          type="button"
-          className={`reactionBtn${showCopied ? " reactionBtn--copied" : ""}`}
-          aria-label={showCopied ? "Copied" : "Copy message"}
-          title={showCopied ? "Copied" : "Copy message"}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            void handleCopyAssistantMessage(assistantMsg);
-          }}
-        >
-          {showCopied ? (
-            <BsCheck
-              className="reactionBtn__copiedIcon"
+        <AppTooltip content={showCopied ? "Copied" : "Copy message"}>
+          <button
+            type="button"
+            className={`reactionBtn${showCopied ? " reactionBtn--copied" : ""}`}
+            aria-label={showCopied ? "Copied" : "Copy message"}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void handleCopyAssistantMessage(assistantMsg);
+            }}
+          >
+            {showCopied ? (
+              <BsCheck
+                className="reactionBtn__copiedIcon"
+                aria-hidden
+                size={18}
+              />
+            ) : (
+              <img src={copyIcon} alt="" width="16" height="16" />
+            )}
+          </button>
+        </AppTooltip>
+        <AppTooltip content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}>
+          <button
+            type="button"
+            className={`reactionBtn${thumbVote === "up" ? " reactionBtn--thumb-selected" : ""}`}
+            aria-label={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
+            aria-pressed={thumbVote === "up"}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleThumbVote(assistantMsg.id, "up");
+            }}
+          >
+            <img
+              src={thumbVote === "up" ? thumbsUpFilledIcon : thumbsUpIcon}
+              className="reactionBtn__thumbIcon"
+              width={16}
+              height={16}
               aria-hidden
-              size={18}
             />
-          ) : (
-            <img src={copyIcon} alt="" width="16" height="16" />
-          )}
-        </button>
-        <button
-          type="button"
-          className={`reactionBtn${thumbVote === "up" ? " reactionBtn--thumb-selected" : ""}`}
-          aria-label={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
-          aria-pressed={thumbVote === "up"}
-          title="Thumbs up"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            handleThumbVote(assistantMsg.id, "up");
-          }}
-        >
-          <img
-            src={thumbVote === "up" ? thumbsUpFilledIcon : thumbsUpIcon}
-            className="reactionBtn__thumbIcon"
-            width={16}
-            height={16}
-            aria-hidden
-          />
-        </button>
-        <button
-          type="button"
-          className={`reactionBtn${thumbVote === "down" ? " reactionBtn--thumb-selected" : ""}`}
-          aria-label={
-            thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"
-          }
-          aria-pressed={thumbVote === "down"}
-          title="Thumbs down"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            handleThumbVote(assistantMsg.id, "down");
-          }}
-        >
-          <img
-            src={thumbVote === "down" ? thumbsDownFilledIcon : thumbsDownIcon}
-            className="reactionBtn__thumbIcon"
-            width={16}
-            height={16}
-            aria-hidden
-          />
-        </button>
+          </button>
+        </AppTooltip>
+        <AppTooltip content={thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"}>
+          <button
+            type="button"
+            className={`reactionBtn${thumbVote === "down" ? " reactionBtn--thumb-selected" : ""}`}
+            aria-label={
+              thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"
+            }
+            aria-pressed={thumbVote === "down"}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleThumbVote(assistantMsg.id, "down");
+            }}
+          >
+            <img
+              src={thumbVote === "down" ? thumbsDownFilledIcon : thumbsDownIcon}
+              className="reactionBtn__thumbIcon"
+              width={16}
+              height={16}
+              aria-hidden
+            />
+          </button>
+        </AppTooltip>
       </div>
     );
   };
@@ -1409,18 +1414,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         </div>
         <div className="canvasRefBtn__actions">
           {cd.kind === "ask" && (
-            <span
-              className="canvasRefBtn__action"
-              role="button"
-              tabIndex={0}
-              title="Download as Markdown"
-              onClick={handleDownload}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
-              }}
-            >
-              <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
-            </span>
+            <AppTooltip content="Download as Markdown">
+              <span
+                className="canvasRefBtn__action"
+                role="button"
+                tabIndex={0}
+                onClick={handleDownload}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
+                }}
+              >
+                <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
+              </span>
+            </AppTooltip>
           )}
         </div>
       </div>

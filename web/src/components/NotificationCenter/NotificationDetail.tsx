@@ -4,6 +4,7 @@ import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-a
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
+import AppTooltip from '../AppTooltip';
 
 import { NotificationIcon } from './notificationIcons';
 
@@ -19,6 +20,10 @@ function formatRelativeTime(createdAt: string | number): string {
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
   return d.toLocaleDateString();
+}
+
+function isTechnicalIdDetailLabel(label: string): boolean {
+  return /\bid\b/i.test(label.trim());
 }
 
 interface NotificationDetailProps {
@@ -44,7 +49,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
-  const hasKeyDetails = keyDetails.length > 0;
+  const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
+  const hasKeyDetails = visibleKeyDetails.length > 0;
 
   const handleViewTask = async () => {
     if (!notification.taskContext) return;
@@ -120,9 +126,11 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           {relatedLabel && (
             <>
               <span className="shrink-0"> · </span>
-              <span className="min-w-0 truncate" title={relatedLabel}>
-                {relatedLabel}
-              </span>
+              <AppTooltip content={relatedLabel} multiline>
+                <span className="min-w-0 truncate">
+                  {relatedLabel}
+                </span>
+              </AppTooltip>
             </>
           )}
         </div>
@@ -146,7 +154,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           </h4>
           <ul className="list-inside list-disc space-y-1 text-notification-body text-[var(--color-text-secondary)]">
             {hasKeyDetails
-              ? keyDetails.map((detail, idx) => (
+              ? visibleKeyDetails.map((detail, idx) => (
                   <li key={`${detail.label}-${detail.value}-${idx}`}>
                     {detail.label}: {detail.value}
                   </li>

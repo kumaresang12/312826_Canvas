@@ -38,6 +38,7 @@ import type {
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
 import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AppTooltip from './AppTooltip';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -1083,6 +1084,7 @@ const Canvas: React.FC<CanvasProps> = ({
         projectId?: string;
         message?: string;
         markdown?: string;
+        replayedFromHistory?: boolean;
       }>
     ).detail;
 
@@ -1148,6 +1150,7 @@ const Canvas: React.FC<CanvasProps> = ({
       meta.event === "journey_created" ||
       meta.event === "journey_updated"
     ) {
+      const isReplayedHistoryEvent = meta.replayedFromHistory === true;
       const journeyId = meta.journey_id ?? meta.journeyId;
       const effectiveProjectId =
         meta.project_id ?? meta.projectId ?? sessionProjectId;
@@ -1166,8 +1169,11 @@ const Canvas: React.FC<CanvasProps> = ({
         // Keeping it true here caused cross-tab state collision: tab 1's completed
         // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
         setJourneyRunStarted(false);
-        // Reset progress for new journey to clear badges/localStorage from previous journey
-        resetProgress();
+        // Reset progress only for real-time creates. Skip replayed history events during hydration,
+        // otherwise journey_step_statuses seeded from session API are wiped for resumed sessions.
+        if (!isReplayedHistoryEvent) {
+          resetProgress();
+        }
         // Clear ask-mode markdown so the journey flow is visible (user may have switched
         // from ask mode to agent mode within the same chat session)
         setAskModeMarkdown(null);
@@ -1781,7 +1787,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         {tabDisplayTitle}
                       </span>
                       <span
-                        className="app-canvas__doc-tab-hover-tooltip"
+                        className="app-canvas__doc-tab-hover-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap"
                         aria-hidden
                       >
                         {tabDisplayTitle}
@@ -1801,16 +1807,17 @@ const Canvas: React.FC<CanvasProps> = ({
                   );
                 })}
               </div>
-              <button
-                type="button"
-                className="app-canvas__doc-tab-new"
-                aria-label="New tab"
-                title="New tab"
-                onPointerDown={() => onRequestNewChatTabStart?.()}
-                onClick={handleNewDocTab}
-              >
-                <MdAdd aria-hidden />
-              </button>
+              <AppTooltip content="New tab">
+                <button
+                  type="button"
+                  className="app-canvas__doc-tab-new"
+                  aria-label="New tab"
+                  onPointerDown={() => onRequestNewChatTabStart?.()}
+                  onClick={handleNewDocTab}
+                >
+                  <MdAdd aria-hidden />
+                </button>
+              </AppTooltip>
             </div>
           </div>
           {/* Local folder explorer button — commented out intentionally
@@ -1988,7 +1995,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             journeyTitle={activeJourneyHeaderTitle}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
-                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('save')}
+                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('view')}
                             onSaveJourney={handleJourneySave}
                             onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                             isReadOnly={isReadOnly}

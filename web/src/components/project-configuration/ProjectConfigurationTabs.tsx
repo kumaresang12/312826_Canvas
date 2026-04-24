@@ -7,6 +7,7 @@ import {
   fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
+  useEditProjectContext,
   useGetAgentSelectionPolicies,
   useGetProject,
   useGetProjectClients,
@@ -33,7 +34,11 @@ import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
 import type { TeamMember, TeamMemberRole } from '../TeamMembersManager';
 
 import ProjectActivityLog from './ProjectActivityLog';
-import type { ProjectContextData, ProjectContextPayloadItem } from './ProjectContext';
+import type {
+  ProjectContextAttachmentMeta,
+  ProjectContextData,
+  ProjectContextPayloadItem,
+} from './ProjectContext';
 import ProjectContext from './ProjectContext';
 import ProjectGeneral, {
   validateProjectGeneral,
@@ -116,6 +121,73 @@ function firstStringValue(value: unknown): string {
   return '';
 }
 
+function formatAttachmentSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10}MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)}KB`;
+  }
+  return `${bytes}B`;
+}
+
+function formatContextDate(value: unknown): string {
+  if (typeof value !== 'string') return '—';
+  try {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+  } catch {
+    return '—';
+  }
+}
+
+function stripAttachmentSizeSuffix(label: string): string {
+  return label.replace(/\s+\((?:\d+(?:\.\d+)?)(?:KB|MB|B)\)$/i, '').trim();
+}
+
+function attachmentEntryToMeta(entry: unknown): ProjectContextAttachmentMeta | null {
+  if (!entry || typeof entry !== 'object') return null;
+  const record = entry as Record<string, unknown>;
+  const explicitFilename = String(
+    record.canvas_filename ?? record.filename ?? record.name ?? record.file_name ?? ''
+  ).trim();
+  const minioPath = String(
+    record.em_minio_path ?? record.canvas_minio_path ?? record.minio_path ?? record.object_path ?? ''
+  ).trim();
+  const filename = explicitFilename || (minioPath ? (minioPath.split('/').pop() ?? '') : '');
+  if (!filename) return null;
+  const size =
+    typeof record.file_size === 'number'
+      ? record.file_size
+      : typeof record.size === 'number'
+        ? record.size
+        : undefined;
+  return {
+    filename,
+    documentId:
+      String(record.em_document_id ?? record.document_id ?? record.documentId ?? '').trim() ||
+      undefined,
+    size,
+    displayLabel: size != null ? `${filename} (${formatAttachmentSize(size)})` : filename,
+  };
+}
+
+function serializeContexts(contexts: ProjectContextPayloadItem[]): string {
+  return JSON.stringify(
+    contexts.map((context) => ({
+      contextId: context.contextId ?? null,
+      name: context.name.trim(),
+      desc: context.desc.trim(),
+      files: context.files.map((file) => stripAttachmentSizeSuffix(file)),
+      existingAttachments: (context.existingAttachments ?? []).map((attachment) => ({
+        filename: attachment.filename,
+        documentId: attachment.documentId ?? null,
+      })),
+    }))
+  );
+}
+
 /** Convert API project context and attachments to ProjectContextPayloadItem[] for display. */
 function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPayloadItem[] {
   const items: ProjectContextPayloadItem[] = [];
@@ -124,24 +196,33 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
   const rawContext = project.context;
   if (rawContext) {
     const arr = Array.isArray(rawContext) ? rawContext : [rawContext];
-    arr.forEach((ctx) => {
+    arr.forEach((ctx, index) => {
       if (ctx && typeof ctx === 'object') {
-        // API response may use title/description/attachments (old) or name/desc/files (new)
-        const c = ctx as {
-          title?: string; name?: string;
-          description?: string; desc?: string;
-          attachments?: string[]; files?: string[];
-          attachmentLabel?: string;
-        };
-        const name = (c.name ?? c.title ?? '').trim();
-        const desc = (c.desc ?? c.description ?? '').trim();
-        const files = Array.isArray(c.files)
-          ? c.files
-          : Array.isArray(c.attachments)
-            ? c.attachments
-            : [];
+        const c = ctx as unknown as Record<string, unknown>;
+        const name = String(c.context_title ?? c.name ?? c.title ?? '').trim();
+        const desc = String(c.context_description ?? c.desc ?? c.description ?? '').trim();
+        const existingAttachments = Array.isArray(c.attachments)
+          ? c.attachments
+              .map((attachment) => attachmentEntryToMeta(attachment))
+              .filter((attachment): attachment is ProjectContextAttachmentMeta => attachment !== null)
+          : [];
+        const files =
+          existingAttachments.length > 0
+            ? existingAttachments.map((attachment) => attachment.displayLabel ?? attachment.filename)
+            : Array.isArray(c.files)
+              ? c.files.map((file) => String(file))
+              : [];
         if (name || desc || files.length > 0) {
-          items.push({ name, desc, files });
+          items.push({
+            name,
+            desc,
+            files,
+            contextId: String(c.context_id ?? c.contextId ?? c.id ?? `context-${index}`),
+            originalName: name,
+            originalDesc: desc,
+            existingAttachments,
+            dateLabel: formatContextDate(c.updated_at ?? c.updatedAt ?? c.created_at ?? c.createdAt),
+          });
         }
       }
     });
@@ -181,6 +262,7 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
           name: resolvedName || 'Document',
           desc: resolvedDesc,
           files: fileName ? [attachmentLabel ?? fileName] : [],
+          dateLabel: '—',
         });
       }
     });
@@ -320,6 +402,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const createProjectCreate = useCreateProjectCreate();
   const createBatchContexts = useCreateBatchContexts();
+  const editProjectContext = useEditProjectContext();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
@@ -452,11 +535,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setDescription(nextDescription);
         setStartDate(nextStartDate);
         setEndDate(nextEndDate);
+        const initialContexts = apiContextToPayloadItems(project);
         setContextData({
           client: firstStringValue(project.client),
           industry: firstStringValue(project.industry),
           attachments: [],
-          contexts: apiContextToPayloadItems(project),
+          contexts: initialContexts,
         });
         const fromApi = Array.isArray(project.team_members)
           ? (() => {
@@ -505,6 +589,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           industry: (firstStringValue(project.industry) ?? '').trim(),
           models: (firstStringValue(project.models) ?? '').trim(),
           agentSelectionPolicy: (firstStringValue(project.agent_selection_policy) ?? '').trim(),
+          contexts: serializeContexts(initialContexts),
           teamMembers: (Array.isArray(resolvedTeamMembers) ? resolvedTeamMembers : [])
             .map((member) =>
               [
@@ -601,6 +686,105 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     setContextData((prev) => ({ ...prev, ...partial }));
   }, []);
 
+  const findAttachmentFiles = useCallback((labels: string[], attachments: File[]) => {
+    return labels.reduce<File[]>((matched, label) => {
+      const normalizedLabel = stripAttachmentSizeSuffix(label);
+      const file = attachments.find(
+        (attachment) =>
+          attachment.name === normalizedLabel ||
+          attachment.name.endsWith(`/${normalizedLabel}`) ||
+          normalizedLabel === attachment.name.split('/').pop()
+      );
+      if (file) {
+        matched.push(file);
+      }
+      return matched;
+    }, []);
+  }, []);
+
+  const syncEditedContexts = useCallback(
+    async (projectId: string, contexts: ProjectContextPayloadItem[], attachments: File[]) => {
+      const existingContexts = contexts.filter(
+        (context): context is ProjectContextPayloadItem & { contextId: string } =>
+          typeof context.contextId === 'string' && context.contextId.trim().length > 0
+      );
+
+      for (const context of existingContexts) {
+        const currentFiles = context.files.map((file) => stripAttachmentSizeSuffix(file));
+        const originalFiles = (context.existingAttachments ?? []).map((attachment) =>
+          stripAttachmentSizeSuffix(attachment.filename)
+        );
+        const retainedExistingAttachments = (context.existingAttachments ?? []).filter((attachment) =>
+          currentFiles.includes(stripAttachmentSizeSuffix(attachment.filename))
+        );
+        const newFiles = findAttachmentFiles(context.files, attachments).filter(
+          (file) => !retainedExistingAttachments.some((attachment) => attachment.filename === file.name)
+        );
+        const documentList = [
+          ...retainedExistingAttachments.map((attachment) => ({
+            filename: attachment.filename,
+            ...(attachment.documentId ? { document_id: attachment.documentId } : {}),
+          })),
+          ...newFiles.map((file) => ({ filename: file.name })),
+        ];
+        const titleChanged = (context.name ?? '').trim() !== (context.originalName ?? context.name ?? '').trim();
+        const descriptionChanged = (context.desc ?? '').trim() !== (context.originalDesc ?? context.desc ?? '').trim();
+        const filesChanged = JSON.stringify(currentFiles) !== JSON.stringify(originalFiles);
+
+        if (!titleChanged && !descriptionChanged && !filesChanged) {
+          continue;
+        }
+
+        if (documentList.length === 0) {
+          throw new Error('At least one document is required to update a context.');
+        }
+
+        await editProjectContext(context.contextId, {
+          project_id: projectId,
+          ...(titleChanged ? { context_title: context.name.trim() } : {}),
+          ...(descriptionChanged ? { context_description: context.desc.trim() } : {}),
+          document_list: documentList,
+          files: newFiles,
+        });
+      }
+    },
+    [editProjectContext, findAttachmentFiles]
+  );
+
+  const createNewContexts = useCallback(
+    async (projectId: string, contexts: ProjectContextPayloadItem[], attachments: File[]) => {
+      const newContexts = contexts.filter((context) => !context.contextId && context.files.length > 0);
+      if (newContexts.length === 0) return;
+
+      const allFiles: File[] = [];
+      const contextsPayload: { name: string; desc: string; files: string }[] = [];
+
+      for (const context of newContexts) {
+        const matchedFiles = findAttachmentFiles(context.files, attachments);
+        if (matchedFiles.length === 0) continue;
+        const indices: number[] = [];
+        matchedFiles.forEach((file) => {
+          indices.push(allFiles.length);
+          allFiles.push(file);
+        });
+        contextsPayload.push({
+          name: context.name || 'Context',
+          desc: context.desc ?? '',
+          files: indices.join(','),
+        });
+      }
+
+      if (contextsPayload.length === 0 || allFiles.length === 0) return;
+
+      await createBatchContexts({
+        project_id: projectId,
+        contexts: contextsPayload,
+        files: allFiles,
+      });
+    },
+    [createBatchContexts, findAttachmentFiles]
+  );
+
   const handleSaveClick = async () => {
     if (isSaving) return;
     setSaveError(null);
@@ -628,6 +812,54 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
+    let finalProjectName = formData.projectName;
+    const contextAttachments = [...(contextData.attachments ?? [])];
+    const buildBatchContextsPayload = (
+      contexts: ProjectContextPayloadItem[],
+      attachments: File[]
+    ): {
+      contextsPayload: { name: string; desc: string; files: string }[];
+      allFiles: File[];
+    } => {
+      const allFiles: File[] = [];
+      const contextsPayload: { name: string; desc: string; files: string }[] = [];
+      const contextsWithAttachments = contexts.filter((ctx) => ctx.files && ctx.files.length > 0);
+
+      for (const ctx of contextsWithAttachments) {
+        const indices: number[] = [];
+        for (const att of ctx.files) {
+          const fileName = typeof att === 'string' ? att.trim() : String(att).trim();
+          const file = attachments.find(
+            (candidate) =>
+              candidate.name === fileName ||
+              candidate.name.endsWith(`/${fileName}`) ||
+              fileName === candidate.name.split('/').pop()
+          );
+          if (file) {
+            indices.push(allFiles.length);
+            allFiles.push(file);
+          }
+        }
+        if (indices.length > 0) {
+          contextsPayload.push({
+            name: ctx.name || 'Context',
+            desc: ctx.desc ?? '',
+            files: indices.join(','),
+          });
+        }
+      }
+
+      if (contextsPayload.length === 0 && attachments.length > 0) {
+        contextsPayload.push({
+          name: finalProjectName || 'Project context',
+          desc: formData.description || '',
+          files: attachments.map((_, index) => index).join(','),
+        });
+        return { contextsPayload, allFiles: [...attachments] };
+      }
+
+      return { contextsPayload, allFiles };
+    };
 
     if (isEditMode && editBaselineRef.current) {
       const current = JSON.stringify({
@@ -640,6 +872,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         industry: (formData.industry ?? '').trim(),
         models: (formData.models ?? '').trim(),
         agentSelectionPolicy: (formData.agentSelectionPolicy ?? '').trim(),
+        contexts: serializeContexts(formData.context),
         teamMembers: (Array.isArray(formData.teamMembers) ? formData.teamMembers : [])
           .map((member) =>
             [
@@ -654,12 +887,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       });
 
       if (current === editBaselineRef.current) {
+        setSaveError('No changes to update.');
         return;
       }
     }
 
     // --- Duplicate name check (create + edit, includes archived projects) ---
-    let finalProjectName = formData.projectName;
     {
       const activeTakenNames = projects
         .filter((p) => !(isEditMode && p.project_id === editProjectId))
@@ -727,6 +960,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
           project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
         });
+        await syncEditedContexts(editProjectId, formData.context, contextAttachments);
+        await createNewContexts(editProjectId, formData.context, contextAttachments);
 
         const previousProjectName =
           projects.find((project) => project.project_id === editProjectId)?.project_name?.trim() ??
@@ -793,8 +1028,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           attachments: [],
           project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
           project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
-          files: contextData.attachments ?? [],
         });
+        const createContextsRequest = buildBatchContextsPayload(formData.context, contextAttachments);
 
         setSessionIds({
           projectId: res.project_id,
@@ -813,57 +1048,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         );
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
-        const attachments = contextData.attachments ?? [];
-        const contextsWithAttachments = formData.context.filter(
-          (ctx) => ctx.files && ctx.files.length > 0
-        );
-
-        const buildBatchContextsPayload = (): {
-          contextsPayload: { name: string; desc: string; files: string }[];
-          allFiles: File[];
-        } => {
-          const allFiles: File[] = [];
-          const contextsPayload: { name: string; desc: string; files: string }[] = [];
-
-          for (const ctx of contextsWithAttachments) {
-            const indices: number[] = [];
-            for (const att of ctx.files) {
-              const fileName = typeof att === 'string' ? att.trim() : String(att).trim();
-              const file = attachments.find(
-                (f) =>
-                  f.name === fileName ||
-                  f.name.endsWith(`/${fileName}`) ||
-                  fileName === f.name.split('/').pop()
-              );
-              if (file) {
-                indices.push(allFiles.length);
-                allFiles.push(file);
-              }
-            }
-            if (indices.length > 0) {
-              contextsPayload.push({
-                name: ctx.name || 'Context',
-                desc: ctx.desc ?? '',
-                files: indices.join(','),
-              });
-            }
-          }
-
-          // Fallback: files were uploaded with project but no context rows matched (e.g. unchecked rows)
-          if (contextsPayload.length === 0 && attachments.length > 0) {
-            const indices = attachments.map((_, i) => i);
-            contextsPayload.push({
-              name: finalProjectName || 'Project context',
-              desc: formData.description || '',
-              files: indices.join(','),
-            });
-            return { contextsPayload, allFiles: [...attachments] };
-          }
-
-          return { contextsPayload, allFiles };
-        };
-
-        const { contextsPayload, allFiles } = buildBatchContextsPayload();
+        const { contextsPayload, allFiles } = createContextsRequest;
         if (contextsPayload.length > 0 && allFiles.length > 0) {
           try {
             await createBatchContexts({
@@ -924,49 +1109,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     });
   }, []);
 
-  // Custom scroll indicator (same as StepsList)
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
-  const INDICATOR_HEIGHT = 77;
 
-  const calculateScrollIndicator = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    const scrollableHeight = scrollHeight - clientHeight;
-
-    if (scrollableHeight <= 0) {
-      setScrollIndicatorTop(0);
-      return;
-    }
-
-    const scrollPercentage = scrollTop / scrollableHeight;
-    const availableHeight = clientHeight - INDICATOR_HEIGHT;
-    const top = scrollPercentage * availableHeight;
-
-    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
-  }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const handleScroll = () => {
-      requestAnimationFrame(calculateScrollIndicator);
-    };
-
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    calculateScrollIndicator();
-
-    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
-    resizeObserver.observe(container);
-
-    return () => {
-      container.removeEventListener('scroll', handleScroll);
-      resizeObserver.disconnect();
-    };
-  }, [calculateScrollIndicator, activeTab]);
 
   const handleDragStart = useCallback(
     (e: React.PointerEvent) => {
@@ -1113,10 +1256,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         </div>
 
         {/* Right Side - Dynamic Content Area */}
-        <div className="flex-1 relative overflow-hidden">
+        <div className="flex-1 overflow-hidden flex flex-col">
           <div
-            ref={scrollContainerRef}
-            className="h-full overflow-y-auto pt-3 pb-6 px-6 [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="project-config-scroll flex-1 pt-3 pb-6 px-6"
           >
             {activeTab === 'general' && (
               <ProjectGeneral
@@ -1194,14 +1336,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
           </div>
-          <div
-            className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
-            style={{
-              top: `${scrollIndicatorTop}px`,
-              height: INDICATOR_HEIGHT,
-              transition: 'top 100ms',
-            }}
-          />
+
         </div>
       </div>
 

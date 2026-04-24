@@ -43,7 +43,8 @@ export interface SessionUploadActions {
     file: File,
     chatSessionIdParam: string,
     projectIdParam?: string,
-    message?: string
+    message?: string,
+    askMode?: boolean,
   ) => Promise<void>;
   failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
@@ -142,7 +143,8 @@ export function createSessionUploadActions(
     file: File,
     chatSessionIdParam: string,
     projectIdParam?: string,
-    message?: string
+    message?: string,
+    askMode?: boolean,
   ): Promise<void> {
     const formData = new FormData();
     formData.append('file', file);
@@ -151,6 +153,7 @@ export function createSessionUploadActions(
     params.set('chat_id', chatSessionIdParam);
     if (projectIdParam) params.set('project_id', projectIdParam);
     if (message) params.set('message', message);
+    if (askMode) params.set('ask_mode', 'true');
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
     const res = await fetch(url, {
       method: 'POST',

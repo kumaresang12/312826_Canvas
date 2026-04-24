@@ -1508,7 +1508,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {item.label}
               </span>
               {isCollapsed && (
-                <span className="sidebar-nav-item__tooltip">{item.label}</span>
+                <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
               )}
             </button>
           ))}

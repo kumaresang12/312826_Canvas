@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import AppTooltip from "../AppTooltip";
 
-export type ActivityLogSortDirection = 'asc' | 'desc';
-export type ActivityLogExportFormat = 'csv' | 'pdf';
+export type ActivityLogSortDirection = "asc" | "desc";
+export type ActivityLogExportFormat = "csv" | "pdf";
 export type ActivityLogFilterCategory =
-  | 'General'
-  | 'Context'
-  | 'Team Members'
-  | 'Chat Sessions'
-  | 'Policies'
-  | 'Overview'
-  | 'Agent';
+  | "General"
+  | "Context"
+  | "Team Members"
+  | "Chat Sessions"
+  | "Policies"
+  | "Overview"
+  | "Agent";
 
 export interface ActivityLogAdditionalFilterOption {
   value: string;
@@ -17,13 +18,12 @@ export interface ActivityLogAdditionalFilterOption {
 }
 
 export const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
-  'General',
-  'Context',
-  'Team Members',
-  'Chat Sessions',
-  'Policies',
+  "General",
+  "Context",
+  "Team Members",
+  "Chat Sessions",
+  "Policies",
 ];
-
 
 interface ProjectActivityLogHeaderProps {
   showTitle?: boolean;
@@ -44,7 +44,7 @@ interface ProjectActivityLogHeaderProps {
   onFilterApply: (
     filters: ActivityLogFilterCategory[],
     users?: string[],
-    activityTypes?: string[]
+    activityTypes?: string[],
   ) => void;
   onDateClick?: () => void;
   disableExport?: boolean;
@@ -114,7 +114,9 @@ const CalendarIcon: FC = () => (
   </svg>
 );
 
-const SortIcon: FC<{ direction: ActivityLogSortDirection }> = ({ direction }) => (
+const SortIcon: FC<{ direction: ActivityLogSortDirection }> = ({
+  direction,
+}) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
@@ -127,9 +129,9 @@ const SortIcon: FC<{ direction: ActivityLogSortDirection }> = ({ direction }) =>
     aria-hidden="true"
   >
     <path d="M8 6v12" />
-    <path d="m5 9 3-3 3 3" opacity={direction === 'asc' ? 1 : 0.35} />
+    <path d="m5 9 3-3 3 3" opacity={direction === "asc" ? 1 : 0.35} />
     <path d="M16 6v12" />
-    <path d="m13 15 3 3 3-3" opacity={direction === 'desc' ? 1 : 0.35} />
+    <path d="m13 15 3 3 3-3" opacity={direction === "desc" ? 1 : 0.35} />
   </svg>
 );
 
@@ -172,7 +174,8 @@ const CheckIcon: FC = () => (
 );
 
 const areStringArraysEqual = (left: string[], right: string[]): boolean =>
-  left.length === right.length && left.every((value, index) => value === right[index]);
+  left.length === right.length &&
+  left.every((value, index) => value === right[index]);
 
 const ActionButton: FC<ActionButtonProps> = ({
   label,
@@ -180,21 +183,20 @@ const ActionButton: FC<ActionButtonProps> = ({
   disabled = false,
   isActive = false,
   showIndicator = false,
-  className = '',
+  className = "",
   children,
 }) => (
-  <div className="relative inline-flex">
+  <AppTooltip content={label}>
     <button
       type="button"
       aria-label={label}
-      title={label}
       onClick={onClick}
       aria-disabled={disabled}
       disabled={disabled}
       className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
         isActive
-          ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
-          : 'border-[var(--color-border-default)]'
+          ? "border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]"
+          : "border-[var(--color-border-default)]"
       } ${className}`}
     >
       {children}
@@ -202,7 +204,7 @@ const ActionButton: FC<ActionButtonProps> = ({
     {showIndicator ? (
       <span className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 -translate-y-1 translate-x-1 rounded-full bg-[#46AFB8] ring-2 ring-white" />
     ) : null}
-  </div>
+  </AppTooltip>
 );
 
 const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
@@ -227,11 +229,14 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
-  const [draftFilters, setDraftFilters] = useState<ActivityLogFilterCategory[]>(selectedFilters);
-  const [draftSelectedUsers, setDraftSelectedUsers] = useState<string[]>(selectedUsers ?? []);
-  const [draftSelectedActivityTypes, setDraftSelectedActivityTypes] = useState<string[]>(
-    selectedActivityTypes ?? []
+  const [draftFilters, setDraftFilters] =
+    useState<ActivityLogFilterCategory[]>(selectedFilters);
+  const [draftSelectedUsers, setDraftSelectedUsers] = useState<string[]>(
+    selectedUsers ?? [],
   );
+  const [draftSelectedActivityTypes, setDraftSelectedActivityTypes] = useState<
+    string[]
+  >(selectedActivityTypes ?? []);
   const [isSectionExpanded, setIsSectionExpanded] = useState(true);
   const [isUsersExpanded, setIsUsersExpanded] = useState(false);
   const [isActivityTypeExpanded, setIsActivityTypeExpanded] = useState(false);
@@ -251,15 +256,19 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     const nextSelectedActivityTypes = selectedActivityTypes ?? [];
 
     setDraftFilters((currentFilters) =>
-      areStringArraysEqual(currentFilters, selectedFilters) ? currentFilters : selectedFilters
+      areStringArraysEqual(currentFilters, selectedFilters)
+        ? currentFilters
+        : selectedFilters,
     );
     setDraftSelectedUsers((currentUsers) =>
-      areStringArraysEqual(currentUsers, nextSelectedUsers) ? currentUsers : nextSelectedUsers
+      areStringArraysEqual(currentUsers, nextSelectedUsers)
+        ? currentUsers
+        : nextSelectedUsers,
     );
     setDraftSelectedActivityTypes((currentActivityTypes) =>
       areStringArraysEqual(currentActivityTypes, nextSelectedActivityTypes)
         ? currentActivityTypes
-        : nextSelectedActivityTypes
+        : nextSelectedActivityTypes,
     );
   }, [isFilterMenuOpen, selectedActivityTypes, selectedFilters, selectedUsers]);
 
@@ -278,17 +287,30 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     }
 
     const handleOutsideClick = (event: MouseEvent): void => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
         setIsExportMenuOpen(false);
       }
 
-      if (sortMenuRef.current && !sortMenuRef.current.contains(event.target as Node)) {
+      if (
+        sortMenuRef.current &&
+        !sortMenuRef.current.contains(event.target as Node)
+      ) {
         setIsSortMenuOpen(false);
       }
 
-      if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) {
+      if (
+        filterMenuRef.current &&
+        !filterMenuRef.current.contains(event.target as Node)
+      ) {
         // apply drafts when the user clicks outside to close the filter menu
-        onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
+        onFilterApply(
+          draftFilters,
+          draftSelectedUsers,
+          draftSelectedActivityTypes,
+        );
         setIsFilterMenuOpen(false);
         setDraftFilters(selectedFilters);
         setDraftSelectedUsers(selectedUsers ?? []);
@@ -297,11 +319,15 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     };
 
     const handleEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         setIsExportMenuOpen(false);
         setIsSortMenuOpen(false);
         // apply drafts on Escape as well to avoid losing selections
-        onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
+        onFilterApply(
+          draftFilters,
+          draftSelectedUsers,
+          draftSelectedActivityTypes,
+        );
         setIsFilterMenuOpen(false);
         setDraftFilters(selectedFilters);
         setDraftSelectedUsers(selectedUsers ?? []);
@@ -309,12 +335,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [
     draftFilters,
@@ -329,8 +355,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     selectedUsers,
   ]);
 
-  const sectionCount = isFilterMenuOpen ? draftFilters.length : selectedFilters.length;
-  const usersCount = isFilterMenuOpen ? draftSelectedUsers.length : (selectedUsers ?? []).length;
+  const sectionCount = isFilterMenuOpen
+    ? draftFilters.length
+    : selectedFilters.length;
+  const usersCount = isFilterMenuOpen
+    ? draftSelectedUsers.length
+    : (selectedUsers ?? []).length;
   const activityTypeCount = isFilterMenuOpen
     ? draftSelectedActivityTypes.length
     : (selectedActivityTypes ?? []).length;
@@ -339,7 +369,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     selectedFilters.length > 0 ||
     (selectedUsers ?? []).length > 0 ||
     (selectedActivityTypes ?? []).length > 0;
-  const hasSortApplied = sortDirection !== 'desc';
+  const hasSortApplied = sortDirection !== "desc";
 
   const handleExportOptionClick = (format: ActivityLogExportFormat): void => {
     onExport(format);
@@ -354,14 +384,18 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const toggleDraftFilter = (category: ActivityLogFilterCategory): void => {
     setDraftFilters((currentFilters) =>
       currentFilters.includes(category)
-        ? currentFilters.filter((currentCategory) => currentCategory !== category)
-        : [...currentFilters, category]
+        ? currentFilters.filter(
+            (currentCategory) => currentCategory !== category,
+          )
+        : [...currentFilters, category],
     );
   };
 
   const toggleDraftUser = (username: string): void => {
     setDraftSelectedUsers((current) =>
-      current.includes(username) ? current.filter((u) => u !== username) : [...current, username]
+      current.includes(username)
+        ? current.filter((u) => u !== username)
+        : [...current, username],
     );
   };
 
@@ -369,7 +403,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     setDraftSelectedActivityTypes((current) =>
       current.includes(activityType)
         ? current.filter((item) => item !== activityType)
-        : [...current, activityType]
+        : [...current, activityType],
     );
   };
 
@@ -381,7 +415,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       const next = !currentValue;
       if (!next) {
         // menu is closing — apply drafts so selections persist
-        onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
+        onFilterApply(
+          draftFilters,
+          draftSelectedUsers,
+          draftSelectedActivityTypes,
+        );
       }
       return next;
     });
@@ -441,7 +479,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             {isFilterMenuOpen && !isReadOnly ? (
               <div
                 className="absolute left-0 top-full z-50 mt-3 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[12px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)] overflow-y-auto pr-2"
-                style={{ width: '330px', maxHeight: '360px', left: '-9em' }}
+                style={{ width: "330px", maxHeight: "360px", left: "-9em" }}
                 role="dialog"
                 aria-label="Filter activity log categories"
               >
@@ -468,13 +506,16 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                             draftFilters.length > 0
-                              ? 'border-[#1B203C] bg-[#1B203C] text-white'
-                              : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                              ? "border-[#1B203C] bg-[#1B203C] text-white"
+                              : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                           }`}
                           onClick={(e) => {
                             e.stopPropagation();
                             // toggle all section filters
-                            if (draftFilters.length === availableSectionOptions.length) {
+                            if (
+                              draftFilters.length ===
+                              availableSectionOptions.length
+                            ) {
                               setDraftFilters([]);
                             } else {
                               setDraftFilters([...availableSectionOptions]);
@@ -487,10 +528,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           Section ({sectionCount})
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#8A8FA3]">{isSectionExpanded ? '▾' : '▸'}</div>
+                      <div className="text-[12px] text-[#8A8FA3]">
+                        {isSectionExpanded ? "▾" : "▸"}
+                      </div>
                     </button>
 
-                      {isSectionExpanded ? (
+                    {isSectionExpanded ? (
                       <div className="mt-2 flex flex-col gap-[8px] pl-7">
                         {availableSectionOptions.map((category) => {
                           const isSelected = draftFilters.includes(category);
@@ -505,8 +548,8 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                               <span
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                                   isSelected
-                                    ? 'border-[#1B203C] bg-[#1B203C] text-white'
-                                    : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                    ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                    : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                                 }`}
                               >
                                 <CheckIcon />
@@ -539,14 +582,18 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                             draftSelectedUsers.length > 0
-                              ? 'border-[#1B203C] bg-[#1B203C] text-white'
-                              : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                              ? "border-[#1B203C] bg-[#1B203C] text-white"
+                              : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                           }`}
                           onClick={(e) => {
                             e.stopPropagation();
                             // toggle all users
-                            const allUsernames = (users ?? []).map((u) => u.username);
-                            if (draftSelectedUsers.length === allUsernames.length) {
+                            const allUsernames = (users ?? []).map(
+                              (u) => u.username,
+                            );
+                            if (
+                              draftSelectedUsers.length === allUsernames.length
+                            ) {
                               setDraftSelectedUsers([]);
                             } else {
                               setDraftSelectedUsers([...allUsernames]);
@@ -559,13 +606,17 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           Users ({usersCount})
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#8A8FA3]">{isUsersExpanded ? '▾' : '▸'}</div>
+                      <div className="text-[12px] text-[#8A8FA3]">
+                        {isUsersExpanded ? "▾" : "▸"}
+                      </div>
                     </button>
 
-                      {isUsersExpanded ? (
+                    {isUsersExpanded ? (
                       <div className="mt-2 flex max-h-[160px] flex-col gap-[8px] overflow-auto pl-7 pr-2">
                         {(users ?? []).map((u) => {
-                          const isSelected = draftSelectedUsers.includes(u.username);
+                          const isSelected = draftSelectedUsers.includes(
+                            u.username,
+                          );
                           return (
                             <button
                               key={u.username}
@@ -576,21 +627,23 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                               <span
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                                   isSelected
-                                    ? 'border-[#1B203C] bg-[#1B203C] text-white'
-                                    : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                    ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                    : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                                 }`}
                               >
                                 <CheckIcon />
                               </span>
                               <div className="flex min-w-0 items-center gap-2">
                                 <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[12px] font-medium text-[#2A2E52]">
-                                  {String(u.username).trim().charAt(0) ?? ''}
+                                  {String(u.username).trim().charAt(0) ?? ""}
                                 </div>
                                 <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52] truncate max-w-[150px]">
                                   {u.username}
                                 </span>
                                 {!u.active ? (
-                                  <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">Inactive</span>
+                                  <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">
+                                    Inactive
+                                  </span>
                                 ) : null}
                               </div>
                             </button>
@@ -618,16 +671,23 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           <span
                             className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                               draftSelectedActivityTypes.length > 0
-                                ? 'border-[#1B203C] bg-[#1B203C] text-white'
-                                : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                             }`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              const allActivityTypes = activityTypeOptions.map((item) => item.value);
-                              if (draftSelectedActivityTypes.length === allActivityTypes.length) {
+                              const allActivityTypes = activityTypeOptions.map(
+                                (item) => item.value,
+                              );
+                              if (
+                                draftSelectedActivityTypes.length ===
+                                allActivityTypes.length
+                              ) {
                                 setDraftSelectedActivityTypes([]);
                               } else {
-                                setDraftSelectedActivityTypes([...allActivityTypes]);
+                                setDraftSelectedActivityTypes([
+                                  ...allActivityTypes,
+                                ]);
                               }
                             }}
                           >
@@ -638,27 +698,32 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           </span>
                         </div>
                         <div className="text-[12px] text-[#8A8FA3]">
-                          {isActivityTypeExpanded ? '▾' : '▸'}
+                          {isActivityTypeExpanded ? "▾" : "▸"}
                         </div>
                       </button>
 
                       {isActivityTypeExpanded ? (
                         <div className="mt-2 flex flex-col gap-[8px] pl-7">
                           {activityTypeOptions.map((activityType) => {
-                            const isSelected = draftSelectedActivityTypes.includes(activityType.value);
+                            const isSelected =
+                              draftSelectedActivityTypes.includes(
+                                activityType.value,
+                              );
 
                             return (
                               <button
                                 key={activityType.value}
                                 type="button"
-                                onClick={() => toggleDraftActivityType(activityType.value)}
+                                onClick={() =>
+                                  toggleDraftActivityType(activityType.value)
+                                }
                                 className="flex min-h-[22px] items-center gap-[10px] text-left"
                               >
                                 <span
                                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                                     isSelected
-                                      ? 'border-[#1B203C] bg-[#1B203C] text-white'
-                                      : 'border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent'
+                                      ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                      : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                                   }`}
                                 >
                                   <CheckIcon />
@@ -705,7 +770,9 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           </ActionButton>
           <div ref={sortMenuRef} className="relative">
             <ActionButton
-              label={sortDirection === 'desc' ? 'Sort by newest' : 'Sort by oldest'}
+              label={
+                sortDirection === "desc" ? "Sort by newest" : "Sort by oldest"
+              }
               onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
               showIndicator={!isSortMenuOpen && hasSortApplied}
               disabled={isReadOnly}
@@ -716,27 +783,27 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             {isSortMenuOpen && !isReadOnly ? (
               <div
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
-                style={{ width: '105px', height: '73px' }}
+                style={{ width: "105px", height: "73px" }}
                 role="menu"
                 aria-label="Sort activity log"
               >
                 <button
                   type="button"
                   role="menuitemradio"
-                  aria-checked={sortDirection === 'desc'}
-                  onClick={() => handleSortOptionClick('desc')}
+                  aria-checked={sortDirection === "desc"}
+                  onClick={() => handleSortOptionClick("desc")}
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
-                  style={{ height: '35px' }}
+                  style={{ height: "35px" }}
                 >
                   Newest
                 </button>
                 <button
                   type="button"
                   role="menuitemradio"
-                  aria-checked={sortDirection === 'asc'}
-                  onClick={() => handleSortOptionClick('asc')}
+                  aria-checked={sortDirection === "asc"}
+                  onClick={() => handleSortOptionClick("asc")}
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
-                  style={{ height: '35px' }}
+                  style={{ height: "35px" }}
                 >
                   Oldest
                 </button>
@@ -746,7 +813,9 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           <div ref={exportMenuRef} className="relative">
             <ActionButton
               label="Export activity log"
-              onClick={() => setIsExportMenuOpen((currentValue) => !currentValue)}
+              onClick={() =>
+                setIsExportMenuOpen((currentValue) => !currentValue)
+              }
               disabled={disableExport || isReadOnly}
             >
               <DownloadIcon />
@@ -755,25 +824,25 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             {isExportMenuOpen && !disableExport && !isReadOnly ? (
               <div
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
-                style={{ width: '105px', height: '73px' }}
+                style={{ width: "105px", height: "73px" }}
                 role="menu"
                 aria-label="Export activity log"
               >
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => handleExportOptionClick('csv')}
+                  onClick={() => handleExportOptionClick("csv")}
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
-                  style={{ height: '35px' }}
+                  style={{ height: "35px" }}
                 >
                   CSV
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => handleExportOptionClick('pdf')}
+                  onClick={() => handleExportOptionClick("pdf")}
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
-                  style={{ height: '35px' }}
+                  style={{ height: "35px" }}
                 >
                   PDF
                 </button>

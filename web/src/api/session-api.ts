@@ -1200,8 +1200,6 @@ export interface CreateProjectCreateRequest {
   attachments: ProjectAttachmentRequest[];
   project_start_date: string | null;
   project_end_date: string | null;
-  /** Actual File objects to upload to the backend (multipart). */
-  files?: File[];
 }
 
 export interface CreateProjectCreateResponse {
@@ -1362,7 +1360,7 @@ export function useEditProjectContext() {
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),
- * models, agent_selection_policy, description, project_start_date, project_end_date, files.
+ * models, agent_selection_policy, description, project_start_date, project_end_date.
  * Context is not sent; add via POST /v1/projects/{id}/context after creation.
  */
 export function useCreateProjectCreate() {
@@ -1406,14 +1404,6 @@ export function useCreateProjectCreate() {
       if (body.project_end_date) {
         formData.append("project_end_date", body.project_end_date);
       }
-
-      // Append actual file uploads if provided
-      if (body.files && body.files.length > 0) {
-        for (const file of body.files) {
-          formData.append("files", file, file.name);
-        }
-      }
-
       const requestInit: RequestInit = {
         method: "POST",
         headers: {
