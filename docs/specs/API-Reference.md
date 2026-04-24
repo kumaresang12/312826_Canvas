@@ -969,7 +969,154 @@ Sample PPT response:
 }
 ```
 
-### 3.11 Visualization and Integration Hub models
+### 3.11 Help and Support
+
+| Method | Path | Filters / params | Body | Response |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/help/assets` | Optional `folder` | None | `HelpAssetsResponse` |
+| `GET` | `/v1/help/assets/preview-url` | `object_key`, optional `expiration_hours`, optional `inline` | None | `HelpPreviewUrlResponse` |
+| `GET` | `/v1/help/assets/metadata` | `object_key` | None | `HelpAssetMetadataResponse` |
+| `GET` | `/v1/help/assets/thumbnail` | `video_key` | None | `HelpThumbnailResponse` |
+| `GET` | `/v1/help/assets/stream` | `object_key` (+ optional HTTP `Range` header) | None | Binary stream (`200` or `206`) |
+
+All Help & Support endpoints require `Authorization: Bearer <access-token>`.
+
+#### List assets
+
+Query parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `folder` | string | No | Optional top-level folder prefix (`videos`, `docs`, `images`, etc.) |
+
+Sample request:
+
+```http
+GET /v1/help/assets?folder=videos
+```
+
+Sample response:
+
+```json
+{
+  "status": "success",
+  "folder": "videos",
+  "assets": {
+    "videos": [
+      {
+        "key": "videos/tutorial.mp4",
+        "name": "tutorial.mp4",
+        "size": 5242880,
+        "size_mb": 5.0,
+        "modified": "2026-04-24T10:00:00+00:00",
+        "content_type": "video/mp4"
+      }
+    ]
+  }
+}
+```
+
+#### Generate presigned preview URL
+
+Query parameters:
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `object_key` | string | Yes | Full object key in the help bucket |
+| `expiration_hours` | integer | No | URL lifetime in hours. Defaults to `HELP_PRESIGNED_DEFAULT_HOURS`; max `HELP_PRESIGNED_MAX_HOURS` |
+| `inline` | boolean | No | `true` for browser inline rendering, `false` for attachment/download |
+
+Sample request:
+
+```http
+GET /v1/help/assets/preview-url?object_key=docs/user-guide.pdf&expiration_hours=24&inline=true
+```
+
+Sample response:
+
+```json
+{
+  "status": "success",
+  "url": "https://<storage-endpoint>/canvas-help/docs/user-guide.pdf?...",
+  "expires_in_hours": 24
+}
+```
+
+#### Fetch metadata
+
+Sample request:
+
+```http
+GET /v1/help/assets/metadata?object_key=videos/tutorial.mp4
+```
+
+Sample response:
+
+```json
+{
+  "key": "videos/tutorial.mp4",
+  "size": 5242880,
+  "size_mb": 5.0,
+  "content_type": "video/mp4",
+  "modified": "2026-04-24T10:00:00+00:00",
+  "thumbnail_url": "https://<storage-endpoint>/canvas-help-thumbnails/videos/tutorial.mp4.jpg?..."
+}
+```
+
+#### Fetch thumbnail URL
+
+Sample request:
+
+```http
+GET /v1/help/assets/thumbnail?video_key=videos/tutorial.mp4
+```
+
+Sample response:
+
+```json
+{
+  "thumbnail_url": "https://<storage-endpoint>/canvas-help-thumbnails/videos/tutorial.mp4.jpg?..."
+}
+```
+
+If a thumbnail does not exist, response is:
+
+```json
+{
+  "thumbnail_url": null
+}
+```
+
+#### Stream asset (PDF/video/image)
+
+Sample request (full object):
+
+```http
+GET /v1/help/assets/stream?object_key=videos/tutorial.mp4
+```
+
+Sample request (seek/range):
+
+```http
+GET /v1/help/assets/stream?object_key=videos/tutorial.mp4
+Range: bytes=0-1048575
+```
+
+Behavior:
+
+- Returns `200 OK` when no `Range` header is provided.
+- Returns `206 Partial Content` when valid `Range` header is provided.
+- Returns `400 Bad Request` for invalid range format.
+- Includes `Accept-Ranges: bytes` and may include `Content-Range`.
+
+#### Storage compatibility and configuration notes
+
+- Endpoints are S3-compatible and work with either AWS S3 or MinIO.
+- If `HELP_*` storage variables are unset, backend falls back to existing `MINIO_*` configuration.
+- Primary help bucket resolves from `HELP_BUCKET_NAME`, then `MINIO_BUCKET_NAME`.
+- Thumbnail bucket resolves from `HELP_THUMBNAILS_BUCKET_NAME`, else `<resolved-help-bucket>-thumbnails`.
+
+### 3.12 Visualization and Integration Hub models
 
 | Method | Path | Filters / params | Body | Response |
 | --- | --- | --- | --- | --- |
@@ -1008,7 +1155,7 @@ Sample models response:
 ]
 ```
 
-### 3.12 Marketplace
+### 3.13 Marketplace
 
 | Method | Path | Filters / params | Body | Response |
 | --- | --- | --- | --- | --- |
@@ -1027,7 +1174,7 @@ Sample tools-list response:
 ]
 ```
 
-### 3.13 Early access
+### 3.14 Early access
 
 | Method | Path | Filters / params | Body | Response |
 | --- | --- | --- | --- | --- |
