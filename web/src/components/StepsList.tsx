@@ -41,12 +41,44 @@ import StepActivityLog from "./step-configuration/step-activity-log/StepActivity
 
 interface StepsListProps {
   selectedStepId?: string | null;
+  selectionToken?: string | null;
   onStepSelect?: (step: StrategyFlowStep) => void;
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
   chatSessionId?: string;
   /** Fallback step data for hierarchical V3 steps not in the flat store. */
   stepFallback?: StrategyFlowStep | null;
+}
+
+interface StepDraftState {
+  overviewFormData: StepOverviewFormData;
+  stepUsers: StrategyFlowStep["users"];
+  pendingMappedAgent: StrategyFlowStep["agent"] | undefined;
+  activeTab: StepTabId;
+  showAgentMarketplace: boolean;
+}
+
+function getStepDraftKey(step: StrategyFlowStep | null): string | null {
+  if (!step) {
+    return null;
+  }
+
+  const stepRecord = step as Record<string, unknown>;
+  return [
+    String(step.id ?? ''),
+    String(step.phaseId ?? ''),
+    String(step.parentStepId ?? ''),
+    String(stepRecord.stepUuid ?? ''),
+    String(step.order ?? ''),
+    String(step.stepIndex ?? ''),
+  ].join('::');
+}
+
+function withSelectionToken(baseKey: string | null, selectionToken?: string | null): string | null {
+  if (!baseKey) {
+    return null;
+  }
+  return `${baseKey}::${selectionToken ?? ''}`;
 }
 
 /**
@@ -57,6 +89,7 @@ interface StepsListProps {
  */
 const StepsList: FC<StepsListProps> = ({
   selectedStepId,
+  selectionToken,
   onStepSelect: _onStepSelect,
   collapsed = false,
   chatSessionId,
@@ -86,12 +119,26 @@ const StepsList: FC<StepsListProps> = ({
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
-  // Resolve current step from central store (mirrors StepConfigPanel behavior)
+  // Resolve current step from central store (mirrors StepConfigPanel behavior).
+  //
+  // Priority rules:
+  // 1. If stepFallback is provided and matches resolvedActiveStepId, prefer it — it carries
+  //    fresh V3 hierarchical data (phaseId, description, agent, etc.) built at click-time for
+  //    BOTH same-phase and cross-phase selections. Relying on storeDocument first caused
+  //    stale/mismatched data when the flat store had not yet synced the latest V3 step.
+  // 2. Fall back to storeDocument for classic (non-V3) journeys where no fallback is given.
+  // 3. If neither matches, return null.
   const step = useMemo(() => {
     if (!resolvedActiveStepId) return stepFallback ?? null;
+    // Prefer stepFallback when it targets the active step (V3 hierarchical path).
+    if (stepFallback && stepFallback.id === resolvedActiveStepId) return stepFallback;
     const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
     return fromStore ?? stepFallback ?? null;
   }, [storeDocument, resolvedActiveStepId, stepFallback]);
+  const stepDraftKey = useMemo(
+    () => withSelectionToken(getStepDraftKey(step), selectionToken),
+    [step, selectionToken],
+  );
 
   const [activeTab, setActiveTab] = useState<StepTabId>("overview");
 
@@ -117,9 +164,47 @@ const StepsList: FC<StepsListProps> = ({
   const [pendingMappedAgent, setPendingMappedAgent] = useState<
     StrategyFlowStep["agent"] | undefined
   >(undefined);
+  const stepDraftsRef = useRef<Record<string, StepDraftState>>({});
+  const currentDraftRef = useRef<StepDraftState>({
+    overviewFormData: getInitialStepOverviewFormData(),
+    stepUsers: [],
+    pendingMappedAgent: undefined,
+    activeTab: "overview",
+    showAgentMarketplace: false,
+  });
+  const lastStepDraftKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (step) {
+    currentDraftRef.current = {
+      overviewFormData,
+      stepUsers,
+      pendingMappedAgent,
+      activeTab,
+      showAgentMarketplace,
+    };
+  }, [activeTab, overviewFormData, pendingMappedAgent, showAgentMarketplace, stepUsers]);
+
+  useEffect(() => {
+    const currentStepKey = stepDraftKey;
+    const previousStepKey = lastStepDraftKeyRef.current;
+
+    if (previousStepKey && previousStepKey !== currentStepKey) {
+      stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+    }
+
+    lastStepDraftKeyRef.current = currentStepKey;
+
+    if (step && currentStepKey) {
+      const savedDraft = stepDraftsRef.current[currentStepKey];
+      if (savedDraft) {
+        setOverviewFormData(savedDraft.overviewFormData);
+        setStepUsers(savedDraft.stepUsers ?? []);
+        setPendingMappedAgent(savedDraft.pendingMappedAgent);
+        setActiveTab(savedDraft.activeTab);
+        setShowAgentMarketplace(savedDraft.showAgentMarketplace);
+        return;
+      }
+
       const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
       const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
 
@@ -133,12 +218,14 @@ const StepsList: FC<StepsListProps> = ({
       });
       setStepUsers(step.users ?? []);
       setPendingMappedAgent(undefined);
+      setShowAgentMarketplace(false);
     } else {
       setOverviewFormData(getInitialStepOverviewFormData());
       setStepUsers([]);
       setPendingMappedAgent(undefined);
+      setShowAgentMarketplace(false);
     }
-  }, [step]);
+  }, [stepDraftKey, step]);
 
   const effectiveStep = useMemo(() => {
     if (!step) return null;
