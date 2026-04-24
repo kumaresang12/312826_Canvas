@@ -476,6 +476,16 @@ $journey-flow-step-label-color: var(--color-text-primary);
   left: 50%;
   transform: translateX(-50%);
   margin-bottom: 6px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-white);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-md, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));
+  font-size: var(--font-size-helper);
+  line-height: var(--font-line-height-helper);
+  font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -483,7 +493,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   transition:
     opacity 0.15s ease,
     visibility 0.15s ease;
-  z-index: 10;
+  z-index: 1200;
 }
 
 .journey-flow-step-node__badge:hover .journey-flow-step-node__badge-tooltip {
@@ -502,17 +512,29 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-step-node__badge--completed {
-  background: var(--color-success);
+  background: var(--color-journey-badge-completed);
 }
 
-/* Ready state: agent mapped but not started - green checkmark */
+/* Ready state: agent mapped but not started - ready for execution icon */
 .journey-flow-step-node__badge--ready {
-  background: var(--color-success);
+  background: var(--color-journey-badge-ready);
 }
 
-/* In progress: circular loading icon - orange badge */
+.journey-flow-step-node__badge--draft {
+  background: var(--color-journey-badge-draft);
+}
+
+.journey-flow-step-node__badge--defined {
+  background: var(--color-journey-badge-defined);
+}
+
+.journey-flow-step-node__badge--under-review {
+  background: var(--color-journey-badge-under-review);
+}
+
+/* In progress: circular loading icon - green badge */
 .journey-flow-step-node__badge--in-progress {
-  background: var(--color-warning, #f59e0b);
+  background: var(--color-journey-badge-in-progress);
 }
 
 /* Not ready: no agent mapped - red (Agent Missing). !important to override Tailwind/global border and background */
@@ -524,9 +546,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   box-shadow: var(--shadow-sm);
 }
 
-/* Failed: execution failed - red exclamation */
+/* Failed: execution failed - x-close */
 .journey-flow-step-node__badge--failed {
-  background: var(--color-error, #dc2626);
+  background: var(--color-journey-badge-failed);
   color: var(--color-white);
 }
 
@@ -1257,20 +1279,44 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Image 2 exact colors: green check, light blue play, yellow-orange clock, red exclamation, grey i */
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--green {
-  background: var(--color-brand-teal) !important;
-  background-color: var(--color-brand-teal) !important;
+  background: var(--color-journey-badge-completed) !important;
+  background-color: var(--color-journey-badge-completed) !important;
   color: var(--color-white) !important;
 }
 
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--light-blue {
-  background: var(--color-brand-teal) !important;
-  background-color: var(--color-brand-teal) !important;
+  background: var(--color-journey-badge-ready) !important;
+  background-color: var(--color-journey-badge-ready) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--draft {
+  background: var(--color-journey-badge-draft) !important;
+  background-color: var(--color-journey-badge-draft) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--defined {
+  background: var(--color-journey-badge-defined) !important;
+  background-color: var(--color-journey-badge-defined) !important;
   color: var(--color-white) !important;
 }
 
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--yellow {
-  background: var(--color-brand-gold) !important;
-  background-color: var(--color-brand-gold) !important;
+  background: var(--color-journey-badge-in-progress) !important;
+  background-color: var(--color-journey-badge-in-progress) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--under-review {
+  background: var(--color-journey-badge-under-review) !important;
+  background-color: var(--color-journey-badge-under-review) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--failed {
+  background: var(--color-journey-badge-failed) !important;
+  background-color: var(--color-journey-badge-failed) !important;
   color: var(--color-white) !important;
 }
 
@@ -1672,4 +1718,22 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram__phase-node-rf--disabled span {
   color: #6b7280;
+}
+
+.journey-bottom-gradient {
+  background: linear-gradient(360deg, white 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.dark .journey-bottom-gradient {
+  background: linear-gradient(360deg, #000000 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.journey-dotted-surface {
+  background-color: #FCFCFC;
+  background-image: radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px);
+  background-size: 20px 20px;
+}
+
+.dark .journey-dotted-surface {
+  background-color: var(--color-bg-default);
 }

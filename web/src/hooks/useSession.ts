@@ -2567,6 +2567,7 @@ export const useSession = (
               session.sessionId,
               session.projectId,
               i === 0 ? content : undefined,
+              initialAskMode ?? false,
             );
           }
         } catch (err) {

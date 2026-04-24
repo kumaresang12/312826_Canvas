@@ -898,7 +898,7 @@ def list_projects_for_user_categorized(
                                     ELSE '[]'::jsonb
                                 END
                             ) tm
-                            WHERE tm->>'id' = %s
+                            WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
                         )
                     ) AS is_assigned_to_me
                 FROM project p
@@ -929,7 +929,7 @@ def list_projects_for_user_categorized(
                                   ELSE '[]'::jsonb
                               END
                           ) tm
-                          WHERE tm->>'id' = %s
+                          WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
                       )
                   )
                 ORDER BY p.created_at DESC

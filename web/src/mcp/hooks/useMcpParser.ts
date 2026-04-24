@@ -102,10 +102,23 @@ function normalizeApiPayload(
       (parsed.fields as McpFieldConfig[] | undefined);
     fields = Array.isArray(rawFields)
       ? rawFields.map((f: McpFieldConfig) => {
-          if (f.type === "multiselect" && Array.isArray(f.data)) {
-            const options = (
-              f.data as Array<{ value?: string; label?: string }>
-            ).map((d) => d.label ?? d.value ?? "");
+          if (f.type === "multiselect") {
+            // Normalize options: may arrive via f.data (object array) or f.options (string[] or object array)
+            let options: string[];
+            if (Array.isArray(f.data) && f.data.length > 0) {
+              options = (
+                f.data as Array<{ value?: string; label?: string }>
+              ).map((d) => d.label ?? d.value ?? "");
+            } else if (Array.isArray(f.options)) {
+              options = (f.options as Array<string | { value?: string; label?: string }>).map(
+                (o) => {
+                  if (typeof o === "string") return o;
+                  return o.label ?? o.value ?? "";
+                },
+              );
+            } else {
+              return f;
+            }
             return { ...f, options };
           }
           if (f.type === "button" && Array.isArray(f.data)) {
