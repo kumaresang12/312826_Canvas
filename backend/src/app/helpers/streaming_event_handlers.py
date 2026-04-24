@@ -1519,8 +1519,6 @@ def _inject_icons_into_ask_mode_markdown(canvas_markdown: str) -> str:
 def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
     """Wrap a canvas Markdown string into a mcp-ui SSE event for the Canvas panel."""
     try:
-        if not state.get("ask_mode_context_data"):
-            return None
         md = canvas_markdown.strip()
         if not md:
             return None

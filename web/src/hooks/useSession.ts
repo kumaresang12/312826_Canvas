@@ -1841,6 +1841,19 @@ export const useSession = (
                   return updated;
                 });
               }
+              // Dispatch ask_mode_context so Canvas renders markdown immediately (mirrors useSSE stream flow)
+              if (md) {
+                window.dispatchEvent(
+                  new CustomEvent("llm-system-event", {
+                    detail: {
+                      event: "ask_mode_context",
+                      markdown: md,
+                      title,
+                      chatSessionId: activeSession.sessionId,
+                    },
+                  })
+                );
+              }
               // Dispatch title event so sidebar can update the chat title
               if (title && title !== "Details") {
                 window.dispatchEvent(
