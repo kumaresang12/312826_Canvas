@@ -553,15 +553,4 @@ To migrate from MinIO to AWS S3:
 - ✅ `web/src/hooks/useHelpAssets.ts` (NEW)
 - ✅ `web/src/pages/HelpSupportPage.tsx` (NEW)
 
----
-
-## **Questions?**
-
-- **boto3 docs:** https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3.html
-- **MinIO docs:** https://min.io/docs/minio/kubernetes/
-- **AWS S3 docs:** https://docs.aws.amazon.com/s3/
-
----
-
 *Generated: April 24, 2026*
-*Ready to share with team! 🚀*
