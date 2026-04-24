@@ -110,6 +110,7 @@ import xCloseIcon from '../../icons/x-close.svg';
 import { useStepProgress } from '../../stores/stepProgressStore';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import { useDraftStreamStore } from '../../stores/useDraftStreamStore';
+import { useStrategyFlowStore } from '../../stores/strategyFlowStore';
 import { PublishedCodeSource, useGetJourneyDraft, useUpdateJourneyDraft } from '@/api/session-api';
 
 const JOURNEY_HEXAGON_ICON = img('journey-hexagon.svg');
@@ -789,12 +790,12 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
   if (!isOpen) return null;
 
   const menuItems = [
-    { id: 'run', label: 'Run' },
-    { id: 'configure', label: 'Configure' },
-    { id: 'duplicate', label: 'Duplicate' },
-    { id: 'add-sub-activity', label: 'Add Sub-Activity' },
-    { id: 'edit', label: 'Edit' },
-    { id: 'delete', label: 'Delete' },
+    { id: 'run', label: 'Run', enabled: false },
+    { id: 'configure', label: 'Configure', enabled: true },
+    { id: 'duplicate', label: 'Duplicate', enabled: false },
+    { id: 'add-sub-activity', label: 'Add Sub-Activity', enabled: false },
+    { id: 'edit', label: 'Edit', enabled: true },
+    { id: 'delete', label: 'Delete', enabled: true },
   ];
 
   return createPortal(
@@ -810,9 +811,14 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
       {menuItems.map((item) => (
         <button
           key={item.id}
-          className="w-full flex items-center px-4 py-2.5 text-sm text-[var(--color-text-default)] hover:bg-[var(--color-bg-hover)] transition-colors text-left"
+          className={`w-full flex items-center px-4 py-2.5 text-sm transition-colors text-left ${item.enabled ? 'text-[var(--color-text-default)] hover:bg-[var(--color-bg-hover)]' : 'text-[var(--color-text-muted)] cursor-not-allowed opacity-60'}`}
+          disabled={!item.enabled}
+          aria-disabled={!item.enabled}
           onClick={(e) => {
             e.stopPropagation();
+            if (!item.enabled) {
+              return;
+            }
             onAction(item.id);
             onClose();
           }}
@@ -1089,8 +1095,7 @@ const StepItem: React.FC<StepItemProps> = ({
   const handleMenuAction = useCallback((action: string) => {
     console.log(`Step action: ${action} for step: ${step.title}`);
     
-    if (action === 'configure') {
-      // Trigger step click to open configuration panel from bottom
+    if (action === 'configure' || action === 'edit') {
       onStepClick?.(step, subPhase, phase);
       return;
     }
@@ -1098,7 +1103,7 @@ const StepItem: React.FC<StepItemProps> = ({
     if (action === 'delete') {
       void onDeleteStep?.(step, subPhase, phase);
     }
-    // TODO: Implement other actions
+    // Other actions are intentionally disabled in the menu.
   }, [step.title, step, subPhase, phase, onStepClick, onDeleteStep]);
 
   const getSubStepMenuRef = useCallback(
@@ -1106,9 +1111,18 @@ const StepItem: React.FC<StepItemProps> = ({
     [],
   );
 
-  const handleSubStepMenuAction = useCallback((action: string, subStepTitle: string) => {
-    console.log(`Sub-step action: ${action} for sub-step: ${subStepTitle}`);
-  }, []);
+  const handleSubStepMenuAction = useCallback((action: string, subStep: StrategyFlowSubStep) => {
+    console.log(`Sub-step action: ${action} for sub-step: ${subStep.title}`);
+
+    if (action === 'configure' || action === 'edit') {
+      onSubStepClick?.(subStep, step);
+      return;
+    }
+
+    if (action === 'delete') {
+      return;
+    }
+  }, [onSubStepClick, step]);
 
   const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused || isTaskFocused;
   const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
@@ -1399,7 +1413,7 @@ const StepItem: React.FC<StepItemProps> = ({
                   <StepContextMenu 
                     isOpen={isSubStepMenuOpen}
                     onClose={() => setMenuOpenForSubStep(null)}
-                    onAction={(action) => handleSubStepMenuAction(action, subStep.title)}
+                    onAction={(action) => handleSubStepMenuAction(action, subStep)}
                     triggerRef={getSubStepMenuRef(subStep.id)}
                   />
                 </div>
@@ -1892,12 +1906,34 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   const getJourneyDraft = useGetJourneyDraft();
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const storeDocument = useStrategyFlowStore((s) => s.document);
   const [currentDocument, setCurrentDocument] = useState(document);
   const location = useLocation();
 
+  // Sync local state with prop (initial load)
   useEffect(() => {
     setCurrentDocument(document);
   }, [document]);
+
+  // After PUT API stream completes, useUpdateJourneyDraft calls GET /draft and updates useStrategyFlowStore.
+  // Subscribe to store changes and refresh the view with the latest draft from server.
+  useEffect(() => {
+    if (!storeDocument) return;
+    
+    // Only sync if document has content (avoid overwriting with empty docs)
+    if (storeDocument.phases && storeDocument.phases.length > 0) {
+      // Migrate flat store document to hierarchical V3 format for rendering
+      const migratedDoc = migrateToV3({
+        phases: storeDocument.phases?.map((phase) => ({ ...phase })),
+        steps: storeDocument.steps?.map((step) => ({ ...step })),
+        edges: storeDocument.edges,
+        workflow: storeDocument.workflow,
+        execution: storeDocument.execution as StrategyFlowDocumentV3['execution'],
+        journey_description: storeDocument.journey_description,
+      });
+      setCurrentDocument(migratedDoc);
+    }
+  }, [storeDocument]);
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
   const targetStepId = typeof locationState?.step_id === 'string' ? locationState.step_id : undefined;
