@@ -92,6 +92,24 @@ function useDragToPan(
 	const dragStateRef = useRef<DragPanState | null>(null);
 	const [isDragging, setIsDragging] = useState(false);
 
+	useEffect(() => {
+		if (typeof document === 'undefined') {
+			return;
+		}
+
+		const nextCursor = isDragging ? 'grabbing' : '';
+		const previousBodyCursor = document.body.style.cursor;
+		const previousDocumentCursor = document.documentElement.style.cursor;
+
+		document.body.style.cursor = nextCursor;
+		document.documentElement.style.cursor = nextCursor;
+
+		return () => {
+			document.body.style.cursor = previousBodyCursor;
+			document.documentElement.style.cursor = previousDocumentCursor;
+		};
+	}, [isDragging, isEnabled]);
+
 	const endDrag = useCallback((target?: EventTarget | null, pointerId?: number) => {
 		if (
 			target instanceof Element &&

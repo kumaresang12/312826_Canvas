@@ -191,6 +191,24 @@ function useDragToPan(
   const dragStateRef = useRef<DragPanState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    const nextCursor = isDragging ? 'grabbing' : '';
+    const previousBodyCursor = document.body.style.cursor;
+    const previousDocumentCursor = document.documentElement.style.cursor;
+
+    document.body.style.cursor = nextCursor;
+    document.documentElement.style.cursor = nextCursor;
+
+    return () => {
+      document.body.style.cursor = previousBodyCursor;
+      document.documentElement.style.cursor = previousDocumentCursor;
+    };
+  }, [isDragging, isEnabled]);
+
   const endDrag = useCallback((target?: EventTarget | null, pointerId?: number) => {
     if (
       target instanceof Element &&
@@ -2023,19 +2041,30 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
             {journeyTitle || 'Your Journey Plan'}
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1">
+          <p className="text-sm text-[var(--color-text-muted)] leading-5">
             {(() => {
               const desc = document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`;
               if (desc.length <= 70) return desc;
               return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
             })()}
-            {!showFullDescription && (document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`).length > 70 && (
-              <button
-                className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap"
-                onClick={() => setShowFullDescription(true)}
-              >
-                Show more ↓
-              </button>
+            {(document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`).length > 70 && (
+              showFullDescription ? (
+                <button
+                  className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                  onClick={() => setShowFullDescription(false)}
+                >
+                  <span>Show less</span>
+                  <img src={img('journey-showmore.svg')} alt="" className="w-4 h-4 rotate-180" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                  onClick={() => setShowFullDescription(true)}
+                >
+                  <span>Show more</span>
+                  <img src={img('journey-showmore.svg')} alt="" className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )
             )}
           </p>
         </div>
@@ -2077,7 +2106,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
       {/* Tab Navigation Bar - Transparent */}
       <div
-        className="bg-transparent border-b border-[var(--color-border-default)] journey-dotted-surface"
+        className="border-b border-[var(--color-border-default)] journey-dotted-surface"
         style={{
           scrollbarWidth: 'thin',
         }}

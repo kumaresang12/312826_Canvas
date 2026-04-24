@@ -1,4 +1,56 @@
-﻿/**
+﻿/* StepNode: hover icons (3-dots and move) */
+.journey-flow-step-node__hover-icons {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+  pointer-events: auto;
+}
+
+.journey-flow-step-node__menu-trigger {
+  background: none;
+  border: none;
+  padding: 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.journey-flow-step-node__menu-trigger:hover {
+  background: var(--color-bg-subtle, #f3f4f6);
+}
+
+.journey-flow-step-node__menu-icon {
+  color: var(--color-icon-default, #808283);
+  width: 18px;
+  height: 18px;
+}
+
+.journey-flow-step-node__move-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  cursor: grab;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+.journey-flow-step-node__move-icon:hover {
+  background: var(--color-bg-subtle, #f3f4f6);
+}
+.journey-flow-step-node--hovered .journey-flow-step-node__hover-icons,
+.journey-flow-step-node--selected .journey-flow-step-node__hover-icons {
+  display: flex;
+}
+.journey-flow-step-node__hover-icons {
+  display: none;
+}
+/**
  * Journey Flow (React Flow) â€“ phase and step nodes, canvas
  * Uses color and layout tokens from library/styles/tokens.scss (loaded via index.scss).
  */
