@@ -94,6 +94,11 @@ security = HTTPBearer(auto_error=False)
 
 router = APIRouter()
 
+_PROJECT_GENERAL_MESSAGE_EXCLUSIONS = {
+    "the journey has been successfully saved",
+    "the step has been successfully updated",
+}
+
 
 CLIENT_DROPDOWN_VALUES = [
     {"client_id": 101, "client_name": "Acme Corporation"},
@@ -1839,6 +1844,10 @@ async def get_project_audit_events(
             # Determine category
             category = _classify_audit_event(event_type, event_data)
 
+            # Hide case-specific journey/step updates from project-level general events.
+            if category == "general" and _should_exclude_project_general_message(message):
+                continue
+
             entry = ProjectAuditEntry(
                 message=message,
                 timestamp=occurred_at,
@@ -1940,6 +1949,11 @@ def _classify_audit_event(event_type: str, event_data: dict) -> str:
         if "team member" in message:
             return "team-members"
     return "general"
+
+
+def _should_exclude_project_general_message(message: str) -> bool:
+    normalized = str(message or "").strip().lower()
+    return normalized in _PROJECT_GENERAL_MESSAGE_EXCLUSIONS
 
 
 @router.get("/{project_id}", response_model=ProjectEntityResponse)

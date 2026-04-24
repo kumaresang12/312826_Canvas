@@ -108,7 +108,7 @@ const ActivityLogEmptyState: FC<ActivityLogEmptyStateProps> = ({ message }) => (
           className="max-h-full max-w-full object-contain"
         />
       </div>
-      <p className="mt-4 font-['Graphik'] text-[15px] font-medium leading-6 text-[#11153B]">
+      <p className="mt-4 font-['Graphik'] text-[15px] font-medium leading-6 text-[color:var(--color-text-primary)]">
         {message}
       </p>
     </div>
@@ -295,18 +295,18 @@ const HighlightedText: FC<{ text: string; query?: string }> = ({ text, query }) 
 
 const getCategoryBadgeClassName = (category: ActivityLogFilterCategory): string => {
   if (category === 'General') {
-    return 'bg-[#EEE9FF] text-[#49416D]';
+    return 'bg-[var(--color-notification-priority-high-bg)] text-[var(--color-notification-priority-high-text)]';
   }
 
   if (category === 'Context') {
-    return 'bg-[#FDECEF] text-[#6F4754]';
+    return 'bg-[var(--color-danger-light)] text-[var(--color-danger-text)]';
   }
 
   if (category === 'Policies') {
-    return 'bg-[#F9F1DE] text-[#62543A]';
+    return 'bg-[var(--color-warning-light)] text-[var(--color-warning-text)]';
   }
 
-  return 'bg-[#E6F7FC] text-[#2E5560]';
+  return 'bg-[var(--color-info-light)] text-[var(--color-info-text)]';
 };
 
 // Normalizes the legacy flat audit event shape into the grouped activity log view model.
@@ -475,7 +475,7 @@ const ChevronIcon: FC<{ isExpanded: boolean }> = ({ isExpanded }) => (
     strokeWidth="1.6"
     strokeLinecap="round"
     strokeLinejoin="round"
-    className={`h-4 w-4 shrink-0 text-[#667085] transition-transform ${isExpanded ? 'rotate-90' : 'rotate-0'}`}
+    className={`h-4 w-4 shrink-0 text-[color:var(--color-text-secondary)] transition-transform ${isExpanded ? 'rotate-90' : 'rotate-0'}`}
     aria-hidden="true"
   >
     <path d="m6 3 5 5-5 5" />
@@ -497,13 +497,17 @@ const ActivityLogMetadata: FC<ActivityLogMetadataProps> = ({
 }) => (
   <p
     className={`font-['Graphik'] text-[12px] leading-4 ${
-      tone === 'muted' ? 'text-[#A4ACB9]' : 'text-[color:var(--color-text-secondary)]'
+      tone === 'muted'
+        ? 'text-[color:var(--color-text-tertiary)]'
+        : 'text-[color:var(--color-text-secondary)]'
     }`}
   >
     {dateOnly ? formatActivityDateOnly(timestamp) : formatDateLabel(timestamp)}
     <span
       className={`mx-2 inline-block h-1 w-1 rounded-full align-middle ${
-        tone === 'muted' ? 'bg-[#D7DCEA]' : 'bg-[#CBD5E1]'
+        tone === 'muted'
+          ? 'bg-[var(--color-border-default-alt)]'
+          : 'bg-[var(--color-border-default)]'
       }`}
     />
     {getDisplayUsername(username)}
@@ -518,10 +522,10 @@ interface ActivityLogTreeConnectorProps {
 const ActivityLogTreeConnector: FC<ActivityLogTreeConnectorProps> = ({ isLast }) => (
   <div className="absolute left-0 top-[-18px] bottom-0 w-11" aria-hidden="true">
     <div
-      className={`absolute left-3 w-px bg-[#6E8891] ${isLast ? 'top-0 h-[46px]' : 'top-0 bottom-0'}`}
+      className={`absolute left-3 w-px bg-[var(--color-border-special)] ${isLast ? 'top-0 h-[46px]' : 'top-0 bottom-0'}`}
     />
-    <div className="absolute left-3 top-[46px] h-[18px] w-[22px] rounded-bl-[16px] border-b border-l border-[#6E8891]" />
-    <span className="absolute left-[27px] top-[56px] text-[#6E8891]">
+    <div className="absolute left-3 top-[46px] h-[18px] w-[22px] rounded-bl-[16px] border-b border-l border-[var(--color-border-special)]" />
+    <span className="absolute left-[27px] top-[56px] text-[color:var(--color-text-secondary)]">
       <LuArrowRight className="h-3.5 w-3.5" />
     </span>
   </div>
@@ -558,7 +562,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
       <div className="flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between xl:gap-4">
         <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
-            <span className="min-w-0 break-words font-medium text-[#11153B]">
+            <span className="min-w-0 break-words font-medium text-[color:var(--color-text-primary)]">
               <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
             </span>
             <span
@@ -571,7 +575,9 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
         <div className="shrink-0 pt-0.5 flex items-center gap-2">
           <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} dateOnly />
           {!isUserActive && entry.username ? (
-            <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">Inactive</span>
+            <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-tertiary)]">
+              Inactive
+            </span>
           ) : null}
         </div>
       </div>
@@ -589,7 +595,7 @@ interface ActivityLogTreeChildProps {
 const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, isUserActive = true, searchQuery }) => (
   <div className="relative pl-10">
     <ActivityLogTreeConnector isLast={isLast} />
-    <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[#FCFCFD] px-4 py-3">
+    <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3">
       <div className="flex flex-col gap-2">
         <p className="min-w-0 break-words font-['Graphik'] text-[14px] leading-5 text-[color:var(--color-text-primary)]">
           <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
@@ -597,7 +603,9 @@ const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, is
         <div className="flex items-center gap-2">
           <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} tone="muted" />
           {!isUserActive && entry.username ? (
-            <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">Inactive</span>
+            <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-tertiary)]">
+              Inactive
+            </span>
           ) : null}
         </div>
       </div>
