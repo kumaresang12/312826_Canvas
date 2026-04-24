@@ -3,14 +3,17 @@ import React from "react";
 import { Link, Navigate } from "react-router-dom";
 
 import { useAuth } from "../auth/hooks/useAuth";
-import Loader from "../components/Loader";
+import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/routes";
 import { img } from "../utils/assets";
 
+const AUTH_TRANSITION_LOADING_KEY = 'auth_transition_loading';
+
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
   const { mode } = useTheme();
+  const [isSigningIn, setIsSigningIn] = React.useState(false);
 
   React.useEffect(() => {
     document.documentElement.classList.add("login-no-scroll");
@@ -22,7 +25,7 @@ const LoginPage: React.FC = () => {
   }, []);
 
   if (status === "loading") {
-    return <Loader text="Loading..." />;
+    return <AuthSkeletonScreen />;
   }
 
   if (isAuthenticated) {
@@ -30,6 +33,16 @@ const LoginPage: React.FC = () => {
       ? ROUTE_PATHS.HOME
       : ROUTE_PATHS.UNAUTHORIZED;
     return <Navigate to={redirectTo} replace />;
+  }
+
+  const handleLoginClick = () => {
+    setIsSigningIn(true);
+    sessionStorage.setItem(AUTH_TRANSITION_LOADING_KEY, '1');
+    login();
+  };
+
+  if (isSigningIn) {
+    return <AuthSkeletonScreen />;
   }
 
   return (
@@ -90,7 +103,7 @@ const LoginPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={login}
+                    onClick={handleLoginClick}
                     className="login-sso-btn w-full transition-all btn-login-gradient"
                   >
                     Login with SSO
