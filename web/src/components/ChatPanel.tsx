@@ -423,6 +423,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
+  startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
@@ -973,7 +974,31 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (isReadOnly) return;
     if (!canSend || isLoading || isActivelyStreaming) return;
 
-    // Combined text + file flow — ONE user message with text, upload all files with message on first
+    // Ask mode + files: upload first (with SSE), then stream after upload completes
+    if (selectedAgent === "Ask" && selectedFiles.length > 0) {
+      if (onAddFileUploadMessages && onStartUploadStream) {
+        const filesToUpload = [...selectedFiles];
+        const content = inputText.trim();
+        onAddFileUploadMessages(filesToUpload, content || undefined, false);
+        setSelectedFiles([]);
+        setInputText("");
+        if (chatSessionId) setChatInputDraft(chatSessionId, "");
+        onStartUploadStream();
+        try {
+          for (const file of filesToUpload) {
+            await uploadSingleFile(file);
+          }
+        } catch (error) {
+          console.error("File upload failed", error);
+          onFailUploadStream?.();
+          return;
+        }
+        startTextStreamOnly?.(content, undefined, streamOptions);
+      }
+      return;
+    }
+
+    // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (
         onAddFileUploadMessages &&
