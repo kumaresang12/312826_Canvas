@@ -54,7 +54,11 @@ class ToolsService:
         """Dispatch to the appropriate tool handler based on tool_name."""
         if tool_name == "generate-ppt":
             return await self.generate_ppt(
-                project_id, chat_id, tenant_id, user_id, access_token,
+                project_id, chat_id, tenant_id, user_id, access_token, skills="ppt"
+            )
+        if tool_name == "generate-docx":
+            return await self.generate_ppt(
+                project_id, chat_id, tenant_id, user_id, access_token, skills="docx"
             )
         raise ValueError(f"Unsupported tool: {tool_name}")
 
@@ -92,6 +96,7 @@ class ToolsService:
         tenant_id: str,
         user_id: str,
         access_token: str | None,
+        skills: str | None,
     ) -> dict:
         """Generate a PowerPoint presentation from a conversation.
 
@@ -162,7 +167,7 @@ class ToolsService:
             if not chat_history:
                 raise ValueError("No chat history found for the given chat ID")
             
-            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token)
+            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token, skills)
             
             # Extract PPT URL from tool response
             ppt_url = None
@@ -221,6 +226,7 @@ class ToolsService:
         chat_history: list[dict],
         document_urls: list[str],
         access_token: str | None,
+        skills: str | None,
     ) -> dict:
         """Invoke the MCP tool with chat history and document URLs."""
         auth_headers = await self._build_tools_auth_headers(access_token)
@@ -263,6 +269,7 @@ class ToolsService:
                         "tenant_id": settings.tools_tenant_id,
                         "file_name": "",
                         "max_tokens": int(settings.tool_max_tokens),
+                        "skills": skills,
                         "document_urls": document_urls,
                         "chat_history": chat_history,
                         "agent_outputs": []

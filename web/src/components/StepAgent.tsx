@@ -905,11 +905,12 @@ const AgentCard: FC<{
                   {isMapped || isPending ? (
                     <button
                       type="button"
+                      disabled
+                      aria-disabled="true"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onMap?.();
                       }}
-                      className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+                      className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <img
                         src={linkBrokenIcon}
@@ -925,11 +926,12 @@ const AgentCard: FC<{
                     onMap && (
                       <button
                         type="button"
+                        disabled
+                        aria-disabled="true"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onMap();
                         }}
-                        className="inline-flex h-8 items-center justify-center rounded-md px-4 border border-border-focus bg-bg-default text-text-primary text-helper font-medium transition hover:opacity-90"
+                        className="inline-flex h-8 items-center justify-center rounded-md px-4 border border-border-focus bg-bg-default text-text-primary text-helper font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <img
                           src={linkIcon}
@@ -1005,11 +1007,12 @@ const AgentCard: FC<{
             {isMapped || isPending ? (
               <button
                 type="button"
+                disabled
+                aria-disabled="true"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onMap?.();
                 }}
-                className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+                className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <img
                   src={linkBrokenIcon}
@@ -1025,11 +1028,12 @@ const AgentCard: FC<{
               onMap && (
                 <button
                   type="button"
+                  disabled
+                  aria-disabled="true"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onMap();
                   }}
-                  className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+                  className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <img
                     src={linkIcon}
@@ -1162,11 +1166,12 @@ const AgentSummaryCard: FC<{
           <div className="ml-2">
             <button
               type="button"
+              disabled
+              aria-disabled="true"
               onClick={(e) => {
                 e.stopPropagation();
-                onRemoveMapping();
               }}
-              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               <img
                 src={linkBrokenIcon}
@@ -1183,11 +1188,12 @@ const AgentSummaryCard: FC<{
           <div className="ml-2">
             <button
               type="button"
+              disabled
+              aria-disabled="true"
               onClick={(e) => {
                 e.stopPropagation();
-                onMapAgent();
               }}
-              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
+              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               <img
                 src={linkIcon}
