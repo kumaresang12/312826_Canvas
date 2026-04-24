@@ -39,6 +39,7 @@ import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 
 import AddNewPhasePopover from "./AddNewPhasePopover";
 import AddNewStepPopover from "./AddNewStepPopover";
+import AppTooltip from "../AppTooltip";
 import DiagramPhaseNode from "./DiagramPhaseNode";
 import DiagramStepNode from "./DiagramStepNode";
 import PhaseToPhaseEdge from "./PhaseToPhaseEdge";
@@ -122,19 +123,21 @@ function DiagramFlowInner({
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
       <div className="app-canvas__content-actions app-canvas__content-actions--with-toggle">
         <div className="app-canvas__content-actions-left">
-          <button
-            type="button"
-            className="app-canvas__view-toggle"
-            role="switch"
-            aria-checked={!isPreviewSelected}
-            aria-label="Toggle between Preview and Journey"
-            title={
+          <AppTooltip
+            content={
               !journeyRunStarted
                 ? "Preview available after journey run starts"
                 : isPreviewSelected
                   ? "Preview (click for Journey)"
                   : "Journey (click for Preview)"
             }
+          >
+          <button
+            type="button"
+            className="app-canvas__view-toggle"
+            role="switch"
+            aria-checked={!isPreviewSelected}
+            aria-label="Toggle between Preview and Journey"
             disabled={!journeyRunStarted}
             onClick={() => {
               if (!journeyRunStarted) return;
@@ -173,37 +176,38 @@ function DiagramFlowInner({
               </span>
             </span>
           </button>
+          </AppTooltip>
         </div>
         <span className="app-canvas__content-actions-separator" aria-hidden>
           |
         </span>
         <div className="app-canvas__content-actions-right">
           {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-            <button
-              key={key}
-              type="button"
-              className="app-canvas__action-icon"
-              aria-label={ariaLabel}
-              title={ariaLabel}
-              disabled={key === "menu" || (isReadOnly && key !== "project-view")}
-              onClick={(e) => {
-                if (isReadOnly && key !== "project-view") return;
-                if (key === "journey-save") {
-                  onSaveJourney?.();
-                } else if (key === "project-view") {
-                  onOpenProjectConfig?.("view");
-                } else if (key === "menu") {
-                  setMenuDropdown(menuDropdown ? null : e.currentTarget);
-                }
-              }}
-            >
-              <img
-                src={src}
-                alt=""
-                aria-hidden
-                className="app-canvas__action-icon-img"
-              />
-            </button>
+            <AppTooltip key={key} content={ariaLabel} disabled={key === "menu" || (isReadOnly && key !== "project-view")}>
+              <button
+                type="button"
+                className="app-canvas__action-icon"
+                aria-label={ariaLabel}
+                disabled={key === "menu" || (isReadOnly && key !== "project-view")}
+                onClick={(e) => {
+                  if (isReadOnly && key !== "project-view") return;
+                  if (key === "journey-save") {
+                    onSaveJourney?.();
+                  } else if (key === "project-view") {
+                    onOpenProjectConfig?.("view");
+                  } else if (key === "menu") {
+                    setMenuDropdown(menuDropdown ? null : e.currentTarget);
+                  }
+                }}
+              >
+                <img
+                  src={src}
+                  alt=""
+                  aria-hidden
+                  className="app-canvas__action-icon-img"
+                />
+              </button>
+            </AppTooltip>
           ))}
           {menuDropdown && (
             <div className="app-canvas__menu-dropdown">

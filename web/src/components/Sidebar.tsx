@@ -797,10 +797,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleMenuItemClick = (itemId: string) => {
-    if (isCollapsed) {
-      setIsCollapsed(false);
-      onToggle?.(false);
-    }
+    // if (isCollapsed) {
+    //   setIsCollapsed(false);
+    //   onToggle?.(false);
+    // }
 
     setActiveItem(itemId);
 
@@ -1508,7 +1508,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {item.label}
               </span>
               {isCollapsed && (
-                <span className="sidebar-nav-item__tooltip">{item.label}</span>
+                <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
               )}
             </button>
           ))}

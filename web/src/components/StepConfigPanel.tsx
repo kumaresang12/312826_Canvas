@@ -53,6 +53,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [isSaving, setIsSaving] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
@@ -167,49 +168,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       }));
   }, [storeDocument]);
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
 
-  const INDICATOR_HEIGHT = 77;
-
-  const calculateScrollIndicator = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    const scrollableHeight = scrollHeight - clientHeight;
-
-    if (scrollableHeight <= 0) {
-      setScrollIndicatorTop(0);
-      return;
-    }
-
-    const scrollPercentage = scrollTop / scrollableHeight;
-    const availableHeight = clientHeight - INDICATOR_HEIGHT;
-    const top = scrollPercentage * availableHeight;
-
-    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
-  }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const handleScroll = () => {
-      requestAnimationFrame(calculateScrollIndicator);
-    };
-
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    calculateScrollIndicator();
-
-    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
-    resizeObserver.observe(container);
-
-    return () => {
-      container.removeEventListener('scroll', handleScroll);
-      resizeObserver.disconnect();
-    };
-  }, [calculateScrollIndicator, activeTab]);
 
   const renderContent = () => {
     switch (activeTab) {
@@ -353,10 +312,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         </aside>
 
         {/* Right content area */}
-        <div className="flex-1 relative overflow-hidden">
+        <div className="flex-1 min-h-0 relative overflow-hidden">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="h-full min-h-0 overflow-y-auto py-3 px-spacing-xxl [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {step ? (
               renderContent()
@@ -368,15 +327,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
               </div>
             )}
           </div>
-          {/* Custom scroll indicator line */}
-          <div
-            className="absolute right-0 w-size-hairline bg-border-default pointer-events-none"
-            style={{
-              top: `${scrollIndicatorTop}px`,
-              height: INDICATOR_HEIGHT,
-              transition: 'top 100ms',
-            }}
-          />
+
         </div>
       </div>
     </div>

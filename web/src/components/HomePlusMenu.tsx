@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from "react";
 import {
+  LuBot,
   LuChevronRight,
   LuFileImage,
   LuFolderOpen,
   LuPlus,
-} from 'react-icons/lu';
+} from "react-icons/lu";
 
-import { useProjects } from '../contexts/ProjectsContext';
+import { useProjects } from "../contexts/ProjectsContext";
 
 export interface HomePlusMenuProps {
   /** Called when user picks "Add files or photos" */
@@ -15,12 +16,15 @@ export interface HomePlusMenuProps {
   onAddToProject?: (projectId: string, projectName: string) => void;
   /** Called when user picks "Start a new project" */
   onStartNewProject?: () => void;
+  /** Called when user picks "Create Agent" */
+  onCreateAgent?: () => void;
 }
 
 const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
   onAddFiles,
   onAddToProject,
   onStartNewProject,
+  onCreateAgent,
 }) => {
   const [open, setOpen] = useState(false);
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -36,21 +40,21 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
         setSubmenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
   // Close on Escape
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         setOpen(false);
         setSubmenuOpen(false);
       }
     };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
   }, [open]);
 
   const handleItemClick = (action: (() => void) | undefined) => {
@@ -115,7 +119,10 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
                     role="menuitem"
                     onClick={() =>
                       handleItemClick(() =>
-                        onAddToProject?.(project.project_id, project.project_name),
+                        onAddToProject?.(
+                          project.project_id,
+                          project.project_name,
+                        ),
                       )
                     }
                   >
@@ -136,7 +143,16 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             )}
           </div>
 
-         
+          {/* Create Agent */}
+          <button
+            type="button"
+            className="home-plus-menu__item"
+            role="menuitem"
+            onClick={() => handleItemClick(onCreateAgent)}
+          >
+            <LuBot className="home-plus-menu__icon" />
+            <span>Create Agent</span>
+          </button>
         </div>
       )}
     </div>
