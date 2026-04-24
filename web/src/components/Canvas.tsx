@@ -122,7 +122,13 @@ function createPanelStepFromHierarchicalStep(
 ): StrategyFlowPanelStep {
   const resolvedDescription = getStepDisplayDescription(step as Record<string, unknown>);
 
+  // Spread the full V3 step first so every extra field — agent_matches, agentMatches,
+  // agentId, primaryAgent, primaryAgentId, primaryAgentName, etc. — is preserved on
+  // the panel step. StepAgent relies on these fields to resolve the assigned agent;
+  // omitting them causes "No agent assigned" even when the draft has agent data.
   return {
+    ...(step as unknown as StrategyFlowPanelStep),
+    // Override only the fields that need processing or canonical naming:
     id: step.id,
     phaseId: phaseId ?? step.phaseId ?? '',
     parentStepId: step.parentStepId ?? null,
@@ -156,7 +162,12 @@ function createPanelStepFromHierarchicalSubStep(
     parentStep as Record<string, unknown>
   );
 
+  // Spread parentStep first then subStep so extra fields (agent_matches, agentId,
+  // primaryAgent, etc.) are preserved. SubStep fields win over parentStep fields,
+  // and the explicit overrides below win over both.
   return {
+    ...(parentStep as unknown as StrategyFlowPanelStep),
+    ...(subStep as unknown as StrategyFlowPanelStep),
     id: subStep.id,
     phaseId: parentStep.phaseId ?? '',
     parentStepId: subStep.parentStepId ?? parentStep.id,
@@ -1125,11 +1136,21 @@ const Canvas: React.FC<CanvasProps> = ({
         step,
         phase.id ?? step.phaseId ?? null,
       );
-      stepSelectionCounterRef.current += 1;
+      // Preserve the existing selectionToken when re-clicking the same step that is already
+      // open. Generating a new token changes the <StepsList> key, which causes a full remount
+      // and silently discards any unsaved form edits the user has made.
+      const existingConfig = contentProps ?? activeTabMetadata?.ui.stepConfig;
+      const isSameStep = existingConfig?.stepId === panelStep.id;
+      if (!isSameStep) {
+        stepSelectionCounterRef.current += 1;
+      }
       const nextStepConfig: RightPanelContentProps = {
         stepId: panelStep.id,
         phaseId: panelStep.phaseId || phase.id,
-        selectionToken: `${activeChatSessionId ?? 'no-chat'}:${stepSelectionCounterRef.current}`,
+        selectionToken:
+          isSameStep && existingConfig?.selectionToken
+            ? existingConfig.selectionToken
+            : `${activeChatSessionId ?? 'no-chat'}:${stepSelectionCounterRef.current}`,
         journeyId: resolvedJourneyId,
         step: panelStep,
       };
@@ -1138,17 +1159,26 @@ const Canvas: React.FC<CanvasProps> = ({
         setStepConfig(activeChatSessionId, nextStepConfig);
       }
     },
-    [activeChatSessionId, openStepConfig, resolvedJourneyId, setStepConfig],
+    [activeChatSessionId, activeTabMetadata, contentProps, openStepConfig, resolvedJourneyId, setStepConfig],
   );
 
   const handleHierarchicalSubStepClick = useCallback(
     (subStep: StrategyFlowSubStepV3, step: StrategyFlowStepV3) => {
       const panelStep = createPanelStepFromHierarchicalSubStep(subStep, step);
-      stepSelectionCounterRef.current += 1;
+      // Same token-preservation logic as handleHierarchicalStepClick: avoid remounting
+      // the <StepsList> component when the user re-selects the same sub-step.
+      const existingConfig = contentProps ?? activeTabMetadata?.ui.stepConfig;
+      const isSameStep = existingConfig?.stepId === panelStep.id;
+      if (!isSameStep) {
+        stepSelectionCounterRef.current += 1;
+      }
       const nextStepConfig: RightPanelContentProps = {
         stepId: panelStep.id,
         phaseId: panelStep.phaseId || step.phaseId || undefined,
-        selectionToken: `${activeChatSessionId ?? 'no-chat'}:${stepSelectionCounterRef.current}`,
+        selectionToken:
+          isSameStep && existingConfig?.selectionToken
+            ? existingConfig.selectionToken
+            : `${activeChatSessionId ?? 'no-chat'}:${stepSelectionCounterRef.current}`,
         journeyId: resolvedJourneyId,
         step: panelStep,
       };
@@ -1157,7 +1187,7 @@ const Canvas: React.FC<CanvasProps> = ({
         setStepConfig(activeChatSessionId, nextStepConfig);
       }
     },
-    [activeChatSessionId, openStepConfig, resolvedJourneyId, setStepConfig],
+    [activeChatSessionId, activeTabMetadata, contentProps, openStepConfig, resolvedJourneyId, setStepConfig],
   );
 
   const getJourneyDetails = useGetJourneyDetails();
@@ -2172,7 +2202,12 @@ const Canvas: React.FC<CanvasProps> = ({
                               aria-hidden={!shouldShowPanel}
                               style={shouldShowPanel ? undefined : { display: 'none' }}
                             >
-                              {!shouldShowDetailsPanel ? (
+                              {/* Render both panels simultaneously and toggle with display:none.
+                                  Using a ternary would unmount the hidden panel and discard
+                                  unsaved form edits whenever the user switches between view
+                                  mode (ProjectDetailsPanel) and edit/create mode
+                                  (ProjectConfigurationTabs). */}
+                              <div style={shouldShowDetailsPanel ? { display: 'none' } : undefined}>
                                 <ProjectConfigurationTabs
                                   chatSessionId={chatId}
                                   onSave={handleProjectSave}
@@ -2186,14 +2221,15 @@ const Canvas: React.FC<CanvasProps> = ({
                                     }
                                   }}
                                 />
-                              ) : (
+                              </div>
+                              <div style={!shouldShowDetailsPanel ? { display: 'none' } : undefined}>
                                 <ProjectDetailsPanel
                                   projectId={resolvedProjectId}
                                   onClose={handleProjectClose}
                                   isReadOnly={isReadOnly}
                                   onEdit={() => openProjectConfigurationForActiveChat('save')}
                                 />
-                              )}
+                              </div>
                             </div>
                           );
                         })}

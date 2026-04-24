@@ -123,9 +123,9 @@ const StepsList: FC<StepsListProps> = ({
   //
   // Priority rules:
   // 1. If stepFallback is provided and matches resolvedActiveStepId, prefer it — it carries
-  //    fresh V3 hierarchical data (phaseId, description, agent, etc.) built at click-time for
-  //    BOTH same-phase and cross-phase selections. Relying on storeDocument first caused
-  //    stale/mismatched data when the flat store had not yet synced the latest V3 step.
+  //    the full V3 hierarchical step built at click-time, including all extra fields such as
+  //    agent_matches, agentId, primaryAgent, etc. that StepAgent needs to render.
+  //    (createPanelStepFromHierarchicalStep now spreads all V3 step fields to ensure this.)
   // 2. Fall back to storeDocument for classic (non-V3) journeys where no fallback is given.
   // 3. If neither matches, return null.
   const step = useMemo(() => {
@@ -173,6 +173,33 @@ const StepsList: FC<StepsListProps> = ({
     showAgentMarketplace: false,
   });
   const lastStepDraftKeyRef = useRef<string | null>(null);
+  /**
+   * Tracks which stepDraftKey the form has been fully initialized for.
+   * Set to the key after the form is populated from step API data (or a saved draft).
+   * Used to guard against saving the blank initial form state when `step` gets a new
+   * object reference before the first initialization has run (same-step re-click).
+   */
+  const initializedForKeyRef = useRef<string | null>(null);
+
+  // Reset tracking refs on each unmount.
+  //
+  // React Strict Mode (dev) mounts → unmounts → remounts every component. On remount,
+  // all useState values reset to their initial (empty) values, but useRef values
+  // persist. Without this cleanup, the second mount sees:
+  //   - lastStepDraftKeyRef  = K  (persisted, non-null)
+  //   - initializedForKeyRef = K  (persisted)
+  //   - currentDraftRef      = {empty}  (synced from reset state before init fires)
+  // which causes the same-key save path to write the empty form into stepDraftsRef[K]
+  // and immediately restore it — producing blank fields.
+  //
+  // Resetting here ensures every mount starts with a clean slate so the init path
+  // always populates the form from live step data on first render.
+  useEffect(() => {
+    return () => {
+      lastStepDraftKeyRef.current = null;
+      initializedForKeyRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     currentDraftRef.current = {
@@ -188,8 +215,19 @@ const StepsList: FC<StepsListProps> = ({
     const currentStepKey = stepDraftKey;
     const previousStepKey = lastStepDraftKeyRef.current;
 
-    if (previousStepKey && previousStepKey !== currentStepKey) {
-      stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+    if (previousStepKey) {
+      if (previousStepKey !== currentStepKey) {
+        // Genuinely switching to a different step: persist the current draft so it can
+        // be restored when the user navigates back to this step within the same session.
+        stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+      } else if (initializedForKeyRef.current === previousStepKey) {
+        // Same step, `step` got a new object reference (createPanelStepFromHierarchicalStep
+        // runs on every Canvas render). Persist live edits before the lookup below so they
+        // are immediately found and restored rather than overwritten by API data.
+        // The `initializedForKeyRef` guard ensures we only do this AFTER the form has
+        // been fully populated — not while it still holds the blank initial state.
+        stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+      }
     }
 
     lastStepDraftKeyRef.current = currentStepKey;
@@ -202,9 +240,11 @@ const StepsList: FC<StepsListProps> = ({
         setPendingMappedAgent(savedDraft.pendingMappedAgent);
         setActiveTab(savedDraft.activeTab);
         setShowAgentMarketplace(savedDraft.showAgentMarketplace);
+        initializedForKeyRef.current = currentStepKey;
         return;
       }
 
+      // No saved draft — first time seeing this step. Initialize from live step data.
       const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
       const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
 
@@ -219,7 +259,9 @@ const StepsList: FC<StepsListProps> = ({
       setStepUsers(step.users ?? []);
       setPendingMappedAgent(undefined);
       setShowAgentMarketplace(false);
+      initializedForKeyRef.current = currentStepKey;
     } else {
+      initializedForKeyRef.current = null;
       setOverviewFormData(getInitialStepOverviewFormData());
       setStepUsers([]);
       setPendingMappedAgent(undefined);
