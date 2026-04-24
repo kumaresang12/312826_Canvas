@@ -423,7 +423,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
-  startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
@@ -842,7 +841,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
-      if (selectedAgent === "Ask") params.set("ask_mode", "true");
+      // Priority: Agent selection suppresses ask_mode; Ask selection enables it.
+      const shouldSendAskMode =
+        selectedAgent !== "Agent" && selectedAgent === "Ask";
+      if (shouldSendAskMode) params.set("ask_mode", "true");
       if (message) params.set("message", message);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
@@ -876,7 +878,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
     },
-    [projectId, chatSessionId, processSSEMessage],
+    [projectId, chatSessionId, processSSEMessage, selectedAgent],
   );
 
   const startFileUploadFlow = useCallback(async () => {
