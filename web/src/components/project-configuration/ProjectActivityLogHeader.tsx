@@ -55,6 +55,7 @@ interface ActionButtonProps {
   onClick?: () => void;
   disabled?: boolean;
   isActive?: boolean;
+  showIndicator?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -178,24 +179,30 @@ const ActionButton: FC<ActionButtonProps> = ({
   onClick,
   disabled = false,
   isActive = false,
+  showIndicator = false,
   className = '',
   children,
 }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={label}
-    onClick={onClick}
-    aria-disabled={disabled}
-    disabled={disabled}
-    className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
-      isActive
-        ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
-        : 'border-[var(--color-border-default)]'
-    } ${className}`}
-  >
-    {children}
-  </button>
+  <div className="relative inline-flex">
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      aria-disabled={disabled}
+      disabled={disabled}
+      className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
+        isActive
+          ? 'border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]'
+          : 'border-[var(--color-border-default)]'
+      } ${className}`}
+    >
+      {children}
+    </button>
+    {showIndicator ? (
+      <span className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 -translate-y-1 translate-x-1 rounded-full bg-[#46AFB8] ring-2 ring-white" />
+    ) : null}
+  </div>
 );
 
 const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
@@ -328,6 +335,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     ? draftSelectedActivityTypes.length
     : (selectedActivityTypes ?? []).length;
 
+  const hasFilterApplied =
+    selectedFilters.length > 0 ||
+    (selectedUsers ?? []).length > 0 ||
+    (selectedActivityTypes ?? []).length > 0;
+  const hasSortApplied = sortDirection !== 'desc';
+
   const handleExportOptionClick = (format: ActivityLogExportFormat): void => {
     onExport(format);
     setIsExportMenuOpen(false);
@@ -419,6 +432,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
               label="Filter activity log"
               onClick={handleFilterButtonClick}
               isActive={isFilterMenuOpen}
+              showIndicator={!isFilterMenuOpen && hasFilterApplied}
               disabled={isReadOnly}
             >
               <FilterIcon />
@@ -684,6 +698,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             label="Filter by date"
             onClick={onDateClick}
             isActive={hasDateFilter}
+            showIndicator={hasDateFilter}
             disabled={isReadOnly}
           >
             <CalendarIcon />
@@ -692,6 +707,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             <ActionButton
               label={sortDirection === 'desc' ? 'Sort by newest' : 'Sort by oldest'}
               onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
+              showIndicator={!isSortMenuOpen && hasSortApplied}
               disabled={isReadOnly}
             >
               <SortIcon direction={sortDirection} />
