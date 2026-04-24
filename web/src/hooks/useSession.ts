@@ -1418,7 +1418,10 @@ export const useSession = (
       });
 
       // Clear refs after finalization (only now can we null streamingMessageIdRef — typing queue has drained)
-      streamingMessageIdRef.current = null;
+      // Guard: only clear if still owned by this stream (a subsequent stream may have claimed the ref)
+      if (streamingMessageIdRef.current === messageId) {
+        streamingMessageIdRef.current = null;
+      }
       streamCompletionInProgressRef.current = false;
       streamingBufferRef.current = "";
       streamingContentRef.current = "";
@@ -2277,7 +2280,8 @@ export const useSession = (
       onStreamComplete?: () => void,
       options?: SendMessageOptions,
     ) => {
-      if (!session?.sessionId || !content.trim()) return;
+      if (!session?.sessionId) return;
+      if (!content.trim() && options?.askMode !== true) return;
 
       pendingTextStreamCompleteCallbackRef.current = onStreamComplete ?? null;
 
