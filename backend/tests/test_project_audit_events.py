@@ -186,6 +186,12 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
                 "occurred_at": "2026-04-13T06:05:22.903693Z",
             },
             {
+                "event_type": "journey.created",
+                "user_id": "user-active",
+                "event_data": {"message": "The journey has been successfully saved"},
+                "occurred_at": "2026-04-13T06:05:22.953693Z",
+            },
+            {
                 "event_type": "journey_step.updated",
                 "user_id": "user-active",
                 "event_data": {"message": "The step has been successfully updated"},
@@ -227,7 +233,7 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
 
         general_messages = [entry.message for entry in response.audit_events.general]
 
-        self.assertNotIn("The journey has been succesfully saved", general_messages)
+        self.assertNotIn("The journey has been successfully saved", general_messages)
         self.assertNotIn("The step has been successfully updated", general_messages)
         self.assertIn("Project description updated", general_messages)
 
