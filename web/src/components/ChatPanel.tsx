@@ -426,7 +426,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
-  startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
@@ -843,8 +842,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const isAskModeSelected = selectedAgent === "Ask";
+
   const uploadSingleFile = useCallback(
-    async (file: File) => {
+    async (file: File, message?: string) => {
       if (!chatSessionId || !processSSEMessage) {
         throw new Error(
           "Upload unavailable: missing chat session or SSE handler",
@@ -856,6 +857,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
+      if (isAskModeSelected) params.set("ask_mode", "true");
+      if (message) params.set("message", message);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
@@ -888,7 +891,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
     },
-    [projectId, chatSessionId, processSSEMessage],
+    [projectId, chatSessionId, processSSEMessage, isAskModeSelected],
   );
 
   const startFileUploadFlow = useCallback(async () => {
@@ -978,17 +981,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
-  const streamOptions = { askMode: selectedAgent === "Ask" } as const;
+  const streamOptions = { askMode: isAskModeSelected } as const;
 
   const handleSend = async () => {
     if (isReadOnly) return;
     if (!canSend || isLoading || isActivelyStreaming) return;
 
-    // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
+    // Combined text + file flow — ONE user message with text, upload all files with message on first
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (
         onAddFileUploadMessages &&
-        startTextStreamOnly &&
         onStartUploadStream
       ) {
         const filesToUpload = [...selectedFiles];
@@ -1000,22 +1002,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
-        const runUploadAfterStream = () => {
-          onStartUploadStream();
-          (async () => {
-            try {
-              for (const file of filesToUpload) {
-                await uploadSingleFile(file);
-              }
-            } catch (error) {
-              console.error("File upload failed", error);
-              onFailUploadStream?.();
-            } finally {
-              clearUploadStreaming?.();
+        onStartUploadStream();
+        (async () => {
+          try {
+            for (let i = 0; i < filesToUpload.length; i++) {
+              await uploadSingleFile(
+                filesToUpload[i],
+                i === 0 ? content : undefined,
+              );
             }
-          })();
-        };
-        startTextStreamOnly(content, runUploadAfterStream, streamOptions);
+          } catch (error) {
+            console.error("File upload failed", error);
+            onFailUploadStream?.();
+          } finally {
+            clearUploadStreaming?.();
+          }
+        })();
       }
       return;
     }
@@ -2112,10 +2114,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 </div>
               ))
             )}
-          </div>
-        ) : isLoading && messages.length === 0 ? (
-          <div className="app-chat__messages-loading">
-            <EllipseLoader size={102} speed={2} />
           </div>
         ) : allMessages.length > 0 ? (
           <>

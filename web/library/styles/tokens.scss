@@ -119,6 +119,15 @@
   --color-success-light: #d1fae5;
   --color-success-text: #065f46;
 
+  /* Journey execution badge colors */
+  --color-journey-badge-completed: #27D58F;
+  --color-journey-badge-in-progress: #7DD94E;
+  --color-journey-badge-draft: #ABB2B3;
+  --color-journey-badge-defined: #61D4E5;
+  --color-journey-badge-under-review: var(--color-journey-badge-defined);
+  --color-journey-badge-ready: #60A1FA;
+  --color-journey-badge-failed: #EB6E6E;
+
   --color-warning: #f59e0b;
   --color-warning-light: #fef3c7;
   --color-warning-text: #92400e;
@@ -130,6 +139,10 @@
   --color-info: #3b82f6;
   --color-info-light: #dbeafe;
   --color-info-text: #1e40af;
+
+   --color-reassignment-banner-bg: #ecf6f6;
+   --color-reassignment-banner-text: #1d163d;
+   --color-reassignment-banner-icon: #46afb8;
 
   --color-mcp-label: #75787a;
 

@@ -22,6 +22,10 @@ function formatRelativeTime(createdAt: string | number): string {
   return d.toLocaleDateString();
 }
 
+function isTechnicalIdDetailLabel(label: string): boolean {
+  return /\bid\b/i.test(label.trim());
+}
+
 interface NotificationDetailProps {
   notification: Notification | null;
 }
@@ -45,7 +49,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
-  const hasKeyDetails = keyDetails.length > 0;
+  const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
+  const hasKeyDetails = visibleKeyDetails.length > 0;
 
   const handleViewTask = async () => {
     if (!notification.taskContext) return;
@@ -149,7 +154,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           </h4>
           <ul className="list-inside list-disc space-y-1 text-notification-body text-[var(--color-text-secondary)]">
             {hasKeyDetails
-              ? keyDetails.map((detail, idx) => (
+              ? visibleKeyDetails.map((detail, idx) => (
                   <li key={`${detail.label}-${detail.value}-${idx}`}>
                     {detail.label}: {detail.value}
                   </li>

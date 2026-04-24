@@ -1,13 +1,17 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { MdCheck, MdDrafts, MdFactCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
+import { MdCheck, MdInfo, MdOutlineRefresh } from 'react-icons/md';
 
 import threeDotsIcon from '../../icons/3dots.svg';
 import agentIcon from '../../icons/agent.svg';
+import definedIcon from '../../icons/defined.svg';
+import draftIcon from '../../icons/edit-02.svg';
 import forwardIcon from '../../icons/forward.svg';
 import moveIcon from '../../icons/move.svg';
-import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import readyForExecutionIcon from '../../icons/ready-for-execution.svg';
+import reviewIcon from '../../icons/review.svg';
+import xCloseIcon from '../../icons/x-close.svg';
 import { useRightPanel } from '../../stores';
 import type { DiagramStepNodeData } from '../../utils/journeyFlowToReactFlow';
 import AppTooltip from '../AppTooltip';
@@ -15,7 +19,7 @@ import AppTooltip from '../AppTooltip';
 import type { StepNodeMenuActionId } from './StepNodeDropdownMenu';
 import StepNodeDropdownMenu from './StepNodeDropdownMenu';
 
-const BADGE_ICON_SIZE = 14;
+const BADGE_ICON_SIZE = 10;
 /** Diagram step: execution-detail badges (status) sit inside the step on the right. */
 const DIAGRAM_BADGE_CLASS = 'journey-flow-diagram__step-badge';
 
@@ -225,20 +229,32 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
         )}
         {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
           <div
-            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--draft journey-flow-diagram__step-badge--draft ${DIAGRAM_BADGE_CLASS}`}
             aria-label="Draft Step"
           >
             <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
-            <MdDrafts size={BADGE_ICON_SIZE} />
+            <img
+              src={draftIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+            />
           </div>
         )}
         {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
           <div
-            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--light-blue ${DIAGRAM_BADGE_CLASS}`}
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--defined journey-flow-diagram__step-badge--defined ${DIAGRAM_BADGE_CLASS}`}
             aria-label="Defined Step"
           >
             <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
-            <MdFactCheck size={BADGE_ICON_SIZE} />
+            <img
+              src={definedIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+            />
           </div>
         )}
         {!d.isSubStep && !isCompleted && isCurrentStep && !isFailed && (
@@ -257,7 +273,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           >
             <span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
             <img
-              src={readyforexecutionIcon}
+              src={readyForExecutionIcon}
               alt=""
               width={BADGE_ICON_SIZE}
               height={BADGE_ICON_SIZE}
@@ -282,20 +298,32 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
         )}
         {!d.isSubStep && isFailed && (
           <div
-            className={`journey-flow-step-node__badge journey-flow-step-node__badge--failed ${DIAGRAM_BADGE_CLASS}`}
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--failed journey-flow-diagram__step-badge--failed ${DIAGRAM_BADGE_CLASS}`}
             aria-label="Cannot Be Executed"
           >
             <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
-            <MdPriorityHigh size={BADGE_ICON_SIZE} />
+            <img
+              src={xCloseIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+            />
           </div>
         )}
         {!d.isSubStep && isUnderReview && (
           <div
-            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--under-review journey-flow-diagram__step-badge--under-review ${DIAGRAM_BADGE_CLASS}`}
             aria-label="Under Review"
           >
             <span className="journey-flow-step-node__badge-tooltip">Under Review</span>
-            <MdInfo size={BADGE_ICON_SIZE} />
+            <img
+              src={reviewIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+            />
           </div>
         )}
         {!d.isSubStep && !hasStatusBadge && !isDraftDefinition && !isDefinedDefinition && (

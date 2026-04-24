@@ -41,12 +41,44 @@ import StepActivityLog from "./step-configuration/step-activity-log/StepActivity
 
 interface StepsListProps {
   selectedStepId?: string | null;
+  selectionToken?: string | null;
   onStepSelect?: (step: StrategyFlowStep) => void;
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
   chatSessionId?: string;
   /** Fallback step data for hierarchical V3 steps not in the flat store. */
   stepFallback?: StrategyFlowStep | null;
+}
+
+interface StepDraftState {
+  overviewFormData: StepOverviewFormData;
+  stepUsers: StrategyFlowStep["users"];
+  pendingMappedAgent: StrategyFlowStep["agent"] | undefined;
+  activeTab: StepTabId;
+  showAgentMarketplace: boolean;
+}
+
+function getStepDraftKey(step: StrategyFlowStep | null): string | null {
+  if (!step) {
+    return null;
+  }
+
+  const stepRecord = step as Record<string, unknown>;
+  return [
+    String(step.id ?? ''),
+    String(step.phaseId ?? ''),
+    String(step.parentStepId ?? ''),
+    String(stepRecord.stepUuid ?? ''),
+    String(step.order ?? ''),
+    String(step.stepIndex ?? ''),
+  ].join('::');
+}
+
+function withSelectionToken(baseKey: string | null, selectionToken?: string | null): string | null {
+  if (!baseKey) {
+    return null;
+  }
+  return `${baseKey}::${selectionToken ?? ''}`;
 }
 
 /**
@@ -57,6 +89,7 @@ interface StepsListProps {
  */
 const StepsList: FC<StepsListProps> = ({
   selectedStepId,
+  selectionToken,
   onStepSelect: _onStepSelect,
   collapsed = false,
   chatSessionId,
@@ -86,12 +119,26 @@ const StepsList: FC<StepsListProps> = ({
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
-  // Resolve current step from central store (mirrors StepConfigPanel behavior)
+  // Resolve current step from central store (mirrors StepConfigPanel behavior).
+  //
+  // Priority rules:
+  // 1. If stepFallback is provided and matches resolvedActiveStepId, prefer it — it carries
+  //    the full V3 hierarchical step built at click-time, including all extra fields such as
+  //    agent_matches, agentId, primaryAgent, etc. that StepAgent needs to render.
+  //    (createPanelStepFromHierarchicalStep now spreads all V3 step fields to ensure this.)
+  // 2. Fall back to storeDocument for classic (non-V3) journeys where no fallback is given.
+  // 3. If neither matches, return null.
   const step = useMemo(() => {
     if (!resolvedActiveStepId) return stepFallback ?? null;
+    // Prefer stepFallback when it targets the active step (V3 hierarchical path).
+    if (stepFallback && stepFallback.id === resolvedActiveStepId) return stepFallback;
     const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
     return fromStore ?? stepFallback ?? null;
   }, [storeDocument, resolvedActiveStepId, stepFallback]);
+  const stepDraftKey = useMemo(
+    () => withSelectionToken(getStepDraftKey(step), selectionToken),
+    [step, selectionToken],
+  );
 
   const [activeTab, setActiveTab] = useState<StepTabId>("overview");
 
@@ -117,9 +164,87 @@ const StepsList: FC<StepsListProps> = ({
   const [pendingMappedAgent, setPendingMappedAgent] = useState<
     StrategyFlowStep["agent"] | undefined
   >(undefined);
+  const stepDraftsRef = useRef<Record<string, StepDraftState>>({});
+  const currentDraftRef = useRef<StepDraftState>({
+    overviewFormData: getInitialStepOverviewFormData(),
+    stepUsers: [],
+    pendingMappedAgent: undefined,
+    activeTab: "overview",
+    showAgentMarketplace: false,
+  });
+  const lastStepDraftKeyRef = useRef<string | null>(null);
+  /**
+   * Tracks which stepDraftKey the form has been fully initialized for.
+   * Set to the key after the form is populated from step API data (or a saved draft).
+   * Used to guard against saving the blank initial form state when `step` gets a new
+   * object reference before the first initialization has run (same-step re-click).
+   */
+  const initializedForKeyRef = useRef<string | null>(null);
+
+  // Reset tracking refs on each unmount.
+  //
+  // React Strict Mode (dev) mounts → unmounts → remounts every component. On remount,
+  // all useState values reset to their initial (empty) values, but useRef values
+  // persist. Without this cleanup, the second mount sees:
+  //   - lastStepDraftKeyRef  = K  (persisted, non-null)
+  //   - initializedForKeyRef = K  (persisted)
+  //   - currentDraftRef      = {empty}  (synced from reset state before init fires)
+  // which causes the same-key save path to write the empty form into stepDraftsRef[K]
+  // and immediately restore it — producing blank fields.
+  //
+  // Resetting here ensures every mount starts with a clean slate so the init path
+  // always populates the form from live step data on first render.
+  useEffect(() => {
+    return () => {
+      lastStepDraftKeyRef.current = null;
+      initializedForKeyRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
-    if (step) {
+    currentDraftRef.current = {
+      overviewFormData,
+      stepUsers,
+      pendingMappedAgent,
+      activeTab,
+      showAgentMarketplace,
+    };
+  }, [activeTab, overviewFormData, pendingMappedAgent, showAgentMarketplace, stepUsers]);
+
+  useEffect(() => {
+    const currentStepKey = stepDraftKey;
+    const previousStepKey = lastStepDraftKeyRef.current;
+
+    if (previousStepKey) {
+      if (previousStepKey !== currentStepKey) {
+        // Genuinely switching to a different step: persist the current draft so it can
+        // be restored when the user navigates back to this step within the same session.
+        stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+      } else if (initializedForKeyRef.current === previousStepKey) {
+        // Same step, `step` got a new object reference (createPanelStepFromHierarchicalStep
+        // runs on every Canvas render). Persist live edits before the lookup below so they
+        // are immediately found and restored rather than overwritten by API data.
+        // The `initializedForKeyRef` guard ensures we only do this AFTER the form has
+        // been fully populated — not while it still holds the blank initial state.
+        stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+      }
+    }
+
+    lastStepDraftKeyRef.current = currentStepKey;
+
+    if (step && currentStepKey) {
+      const savedDraft = stepDraftsRef.current[currentStepKey];
+      if (savedDraft) {
+        setOverviewFormData(savedDraft.overviewFormData);
+        setStepUsers(savedDraft.stepUsers ?? []);
+        setPendingMappedAgent(savedDraft.pendingMappedAgent);
+        setActiveTab(savedDraft.activeTab);
+        setShowAgentMarketplace(savedDraft.showAgentMarketplace);
+        initializedForKeyRef.current = currentStepKey;
+        return;
+      }
+
+      // No saved draft — first time seeing this step. Initialize from live step data.
       const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
       const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
 
@@ -133,12 +258,16 @@ const StepsList: FC<StepsListProps> = ({
       });
       setStepUsers(step.users ?? []);
       setPendingMappedAgent(undefined);
+      setShowAgentMarketplace(false);
+      initializedForKeyRef.current = currentStepKey;
     } else {
+      initializedForKeyRef.current = null;
       setOverviewFormData(getInitialStepOverviewFormData());
       setStepUsers([]);
       setPendingMappedAgent(undefined);
+      setShowAgentMarketplace(false);
     }
-  }, [step]);
+  }, [stepDraftKey, step]);
 
   const effectiveStep = useMemo(() => {
     if (!step) return null;

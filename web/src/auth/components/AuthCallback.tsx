@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import AuthSkeletonScreen from './AuthSkeletonScreen';
 import { keycloakConfig } from '../config/keycloak.config';
 import { ROUTE_PATHS } from '../../router/routes';
 import { getRouteUrl } from '../../utils/assets';
 import { clearTokens, decodeToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
+
+const AUTH_TRANSITION_LOADING_KEY = 'auth_transition_loading';
 
 export const AuthCallback: React.FC = () => {
   const navigate = useNavigate();
@@ -32,6 +35,7 @@ export const AuthCallback: React.FC = () => {
         // If tokens cannot be decoded, treat the session as invalid rather than unauthorized.
         clearTokens();
         clearPKCEParams();
+        sessionStorage.removeItem(AUTH_TRANSITION_LOADING_KEY);
         window.location.replace(getRouteUrl(ROUTE_PATHS.LOGIN));
         return;
       }
@@ -40,6 +44,7 @@ export const AuthCallback: React.FC = () => {
 
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
+      sessionStorage.removeItem(AUTH_TRANSITION_LOADING_KEY);
 
       if (!hasAppAccess) {
         clearTokens();
@@ -150,6 +155,7 @@ export const AuthCallback: React.FC = () => {
 
       // Clear PKCE params
       clearPKCEParams();
+      sessionStorage.removeItem(AUTH_TRANSITION_LOADING_KEY);
 
       // Get redirect path (default to home if not set or was /login)
       const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
@@ -169,6 +175,7 @@ export const AuthCallback: React.FC = () => {
       // User creation is handled in AuthProvider when auth state becomes authenticated.
 
       // Force a page reload to ensure AuthProvider re-initializes with new tokens
+      sessionStorage.removeItem(AUTH_TRANSITION_LOADING_KEY);
       window.location.replace(getRouteUrl(redirectPath));
     } catch (error) {
       console.error("[AuthCallback] Error:", error);
@@ -182,13 +189,15 @@ export const AuthCallback: React.FC = () => {
 
       // Redirect to login after showing error
       setTimeout(() => {
+        sessionStorage.removeItem(AUTH_TRANSITION_LOADING_KEY);
         navigate(ROUTE_PATHS.LOGIN, { replace: true });
       }, 3000);
     }
   };
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-gray-50">
+    <>
+      {!error && <AuthSkeletonScreen />}
       {error && (
         <div className="text-center">
           <div className="mb-4 inline-block rounded-full bg-red-100 p-3">
@@ -215,6 +224,6 @@ export const AuthCallback: React.FC = () => {
           <p className="text-sm text-gray-500">Redirecting to login page...</p>
         </div>
       )}
-    </div>
+    </>
   );
 };

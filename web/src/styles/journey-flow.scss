@@ -41,52 +41,153 @@
   z-index: 1;
 }
 
-/* Empty state: journey loader with background graphic, icon, title, subtitle */
+/* Empty state: canvas orbit loader — stage text + pips, no title/subtitle */
 .journey-flow-view--empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--color-bg-canvas);
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: min(80vmin, 480px);
+  background: var(--color-bg-canvas);
+}
 
-  .journey-flow-empty__content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 2rem;
-    max-width: 520px;
+.jfl-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 4vh, 3rem) 1rem clamp(1.5rem, 4vh, 2.5rem);
+  gap: var(--spacing-lg);
+}
+
+.jfl-halo {
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--color-accent-teal-pale) 72%, transparent) 0%, transparent 40%),
+    radial-gradient(circle at 64% 72%, color-mix(in srgb, var(--color-accent-gold-pale) 68%, transparent) 0%, transparent 44%);
+  filter: blur(22px);
+  opacity: 0.82;
+}
+
+.jfl-orbit-wrap {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  flex-shrink: 0;
+}
+
+.jfl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 260px;
+  height: 260px;
+  pointer-events: none;
+}
+
+.jfl-icon-node {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-white);
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 40%, transparent);
+  color: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  transition: border-color var(--transition-base), color var(--transition-base), transform var(--transition-base);
+  will-change: transform;
+
+  svg {
+    width: 20px;
+    height: 20px;
   }
 
-  .journey-flow-empty__icon {
-    margin-bottom: 1.25rem;
-    flex-shrink: 0;
-
-    svg {
-      display: block;
-      filter: drop-shadow(0 1px 2px var(--color-shadow-weak));
-    }
-  }
-
-  .journey-flow-empty__title {
-    margin: 0 0 0.5rem;
-    font-family: 'Inter', var(--font-family-primary), sans-serif;
-    font-size: 1.75rem;
-    font-weight: 400;
-    line-height: 1.25;
-    color: var(--color-text-primary);
-  }
-
-  .journey-flow-empty__subtitle {
-    margin: 0;
-    font-family: 'Inter', var(--font-family-primary), sans-serif;
-    font-size: 1rem;
-    font-weight: 400;
-    line-height: 1.5;
+  &.is-active {
+    border-color: var(--color-text-secondary);
     color: var(--color-text-secondary);
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+}
+
+.jfl-center-node {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 62px;
+  height: 62px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-white);
+  border: 1.5px solid var(--color-text-secondary);
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  animation: jfl-center-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes jfl-center-pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50%       { transform: translate(-50%, -50%) scale(1.05); }
+}
+
+.jfl-label-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+
+.jfl-label {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-align: center;
+  min-height: 24px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+
+  &.jfl-label--out {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+.jfl-pips {
+  display: flex;
+  gap: 7px;
+}
+
+.jfl-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-secondary) 36%, transparent);
+  transition: background var(--transition-base), transform var(--transition-base);
+
+  &.is-on {
+    background: var(--color-text-secondary);
+    transform: scale(1.5);
+  }
+}
+
+@media (max-width: 768px) {
+  .jfl-orbit-wrap,
+  .jfl-canvas {
+    width: 220px;
+    height: 220px;
+  }
+
+  .jfl-halo {
+    width: 360px;
+    height: 360px;
   }
 }
 
@@ -476,6 +577,16 @@ $journey-flow-step-label-color: var(--color-text-primary);
   left: 50%;
   transform: translateX(-50%);
   margin-bottom: 6px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-white);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-md, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));
+  font-size: var(--font-size-helper);
+  line-height: var(--font-line-height-helper);
+  font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -483,7 +594,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   transition:
     opacity 0.15s ease,
     visibility 0.15s ease;
-  z-index: 10;
+  z-index: 1200;
 }
 
 .journey-flow-step-node__badge:hover .journey-flow-step-node__badge-tooltip {
@@ -502,17 +613,29 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-step-node__badge--completed {
-  background: var(--color-success);
+  background: var(--color-journey-badge-completed);
 }
 
-/* Ready state: agent mapped but not started - green checkmark */
+/* Ready state: agent mapped but not started - ready for execution icon */
 .journey-flow-step-node__badge--ready {
-  background: var(--color-success);
+  background: var(--color-journey-badge-ready);
 }
 
-/* In progress: circular loading icon - orange badge */
+.journey-flow-step-node__badge--draft {
+  background: var(--color-journey-badge-draft);
+}
+
+.journey-flow-step-node__badge--defined {
+  background: var(--color-journey-badge-defined);
+}
+
+.journey-flow-step-node__badge--under-review {
+  background: var(--color-journey-badge-under-review);
+}
+
+/* In progress: circular loading icon - green badge */
 .journey-flow-step-node__badge--in-progress {
-  background: var(--color-warning, #f59e0b);
+  background: var(--color-journey-badge-in-progress);
 }
 
 /* Not ready: no agent mapped - red (Agent Missing). !important to override Tailwind/global border and background */
@@ -524,9 +647,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   box-shadow: var(--shadow-sm);
 }
 
-/* Failed: execution failed - red exclamation */
+/* Failed: execution failed - x-close */
 .journey-flow-step-node__badge--failed {
-  background: var(--color-error, #dc2626);
+  background: var(--color-journey-badge-failed);
   color: var(--color-white);
 }
 
@@ -1257,20 +1380,44 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Image 2 exact colors: green check, light blue play, yellow-orange clock, red exclamation, grey i */
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--green {
-  background: var(--color-brand-teal) !important;
-  background-color: var(--color-brand-teal) !important;
+  background: var(--color-journey-badge-completed) !important;
+  background-color: var(--color-journey-badge-completed) !important;
   color: var(--color-white) !important;
 }
 
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--light-blue {
-  background: var(--color-brand-teal) !important;
-  background-color: var(--color-brand-teal) !important;
+  background: var(--color-journey-badge-ready) !important;
+  background-color: var(--color-journey-badge-ready) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--draft {
+  background: var(--color-journey-badge-draft) !important;
+  background-color: var(--color-journey-badge-draft) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--defined {
+  background: var(--color-journey-badge-defined) !important;
+  background-color: var(--color-journey-badge-defined) !important;
   color: var(--color-white) !important;
 }
 
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--yellow {
-  background: var(--color-brand-gold) !important;
-  background-color: var(--color-brand-gold) !important;
+  background: var(--color-journey-badge-in-progress) !important;
+  background-color: var(--color-journey-badge-in-progress) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--under-review {
+  background: var(--color-journey-badge-under-review) !important;
+  background-color: var(--color-journey-badge-under-review) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--failed {
+  background: var(--color-journey-badge-failed) !important;
+  background-color: var(--color-journey-badge-failed) !important;
   color: var(--color-white) !important;
 }
 
@@ -1672,4 +1819,22 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram__phase-node-rf--disabled span {
   color: #6b7280;
+}
+
+.journey-bottom-gradient {
+  background: linear-gradient(360deg, white 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.dark .journey-bottom-gradient {
+  background: linear-gradient(360deg, #000000 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.journey-dotted-surface {
+  background-color: #FCFCFC;
+  background-image: radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px);
+  background-size: 20px 20px;
+}
+
+.dark .journey-dotted-surface {
+  background-color: var(--color-bg-default);
 }

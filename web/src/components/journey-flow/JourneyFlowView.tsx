@@ -36,14 +36,13 @@ import type { StrategyFlowStep } from '../../utils/journeyFlowTypes';
 
 import FinishNode from './FinishNode';
 import PhaseNode from './PhaseNode';
+import JourneyFlowEmptyState from './JourneyFlowEmptyState';
 import SingleLineEdge from './SingleLineEdge';
 import StartNode from './StartNode';
 import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
 
-const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
-const JOURNEY_HEXAGON_ICON = img('journey-hexagon.svg');
 const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
@@ -785,23 +784,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
 
   // No flow loaded yet: show journey loader only (no content-actions until flow is loaded)
   if (doc === null) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img src={JOURNEY_HEXAGON_ICON} alt="" className="svg-icon" width={20} height={20} />
-          </div>
-          <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
+    return <JourneyFlowEmptyState />;
   }
 
   return (
