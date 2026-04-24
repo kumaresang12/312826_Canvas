@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { LuInfo, LuSparkles, LuWandSparkles } from "react-icons/lu";
+import { LuSparkles, LuWandSparkles } from "react-icons/lu";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AgentCreationState } from "./types";
 import newsIcon from "../../icons/news.png";
+import infoCircleIcon from "../../icons/info-circle.svg";
 
 interface CreateAgentInstructionsProps {
   state: AgentCreationState;
@@ -165,22 +166,24 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
             >
               Agent Instructions*
             </label>
-            <button
-              type="button"
-              className="agent-creation-instructions__info-btn"
-              aria-label="Agent instructions help"
-            >
-              <LuInfo size={12} />
-            </button>
-            <div
-              className="agent-creation-instructions__tooltip"
-              role="tooltip"
-            >
-              Direct the behavior of the
-              <br />
-              agent, including its tasks and
-              <br />
-              how it completes them.
+            <div className="group relative">
+              <button
+                type="button"
+                className="agent-creation-instructions__info-btn"
+                aria-label="Agent instructions help"
+              >
+                <img
+                  src={infoCircleIcon}
+                  alt=""
+                  aria-hidden="true"
+                  className="mt-0.5 h-3.5 w-3.5 brightness-1"
+                />
+              </button>
+              <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 h-16 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
+                <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
+                  Direct the behavior of the agent, including its tasks and how it completes them.
+                </div>
+              </div>
             </div>
           </div>
 

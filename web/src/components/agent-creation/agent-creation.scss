@@ -226,10 +226,40 @@
 .agent-creation-identity__label {
   font-size: 12px;
   font-weight: 400;
-  color: var(--color-text-secondary);
+  color: var(--color-text-secondary); 
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.agent-creation-identity__label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-creation-identity__tooltip-wrap {
+  display: inline-flex;
+}
+
+.agent-creation-identity__info-button {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  margin-bottom: 0;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  img {
+    width: 14px;
+    height: 14px;
+    display: block;
+  }
 }
 
 .agent-creation-identity__required {

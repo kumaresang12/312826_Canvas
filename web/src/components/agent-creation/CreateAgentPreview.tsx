@@ -306,7 +306,9 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     <div className="agent-preview">
       {/* Outer header */}
       <div className="agent-preview__header">
-        <h3 className="agent-preview__title">Preview Your Agent</h3>
+        <h3 className="justify-start text-indigo-950 dark:text-[#F8FAFC] text-lg font-medium font-['Inter']">
+          Preview Your Agent
+        </h3>
         <p className="agent-preview__subtitle">
           Chat with your agent live using the instructions you defined. Refine
           before publishing.
@@ -317,8 +319,8 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       <div className="agent-preview__card">
         {/* Card header */}
         <div className="agent-preview__card-header">
-          <span className="agent-preview__card-title">
-            {agentName} &ndash; Live Test
+          <span className="justify-start text-gray-800 dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-7">
+            {agentName} - Live Test
           </span>
           <button
             type="button"

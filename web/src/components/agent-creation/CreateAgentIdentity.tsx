@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { AGENT_ICONS } from "./types";
 import type { AgentCreationState } from "./types";
+import infoCircleIcon from "../../icons/info-circle.svg";
 
 interface CreateAgentIdentityProps {
   state: AgentCreationState;
@@ -73,12 +74,28 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
 
         {/* Agent Description */}
         <div className="agent-creation-identity__field">
-          <label
-            htmlFor="agent-description"
-            className="agent-creation-identity__label"
-          >
-            Agent Description
-          </label>
+          <div className="agent-creation-identity__label-row">
+            <label
+              htmlFor="agent-description"
+              className="agent-creation-identity__label"
+            >
+              Agent Description
+            </label>
+            <div className="group relative">
+              <button
+                type="button"
+                className="agent-creation-identity__info-button"
+                aria-label="Agent description help"
+              >
+                <img src={infoCircleIcon} alt="" aria-hidden="true" />
+              </button>
+              <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 h-14 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
+                <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pr-2">
+                  This helps users understand your agent's purpose
+                </div>
+              </div>
+            </div>
+          </div>
           <textarea
             id="agent-description"
             className="agent-creation-identity__textarea"
@@ -87,9 +104,9 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
             onChange={handleDescriptionChange}
             rows={6}
           />
-          <p className="agent-creation-identity__help-text">
+          {/* <p className="agent-creation-identity__help-text">
             This helps users understand your agent's purpose
-          </p>
+          </p> */}
         </div>
 
         {/* Agent Icon Selection */}

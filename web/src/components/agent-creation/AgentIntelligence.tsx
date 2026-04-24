@@ -293,12 +293,10 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
           <span className="text-[12px] font-normal text-text-secondary">Prompt Examples</span>
           <div className="group relative">
             <img src={infoCircleIcon} alt="" className="h-[14px] w-[14px]" />
-            <div className="pointer-events-none absolute left-full top-full ml-2 mt-2 hidden min-h-16 w-[min(24rem,calc(100vw-2rem))] rounded border border-border-default bg-bg-white px-3 py-2 shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] group-hover:block sm:w-72 md:w-80">
-              <div className="text-xs font-normal text-text-secondary leading-4">
+            <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
+              <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
                 Test your agent with example prompts.
-                <br />
                 Improve it by adding conversation
-                <br />
                 starters for common tasks.
               </div>
             </div>
