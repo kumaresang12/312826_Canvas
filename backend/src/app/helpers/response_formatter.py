@@ -63,6 +63,7 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "For Generate PPT / PowerPoint confirmation, mcpUi MUST be exactly this shape (valid JSON): "
     '{"responseType":"ui","uiKind":"button","data":['
     '{"label":"Generate PPT","action":"invokeTool","tool-name":"generate-ppt","value":"Generate PPT"},'
+    '{"label":"Generate DOCX","action":"invokeTool","tool-name":"generate-docx","value":"Generate DOCX"},'
     '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
     "Always include \"tool-name\" on invokeTool buttons to identify which backend tool to call. "
     "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "

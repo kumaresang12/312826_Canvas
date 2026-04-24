@@ -93,52 +93,153 @@
   z-index: 1;
 }
 
-/* Empty state: journey loader with background graphic, icon, title, subtitle */
+/* Empty state: canvas orbit loader — stage text + pips, no title/subtitle */
 .journey-flow-view--empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--color-bg-canvas);
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: min(80vmin, 480px);
+  background: var(--color-bg-canvas);
+}
 
-  .journey-flow-empty__content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 2rem;
-    max-width: 520px;
+.jfl-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 4vh, 3rem) 1rem clamp(1.5rem, 4vh, 2.5rem);
+  gap: var(--spacing-lg);
+}
+
+.jfl-halo {
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--color-accent-teal-pale) 72%, transparent) 0%, transparent 40%),
+    radial-gradient(circle at 64% 72%, color-mix(in srgb, var(--color-accent-gold-pale) 68%, transparent) 0%, transparent 44%);
+  filter: blur(22px);
+  opacity: 0.82;
+}
+
+.jfl-orbit-wrap {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  flex-shrink: 0;
+}
+
+.jfl-canvas {
+  position: absolute;
+  inset: 0;
+  width: 260px;
+  height: 260px;
+  pointer-events: none;
+}
+
+.jfl-icon-node {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-white);
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 40%, transparent);
+  color: color-mix(in srgb, var(--color-text-secondary) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  transition: border-color var(--transition-base), color var(--transition-base), transform var(--transition-base);
+  will-change: transform;
+
+  svg {
+    width: 20px;
+    height: 20px;
   }
 
-  .journey-flow-empty__icon {
-    margin-bottom: 1.25rem;
-    flex-shrink: 0;
-
-    svg {
-      display: block;
-      filter: drop-shadow(0 1px 2px var(--color-shadow-weak));
-    }
-  }
-
-  .journey-flow-empty__title {
-    margin: 0 0 0.5rem;
-    font-family: 'Inter', var(--font-family-primary), sans-serif;
-    font-size: 1.75rem;
-    font-weight: 400;
-    line-height: 1.25;
-    color: var(--color-text-primary);
-  }
-
-  .journey-flow-empty__subtitle {
-    margin: 0;
-    font-family: 'Inter', var(--font-family-primary), sans-serif;
-    font-size: 1rem;
-    font-weight: 400;
-    line-height: 1.5;
+  &.is-active {
+    border-color: var(--color-text-secondary);
     color: var(--color-text-secondary);
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+}
+
+.jfl-center-node {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 62px;
+  height: 62px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-white);
+  border: 1.5px solid var(--color-text-secondary);
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  animation: jfl-center-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes jfl-center-pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50%       { transform: translate(-50%, -50%) scale(1.05); }
+}
+
+.jfl-label-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+
+.jfl-label {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-align: center;
+  min-height: 24px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+
+  &.jfl-label--out {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+.jfl-pips {
+  display: flex;
+  gap: 7px;
+}
+
+.jfl-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-secondary) 36%, transparent);
+  transition: background var(--transition-base), transform var(--transition-base);
+
+  &.is-on {
+    background: var(--color-text-secondary);
+    transform: scale(1.5);
+  }
+}
+
+@media (max-width: 768px) {
+  .jfl-orbit-wrap,
+  .jfl-canvas {
+    width: 220px;
+    height: 220px;
+  }
+
+  .jfl-halo {
+    width: 360px;
+    height: 360px;
   }
 }
 
