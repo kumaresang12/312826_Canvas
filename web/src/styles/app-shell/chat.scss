@@ -168,14 +168,6 @@
   gap: var(--spacing-md);
 }
 
-.app-chat__messages-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-3xl) var(--spacing-xl);
-  min-height: 200px;
-}
-
 .app-chat__message {
   display: flex;
   flex-direction: column;

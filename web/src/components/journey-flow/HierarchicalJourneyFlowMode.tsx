@@ -934,6 +934,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 
 interface ActivityCardData {
 	id: string;
+	renderKey: string;
 	title: string;
 	description?: string;
 	subActivityCount: number;
@@ -1049,11 +1050,20 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 
 	const baseActivityCards = useMemo<ActivityCardData[]>(() => {
 		const steps = subPhase.steps ?? [];
-		return steps.flatMap((step) => {
+		return steps.flatMap((step, stepIndex) => {
 			const subSteps = step.subSteps ?? [];
 			if (step.stepType === 'container' && subSteps.length > 0) {
-				return subSteps.map((subStep) => ({
+				return subSteps.map((subStep, subStepIndex) => ({
 					id: subStep.id,
+					renderKey: [
+						'substep',
+						String(phase.id ?? ''),
+						String(subPhase.id ?? ''),
+						String(step.id ?? ''),
+						String(subStep.id ?? ''),
+						String(stepIndex),
+						String(subStepIndex),
+					].join('::'),
 					title: subStep.title,
 					description: subStep.description ?? step.description,
 					subActivityCount: 0,
@@ -1068,6 +1078,13 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 
 			return [{
 				id: step.id,
+				renderKey: [
+					'step',
+					String(phase.id ?? ''),
+					String(subPhase.id ?? ''),
+					String(step.id ?? ''),
+					String(stepIndex),
+				].join('::'),
 				title: step.title,
 				description: step.description,
 				subActivityCount: step.subSteps?.length ?? 0,
@@ -1092,8 +1109,15 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	}, []);
 
 	const handleSaveDraftActivity = useCallback((draftTitle: string, draftDescription: string) => {
+		const timestamp = Date.now();
 		const newActivity: ActivityCardData = {
-			id: `new-activity-${Date.now()}`,
+			id: `new-activity-${timestamp}`,
+			renderKey: [
+				'draft',
+				String(phase.id ?? ''),
+				String(subPhase.id ?? ''),
+				String(timestamp),
+			].join('::'),
 			title: draftTitle || 'Capacity Validation Check',
 			description: draftDescription || 'Ensures tasks or workflows do not exceed available system',
 			subActivityCount: 0,
@@ -1138,7 +1162,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 			<div className="flex flex-col gap-3 shrink-0">
 				{localActivities.length > 0 ? (
 					localActivities.map((activity, activityIndex) => (
-						<React.Fragment key={activity.id}>
+						<React.Fragment key={activity.renderKey}>
 							<JourneyInfoCard
 								title={activity.title}
 								description={activity.description}
