@@ -10,17 +10,16 @@ import {
 
 import { useStepProgress } from '../../stores/stepProgressStore';
 import agentIcon from '../../icons/agent.svg';
-import botIcon from '../../icons/bot.svg';
 import definedIcon from '../../icons/defined.svg';
 import draftIcon from '../../icons/edit-02.svg';
 import gitMergeIcon from '../../icons/git-merge.svg';
-import layersIcon from '../../icons/layers.svg';
 import plusIcon from '../../icons/plus.svg';
 import readyForExecutionIcon from '../../icons/ready-for-execution.svg';
 import reviewIcon from '../../icons/review.svg';
 import rowsIcon from '../../icons/rows-01.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import AppTooltip from '../AppTooltip';
+import { img } from '../../utils/assets';
 import type {
 	StrategyFlowDocumentV3,
 	StrategyFlowPhase,
@@ -31,6 +30,11 @@ import type {
 import PhaseToPhaseEdgeComponent from './PhaseToPhaseEdge';
 import PhaseToStepEdge from './PhaseToStepEdge';
 import StepToStepEdge from './StepToStepEdge';
+
+const JOURNEY_PHASE_ICON = img('journey-phase.svg');
+const JOURNEY_SUBPHASE_ICON = img('journey-subphase.svg');
+const JOURNEY_HIERARCHY_ICON = img('journey-hierarchy.svg');
+const JOURNEY_AGENTS_ICON = img('journey-agents.svg');
 
 const normalizeExecutionStatus = (status?: string): string =>
 	typeof status === 'string' ? status.trim().toLowerCase() : '';
@@ -63,6 +67,7 @@ interface HierarchicalJourneyFlowModeProps {
 	isPanModeActive?: boolean;
 	onTogglePanMode?: () => void;
 	isCollapsedAll?: boolean;
+	zoomLevel?: number;
 }
 
 interface DragPanState {
@@ -434,15 +439,17 @@ const PhaseToSubPhaseEdge: React.FC = () => {
 	);
 };
 
-const PhaseToSubPhaseEdges: React.FC<{ count: number }> = ({ count }) => {
+const PhaseToSubPhaseEdges: React.FC<{ count: number; targetYs?: number[] }> = ({ count, targetYs }) => {
 	const safeCount = Math.max(1, count);
 	const width = 64;
-	const height = safeCount * CARD_TOTAL_HEIGHT + (safeCount - 1) * SUBPHASE_LANE_GAP;
 	const spineX = 24;
 
-	const targets = Array.from({ length: safeCount }).map((_, index) => (
+	const fallbackTargets = Array.from({ length: safeCount }).map((_, index) => (
 		CARD_CENTER_Y + index * (CARD_TOTAL_HEIGHT + SUBPHASE_LANE_GAP)
 	));
+	const targets = targetYs && targetYs.length === safeCount ? targetYs : fallbackTargets;
+	const maxTargetY = targets.length > 0 ? Math.max(...targets) : CARD_CENTER_Y;
+	const height = Math.max(safeCount * CARD_TOTAL_HEIGHT, maxTargetY + CARD_CENTER_Y);
 
 	return (
 		<div className="hidden lg:block relative shrink-0" style={{ width, height }} aria-hidden="true">
@@ -502,7 +509,7 @@ const SubPhaseToActivityEdges: React.FC<{ count: number }> = ({ count }) => {
 };
 
 const HierarchyPhaseToPhaseEdge: React.FC<{ rowRef: React.RefObject<HTMLDivElement | null>; phaseCardRef: React.RefObject<HTMLDivElement | null> }> = ({ rowRef, phaseCardRef }) => {
-	const [dims, setDims] = useState<{ top: number; height: number } | null>(null);
+	const [dims, setDims] = useState<{ top: number; height: number; left: number } | null>(null);
 	const width = 20;
 	const centerX = width / 2;
 
@@ -512,17 +519,27 @@ const HierarchyPhaseToPhaseEdge: React.FC<{ rowRef: React.RefObject<HTMLDivEleme
 		if (!row || !card) return;
 
 		const measure = () => {
-			const rowRect = row.getBoundingClientRect();
-			const cardRect = card.getBoundingClientRect();
-			const top = cardRect.bottom - rowRect.top;
-			const PHASE_ROW_GAP = 75;
-			const height = (rowRect.height - top) + PHASE_ROW_GAP;
-			setDims({ top, height: Math.max(height, 20) });
+			// Use offset values — these are in unscaled layout space so zoom has no effect.
+			const cardBottomOffset = card.offsetTop + card.offsetHeight;
+			const rowHeight = row.offsetHeight;
+
+			// Gap to next sibling row: difference between next sibling's offsetTop and this row's bottom.
+			const nextSibling = row.nextElementSibling as HTMLElement | null;
+			const gapToNext = nextSibling
+				? nextSibling.offsetTop - (row.offsetTop + rowHeight)
+				: 64;
+			const phaseRowGap = Number.isFinite(gapToNext) && gapToNext > 0 ? gapToNext : 64;
+
+			const top = cardBottomOffset;
+			const height = (rowHeight - cardBottomOffset) + phaseRowGap;
+			const left = card.offsetLeft + Math.floor(card.offsetWidth / 2) - Math.floor(width / 2);
+			setDims({ top, height: Math.max(height, 20), left });
 		};
 
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(row);
+		if (card.parentElement) observer.observe(card.parentElement);
 		return () => observer.disconnect();
 	}, [rowRef, phaseCardRef]);
 
@@ -539,7 +556,7 @@ const HierarchyPhaseToPhaseEdge: React.FC<{ rowRef: React.RefObject<HTMLDivEleme
 	});
 
 	return (
-		<div className="hidden lg:block absolute left-40" style={{ top: dims.top, width, height: dims.height }} aria-hidden="true">
+		<div className="hidden lg:block absolute" style={{ top: dims.top, left: dims.left, width, height: dims.height }} aria-hidden="true">
 			<svg width={width} height={dims.height} className="overflow-visible">
 				<PhaseToPhaseEdgeComponent {...edgeProps} />
 			</svg>
@@ -698,7 +715,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 							src={badgeIcon}
 							alt={`${labelPrefix} icon`}
 							color={badgeTextColor}
-							mode={badgeIcon === layersIcon ? 'mask' : 'filter'}
+							mode="filter"
 						/>
 					) : null}
 					{labelPrefix} {order}
@@ -935,6 +952,7 @@ interface SubPhaseLaneProps {
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	liveStatusByStepId: Map<string, string>;
+	laneRef?: (node: HTMLDivElement | null) => void;
 }
 
 const NewActivityDraftCard: React.FC<{
@@ -1024,6 +1042,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	onSubStepClick,
 	colorWithOpacityFn,
 	liveStatusByStepId,
+	laneRef,
 }) => {
 	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
 	const [draftAnchorIndex, setDraftAnchorIndex] = useState<number | null>(null);
@@ -1123,7 +1142,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 		isCompletedExecutionStatus(subPhase.status) ? 'Completed' : 'Yet to start';
 
 	return (
-		<div className="flex items-start gap-0">
+		<div ref={laneRef} className="flex items-start gap-0">
 			<JourneyInfoCard
 				title={subPhase.title ?? phase.title}
 				description={subPhase.description ?? phase.description}
@@ -1224,8 +1243,68 @@ interface PhaseRowProps {
 const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
+	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 	const subPhases = phase.subPhases ?? [];
 	const phaseActivityCount = countActivities(phase);
+	const [subPhaseTargetYs, setSubPhaseTargetYs] = useState<number[]>([]);
+
+	const registerSubPhaseLaneRef = useCallback((subPhaseId: string, node: HTMLDivElement | null) => {
+		if (node) {
+			subPhaseLaneRefs.current.set(subPhaseId, node);
+			return;
+		}
+		subPhaseLaneRefs.current.delete(subPhaseId);
+	}, []);
+
+	useEffect(() => {
+		if (isCollapsedAll || subPhases.length === 0) {
+			setSubPhaseTargetYs([]);
+			return;
+		}
+
+		const measureTargets = () => {
+			const nextTargets = subPhases
+				.map((subPhase) => subPhaseLaneRefs.current.get(subPhase.id))
+				.filter((node): node is HTMLDivElement => Boolean(node))
+				.map((node) => node.offsetTop + CARD_CENTER_Y);
+
+			if (nextTargets.length === 0) {
+				return;
+			}
+
+			setSubPhaseTargetYs((previousTargets) => {
+				if (
+					previousTargets.length === nextTargets.length &&
+					previousTargets.every((value, index) => value === nextTargets[index])
+				) {
+					return previousTargets;
+				}
+				return nextTargets;
+			});
+		};
+
+		measureTargets();
+
+		const observer = new ResizeObserver(measureTargets);
+		subPhases.forEach((subPhase) => {
+			const laneNode = subPhaseLaneRefs.current.get(subPhase.id);
+			if (laneNode) {
+				observer.observe(laneNode);
+			}
+		});
+
+		const rowNode = rowRef.current;
+		if (rowNode) {
+			observer.observe(rowNode);
+		}
+
+		window.addEventListener('resize', measureTargets);
+
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('resize', measureTargets);
+		};
+	}, [isCollapsedAll, subPhases]);
 
 	return (
 		<div ref={rowRef} className="relative">
@@ -1237,20 +1316,20 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 						color={color}
 						variant="phase"
 						labelPrefix="Phase"
-						badgeIcon={layersIcon}
+						badgeIcon={JOURNEY_PHASE_ICON}
 						colorWithOpacityFn={colorWithOpacityFn}
 						order={phase.order}
 						stats={[
-							{ icon: rowsIcon, alt: 'Sub-Phases', text: `${String(phase.subPhases?.length ?? 0).padStart(2, '0')} Sub-Phases` },
-							{ icon: gitMergeIcon, alt: 'Activities', text: `${String(phaseActivityCount).padStart(2, '0')} Activities` },
-							{ icon: botIcon, alt: 'Agents', text: `${countAgents(phase)} Agents` },
+							{ icon: JOURNEY_SUBPHASE_ICON, alt: 'Sub-Phases', text: `${String(phase.subPhases?.length ?? 0).padStart(2, '0')} Sub-Phases` },
+							{ icon: JOURNEY_HIERARCHY_ICON, alt: 'Activities', text: `${String(phaseActivityCount).padStart(2, '0')} Activities` },
+							{ icon: JOURNEY_AGENTS_ICON, alt: 'Agents', text: `${countAgents(phase)} Agents` },
 						]}
 					/>
 				</div>
 
 				{!isCollapsedAll && (subPhases.length > 0 ? (
 					<div className="flex items-start gap-0">
-						<PhaseToSubPhaseEdges count={subPhases.length} />
+						<PhaseToSubPhaseEdges count={subPhases.length} targetYs={subPhaseTargetYs} />
 						<div className="flex flex-col gap-6 lg:gap-8 shrink-0">
 							{subPhases.map((subPhase) => (
 								<SubPhaseLane
@@ -1262,6 +1341,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 									onSubStepClick={onSubStepClick}
 									colorWithOpacityFn={colorWithOpacityFn}
 									liveStatusByStepId={liveStatusByStepId}
+									laneRef={(node) => registerSubPhaseLaneRef(subPhase.id, node)}
 								/>
 							))}
 						</div>
@@ -1302,6 +1382,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	isPanModeActive = false,
 	onTogglePanMode: _onTogglePanMode,
 	isCollapsedAll = false,
+	zoomLevel: zoomLevelProp,
 }) => {
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
 
@@ -1354,12 +1435,11 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		return statusMap;
 	}, [phases, completedSteps, failedSteps, currentStartedStepKey]);
 
-	const [zoomLevel, setZoomLevel] = useState(100);
+	const zoomLevel = zoomLevelProp ?? 100;
 	const contentRef = useRef<HTMLDivElement>(null);
 	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive);
 
 	const handleFitView = useCallback(() => {
-		setZoomLevel(100);
 		if (contentRef.current) {
 			contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
 		}
@@ -1377,12 +1457,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		<div className="flex flex-col flex-1 min-h-0 relative bg-[var(--color-bg-subtle)]">
 			<div
 				ref={contentRef}
-				className="flex-1 overflow-auto relative"
+				className="flex-1 overflow-auto relative journey-dotted-surface"
 				style={{
 					scrollbarWidth: 'thin',
-					backgroundColor: '#FCFCFC',
-					backgroundImage: 'radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px)',
-					backgroundSize: '20px 20px',
 				}}
 			>
 				<div

@@ -1828,3 +1828,13 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .dark .journey-bottom-gradient {
   background: linear-gradient(360deg, #000000 0%, rgba(255, 255, 255, 0) 100%);
 }
+
+.journey-dotted-surface {
+  background-color: #FCFCFC;
+  background-image: radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px);
+  background-size: 20px 20px;
+}
+
+.dark .journey-dotted-surface {
+  background-color: var(--color-bg-default);
+}
