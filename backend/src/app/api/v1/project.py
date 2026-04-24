@@ -95,7 +95,6 @@ security = HTTPBearer(auto_error=False)
 router = APIRouter()
 
 _PROJECT_GENERAL_MESSAGE_EXCLUSIONS = {
-    "the journey has been succesfully saved",
     "the journey has been successfully saved",
     "the step has been successfully updated",
 }
