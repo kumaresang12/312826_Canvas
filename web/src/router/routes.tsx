@@ -13,6 +13,7 @@ import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
 import EarlyPreviewPage from '../pages/EarlyPreviewPage';
 import FavoritesPage from '../pages/FavoritesPage';
+import HelpSupportPage from '../pages/HelpSupportPage';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
@@ -49,6 +50,7 @@ export const ROUTE_PATHS = {
   PROJECTS: '/projects',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
+  HELP_SUPPORT: '/help-support',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -89,6 +91,7 @@ export const routes: RouteObject[] = [
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'help-support', element: <HelpSupportPage /> },
     ],
   },
   {

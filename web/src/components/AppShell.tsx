@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   useCreateChatSession,
@@ -285,6 +285,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onCurrentChatCreated,
 }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -1035,7 +1036,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleHelpSupport = () => {
     setIsUserMenuOpen(false);
-    console.info("Navigate to help & support");
+    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.HELP_SUPPORT}`);
   };
 
   // Get messages from session
