@@ -117,3 +117,13 @@ data:
   ROOT_PATH: "/riai/canvas-backend"
   ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"
+
+  # ==========================================================================
+  # Help & Support asset storage (uses MinIO for S3-compatible storage)
+  # ==========================================================================
+  HELP_S3_ENDPOINT_URL: "${MINIO_ENDPOINT}"
+  HELP_S3_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+  HELP_S3_SECRET_KEY: "${MINIO_SECRET_KEY}"
+  HELP_S3_VERIFY_SSL: "${MINIO_SECURE}"
+  HELP_BUCKET_NAME: "canvas-help"
+  HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
