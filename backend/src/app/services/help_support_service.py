@@ -36,23 +36,26 @@ class HelpSupportS3Service:
         self.max_expiration_hours = min(168, max(1, settings.help_presigned_max_hours))
         self.s3_client = self._build_s3_client()
 
+    def _normalize_endpoint_url(self, endpoint: str) -> str:
+        """Ensure endpoint includes scheme for boto3 endpoint_url."""
+        normalized = endpoint.strip().rstrip("/")
+        if normalized.lower().startswith("http://") or normalized.lower().startswith("https://"):
+            return normalized
+
+        scheme = "https" if settings.minio_secure else "http"
+        return f"{scheme}://{normalized}"
+
     def _resolve_endpoint_url(self) -> str | None:
         """Resolve endpoint URL for S3-compatible access with MinIO fallback."""
         explicit_endpoint = settings.help_s3_endpoint_url.strip()
         if explicit_endpoint:
-            return explicit_endpoint
+            return self._normalize_endpoint_url(explicit_endpoint)
 
         minio_endpoint = settings.minio_endpoint.strip()
         if not minio_endpoint:
             return None
 
-        if minio_endpoint.lower().startswith("http://") or minio_endpoint.lower().startswith(
-            "https://"
-        ):
-            return minio_endpoint.rstrip("/")
-
-        scheme = "https" if settings.minio_secure else "http"
-        return f"{scheme}://{minio_endpoint.rstrip('/')}"
+        return self._normalize_endpoint_url(minio_endpoint)
 
     def _build_s3_client(self) -> BaseClient:
         """Create boto3 S3 client for AWS S3 or MinIO-compatible endpoint."""

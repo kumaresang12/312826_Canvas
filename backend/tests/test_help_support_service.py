@@ -92,6 +92,20 @@ class HelpSupportS3ServiceTest(unittest.TestCase):
                 expiration_hours=72,
             )
 
+    @patch("app.services.help_support_service.boto3.client", return_value=_FakeS3Client())
+    def test_resolve_endpoint_adds_scheme_for_bare_host(self, mock_client):
+        settings.help_s3_endpoint_url = "dev01-minio.riai-le.accenture.com"
+        settings.minio_secure = True
+
+        HelpSupportS3Service()
+
+        self.assertTrue(mock_client.called)
+        kwargs = mock_client.call_args.kwargs
+        self.assertEqual(
+            kwargs.get("endpoint_url"),
+            "https://dev01-minio.riai-le.accenture.com",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
