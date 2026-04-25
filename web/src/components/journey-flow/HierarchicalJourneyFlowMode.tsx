@@ -1405,7 +1405,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
 
 	// Subscribe to live execution status from the step progress store
-	const { completedSteps, failedSteps, currentStartedStepKey } = useStepProgress();
+	const { completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey } = useStepProgress();
 
 	// Build a map from step/subStep ID → live execution status
 	// Replicates the same step-N numbering used by strategyFlowToDiagramFlow
@@ -1413,18 +1413,51 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		const completedSet = new Set(completedSteps);
 		const failedSet = new Set(failedSteps);
 		const statusMap = new Map<string, string>();
+		const statusByUuid = new Map<string, 'completed' | 'failed' | 'active'>();
+
+		const statusWeight: Record<'completed' | 'active' | 'failed', number> = {
+			completed: 1,
+			active: 2,
+			failed: 3,
+		};
+
+		const setStatusByUuid = (stepKey: string, status: 'completed' | 'failed' | 'active') => {
+			const stepUuid = stepUuidByStepKey[stepKey];
+			if (!stepUuid) return;
+			const existingStatus = statusByUuid.get(stepUuid);
+			if (!existingStatus || statusWeight[status] > statusWeight[existingStatus]) {
+				statusByUuid.set(stepUuid, status);
+			}
+		};
+
+		completedSet.forEach((stepKey) => setStatusByUuid(stepKey, 'completed'));
+		failedSet.forEach((stepKey) => setStatusByUuid(stepKey, 'failed'));
+		if (currentStartedStepKey) {
+			setStatusByUuid(currentStartedStepKey, 'active');
+		}
+
+		const sortedPhases = [...phases].sort(
+			(a, b) => (a.layout?.columnIndex ?? a.order ?? 0) - (b.layout?.columnIndex ?? b.order ?? 0)
+		);
 		let globalStepIndex = 0;
 
-		for (const phase of phases) {
-			for (const subPhase of phase.subPhases ?? []) {
+		for (const phase of sortedPhases) {
+			const sortedSubPhases = [...(phase.subPhases ?? [])].sort(
+				(a, b) => (a.order ?? 0) - (b.order ?? 0)
+			);
+			for (const subPhase of sortedSubPhases) {
 				for (const step of (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
 					globalStepIndex++;
 					const stepKey = `step-${globalStepIndex}`;
 					const subSteps = step.subSteps ?? [];
 					const isContainer = step.stepType === 'container' && subSteps.length > 0;
+					const stepUuid = (step as { stepUuid?: string }).stepUuid;
+					const stepStatusFromUuid = stepUuid ? statusByUuid.get(stepUuid) : undefined;
 
 					if (!isContainer) {
-						if (failedSet.has(stepKey)) {
+						if (stepStatusFromUuid) {
+							statusMap.set(step.id, stepStatusFromUuid);
+						} else if (failedSet.has(stepKey)) {
 							statusMap.set(step.id, 'failed');
 						} else if (currentStartedStepKey === stepKey) {
 							statusMap.set(step.id, 'active');
@@ -1437,7 +1470,11 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						for (const subStep of subSteps) {
 							globalStepIndex++;
 							const childKey = `step-${globalStepIndex}`;
-							if (failedSet.has(childKey)) {
+							const subStepUuid = (subStep as { stepUuid?: string }).stepUuid;
+							const childStatusFromUuid = subStepUuid ? statusByUuid.get(subStepUuid) : undefined;
+							if (childStatusFromUuid) {
+								statusMap.set(subStep.id, childStatusFromUuid);
+							} else if (failedSet.has(childKey)) {
 								statusMap.set(subStep.id, 'failed');
 							} else if (currentStartedStepKey === childKey) {
 								statusMap.set(subStep.id, 'active');
@@ -1451,7 +1488,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		}
 
 		return statusMap;
-	}, [phases, completedSteps, failedSteps, currentStartedStepKey]);
+	}, [phases, completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey]);
 
 	const zoomLevel = zoomLevelProp ?? 100;
 	const contentRef = useRef<HTMLDivElement>(null);

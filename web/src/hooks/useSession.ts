@@ -2588,6 +2588,7 @@ export const useSession = (
               session.projectId,
               i === 0 ? content : undefined,
               initialAskMode ?? false,
+              initialModel,
             );
           }
         } catch (err) {
