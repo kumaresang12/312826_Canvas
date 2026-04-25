@@ -204,7 +204,6 @@ const arePanelPropsEquivalent = (
 };
 
 const Canvas: React.FC<CanvasProps> = ({
-  isLoading = false,
   error = null,
   onRetry,
   sessionTitle,
@@ -854,8 +853,6 @@ const Canvas: React.FC<CanvasProps> = ({
       return changed ? next : prev;
     });
   }, [tabMetadataByChatId]);
-  const projectConfigurationMode =
-    activeTabMetadata?.ui.projectConfigMode ?? "save";
   const isPreviewPanelOpenForCurrentChat =
     activeTabMetadata?.ui.isPreviewPanelOpen ?? false;
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
