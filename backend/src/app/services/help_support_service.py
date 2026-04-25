@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 class HelpSupportS3Service:
     """Encapsulates Help & Support asset operations over S3-compatible APIs."""
 
+    # Predefined categories for content organization
+    CATEGORIES = {
+        "user-guide",
+        "product-walkthrough",
+        "training",
+    }
+
     def __init__(self) -> None:
         resolved_bucket = settings.help_bucket_name.strip() or settings.minio_bucket_name.strip()
         self.bucket_name = resolved_bucket or "canvas-help"
@@ -94,34 +101,67 @@ class HelpSupportS3Service:
         return candidate
 
     def list_help_assets(self, folder: str | None = None) -> dict[str, list[dict[str, Any]]]:
-        """List help assets grouped by folder name."""
-        prefix = self._normalize_prefix(folder)
-        paginator = self.s3_client.get_paginator("list_objects_v2")
+        """List help assets grouped by predefined categories (user-guide, product-walkthrough, training)."""
         grouped_assets: dict[str, list[dict[str, Any]]] = {}
+        
+        # If a specific folder is requested, list only that folder
+        if folder and folder in self.CATEGORIES:
+            prefix = self._normalize_prefix(folder)
+            paginator = self.s3_client.get_paginator("list_objects_v2")
+            assets = []
 
-        for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
-            for obj in page.get("Contents", []):
-                key = str(obj.get("Key") or "")
-                if not key or key.endswith("/"):
-                    continue
-                relative_key = key[len(prefix) :] if prefix and key.startswith(prefix) else key
-                if not relative_key:
-                    continue
-                root_folder = relative_key.split("/", 1)[0] if "/" in relative_key else "root"
-                size = int(obj.get("Size") or 0)
-                grouped_assets.setdefault(root_folder, []).append(
-                    {
-                        "key": key,
-                        "name": key.rsplit("/", 1)[-1],
-                        "size": size,
-                        "size_mb": round(size / (1024 * 1024), 2),
-                        "modified": self._to_iso(obj.get("LastModified")),
-                        "content_type": self._guess_content_type(key),
-                    }
-                )
+            try:
+                for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
+                    for obj in page.get("Contents", []):
+                        key = str(obj.get("Key") or "")
+                        if not key or key.endswith("/"):
+                            continue
+                        size = int(obj.get("Size") or 0)
+                        assets.append(
+                            {
+                                "key": key,
+                                "name": key.rsplit("/", 1)[-1],
+                                "size": size,
+                                "size_mb": round(size / (1024 * 1024), 2),
+                                "modified": self._to_iso(obj.get("LastModified")),
+                                "content_type": self._guess_content_type(key),
+                            }
+                        )
+                assets.sort(key=lambda asset: asset["name"].lower())
+                grouped_assets[folder] = assets
+            except ClientError as exc:
+                logger.warning(f"Failed to list assets in folder {folder}: {exc}")
+            return grouped_assets
 
-        for assets in grouped_assets.values():
-            assets.sort(key=lambda asset: asset["name"].lower())
+        # If no folder specified, list all three categories
+        for category in self.CATEGORIES:
+            prefix = f"{category}/"
+            paginator = self.s3_client.get_paginator("list_objects_v2")
+            assets = []
+
+            try:
+                for page in paginator.paginate(Bucket=self.bucket_name, Prefix=prefix):
+                    for obj in page.get("Contents", []):
+                        key = str(obj.get("Key") or "")
+                        if not key or key.endswith("/"):
+                            continue
+                        size = int(obj.get("Size") or 0)
+                        assets.append(
+                            {
+                                "key": key,
+                                "name": key.rsplit("/", 1)[-1],
+                                "size": size,
+                                "size_mb": round(size / (1024 * 1024), 2),
+                                "modified": self._to_iso(obj.get("LastModified")),
+                                "content_type": self._guess_content_type(key),
+                            }
+                        )
+                assets.sort(key=lambda asset: asset["name"].lower())
+                if assets:
+                    grouped_assets[category] = assets
+            except ClientError as exc:
+                logger.warning(f"Failed to list assets in category {category}: {exc}")
+
         return grouped_assets
 
     def get_presigned_url(
@@ -159,7 +199,8 @@ class HelpSupportS3Service:
         if not normalized_key:
             raise ValueError("object_key is required")
 
-        metadata = self.s3_client.head_object(Bucket=self.bucket_name, Key=normalized_key)
+        bucket = self._get_bucket_for_key(normalized_key)
+        metadata = self.s3_client.head_object(Bucket=bucket, Key=normalized_key)
         size = int(metadata.get("ContentLength") or 0)
         content_type = str(
             metadata.get("ContentType") or self._guess_content_type(normalized_key)
