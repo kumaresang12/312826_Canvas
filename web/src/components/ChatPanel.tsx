@@ -195,7 +195,7 @@ const PptArtifactCard: React.FC<{
       const blob = await res.blob();
       await forceDownloadFromUrl(
         URL.createObjectURL(blob),
-        pptName.endsWith(".pptx") ? pptName : `${pptName}.pptx`,
+        pptName
       );
     } catch {
       if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -1375,9 +1375,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         const blobUrl = URL.createObjectURL(blob);
         const a = window.document.createElement("a");
         a.href = blobUrl;
-        a.download = fileName.endsWith(".pptx")
-          ? fileName
-          : `${fileName || "Generated Presentation"}.pptx`;
+        a.download = fileName;
         a.click();
         URL.revokeObjectURL(blobUrl);
       } catch {
