@@ -412,11 +412,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
-  const chatInitiator = (
-    location.state as {
-      chatInitiator?: "home" | "new-tab" | "journey-page";
-    } | null
-  )?.chatInitiator;
   const initialModel = (
     location.state as {
       model?: string;
@@ -1070,7 +1065,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ? cachedMessagesForCurrentChat
       : messages;
   const isChatLoading = shouldShowTabSwitchLoader;
-  const showEmptyStateMessage = chatInitiator === "home";
   const isPlaygroundRoute =
     location.pathname === ROUTE_PATHS.PLAYGROUND ||
     location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
@@ -1162,7 +1156,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     chatProps={{
                       messages: messagesToRender,
                       isLoading: isChatLoading,
-                      showEmptyStateMessage,
                       isStreaming,
                       activeStreams: activeStreams,
                       onSendMessage: sendMessage,

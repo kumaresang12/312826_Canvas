@@ -210,36 +210,31 @@ const ProjectContext: FC<ProjectContextProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const addContextFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync with data prop when it changes externally.
-  // Exclude files that belong to preset contexts (added via Add Context) to avoid duplicate line items -
-  // those files are stored on presets and would otherwise appear as both preset and file items.
+  // Initialize attachments from props once.
+  // After initialization, this component owns attachment state and propagates updates via onChange.
+  // Re-syncing on every prop change can restore deleted items and cause UI flicker.
+  const hasInitializedAttachmentsRef = useRef(false);
   useEffect(() => {
-    if (!data.attachments || data.attachments.length === 0) return;
-    const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
-    const isPresetFile = (f: File) =>
-      presetFiles.some((p) => p === f || (p.name === f.name && p.size === f.size));
-    const standalone = data.attachments.filter((f) => !isPresetFile(f));
-    setUploadedFiles(standalone);
-  }, [data.attachments, presetContexts]);
+    if (hasInitializedAttachmentsRef.current) return;
+    if (!data.attachments) return;
+    setUploadedFiles(data.attachments);
+    hasInitializedAttachmentsRef.current = true;
+  }, [data.attachments]);
 
   // Initialize presetContexts from API data when loading existing project.
-  // Skip when creating (no existingProjectId): we own presetContexts and must not overwrite when
-  // data.contexts comes from our own onChange – that would replace custom- presets with api- ones
-  // (no .file) and cause duplicate fallback file items.
-  const lastInitializedContextsRef = useRef<string | null>(null);
+  // We only initialize ONCE (on first non-empty data.contexts load). After that, the component
+  // owns presetContexts state and must not overwrite it — subsequent data.contexts changes are
+  // driven by our own onChange feedback loop and would undo user edits (including deletes).
+  // Component is remounted via key={existingProjectId} when the project changes, so one-time init is safe.
+  const hasInitializedRef = useRef(false);
   useEffect(() => {
     if (!existingProjectId) return;
+    if (hasInitializedRef.current) return;
 
     const apiContexts = data.contexts;
-    if (!apiContexts || apiContexts.length === 0) {
-      lastInitializedContextsRef.current = null;
-      return;
-    }
-    const sig = JSON.stringify(
-      apiContexts.map((c) => ({ t: c.name, d: c.desc, a: c.files }))
-    );
-    if (lastInitializedContextsRef.current === sig) return;
-    lastInitializedContextsRef.current = sig;
+    if (!apiContexts || apiContexts.length === 0) return;
+
+    hasInitializedRef.current = true;
 
     const converted: PresetContextItem[] = apiContexts.map(
       (ctx: ProjectContextPayloadItem, index: number) => {
@@ -268,7 +263,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     setPresetContexts(converted);
     const nextSelected: Record<string, boolean> = {};
     converted.forEach((c) => {
-      nextSelected[`preset-${c.id}`] = true;
+      nextSelected[`preset-${c.id}`] = false;
     });
     setSelectedContexts(nextSelected);
   }, [data.contexts, existingProjectId]);
@@ -289,13 +284,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
       files: context.files,
     }));
 
-    const hasUserAddedPresetWithFile = presetContexts.some(
-      (c) => (c.files?.length ?? 0) > 0 || (c.attachmentLabels?.length ?? 0) > 0
-    );
-
     const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
     const presetAttachmentNames = presetContexts
-      .filter((c) => (c.files?.length ?? 0) > 0)
       .map((c) => normalizeContextAttachments(c.attachmentLabels))
       .flat()
       .filter(Boolean);
@@ -303,27 +293,25 @@ const ProjectContext: FC<ProjectContextProps> = ({
       presetFiles.some((p) => p === file || (p.name === file.name && p.size === file.size)) ||
       presetAttachmentNames.some((name) => file.name === name || file.name.endsWith(name));
 
-    const fileItems: ContextListItem[] = hasUserAddedPresetWithFile
-      ? []
-      : uploadedFiles
-          .map((file, index) => ({ file, index }))
-          .filter(({ file }) => !isFileCoveredByPreset(file))
-          .map(({ file, index }) => {
-            const key = `file-${fileKey(file)}`;
-            const overrides = fileContextOverrides[key];
+    const fileItems: ContextListItem[] = uploadedFiles
+      .map((file, index) => ({ file, index }))
+      .filter(({ file }) => !isFileCoveredByPreset(file))
+      .map(({ file, index }) => {
+        const key = `file-${fileKey(file)}`;
+        const overrides = fileContextOverrides[key];
 
-            return {
-              key,
-              kind: 'file',
-              title: overrides?.title ?? contextTitle(file.name),
-              description: overrides?.description ?? 'Uploaded file context for this project.',
-              dateLabel: formatFileDate(file.lastModified),
-              attachmentLabels: [
-                overrides?.attachmentLabel ?? `${file.name} (${formatFileSize(file.size)})`,
-              ],
-              fileIndex: index,
-            };
-          });
+        return {
+          key,
+          kind: 'file',
+          title: overrides?.title ?? contextTitle(file.name),
+          description: overrides?.description ?? 'Uploaded file context for this project.',
+          dateLabel: formatFileDate(file.lastModified),
+          attachmentLabels: [
+            overrides?.attachmentLabel ?? `${file.name} (${formatFileSize(file.size)})`,
+          ],
+          fileIndex: index,
+        };
+      });
 
     return [...presetItems, ...fileItems];
   }, [presetContexts, uploadedFiles, fileContextOverrides]);
@@ -1024,6 +1012,49 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   </Typography>
                 </div>
 
+                {editingContext && editingContext.attachmentLabels.length > 0 && newContextFiles.length === 0 && (
+                  <div className="mt-2">
+                    <p className="text-xs text-[color:var(--color-text-secondary)] mb-1.5">
+                      Current file(s) — upload a new file to replace:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {editingContext.attachmentLabels.map((label, idx) => (
+                        <div
+                          key={idx}
+                          className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                        >
+                          <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+                          <AppTooltip content={label} multiline>
+                            <Typography variant="body-sm" as="span">
+                              {label}
+                            </Typography>
+                          </AppTooltip>
+                          <IconButton
+                            icon={MdClose}
+                            aria-label={`Remove ${label}`}
+                            size="xs"
+                            variant="minimal"
+                            shape="rounded"
+                            className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (editingContext.kind === 'preset') {
+                                handleRemovePresetAttachment(editingContext.id, idx);
+                                return;
+                              }
+                              if (editingContext.kind === 'file') {
+                                handleRemoveFile(editingContext.fileIndex);
+                                setIsAddContextPanelOpen(false);
+                                resetAddContextForm();
+                              }
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {newContextFiles.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {newContextFiles.map((file, index) => (
@@ -1134,18 +1165,6 @@ const ProjectContext: FC<ProjectContextProps> = ({
                                     {attachmentLabel}
                                   </Typography>
                                 </AppTooltip>
-                                <IconButton
-                                  icon={MdClose}
-                                  aria-label={`Remove attachment for ${context.title}`}
-                                  size="xs"
-                                  variant="minimal"
-                                  shape="rounded"
-                                  className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRemoveContextAttachment(context, attachmentIndex);
-                                  }}
-                                />
                               </div>
                             ))}
                           </div>
@@ -1229,16 +1248,16 @@ const ProjectContext: FC<ProjectContextProps> = ({
             <div className="inline-flex items-center rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-2 py-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.12)]">
               <button
                 type="button"
-                onClick={handleDisableSelectedContexts}
-                className="px-2 py-0.5 text-sm text-[color:var(--color-text-primary)] hover:text-[color:var(--color-primary)]"
+                disabled
+                className="px-2 py-0.5 text-sm text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
               >
                 Disable
               </button>
               <span className="mx-1 h-4 w-px bg-[var(--color-border-default)]" aria-hidden />
               <button
                 type="button"
-                onClick={handleDuplicateSelectedContexts}
-                className="px-2 py-0.5 text-sm text-[color:var(--color-text-primary)] hover:text-[color:var(--color-primary)]"
+                disabled
+                className="px-2 py-0.5 text-sm text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
               >
                 Duplicate
               </button>
