@@ -44,6 +44,7 @@ async def upload_document(
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
     message: str | None = Query(None, description="Optional message to send with the upload"),
     ask_mode: bool = Query(False, description="Whether ask mode is enabled for this request"),
+    model: str | None = Query(None, description="Optional model name to use for processing"),
     file: UploadFile = File(..., description="The document file to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -142,6 +143,7 @@ async def upload_document(
                     chat_id=str(chat_id),
                     message=message or "",
                     ask_mode=ask_mode,
+                    model=model,
                 ),
             media_type="text/event-stream",
         )

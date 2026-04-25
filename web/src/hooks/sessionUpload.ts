@@ -45,6 +45,7 @@ export interface SessionUploadActions {
     projectIdParam?: string,
     message?: string,
     askMode?: boolean,
+    model?: string,
   ) => Promise<void>;
   failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
@@ -145,6 +146,7 @@ export function createSessionUploadActions(
     projectIdParam?: string,
     message?: string,
     askMode?: boolean,
+    model?: string,
   ): Promise<void> {
     const formData = new FormData();
     formData.append('file', file);
@@ -154,6 +156,7 @@ export function createSessionUploadActions(
     if (projectIdParam) params.set('project_id', projectIdParam);
     if (message) params.set('message', message);
     if (askMode) params.set('ask_mode', 'true');
+    if (model) params.set('model', model);
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
     const res = await fetch(url, {
       method: 'POST',

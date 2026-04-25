@@ -1418,7 +1418,10 @@ export const useSession = (
       });
 
       // Clear refs after finalization (only now can we null streamingMessageIdRef — typing queue has drained)
-      streamingMessageIdRef.current = null;
+      // Guard: only clear if still owned by this stream (a subsequent stream may have claimed the ref)
+      if (streamingMessageIdRef.current === messageId) {
+        streamingMessageIdRef.current = null;
+      }
       streamCompletionInProgressRef.current = false;
       streamingBufferRef.current = "";
       streamingContentRef.current = "";
@@ -2277,7 +2280,8 @@ export const useSession = (
       onStreamComplete?: () => void,
       options?: SendMessageOptions,
     ) => {
-      if (!session?.sessionId || !content.trim()) return;
+      if (!session?.sessionId) return;
+      if (!content.trim() && options?.askMode !== true) return;
 
       pendingTextStreamCompleteCallbackRef.current = onStreamComplete ?? null;
 
@@ -2564,6 +2568,9 @@ export const useSession = (
           sessionId: session.sessionId,
           initialMessage: initialMessage || undefined,
           chatInitiator: "home",
+          ...(typeof initialAskMode === "boolean" && {
+            askMode: initialAskMode,
+          }),
         },
       });
 
@@ -2581,6 +2588,7 @@ export const useSession = (
               session.projectId,
               i === 0 ? content : undefined,
               initialAskMode ?? false,
+              initialModel,
             );
           }
         } catch (err) {
@@ -2637,7 +2645,12 @@ export const useSession = (
       initialFilesRef.current = null;
       navigate(location.pathname + location.search, {
         replace: true,
-        state: { sessionId: session.sessionId },
+        state: {
+          sessionId: session.sessionId,
+          ...(typeof initialAskMode === "boolean" && {
+            askMode: initialAskMode,
+          }),
+        },
       });
 
       const content = "";
@@ -2647,7 +2660,13 @@ export const useSession = (
       (async () => {
         try {
           for (const file of filesList) {
-            await uploadSingleFile(file, session.sessionId, session.projectId);
+            await uploadSingleFile(
+              file,
+              session.sessionId,
+              session.projectId,
+              undefined,
+              initialAskMode ?? false,
+            );
           }
         } catch (err) {
           console.error("Failed to upload initial files:", err);

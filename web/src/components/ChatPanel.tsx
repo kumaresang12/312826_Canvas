@@ -392,7 +392,6 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
-  showEmptyStateMessage?: boolean;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
@@ -430,7 +429,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
-  showEmptyStateMessage = true,
   initialAgent,
   initialModel,
   isReadOnly = false,
@@ -829,8 +827,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const isAskModeSelected = selectedAgent === "Ask";
+
   const uploadSingleFile = useCallback(
-    async (file: File) => {
+    async (file: File, message?: string) => {
       if (!chatSessionId || !processSSEMessage) {
         throw new Error(
           "Upload unavailable: missing chat session or SSE handler",
@@ -842,8 +842,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
-      if (selectedAgent === "Ask") params.set("ask_mode", "true");
-     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
+      if (isAskModeSelected) params.set("ask_mode", "true");
+      if (message) params.set("message", message);
+      params.set("model", selectedModel);
+      const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
         body: formData,
@@ -875,7 +877,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
     },
-    [projectId, chatSessionId, processSSEMessage, selectedAgent],
+    [projectId, chatSessionId, processSSEMessage, isAskModeSelected],
   );
 
   const startFileUploadFlow = useCallback(async () => {
@@ -965,17 +967,40 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
-  const streamOptions = { askMode: selectedAgent === "Ask" } as const;
+  const streamOptions = { askMode: isAskModeSelected } as const;
 
   const handleSend = async () => {
     if (isReadOnly) return;
     if (!canSend || isLoading || isActivelyStreaming) return;
 
+    // Ask mode + files: upload first (with SSE), then stream after upload completes
+    if (selectedAgent === "Ask" && selectedFiles.length > 0) {
+      if (onAddFileUploadMessages && onStartUploadStream) {
+        const filesToUpload = [...selectedFiles];
+        const content = inputText.trim();
+        onAddFileUploadMessages(filesToUpload, content || undefined, false);
+        setSelectedFiles([]);
+        setInputText("");
+        if (chatSessionId) setChatInputDraft(chatSessionId, "");
+        onStartUploadStream();
+        try {
+          for (const file of filesToUpload) {
+            await uploadSingleFile(file);
+          }
+        } catch (error) {
+          console.error("File upload failed", error);
+          onFailUploadStream?.();
+          return;
+        }
+        startTextStreamOnly?.(content, undefined, streamOptions);
+      }
+      return;
+    }
+
     // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (
         onAddFileUploadMessages &&
-        startTextStreamOnly &&
         onStartUploadStream
       ) {
         const filesToUpload = [...selectedFiles];
@@ -987,22 +1012,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
-        const runUploadAfterStream = () => {
-          onStartUploadStream();
-          (async () => {
-            try {
-              for (const file of filesToUpload) {
-                await uploadSingleFile(file);
-              }
-            } catch (error) {
-              console.error("File upload failed", error);
-              onFailUploadStream?.();
-            } finally {
-              clearUploadStreaming?.();
+        onStartUploadStream();
+        (async () => {
+          try {
+            for (let i = 0; i < filesToUpload.length; i++) {
+              await uploadSingleFile(
+                filesToUpload[i],
+                i === 0 ? content : undefined,
+              );
             }
-          })();
-        };
-        startTextStreamOnly(content, runUploadAfterStream, streamOptions);
+          } catch (error) {
+            console.error("File upload failed", error);
+            onFailUploadStream?.();
+          } finally {
+            clearUploadStreaming?.();
+          }
+        })();
       }
       return;
     }
@@ -2100,10 +2125,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               ))
             )}
           </div>
-        ) : isLoading && messages.length === 0 ? (
-          <div className="app-chat__messages-loading">
-            <EllipseLoader size={102} speed={2} />
-          </div>
         ) : allMessages.length > 0 ? (
           <>
             {allMessages.map((item) =>
@@ -2141,14 +2162,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
-        ) : showEmptyStateMessage ? (
-          <div className="app-chat__message app-chat__message--assistant">
-            <p className="app-chat__message-text">
-              I see you're currently working with the Citibank account. Would
-              you like help identifying the next best strategic move for this
-              client?
-            </p>
-          </div>
         ) : null}
       </div>
 
