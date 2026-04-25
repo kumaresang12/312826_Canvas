@@ -95,6 +95,9 @@ import type {
   StrategyFlowStep, 
   StrategyFlowSubStep 
 } from '../../utils/journeyFlowTypesV3';
+import type { StrategyFlowDocument } from '../../utils/journeyFlowTypes';
+import { migrateToV3 } from '../../utils/journeyFlowTypesV3';
+import { removeStep } from '../../utils/journeyFlowCrud';
 import { img } from '../../utils/assets';
 import HierarchicalJourneyFlowMode from './HierarchicalJourneyFlowMode';
 import FullScreenMarkdownPreview from '../FullScreenMarkdownPreview';
@@ -105,7 +108,10 @@ import readyForExecutionIcon from '../../icons/ready-for-execution.svg';
 import reviewIcon from '../../icons/review.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import { useStepProgress } from '../../stores/stepProgressStore';
-import { PublishedCodeSource } from '@/api/session-api';
+import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
+import { useDraftStreamStore } from '../../stores/useDraftStreamStore';
+import { useStrategyFlowStore } from '../../stores/strategyFlowStore';
+import { PublishedCodeSource, useGetJourneyDraft, useUpdateJourneyDraft } from '@/api/session-api';
 
 import JourneyFlowEmptyState from './JourneyFlowEmptyState';
 
@@ -145,6 +151,7 @@ interface PhaseCardProps {
   onToggleExpand: () => void;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  onDeleteStep?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -161,6 +168,7 @@ interface SubPhaseCardProps {
   focusedStepId?: string;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  onDeleteStep?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -172,7 +180,70 @@ interface StepItemProps {
   isTaskFocused?: boolean;
   onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
   onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
+  onDeleteStep?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+}
+
+function collectRemovedStepIds(doc: StrategyFlowDocument, rootStepId: string): Set<string> {
+  const removedStepIds = new Set<string>([rootStepId]);
+  let changed = true;
+
+  while (changed) {
+    changed = false;
+    for (const candidate of doc.steps ?? []) {
+      const parentStepId = typeof candidate.parentStepId === 'string' ? candidate.parentStepId : null;
+      if (parentStepId && removedStepIds.has(parentStepId) && !removedStepIds.has(candidate.id)) {
+        removedStepIds.add(candidate.id);
+        changed = true;
+      }
+    }
+  }
+
+  return removedStepIds;
+}
+
+function removeStepReferencesFromPhases(
+  phases: StrategyFlowDocument['phases'],
+  removedStepIds: Set<string>,
+): StrategyFlowDocument['phases'] {
+  return (phases ?? []).map((phase) => {
+    const phaseRecord = phase as StrategyFlowDocument['phases'][number] & {
+      subPhases?: Array<Record<string, unknown>>;
+    };
+
+    if (!Array.isArray(phaseRecord.subPhases)) {
+      return phase;
+    }
+
+    return {
+      ...phase,
+      subPhases: phaseRecord.subPhases.map((subPhase) => ({
+        ...subPhase,
+        steps: Array.isArray(subPhase.steps)
+          ? subPhase.steps.filter((candidateStep) => {
+              const candidateId = (candidateStep as { id?: string }).id;
+              return !candidateId || !removedStepIds.has(candidateId);
+            })
+          : subPhase.steps,
+      })),
+    };
+  });
+}
+
+function buildDraftAfterStepDelete(
+  draft: StrategyFlowDocument,
+  stepId: string,
+): StrategyFlowDocument {
+  const removedStepIds = collectRemovedStepIds(draft, stepId);
+  const removedDraft = removeStep(draft, stepId, {
+    removeDescendants: true,
+    skipRenumbering: true,
+  });
+
+  return {
+    ...removedDraft,
+    phases: removeStepReferencesFromPhases(removedDraft.phases, removedStepIds),
+  };
 }
 
 interface DragPanState {
@@ -189,6 +260,24 @@ function useDragToPan(
 ): { isDragging: boolean; overlayProps: React.HTMLAttributes<HTMLDivElement> } {
   const dragStateRef = useRef<DragPanState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    const nextCursor = isDragging ? 'grabbing' : '';
+    const previousBodyCursor = document.body.style.cursor;
+    const previousDocumentCursor = document.documentElement.style.cursor;
+
+    document.body.style.cursor = nextCursor;
+    document.documentElement.style.cursor = nextCursor;
+
+    return () => {
+      document.body.style.cursor = previousBodyCursor;
+      document.documentElement.style.cursor = previousDocumentCursor;
+    };
+  }, [isDragging, isEnabled]);
 
   const endDrag = useCallback((target?: EventTarget | null, pointerId?: number) => {
     if (
@@ -700,12 +789,12 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
   if (!isOpen) return null;
 
   const menuItems = [
-    { id: 'run', label: 'Run' },
-    { id: 'configure', label: 'Configure' },
-    { id: 'duplicate', label: 'Duplicate' },
-    { id: 'add-sub-activity', label: 'Add Sub-Activity' },
-    { id: 'edit', label: 'Edit' },
-    { id: 'delete', label: 'Delete' },
+    { id: 'run', label: 'Run', enabled: false },
+    { id: 'configure', label: 'Configure', enabled: true },
+    { id: 'duplicate', label: 'Duplicate', enabled: false },
+    { id: 'add-sub-activity', label: 'Add Sub-Activity', enabled: false },
+    { id: 'edit', label: 'Edit', enabled: true },
+    { id: 'delete', label: 'Delete', enabled: true },
   ];
 
   return createPortal(
@@ -721,9 +810,14 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({ isOpen, onClose, onAc
       {menuItems.map((item) => (
         <button
           key={item.id}
-          className="w-full flex items-center px-4 py-2.5 text-sm text-[var(--color-text-default)] hover:bg-[var(--color-bg-hover)] transition-colors text-left"
+          className={`w-full flex items-center px-4 py-2.5 text-sm transition-colors text-left ${item.enabled ? 'text-[var(--color-text-default)] hover:bg-[var(--color-bg-hover)]' : 'text-[var(--color-text-muted)] cursor-not-allowed opacity-60'}`}
+          disabled={!item.enabled}
+          aria-disabled={!item.enabled}
           onClick={(e) => {
             e.stopPropagation();
+            if (!item.enabled) {
+              return;
+            }
             onAction(item.id);
             onClose();
           }}
@@ -900,6 +994,7 @@ const StepItem: React.FC<StepItemProps> = ({
   isTaskFocused = false,
   onStepClick, 
   onSubStepClick,
+  onDeleteStep,
   liveStatusByStepId
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -999,21 +1094,34 @@ const StepItem: React.FC<StepItemProps> = ({
   const handleMenuAction = useCallback((action: string) => {
     console.log(`Step action: ${action} for step: ${step.title}`);
     
-    if (action === 'configure') {
-      // Trigger step click to open configuration panel from bottom
+    if (action === 'configure' || action === 'edit') {
       onStepClick?.(step, subPhase, phase);
+      return;
     }
-    // TODO: Implement other actions
-  }, [step.title, step, subPhase, phase, onStepClick]);
+
+    if (action === 'delete') {
+      void onDeleteStep?.(step, subPhase, phase);
+    }
+    // Other actions are intentionally disabled in the menu.
+  }, [step.title, step, subPhase, phase, onStepClick, onDeleteStep]);
 
   const getSubStepMenuRef = useCallback(
     (subStepId: string) => ({ current: subStepMenuRefs.current.get(subStepId) ?? null }),
     [],
   );
 
-  const handleSubStepMenuAction = useCallback((action: string, subStepTitle: string) => {
-    console.log(`Sub-step action: ${action} for sub-step: ${subStepTitle}`);
-  }, []);
+  const handleSubStepMenuAction = useCallback((action: string, subStep: StrategyFlowSubStep) => {
+    console.log(`Sub-step action: ${action} for sub-step: ${subStep.title}`);
+
+    if (action === 'configure' || action === 'edit') {
+      onSubStepClick?.(subStep, step);
+      return;
+    }
+
+    if (action === 'delete') {
+      return;
+    }
+  }, [onSubStepClick, step]);
 
   const isStepActiveSurface = isStepSelected || isStepHovered || isStepFocused || isTaskFocused;
   const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
@@ -1055,6 +1163,37 @@ const StepItem: React.FC<StepItemProps> = ({
           >
             {step.title}
           </span>
+
+          <div
+            className={`flex items-center gap-1 transition-opacity ${(isStepHovered || isStepSelected || isStepFocused || isMenuOpen) ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={img('journey-move.svg')}
+              alt="Move"
+              className="w-4 h-4 cursor-grab hover:opacity-80"
+              draggable={false}
+            />
+            <button
+              ref={menuTriggerRef}
+              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMenuOpen((prev) => !prev);
+              }}
+              aria-label="Step actions"
+              aria-expanded={isMenuOpen}
+              aria-haspopup="menu"
+            >
+              <img src={img('journey-vertical.svg')} alt="More options" className="w-4 h-4" />
+            </button>
+            <StepContextMenu
+              isOpen={isMenuOpen}
+              onClose={() => setIsMenuOpen(false)}
+              onAction={handleMenuAction}
+              triggerRef={menuTriggerRef}
+            />
+          </div>
 
           {((showStepAddButton || showPlusOnHover) && !showAddActivityInput) && (
             <div className="absolute -bottom-3 right-3 z-30">
@@ -1133,22 +1272,28 @@ const StepItem: React.FC<StepItemProps> = ({
           </span>
           
           {/* Drag handle and menu */}
-          <div className="flex items-center gap-1">
+          <div
+            className={`flex items-center gap-1 transition-opacity ${(isStepHovered || isStepSelected || isStepFocused || isMenuOpen) ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            onClick={(e) => e.stopPropagation()}
+          >
             <img 
               src={img('journey-move.svg')} 
               alt="Move" 
               className="w-4 h-4 cursor-grab hover:opacity-80"
-              onClick={(e) => e.stopPropagation()}
+              draggable={false}
             />
             <button
               ref={menuTriggerRef}
-              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
-                setIsMenuOpen(!isMenuOpen);
+                setIsMenuOpen((prev) => !prev);
               }}
+              aria-label="Step actions"
+              aria-expanded={isMenuOpen}
+              aria-haspopup="menu"
             >
-              <img src={img('journey-vertical.svg')} alt="Menu" className="w-4 h-4" />
+              <img src={img('journey-vertical.svg')} alt="More options" className="w-4 h-4" />
             </button>
             <StepContextMenu 
               isOpen={isMenuOpen}
@@ -1267,7 +1412,7 @@ const StepItem: React.FC<StepItemProps> = ({
                   <StepContextMenu 
                     isOpen={isSubStepMenuOpen}
                     onClose={() => setMenuOpenForSubStep(null)}
-                    onAction={(action) => handleSubStepMenuAction(action, subStep.title)}
+                    onAction={(action) => handleSubStepMenuAction(action, subStep)}
                     triggerRef={getSubStepMenuRef(subStep.id)}
                   />
                 </div>
@@ -1307,6 +1452,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   focusedStepId,
   onStepClick, 
   onSubStepClick,
+  onDeleteStep,
   liveStatusByStepId
 }) => {
   const [isHovered, setIsHovered] = useState(false);
@@ -1391,6 +1537,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
               isTaskFocused={isTaskFocused && focusedStepId === step.id}
               onStepClick={onStepClick}
               onSubStepClick={onSubStepClick}
+              onDeleteStep={onDeleteStep}
               liveStatusByStepId={liveStatusByStepId}
             />
           ))}
@@ -1420,6 +1567,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   onToggleExpand,
   onStepClick,
   onSubStepClick,
+  onDeleteStep,
   liveStatusByStepId
 }) => {
   const [isHovered, setIsHovered] = useState(false);
@@ -1564,6 +1712,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                   focusedStepId={focusedStepId}
                   onStepClick={onStepClick}
                   onSubStepClick={onSubStepClick}
+                  onDeleteStep={onDeleteStep}
                   liveStatusByStepId={liveStatusByStepId}
                 />
               ))}
@@ -1752,7 +1901,38 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   chatSessionId,
   onOpenPublishedCode,
 }) => {
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const getJourneyDraft = useGetJourneyDraft();
+  const updateJourneyDraft = useUpdateJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const storeDocument = useStrategyFlowStore((s) => s.document);
+  const [currentDocument, setCurrentDocument] = useState(document);
   const location = useLocation();
+
+  // Sync local state with prop (initial load)
+  useEffect(() => {
+    setCurrentDocument(document);
+  }, [document]);
+
+  // After PUT API stream completes, useUpdateJourneyDraft calls GET /draft and updates useStrategyFlowStore.
+  // Subscribe to store changes and refresh the view with the latest draft from server.
+  useEffect(() => {
+    if (!storeDocument) return;
+    
+    // Only sync if document has content (avoid overwriting with empty docs)
+    if (storeDocument.phases && storeDocument.phases.length > 0) {
+      // Migrate flat store document to hierarchical V3 format for rendering
+      const migratedDoc = migrateToV3({
+        phases: storeDocument.phases?.map((phase) => ({ ...phase })),
+        steps: storeDocument.steps?.map((step) => ({ ...step })),
+        edges: storeDocument.edges,
+        workflow: storeDocument.workflow,
+        execution: storeDocument.execution as StrategyFlowDocumentV3['execution'],
+        journey_description: storeDocument.journey_description,
+      });
+      setCurrentDocument(migratedDoc);
+    }
+  }, [storeDocument]);
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
   const targetStepId = typeof locationState?.step_id === 'string' ? locationState.step_id : undefined;
@@ -1761,7 +1941,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       return undefined;
     }
 
-    for (const phase of document.phases) {
+    for (const phase of currentDocument.phases) {
       for (const subPhase of phase.subPhases ?? []) {
         const matchedStep = subPhase.steps?.find((step) => step.id === targetStepId);
         if (matchedStep) {
@@ -1775,7 +1955,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     }
 
     return undefined;
-  }, [document.phases, isViewTask, targetStepId]);
+  }, [currentDocument.phases, isViewTask, targetStepId]);
   const focusedPhaseId = focusedTaskLocation?.phaseId;
   const focusedSubPhaseId = focusedTaskLocation?.subPhaseId;
   const focusedStepId = focusedTaskLocation?.stepId;
@@ -1783,20 +1963,20 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
   // Track expanded phases - all expanded by default
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
     const ids = new Set<string>();
-    document.phases.forEach(phase => ids.add(phase.id));
+    currentDocument.phases.forEach(phase => ids.add(phase.id));
     return ids;
   });
-  const hasHydratedInitialExpandedPhases = useRef((document.phases?.length ?? 0) > 0);
+  const hasHydratedInitialExpandedPhases = useRef((currentDocument.phases?.length ?? 0) > 0);
 
   useEffect(() => {
     if (hasHydratedInitialExpandedPhases.current) return;
-    if ((document.phases?.length ?? 0) === 0) return;
+    if ((currentDocument.phases?.length ?? 0) === 0) return;
 
     const ids = new Set<string>();
-    document.phases.forEach((phase) => ids.add(phase.id));
+    currentDocument.phases.forEach((phase) => ids.add(phase.id));
     setExpandedPhases(ids);
     hasHydratedInitialExpandedPhases.current = true;
-  }, [document.phases]);
+  }, [currentDocument.phases]);
 
   // Description expand/collapse state
   const [showFullDescription, setShowFullDescription] = useState(false);
@@ -1867,19 +2047,19 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
     setExpandedPhases(prev => {
       if (prev.size === 0) {
-        return new Set(document.phases.map(phase => phase.id));
+        return new Set(currentDocument.phases.map(phase => phase.id));
       }
       return new Set<string>();
     });
-  }, [document.phases, isJourneyModeView]);
+  }, [currentDocument.phases, isJourneyModeView]);
 
   const _totalActivities = useMemo(() => {
-    return document.phases.reduce((total, phase) => total + countActivities(phase), 0);
-  }, [document.phases]);
+    return currentDocument.phases.reduce((total, phase) => total + countActivities(phase), 0);
+  }, [currentDocument.phases]);
 
   const totalAgents = useMemo(() => {
     const agentNames = new Set<string>();
-    document.phases.forEach(phase => {
+    currentDocument.phases.forEach(phase => {
       phase.subPhases?.forEach(subPhase => {
         subPhase.steps?.forEach(step => {
           if (step.agent?.name) {
@@ -1889,7 +2069,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       });
     });
     return agentNames.size;
-  }, [document.phases]);
+  }, [currentDocument.phases]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -1941,7 +2121,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     const statusMap = new Map<string, string>();
     let globalStepIndex = 0;
 
-    for (const phase of document.phases) {
+    for (const phase of currentDocument.phases) {
       for (const subPhase of phase.subPhases ?? []) {
         for (const step of (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
           globalStepIndex++;
@@ -1977,9 +2157,45 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
     }
 
     return statusMap;
-  }, [document.phases, completedSteps, failedSteps, currentStartedStepKey]);
+  }, [currentDocument.phases, completedSteps, failedSteps, currentStartedStepKey]);
 
-  if ((document?.phases?.length ?? 0) === 0) {
+  const handleDeleteStep = useCallback(
+    async (step: StrategyFlowStep, _subPhase: StrategyFlowSubPhase, _phase: StrategyFlowPhase) => {
+      if (!journeyId) {
+        console.warn('[HierarchicalJourneyFlowView] Missing journeyId for delete draft update');
+        return;
+      }
+
+      const previousDoc = currentDocument;
+
+      try {
+        const flatDraft = await getJourneyDraft(journeyId);
+        const nextDraft = buildDraftAfterStepDelete(flatDraft as StrategyFlowDocument, step.id);
+        const nextDoc = migrateToV3({
+          phases: nextDraft.phases?.map((draftPhase) => ({ ...draftPhase })),
+          steps: nextDraft.steps?.map((draftStep) => ({ ...draftStep })),
+          edges: nextDraft.edges,
+          workflow: nextDraft.workflow,
+          execution: nextDraft.execution as StrategyFlowDocumentV3['execution'],
+          journey_description: nextDraft.journey_description,
+        });
+        setCurrentDocument(nextDoc);
+
+        await updateJourneyDraft(
+          journeyId,
+          nextDraft as unknown as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined,
+        );
+      } catch (err) {
+        setCurrentDocument(previousDoc);
+        console.warn('[HierarchicalJourneyFlowView] Failed to save journey draft after delete:', err);
+      }
+    },
+    [journeyId, currentDocument, getJourneyDraft, updateJourneyDraft, draftStreamHandlers],
+  );
+
+  if ((currentDocument?.phases?.length ?? 0) === 0) {
     return <JourneyFlowEmptyState />;
   }
 
@@ -1996,19 +2212,30 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
           <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
             {journeyTitle || 'Your Journey Plan'}
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] flex items-center gap-1">
+          <p className="text-sm text-[var(--color-text-muted)] leading-5">
             {(() => {
-              const desc = document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`;
+              const desc = currentDocument.journey_description || `An agentic AI journey using ${totalAgents}+ agents`;
               if (desc.length <= 70) return desc;
               return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
             })()}
-            {!showFullDescription && (document.journey_description || `An agentic AI journey using ${totalAgents}+ agents`).length > 70 && (
-              <button
-                className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap"
-                onClick={() => setShowFullDescription(true)}
-              >
-                Show more ↓
-              </button>
+            {(currentDocument.journey_description || `An agentic AI journey using ${totalAgents}+ agents`).length > 70 && (
+              showFullDescription ? (
+                <button
+                  className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                  onClick={() => setShowFullDescription(false)}
+                >
+                  <span>Show less</span>
+                  <img src={img('journey-showmore.svg')} alt="" className="w-4 h-4 rotate-180" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                  onClick={() => setShowFullDescription(true)}
+                >
+                  <span>Show more</span>
+                  <img src={img('journey-showmore.svg')} alt="" className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )
             )}
           </p>
         </div>
@@ -2050,7 +2277,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
 
       {/* Tab Navigation Bar - Transparent */}
       <div
-        className="bg-transparent border-b border-[var(--color-border-default)] journey-dotted-surface"
+        className="border-b border-[var(--color-border-default)] journey-dotted-surface"
         style={{
           scrollbarWidth: 'thin',
         }}
@@ -2154,7 +2381,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
       {/* Phases List - with zoom transform and dot background */}
       {activeTab === 'Journey' && isJourneyModeView ? (
         <HierarchicalJourneyFlowMode
-          document={document}
+          document={currentDocument}
           onStepClick={onStepClick}
           onSubStepClick={onSubStepClick}
           onExitMode={() => {
@@ -2185,7 +2412,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
             width: `${10000 / zoomLevel}%`,
           }}
         >
-          {document.phases.map((phase, index) => (
+          {currentDocument.phases.map((phase, index) => (
             <PhaseCard
               key={phase.id}
               phase={phase}
@@ -2200,6 +2427,7 @@ const HierarchicalJourneyFlowView: React.FC<HierarchicalJourneyFlowViewProps> = 
               onToggleExpand={() => togglePhaseExpand(phase.id)}
               onStepClick={onStepClick}
               onSubStepClick={onSubStepClick}
+              onDeleteStep={handleDeleteStep}
               liveStatusByStepId={liveStatusByStepId}
             />
           ))}
