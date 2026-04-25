@@ -844,6 +844,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
+      params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
