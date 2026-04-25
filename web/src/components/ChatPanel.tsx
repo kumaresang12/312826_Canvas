@@ -392,7 +392,6 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
-  showEmptyStateMessage?: boolean;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
@@ -430,7 +429,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
-  showEmptyStateMessage = true,
   initialAgent,
   initialModel,
   isReadOnly = false,
@@ -2163,14 +2161,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
-        ) : showEmptyStateMessage ? (
-          <div className="app-chat__message app-chat__message--assistant">
-            <p className="app-chat__message-text">
-              I see you're currently working with the Citibank account. Would
-              you like help identifying the next best strategic move for this
-              client?
-            </p>
-          </div>
         ) : null}
       </div>
 
