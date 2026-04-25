@@ -797,18 +797,6 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
     Authorization: `Bearer ${token}`,
   };
 
-  // Include tenant header when provided in runtime config (common backend requirement)
-  try {
-    // avoid importing runtime.ts to keep API layer lightweight; use getConfig already available in this module
-    const tenant =
-      getConfig("VITE_TENANT_ID") || getConfig("VITE_IH_TENANT_ID");
-    if (tenant) {
-      headers["X-Tenant-ID"] = tenant;
-    }
-  } catch {
-    // ignore if runtime config key not present
-  }
-
   const response = await fetch(`${API_BASE_URL}/v1/ih-models`, {
     method: "GET",
     headers,

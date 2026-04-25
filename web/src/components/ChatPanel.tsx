@@ -846,6 +846,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
+      params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
@@ -2166,9 +2167,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ) : showEmptyStateMessage ? (
           <div className="app-chat__message app-chat__message--assistant">
             <p className="app-chat__message-text">
-              I see you're currently working with the Citibank account. Would
+              {/* I see you're currently working with the Citibank account. Would
               you like help identifying the next best strategic move for this
-              client?
+              client? */}
             </p>
           </div>
         ) : null}
