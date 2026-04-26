@@ -1,7 +1,8 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LuCircleX, LuDownload } from 'react-icons/lu';
 
+import { getHelpVideoStreamObjectUrl } from '../api/help-assets-api';
 import { useSupportVideoPreviewStore } from '../stores/supportVideoPreviewStore';
 import { downloadFile } from '../utils/downloadFile';
 
@@ -12,6 +13,9 @@ const FloatingVideoPreview: React.FC = () => {
   const closeVideoPreview = useSupportVideoPreviewStore((state) => state.closeVideoPreview);
   const setVideoPlayerPosition = useSupportVideoPreviewStore((state) => state.setVideoPlayerPosition);
   const setVideoPlayerSize = useSupportVideoPreviewStore((state) => state.setVideoPlayerSize);
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const [isLoadingStream, setIsLoadingStream] = useState<boolean>(false);
 
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const isDraggingVideoRef = useRef(false);
@@ -45,6 +49,55 @@ const FloatingVideoPreview: React.FC = () => {
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [closeVideoPreview, previewResource]);
+
+  useEffect(() => {
+    if (previewResource?.previewKind !== 'video') {
+      setStreamUrl(null);
+      setStreamError(null);
+      setIsLoadingStream(false);
+      return;
+    }
+
+    if (!previewResource.objectKey) {
+      setStreamUrl(previewResource.previewUrl ?? null);
+      setStreamError(null);
+      setIsLoadingStream(false);
+      return;
+    }
+
+    let isCancelled = false;
+    let nextStreamUrl: string | null = null;
+
+    const loadStream = async () => {
+      setIsLoadingStream(true);
+      setStreamError(null);
+
+      try {
+        nextStreamUrl = await getHelpVideoStreamObjectUrl(previewResource.objectKey!);
+        if (!isCancelled) {
+          setStreamUrl(nextStreamUrl);
+        }
+      } catch (error) {
+        if (!isCancelled) {
+          setStreamUrl(null);
+          setStreamError(error instanceof Error ? error.message : 'Unable to load video stream.');
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingStream(false);
+        }
+      }
+    };
+
+    void loadStream();
+
+    return () => {
+      isCancelled = true;
+      if (nextStreamUrl) {
+        URL.revokeObjectURL(nextStreamUrl);
+      }
+    };
+  }, [previewResource]);
 
   useEffect(() => {
     if (previewResource?.previewKind !== 'video') return;
@@ -164,9 +217,16 @@ const FloatingVideoPreview: React.FC = () => {
         </div>
       </div>
 
-      {previewResource.previewUrl ? (
+      {isLoadingStream ? (
+        <div className="flex h-[calc(100%-48px)] items-center justify-center bg-[linear-gradient(180deg,#0b1120_0%,#111827_100%)] px-8 text-center text-white/80">
+          <div>
+            <p className="text-[16px] font-medium text-white">Loading video...</p>
+            <p className="mt-2 text-[13px] leading-6">Fetching the stream source for this video.</p>
+          </div>
+        </div>
+      ) : streamUrl ? (
         <video
-          src={previewResource.previewUrl}
+          src={streamUrl}
           className="h-[calc(100%-48px)] w-full bg-black object-contain"
           controls
           autoPlay
@@ -177,7 +237,7 @@ const FloatingVideoPreview: React.FC = () => {
         <div className="flex h-[calc(100%-48px)] items-center justify-center bg-[linear-gradient(180deg,#0b1120_0%,#111827_100%)] px-8 text-center text-white/80">
           <div>
             <p className="text-[16px] font-medium text-white">Video unavailable</p>
-            <p className="mt-2 text-[13px] leading-6">This sample item has no preview source yet. Use it to test your future API fallback state.</p>
+            <p className="mt-2 text-[13px] leading-6">{streamError ?? 'This sample item has no preview source yet. Use it to test your future API fallback state.'}</p>
           </div>
         </div>
       )}
