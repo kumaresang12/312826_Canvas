@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LuArrowUpRight,
@@ -16,9 +16,10 @@ import {
   useHelpSupportData,
 } from './helpSupportData';
 import PdfPreview from '../components/PdfPreview';
-import PptxPreview from '../components/PptxPreview';
 import { useSupportVideoPreviewStore } from '../stores/supportVideoPreviewStore';
 import { downloadFile } from '../utils/downloadFile';
+
+const PptxPreview = lazy(() => import('../components/PptxPreview'));
 
 const PDF_CONTENT_TYPES = new Set(['application/pdf']);
 const PPTX_CONTENT_TYPES = new Set([
@@ -510,11 +511,19 @@ const HelpSupportPage: React.FC = () => {
                 <div className="flex-1 overflow-hidden bg-[var(--color-bg-white)]">
                   <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--color-bg-white)]">
                     {previewResource.previewUrl && previewResourceDocumentType === 'pptx' ? (
-                      <PptxPreview
-                        objectKey={previewResource.objectKey}
-                        src={previewResource.previewUrl}
-                        title={previewResource.title}
-                      />
+                      <Suspense
+                        fallback={
+                          <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
+                            Loading presentation preview...
+                          </div>
+                        }
+                      >
+                        <PptxPreview
+                          objectKey={previewResource.objectKey}
+                          src={previewResource.previewUrl}
+                          title={previewResource.title}
+                        />
+                      </Suspense>
                     ) : previewResource.previewUrl && previewResourceDocumentType === 'pdf' ? (
                       <PdfPreview
                         objectKey={previewResource.objectKey}
