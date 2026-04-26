@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
+  getHelpAssetThumbnail,
   getHelpAssetPreviewUrl,
   getHelpAssetStreamUrl,
-  getHelpVideoThumbnail,
   listHelpAssets,
 } from '../api/help-assets-api';
-import stepActivityLogPdf from '../assets/step-activity-log_20260422.pdf';
-import sampleWalkthroughVideo from '../assets/video.mp4';
 
 export type SupportTabId = 'user-guide' | 'product-walkthrough' | 'training';
 export type FaqCategoryId =
@@ -41,190 +39,9 @@ export interface FaqItem {
 }
 
 export const SUPPORT_RESOURCES: Record<SupportTabId, ResourceCard[]> = {
-  'user-guide': [
-    {
-      id: 'ug-overview',
-      title: 'User Guide Overview',
-      date: 'APR 20, 2024',
-      label: 'User Guide',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'ug-detailed-1',
-      title: 'User Guide Detailed',
-      date: 'APR 20, 2024',
-      label: 'User Guide',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'ug-detailed-2',
-      title: 'User Guide Detailed',
-      date: 'APR 20, 2024',
-      label: 'User Guide',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-  ],
-  'product-walkthrough': [
-    {
-      id: 'pw-getting-started',
-      title: 'Platform Walkthrough',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-api-fallback-sample',
-      title: 'Walkthrough API Fallback Sample',
-      date: 'APR 21, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-    },
-    {
-      id: 'pw-journey',
-      title: 'Journey Workspace Tour',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-admin',
-      title: 'Project Admin Basics',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-onboarding',
-      title: 'Platform Onboarding & Access',
-      date: 'APR 20, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-canvas',
-      title: 'Canvas Navigation Demo',
-      date: 'APR 19, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-prompts',
-      title: 'Prompt Library Tour',
-      date: 'APR 19, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-worklist',
-      title: 'Worklist Walkthrough',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-favorites',
-      title: 'Favorites & Collections Tour',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-  ],
-  training: [
-    {
-      id: 'tr-foundations',
-      title: 'Platform Foundations',
-      date: 'APR 16, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-authoring',
-      title: 'Journey Authoring Training',
-      date: 'APR 16, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-collaboration',
-      title: 'Team Collaboration Training',
-      date: 'APR 16, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-onboarding',
-      title: 'New User Onboarding',
-      date: 'APR 15, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-deliverables',
-      title: 'Deliverables Training',
-      date: 'APR 15, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-governance',
-      title: 'Governance & Review Training',
-      date: 'APR 14, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-advanced',
-      title: 'Advanced Workspace Training',
-      date: 'APR 14, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-admins',
-      title: 'Admin Enablement Session',
-      date: 'APR 13, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-  ],
+  'user-guide': [],
+  'product-walkthrough': [],
+  training: [],
 };
 
 export const FAQ_CONTENT: Record<FaqCategoryId, FaqItem[]> = {
@@ -602,6 +419,8 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
   const previewUrlCacheRef = useRef<Map<string, string>>(new Map());
   const downloadUrlCacheRef = useRef<Map<string, string>>(new Map());
   const metadataThumbnailCacheRef = useRef<Map<string, string>>(new Map());
+  const pendingThumbnailKeysRef = useRef<Set<string>>(new Set());
+  const attemptedThumbnailKeysRef = useRef<Set<string>>(new Set());
 
   const mergeResourceUpdate = (resourceId: string, updates: Partial<ResourceCard>) => {
     setSupportResources((currentGroups) => {
@@ -713,7 +532,7 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
         setSupportResources(mapHelpAssetsToResources(assets));
       } catch (error) {
         if (!isCancelled) {
-          console.error('Failed to load help assets, using static fallback', error);
+          console.error('Failed to load help assets', error);
           setSupportResources(SUPPORT_RESOURCES);
         }
       } finally {
@@ -737,16 +556,27 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
       .flat()
       .filter(
         (resource) =>
-          isProductWalkthroughVideoResource(resource) &&
           Boolean(resource.objectKey) &&
-          !resource.thumbnailUrl
+          !resource.thumbnailUrl &&
+          !attemptedThumbnailKeysRef.current.has(resource.objectKey as string) &&
+          !metadataThumbnailCacheRef.current.has(resource.objectKey as string) &&
+          !pendingThumbnailKeysRef.current.has(resource.objectKey as string)
       );
 
     if (resourcesNeedingThumbnails.length === 0) {
       return;
     }
 
-    const hydrateVideoThumbnails = async () => {
+    const hydrateCardThumbnails = async () => {
+      resourcesNeedingThumbnails.forEach((resource) => {
+        if (!resource.objectKey) {
+          return;
+        }
+
+        attemptedThumbnailKeysRef.current.add(resource.objectKey);
+        pendingThumbnailKeysRef.current.add(resource.objectKey);
+      });
+
       const thumbnailResults = await Promise.allSettled(
         resourcesNeedingThumbnails.map(async (resource) => {
           if (!resource.objectKey) {
@@ -759,11 +589,13 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
           }
 
           try {
-            const thumbnailUrl = await getHelpVideoThumbnail(resource.objectKey);
+            const thumbnailUrl = await getHelpAssetThumbnail(resource.objectKey);
             metadataThumbnailCacheRef.current.set(resource.objectKey, thumbnailUrl);
             return { resourceId: resource.id, thumbnailUrl };
           } catch {
             return null;
+          } finally {
+            pendingThumbnailKeysRef.current.delete(resource.objectKey);
           }
         })
       );
@@ -781,7 +613,7 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
       });
     };
 
-    void hydrateVideoThumbnails();
+    void hydrateCardThumbnails();
 
     return () => {
       isCancelled = true;

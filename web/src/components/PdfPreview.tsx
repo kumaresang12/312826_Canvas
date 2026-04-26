@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 
-import { getHelpAssetStreamObjectUrl } from '../api/help-assets-api';
-
 interface PdfPreviewProps {
   objectKey?: string;
   src?: string;
@@ -22,9 +20,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ objectKey, src, title }) => {
       setErrorMessage('');
 
       try {
-        if (objectKey) {
-          nextPdfUrl = await getHelpAssetStreamObjectUrl(objectKey);
-        } else if (src) {
+        if (src) {
           const response = await fetch(src);
           if (!response.ok) {
             throw new Error(`HTTP error ${response.status}`);
@@ -59,7 +55,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ objectKey, src, title }) => {
         URL.revokeObjectURL(nextPdfUrl);
       }
     };
-  }, [objectKey, src]);
+  }, [src]);
 
   if (isLoading) {
     return (

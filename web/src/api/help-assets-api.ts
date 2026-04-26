@@ -185,8 +185,8 @@ export async function getHelpAssetMetadata(objectKey: string): Promise<HelpAsset
   };
 }
 
-export async function getHelpVideoThumbnail(videoKey: string): Promise<string> {
-  const params = new URLSearchParams({ video_key: videoKey });
+export async function getHelpAssetThumbnail(objectKey: string): Promise<string> {
+  const params = new URLSearchParams({ object_key: objectKey });
 
   const response = await fetch(helpApiUrl('/assets/thumbnail', params), {
     method: 'GET',

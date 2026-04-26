@@ -2,8 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { init } from 'pptx-preview';
 
-import { getHelpAssetStreamArrayBuffer } from '../api/help-assets-api';
-
 interface PptxPreviewProps {
   objectKey?: string;
   src: string;
@@ -122,7 +120,11 @@ const sanitizePptxForPreview = async (fileBuffer: ArrayBuffer): Promise<ArrayBuf
       }
 
       const embedId = blip.getAttribute('r:embed') || blip.getAttribute('embed');
-      return Boolean(embedId) && !relIds.has(embedId);
+      if (!embedId) {
+        return false;
+      }
+
+      return !relIds.has(embedId);
     });
 
     if (brokenPictures.length === 0) {
@@ -194,15 +196,13 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ objectKey, src, title }) => {
       destroyPreview();
 
       try {
-        const fileBuffer = objectKey
-          ? await getHelpAssetStreamArrayBuffer(objectKey)
-          : await fetch(src).then(async (response) => {
-              if (!response.ok) {
-                throw new Error(`HTTP error ${response.status}`);
-              }
+        const fileBuffer = await fetch(src).then(async (response) => {
+          if (!response.ok) {
+            throw new Error(`HTTP error ${response.status}`);
+          }
 
-              return response.arrayBuffer();
-            });
+          return response.arrayBuffer();
+        });
         const sanitizedFileBuffer = await sanitizePptxForPreview(fileBuffer);
 
         if (isCancelled) {
@@ -261,7 +261,7 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ objectKey, src, title }) => {
       resizeObserver?.disconnect();
       destroyPreview();
     };
-  }, [objectKey, src]);
+  }, [src]);
 
   return (
     <div className="relative h-full min-h-[70vh] overflow-hidden bg-[#eef3f7]">
