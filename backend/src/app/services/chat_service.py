@@ -1634,7 +1634,7 @@ async def stream_and_log_chat_completion(
 
     # If documents are provided but no message, use a default prompt
     if documents and not message.strip():
-        message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
+        message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{json.dumps({'documents': documents})}\n<!-- CHAT_CONTEXT_END -->"
 
     # Build messages array from conversation history with robust fallbacks.
     messages = []
