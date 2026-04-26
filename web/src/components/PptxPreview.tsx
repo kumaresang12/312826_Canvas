@@ -143,7 +143,7 @@ const sanitizePptxForPreview = async (fileBuffer: ArrayBuffer): Promise<ArrayBuf
   return zip.generateAsync({ type: 'arraybuffer' });
 };
 
-const PptxPreview: React.FC<PptxPreviewProps> = ({ objectKey, src, title }) => {
+const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string>('');

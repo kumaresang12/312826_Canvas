@@ -6,7 +6,7 @@ interface PdfPreviewProps {
   title: string;
 }
 
-const PdfPreview: React.FC<PdfPreviewProps> = ({ objectKey, src, title }) => {
+const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
