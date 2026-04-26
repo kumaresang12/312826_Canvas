@@ -1,7 +1,8 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LuCircleX, LuDownload } from 'react-icons/lu';
 
+import { getHelpVideoStreamObjectUrl } from '../api/help-assets-api';
 import { useSupportVideoPreviewStore } from '../stores/supportVideoPreviewStore';
 import { downloadFile } from '../utils/downloadFile';
 
@@ -12,6 +13,10 @@ const FloatingVideoPreview: React.FC = () => {
   const closeVideoPreview = useSupportVideoPreviewStore((state) => state.closeVideoPreview);
   const setVideoPlayerPosition = useSupportVideoPreviewStore((state) => state.setVideoPlayerPosition);
   const setVideoPlayerSize = useSupportVideoPreviewStore((state) => state.setVideoPlayerSize);
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const [isLoadingStream, setIsLoadingStream] = useState<boolean>(false);
+  const ownedObjectUrlRef = useRef<string | null>(null);
 
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const isDraggingVideoRef = useRef(false);
@@ -45,6 +50,77 @@ const FloatingVideoPreview: React.FC = () => {
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [closeVideoPreview, previewResource]);
+
+  useEffect(() => {
+    if (previewResource?.previewKind !== 'video') {
+      if (ownedObjectUrlRef.current) {
+        URL.revokeObjectURL(ownedObjectUrlRef.current);
+        ownedObjectUrlRef.current = null;
+      }
+      setStreamUrl(null);
+      setStreamError(null);
+      setIsLoadingStream(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadStream = async () => {
+      if (ownedObjectUrlRef.current) {
+        URL.revokeObjectURL(ownedObjectUrlRef.current);
+        ownedObjectUrlRef.current = null;
+      }
+
+      if (import.meta.env.DEV && previewResource.objectKey) {
+        setIsLoadingStream(true);
+        try {
+          const objectUrl = await getHelpVideoStreamObjectUrl(previewResource.objectKey);
+          if (cancelled) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+
+          ownedObjectUrlRef.current = objectUrl;
+          setStreamUrl(objectUrl);
+          setStreamError(null);
+          setIsLoadingStream(false);
+          return;
+        } catch (error) {
+          if (cancelled) {
+            return;
+          }
+
+          console.error('Failed to create local video stream object URL', error);
+        }
+      }
+
+      if (previewResource.previewUrl) {
+        setStreamUrl(previewResource.previewUrl);
+        setStreamError(null);
+        setIsLoadingStream(false);
+        return;
+      }
+
+      setStreamUrl(null);
+      setStreamError('Unable to load video stream.');
+      setIsLoadingStream(false);
+    };
+
+    void loadStream();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewResource]);
+
+  useEffect(() => {
+    return () => {
+      if (ownedObjectUrlRef.current) {
+        URL.revokeObjectURL(ownedObjectUrlRef.current);
+        ownedObjectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (previewResource?.previewKind !== 'video') return;
@@ -164,9 +240,16 @@ const FloatingVideoPreview: React.FC = () => {
         </div>
       </div>
 
-      {previewResource.previewUrl ? (
+      {isLoadingStream ? (
+        <div className="flex h-[calc(100%-48px)] items-center justify-center bg-[linear-gradient(180deg,#0b1120_0%,#111827_100%)] px-8 text-center text-white/80">
+          <div>
+            <p className="text-[16px] font-medium text-white">Loading video...</p>
+            <p className="mt-2 text-[13px] leading-6">Fetching the stream source for this video.</p>
+          </div>
+        </div>
+      ) : streamUrl ? (
         <video
-          src={previewResource.previewUrl}
+          src={streamUrl}
           className="h-[calc(100%-48px)] w-full bg-black object-contain"
           controls
           autoPlay
@@ -177,7 +260,7 @@ const FloatingVideoPreview: React.FC = () => {
         <div className="flex h-[calc(100%-48px)] items-center justify-center bg-[linear-gradient(180deg,#0b1120_0%,#111827_100%)] px-8 text-center text-white/80">
           <div>
             <p className="text-[16px] font-medium text-white">Video unavailable</p>
-            <p className="mt-2 text-[13px] leading-6">This sample item has no preview source yet. Use it to test your future API fallback state.</p>
+            <p className="mt-2 text-[13px] leading-6">{streamError ?? 'This sample item has no preview source yet. Use it to test your future API fallback state.'}</p>
           </div>
         </div>
       )}

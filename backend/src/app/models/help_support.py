@@ -42,6 +42,6 @@ class HelpAssetMetadataResponse(BaseModel):
 
 
 class HelpThumbnailResponse(BaseModel):
-    """Response model for video thumbnail URL."""
+    """Response model for asset thumbnail URL."""
 
     thumbnail_url: str | None = None

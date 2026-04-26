@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Iterator
+from typing import Iterator, Optional
 
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -24,8 +24,25 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+security_optional = HTTPBearer(auto_error=False)
 
 _RANGE_PATTERN = re.compile(r"^bytes=(\d*)-(\d*)$")
+
+
+def _resolve_credentials(
+    token: Optional[str],
+    credentials: Optional[HTTPAuthorizationCredentials],
+) -> HTTPAuthorizationCredentials:
+    """Accept auth from Bearer header (normal API calls) OR ?token= query param
+    (used by <video> elements that cannot send Authorization headers)."""
+    if credentials and credentials.credentials:
+        return credentials
+    if token:
+        return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authorization required (Bearer header or ?token= query param)",
+    )
 
 
 def _map_s3_error(exc: ClientError) -> HTTPException:
@@ -179,17 +196,20 @@ async def get_help_asset_metadata(
     "/assets/thumbnail",
     status_code=status.HTTP_200_OK,
     response_model=HelpThumbnailResponse,
-    summary="Get video thumbnail URL",
+    summary="Get asset thumbnail URL",
 )
-async def get_help_video_thumbnail(
-    video_key: str = Query(..., description="Video object key in help bucket"),
+async def get_help_asset_thumbnail(
+    object_key: str = Query(..., description="Asset object key in help bucket"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Return thumbnail URL for a video key when available."""
+    """Return thumbnail URL for an asset key when available."""
     try:
         extract_tenant_and_user(credentials)
+        resolved_key = object_key.strip()
+        if not resolved_key:
+            raise ValueError("object_key is required")
         service = HelpSupportS3Service()
-        thumbnail_url = service.get_video_thumbnail_url(video_key=video_key)
+        thumbnail_url = service.get_asset_thumbnail_url(object_key=resolved_key)
         return HelpThumbnailResponse(thumbnail_url=thumbnail_url)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -198,7 +218,7 @@ async def get_help_video_thumbnail(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to fetch thumbnail for '%s': %s", video_key, exc)
+        logger.error("Failed to fetch thumbnail for '%s': %s", object_key, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to fetch thumbnail",
@@ -212,11 +232,20 @@ async def get_help_video_thumbnail(
 async def stream_help_asset(
     request: Request,
     object_key: str = Query(..., description="Object key in help bucket"),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    token: Optional[str] = Query(None, description="Bearer token (for <video> elements that cannot send headers)"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_optional),
 ):
-    """Stream asset content from S3/MinIO with optional range request support."""
+    """Stream asset content from S3/MinIO with optional range request support.
+
+    Auth can be supplied as a standard Authorization: Bearer header **or** as
+    the ``?token=`` query parameter.  The query-param form exists specifically
+    so HTML ``<video>`` elements (which cannot send custom headers) can load
+    video through the same-origin backend, avoiding cross-origin CSP issues
+    with direct MinIO presigned URLs.
+    """
     try:
-        extract_tenant_and_user(credentials)
+        resolved = _resolve_credentials(token, credentials)
+        extract_tenant_and_user(resolved)
         range_header = _parse_range_header(request.headers.get("range"))
         service = HelpSupportS3Service()
         stream_result = service.stream_object(object_key=object_key, byte_range=range_header)
