@@ -478,8 +478,15 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
       // cross-origin CSP issues with direct MinIO presigned URLs.
       if (resource.previewKind === 'video' && resource.objectKey) {
         const videoStreamUrl = getHelpAssetVideoStreamUrl(resource.objectKey);
-        const downloadUrl = await resolveResourceUrl(resource, false);
-        return { ...resource, previewUrl: videoStreamUrl ?? resource.previewUrl, downloadUrl };
+        const nextPreviewUrl = videoStreamUrl ?? resource.previewUrl;
+
+        // Do not block video playback on download URL generation.
+        // Some environments fail download-url resolution while stream playback works.
+        void resolveResourceUrl(resource, false).catch((error) => {
+          console.error('Failed to prefetch help asset download URL for video', error);
+        });
+
+        return { ...resource, previewUrl: nextPreviewUrl };
       }
 
       const previewUrl = await resolveResourceUrl(resource, true);

@@ -138,10 +138,12 @@ export function getHelpAssetStreamUrl(objectKey: string): string {
  * This avoids blob: URLs (blocked by production CSP) and cross-origin signed
  * MinIO URLs (also blocked by the cluster's default-src 'self' policy).
  */
-export function getHelpAssetVideoStreamUrl(objectKey: string): string | null {
+export function getHelpAssetVideoStreamUrl(objectKey: string): string {
   const token = getAccessToken();
-  if (!token) return null;
-  const params = new URLSearchParams({ object_key: objectKey, token });
+  const params = new URLSearchParams({ object_key: objectKey });
+  if (token) {
+    params.set('token', token);
+  }
   return helpApiUrl('/assets/stream', params);
 }
 
