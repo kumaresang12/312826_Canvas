@@ -179,17 +179,20 @@ async def get_help_asset_metadata(
     "/assets/thumbnail",
     status_code=status.HTTP_200_OK,
     response_model=HelpThumbnailResponse,
-    summary="Get video thumbnail URL",
+    summary="Get asset thumbnail URL",
 )
-async def get_help_video_thumbnail(
-    video_key: str = Query(..., description="Video object key in help bucket"),
+async def get_help_asset_thumbnail(
+    object_key: str = Query(..., description="Asset object key in help bucket"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Return thumbnail URL for a video key when available."""
+    """Return thumbnail URL for an asset key when available."""
     try:
         extract_tenant_and_user(credentials)
+        resolved_key = object_key.strip()
+        if not resolved_key:
+            raise ValueError("object_key is required")
         service = HelpSupportS3Service()
-        thumbnail_url = service.get_video_thumbnail_url(video_key=video_key)
+        thumbnail_url = service.get_asset_thumbnail_url(object_key=resolved_key)
         return HelpThumbnailResponse(thumbnail_url=thumbnail_url)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -198,7 +201,7 @@ async def get_help_video_thumbnail(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Failed to fetch thumbnail for '%s': %s", video_key, exc)
+        logger.error("Failed to fetch thumbnail for '%s': %s", object_key, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to fetch thumbnail",
