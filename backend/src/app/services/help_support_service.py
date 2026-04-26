@@ -224,9 +224,7 @@ class HelpSupportS3Service:
         content_type = str(
             metadata.get("ContentType") or self._guess_content_type(normalized_key)
         )
-        thumbnail_url = None
-        if content_type.startswith("video/"):
-            thumbnail_url = self.get_video_thumbnail_url(normalized_key)
+        thumbnail_url = self.get_asset_thumbnail_url(normalized_key)
 
         return {
             "key": normalized_key,
@@ -239,9 +237,13 @@ class HelpSupportS3Service:
 
     def get_video_thumbnail_url(self, video_key: str) -> str | None:
         """Return thumbnail URL for a video if a thumbnail object exists."""
-        normalized_key = video_key.strip().strip("/")
+        return self.get_asset_thumbnail_url(video_key)
+
+    def get_asset_thumbnail_url(self, object_key: str) -> str | None:
+        """Return thumbnail URL for an asset if a matching .jpg thumbnail exists."""
+        normalized_key = object_key.strip().strip("/")
         if not normalized_key:
-            raise ValueError("video_key is required")
+            raise ValueError("object_key is required")
 
         thumbnail_key = f"{normalized_key}.jpg"
         try:
