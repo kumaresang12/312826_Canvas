@@ -119,6 +119,33 @@ class HelpSupportS3Service:
             )
         return candidate
 
+    def _filter_preferred_assets(self, assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Keep PPT/PPTX variants and drop matching PDF files with the same base name."""
+        ppt_bases: set[tuple[str, str]] = set()
+        for asset in assets:
+            key = str(asset.get("key") or "")
+            if not key or "." not in key:
+                continue
+            folder, filename = key.rsplit("/", 1) if "/" in key else ("", key)
+            stem, ext = filename.rsplit(".", 1)
+            if ext.lower() in {"ppt", "pptx"}:
+                ppt_bases.add((folder.lower(), stem.lower()))
+
+        filtered_assets: list[dict[str, Any]] = []
+        for asset in assets:
+            key = str(asset.get("key") or "")
+            if not key or "." not in key:
+                filtered_assets.append(asset)
+                continue
+
+            folder, filename = key.rsplit("/", 1) if "/" in key else ("", key)
+            stem, ext = filename.rsplit(".", 1)
+            if ext.lower() == "pdf" and (folder.lower(), stem.lower()) in ppt_bases:
+                continue
+            filtered_assets.append(asset)
+
+        return filtered_assets
+
     def list_help_assets(self, folder: str | None = None) -> dict[str, list[dict[str, Any]]]:
         """List help assets grouped by predefined categories (user-guide, product-walkthrough, training)."""
         grouped_assets: dict[str, list[dict[str, Any]]] = {}
@@ -146,6 +173,7 @@ class HelpSupportS3Service:
                                 "content_type": self._guess_content_type(key),
                             }
                         )
+                assets = self._filter_preferred_assets(assets)
                 assets.sort(key=lambda asset: asset["name"].lower())
                 grouped_assets[folder] = assets
             except ClientError as exc:
@@ -175,6 +203,7 @@ class HelpSupportS3Service:
                                 "content_type": self._guess_content_type(key),
                             }
                         )
+                assets = self._filter_preferred_assets(assets)
                 assets.sort(key=lambda asset: asset["name"].lower())
                 if assets:
                     grouped_assets[category] = assets
