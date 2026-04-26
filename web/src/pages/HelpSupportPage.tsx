@@ -245,6 +245,18 @@ const HelpSupportPage: React.FC = () => {
                           </div>
                         </div>
                       )
+                    ) : resource.thumbnailUrl ? (
+                      <div className="relative h-[136px] overflow-hidden bg-[var(--color-bg-white)]">
+                        <img
+                          src={resource.thumbnailUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-end bg-[linear-gradient(180deg,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0)_100%)] px-4 py-3 text-[10px] uppercase tracking-[0.16em] text-[var(--color-text-tertiary)]">
+                          Reinvention AI
+                        </div>
+                      </div>
                     ) : resource.previewUrl && getDocumentType(resource) === 'pdf' && !resource.objectKey ? (
                       <div className="relative h-[136px] overflow-hidden bg-[var(--color-bg-white)]">
                         <iframe
