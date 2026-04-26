@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getHelpAssetThumbnail,
   getHelpAssetPreviewUrl,
-  getHelpAssetStreamUrl,
+  getHelpAssetVideoStreamUrl,
   listHelpAssets,
 } from '../api/help-assets-api';
 
@@ -392,12 +392,6 @@ const mapHelpAssetsToResources = (
   })),
 });
 
-const isProductWalkthroughVideoResource = (resource: ResourceCard): boolean =>
-  resource.previewKind === 'video' &&
-  (resource.objectKey?.startsWith('product-walkthrough/') ||
-    resource.label === SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'] ||
-    resource.id.startsWith('pw-'));
-
 export interface UseHelpSupportDataResult {
   supportTabLabels: Array<{ id: SupportTabId; label: string }>;
   faqCategoryLabels: Array<{ id: FaqCategoryId; label: string }>;
@@ -450,13 +444,6 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
     resource: ResourceCard,
     inline: boolean
   ): Promise<string | undefined> => {
-    if (inline && resource.objectKey && isProductWalkthroughVideoResource(resource)) {
-      const streamUrl = getHelpAssetStreamUrl(resource.objectKey);
-      previewUrlCacheRef.current.set(resource.objectKey, streamUrl);
-      mergeResourceUpdate(resource.id, { previewUrl: streamUrl });
-      return streamUrl;
-    }
-
     if (inline && resource.previewUrl) {
       return resource.previewUrl;
     }
@@ -486,6 +473,22 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
     setBusyResourceId(resource.id);
 
     try {
+      // For videos: use the same-origin backend stream URL with token in query string
+      // so the <video> element doesn't need an Authorization header and avoids
+      // cross-origin CSP issues with direct MinIO presigned URLs.
+      if (resource.previewKind === 'video' && resource.objectKey) {
+        const videoStreamUrl = getHelpAssetVideoStreamUrl(resource.objectKey);
+        const nextPreviewUrl = videoStreamUrl ?? resource.previewUrl;
+
+        // Do not block video playback on download URL generation.
+        // Some environments fail download-url resolution while stream playback works.
+        void resolveResourceUrl(resource, false).catch((error) => {
+          console.error('Failed to prefetch help asset download URL for video', error);
+        });
+
+        return { ...resource, previewUrl: nextPreviewUrl };
+      }
+
       const previewUrl = await resolveResourceUrl(resource, true);
 
       if (resource.previewKind === 'video') {
