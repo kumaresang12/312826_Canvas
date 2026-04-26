@@ -26,6 +26,17 @@ class HelpSupportS3Service:
         "training",
     }
 
+    # Keep explicit mappings for common office formats because mimetypes may vary by host image.
+    CONTENT_TYPE_OVERRIDES = {
+        ".ppt": "application/vnd.ms-powerpoint",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".doc": "application/msword",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xls": "application/vnd.ms-excel",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".pdf": "application/pdf",
+    }
+
     def __init__(self) -> None:
         resolved_bucket = settings.help_bucket_name.strip() or settings.minio_bucket_name.strip()
         self.bucket_name = resolved_bucket or "canvas-help"
@@ -90,6 +101,11 @@ class HelpSupportS3Service:
         return str(value)
 
     def _guess_content_type(self, object_key: str, fallback: str = "application/octet-stream") -> str:
+        _, ext = object_key.rsplit(".", 1) if "." in object_key else ("", "")
+        if ext:
+            explicit = self.CONTENT_TYPE_OVERRIDES.get(f".{ext.lower()}")
+            if explicit:
+                return explicit
         guessed, _ = mimetypes.guess_type(object_key)
         return guessed or fallback
 
