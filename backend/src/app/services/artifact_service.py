@@ -124,6 +124,7 @@ class ArtifactService:
         message: str = "",
         access_token: str | None = None,
         ask_mode: bool = False,
+        model: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload a document to MinIO and Enterprise Memory, then stream IH response.
 
@@ -217,8 +218,17 @@ class ArtifactService:
         documents = [{"ingestion_id": ingestion_id}]
 
         if message:
-            message = f"{message}\n<!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
-        
+            escaped_documents = ", ".join(
+                '{"ingestion_id": "%s"}' % doc["ingestion_id"]
+                for doc in documents
+            )
+            escaped_payload = '{"documents": [%s]}' % escaped_documents
+            message = (
+                f"{message}\n<!-- CHAT_CONTEXT -->\n"
+                f"{escaped_payload}\n"
+                "<!-- CHAT_CONTEXT_END -->"
+            )
+
         # Decide whether to use a fixed delay or poll EM for readiness based
         # on the localized in-file config above. Keep behavior localized
         # so it can be toggled quickly during testing.
@@ -307,7 +317,7 @@ class ArtifactService:
             documents=documents,
             minio_bucket_name=self.bucket_name,
             document_path=object_path,
-            model=None,
+            model=model,
             ask_mode=ask_mode,
         ):
             yield event

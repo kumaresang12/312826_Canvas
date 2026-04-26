@@ -14,6 +14,7 @@ export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP' | 'HIDDEN';
 export interface RightPanelContentProps {
   stepId?: string | null;
   phaseId?: string | null;
+  selectionToken?: string | null;
   step?: StrategyFlowStep | null;
   journeyId?: string | null;
   onClose?: () => void;

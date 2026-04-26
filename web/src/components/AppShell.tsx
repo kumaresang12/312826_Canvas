@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   useCreateChatSession,
@@ -284,6 +284,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   activeChatIDs,
   onCurrentChatCreated,
 }) => {
+  const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
@@ -411,11 +412,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
-  const chatInitiator = (
-    location.state as {
-      chatInitiator?: "home" | "new-tab" | "journey-page";
-    } | null
-  )?.chatInitiator;
   const initialModel = (
     location.state as {
       model?: string;
@@ -1035,7 +1031,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleHelpSupport = () => {
     setIsUserMenuOpen(false);
-    console.info("Navigate to help & support");
+    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`);
   };
 
   // Get messages from session
@@ -1069,7 +1065,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ? cachedMessagesForCurrentChat
       : messages;
   const isChatLoading = shouldShowTabSwitchLoader;
-  const showEmptyStateMessage = chatInitiator === "home";
   const isPlaygroundRoute =
     location.pathname === ROUTE_PATHS.PLAYGROUND ||
     location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
@@ -1161,7 +1156,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     chatProps={{
                       messages: messagesToRender,
                       isLoading: isChatLoading,
-                      showEmptyStateMessage,
                       isStreaming,
                       activeStreams: activeStreams,
                       onSendMessage: sendMessage,
