@@ -106,6 +106,46 @@ class HelpSupportS3ServiceTest(unittest.TestCase):
             "https://dev01-minio.riai-le.accenture.com",
         )
 
+    def test_list_help_assets_prefers_ppt_over_matching_pdf(self):
+        class _TrainingPaginator:
+            def paginate(self, **kwargs):
+                assert kwargs["Bucket"] == "canvas-help"
+                assert kwargs["Prefix"] == "training/"
+                return [
+                    {
+                        "Contents": [
+                            {
+                                "Key": "training/ReinventionAI - Training Material.pdf",
+                                "Size": 1024,
+                                "LastModified": datetime(2026, 4, 24, 10, 0, tzinfo=UTC),
+                            },
+                            {
+                                "Key": "training/ReinventionAI - Training Material.pptx",
+                                "Size": 2048,
+                                "LastModified": datetime(2026, 4, 24, 11, 0, tzinfo=UTC),
+                            },
+                        ]
+                    }
+                ]
+
+        class _TrainingS3Client:
+            def get_paginator(self, name):
+                if name != "list_objects_v2":
+                    raise AssertionError("unexpected paginator")
+                return _TrainingPaginator()
+
+        settings.help_bucket_name = "canvas-help"
+        with patch("app.services.help_support_service.boto3.client", return_value=_TrainingS3Client()):
+            service = HelpSupportS3Service()
+            assets = service.list_help_assets("training")
+
+        self.assertIn("training", assets)
+        self.assertEqual(len(assets["training"]), 1)
+        self.assertEqual(
+            assets["training"][0]["key"],
+            "training/ReinventionAI - Training Material.pptx",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
