@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getHelpAssetThumbnail,
   getHelpAssetPreviewUrl,
-  getHelpAssetStreamUrl,
   listHelpAssets,
 } from '../api/help-assets-api';
 
@@ -392,12 +391,6 @@ const mapHelpAssetsToResources = (
   })),
 });
 
-const isProductWalkthroughVideoResource = (resource: ResourceCard): boolean =>
-  resource.previewKind === 'video' &&
-  (resource.objectKey?.startsWith('product-walkthrough/') ||
-    resource.label === SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'] ||
-    resource.id.startsWith('pw-'));
-
 export interface UseHelpSupportDataResult {
   supportTabLabels: Array<{ id: SupportTabId; label: string }>;
   faqCategoryLabels: Array<{ id: FaqCategoryId; label: string }>;
@@ -450,13 +443,6 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
     resource: ResourceCard,
     inline: boolean
   ): Promise<string | undefined> => {
-    if (inline && resource.objectKey && isProductWalkthroughVideoResource(resource)) {
-      const streamUrl = getHelpAssetStreamUrl(resource.objectKey);
-      previewUrlCacheRef.current.set(resource.objectKey, streamUrl);
-      mergeResourceUpdate(resource.id, { previewUrl: streamUrl });
-      return streamUrl;
-    }
-
     if (inline && resource.previewUrl) {
       return resource.previewUrl;
     }

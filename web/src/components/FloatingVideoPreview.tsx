@@ -2,7 +2,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LuCircleX, LuDownload } from 'react-icons/lu';
 
-import { getHelpVideoStreamObjectUrl } from '../api/help-assets-api';
 import { useSupportVideoPreviewStore } from '../stores/supportVideoPreviewStore';
 import { downloadFile } from '../utils/downloadFile';
 
@@ -58,45 +57,16 @@ const FloatingVideoPreview: React.FC = () => {
       return;
     }
 
-    if (!previewResource.objectKey) {
+    if (previewResource.previewUrl) {
       setStreamUrl(previewResource.previewUrl ?? null);
       setStreamError(null);
       setIsLoadingStream(false);
       return;
     }
 
-    let isCancelled = false;
-    let nextStreamUrl: string | null = null;
-
-    const loadStream = async () => {
-      setIsLoadingStream(true);
-      setStreamError(null);
-
-      try {
-        nextStreamUrl = await getHelpVideoStreamObjectUrl(previewResource.objectKey!);
-        if (!isCancelled) {
-          setStreamUrl(nextStreamUrl);
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          setStreamUrl(null);
-          setStreamError(error instanceof Error ? error.message : 'Unable to load video stream.');
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoadingStream(false);
-        }
-      }
-    };
-
-    void loadStream();
-
-    return () => {
-      isCancelled = true;
-      if (nextStreamUrl) {
-        URL.revokeObjectURL(nextStreamUrl);
-      }
-    };
+    setStreamUrl(null);
+    setStreamError('Unable to load video stream.');
+    setIsLoadingStream(false);
   }, [previewResource]);
 
   useEffect(() => {

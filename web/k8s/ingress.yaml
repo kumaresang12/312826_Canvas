@@ -22,11 +22,6 @@ metadata:
     "nginx.ingress.kubernetes.io/ssl-redirect": "true"
     "nginx.ingress.kubernetes.io/use-regex": "true"
 
-    # Override any cluster-level CSP header so blob: frame/media sources are allowed
-    # more_set_headers replaces (not appends) the header, preventing duplicate CSP conflicts
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      more_set_headers "Content-Security-Policy: default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src * data: blob:; media-src 'self' https: blob:; frame-src 'self' https: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src *; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com";
-
     # TLS certificate management with cert-manager
     # cert-manager.io/cluster-issuer: "letsencrypt-prod"
 spec:
