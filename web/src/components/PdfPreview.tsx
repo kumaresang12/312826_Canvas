@@ -115,6 +115,20 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
     if (pdfDoc) void renderPage(currentPage);
   }, [pdfDoc, currentPage, renderPage]);
 
+  // Re-render whenever the container changes size (covers fullscreen enter/exit
+  // and window resize). Without this the first page keeps the pre-fullscreen
+  // canvas dimensions until the user navigates away and back.
+  useEffect(() => {
+    if (!containerRef.current || !pdfDoc) return;
+
+    const observer = new ResizeObserver(() => {
+      void renderPage(currentPage);
+    });
+
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [pdfDoc, currentPage, renderPage]);
+
   if (isLoading) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
