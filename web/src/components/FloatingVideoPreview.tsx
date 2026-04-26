@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LuCircleX, LuDownload } from 'react-icons/lu';
 
+import { getHelpVideoStreamObjectUrl } from '../api/help-assets-api';
 import { useSupportVideoPreviewStore } from '../stores/supportVideoPreviewStore';
 import { downloadFile } from '../utils/downloadFile';
 
@@ -15,6 +16,7 @@ const FloatingVideoPreview: React.FC = () => {
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [isLoadingStream, setIsLoadingStream] = useState<boolean>(false);
+  const ownedObjectUrlRef = useRef<string | null>(null);
 
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const isDraggingVideoRef = useRef(false);
@@ -51,23 +53,74 @@ const FloatingVideoPreview: React.FC = () => {
 
   useEffect(() => {
     if (previewResource?.previewKind !== 'video') {
+      if (ownedObjectUrlRef.current) {
+        URL.revokeObjectURL(ownedObjectUrlRef.current);
+        ownedObjectUrlRef.current = null;
+      }
       setStreamUrl(null);
       setStreamError(null);
       setIsLoadingStream(false);
       return;
     }
 
-    if (previewResource.previewUrl) {
-      setStreamUrl(previewResource.previewUrl ?? null);
-      setStreamError(null);
-      setIsLoadingStream(false);
-      return;
-    }
+    let cancelled = false;
 
-    setStreamUrl(null);
-    setStreamError('Unable to load video stream.');
-    setIsLoadingStream(false);
+    const loadStream = async () => {
+      if (ownedObjectUrlRef.current) {
+        URL.revokeObjectURL(ownedObjectUrlRef.current);
+        ownedObjectUrlRef.current = null;
+      }
+
+      if (import.meta.env.DEV && previewResource.objectKey) {
+        setIsLoadingStream(true);
+        try {
+          const objectUrl = await getHelpVideoStreamObjectUrl(previewResource.objectKey);
+          if (cancelled) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+
+          ownedObjectUrlRef.current = objectUrl;
+          setStreamUrl(objectUrl);
+          setStreamError(null);
+          setIsLoadingStream(false);
+          return;
+        } catch (error) {
+          if (cancelled) {
+            return;
+          }
+
+          console.error('Failed to create local video stream object URL', error);
+        }
+      }
+
+      if (previewResource.previewUrl) {
+        setStreamUrl(previewResource.previewUrl);
+        setStreamError(null);
+        setIsLoadingStream(false);
+        return;
+      }
+
+      setStreamUrl(null);
+      setStreamError('Unable to load video stream.');
+      setIsLoadingStream(false);
+    };
+
+    void loadStream();
+
+    return () => {
+      cancelled = true;
+    };
   }, [previewResource]);
+
+  useEffect(() => {
+    return () => {
+      if (ownedObjectUrlRef.current) {
+        URL.revokeObjectURL(ownedObjectUrlRef.current);
+        ownedObjectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (previewResource?.previewKind !== 'video') return;

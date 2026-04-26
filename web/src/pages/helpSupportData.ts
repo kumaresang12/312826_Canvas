@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getHelpAssetThumbnail,
   getHelpAssetPreviewUrl,
+  getHelpAssetVideoStreamUrl,
   listHelpAssets,
 } from '../api/help-assets-api';
 
@@ -472,6 +473,15 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
     setBusyResourceId(resource.id);
 
     try {
+      // For videos: use the same-origin backend stream URL with token in query string
+      // so the <video> element doesn't need an Authorization header and avoids
+      // cross-origin CSP issues with direct MinIO presigned URLs.
+      if (resource.previewKind === 'video' && resource.objectKey) {
+        const videoStreamUrl = getHelpAssetVideoStreamUrl(resource.objectKey);
+        const downloadUrl = await resolveResourceUrl(resource, false);
+        return { ...resource, previewUrl: videoStreamUrl ?? resource.previewUrl, downloadUrl };
+      }
+
       const previewUrl = await resolveResourceUrl(resource, true);
 
       if (resource.previewKind === 'video') {

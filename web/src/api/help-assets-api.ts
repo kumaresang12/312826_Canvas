@@ -131,6 +131,20 @@ export function getHelpAssetStreamUrl(objectKey: string): string {
   return helpApiUrl('/stream', params);
 }
 
+/**
+ * Build a same-origin stream URL for use directly in a <video> src attribute.
+ * Appends the current access token as ?token= so the backend can authenticate
+ * the request without the video element needing to send an Authorization header.
+ * This avoids blob: URLs (blocked by production CSP) and cross-origin signed
+ * MinIO URLs (also blocked by the cluster's default-src 'self' policy).
+ */
+export function getHelpAssetVideoStreamUrl(objectKey: string): string | null {
+  const token = getAccessToken();
+  if (!token) return null;
+  const params = new URLSearchParams({ object_key: objectKey, token });
+  return helpApiUrl('/assets/stream', params);
+}
+
 async function fetchHelpAssetStream(objectKey: string): Promise<Response> {
   const params = new URLSearchParams({ object_key: objectKey });
 
