@@ -10,37 +10,88 @@ import {
   LuPlay,
 } from 'react-icons/lu';
 import {
-  BEST_PRACTICES_MESSAGE,
-  FAQ_CATEGORY_LABELS,
-  FAQ_CONTENT,
-  INITIAL_VISIBLE_RESOURCE_COUNT,
-  SUPPORT_RESOURCES,
-  SUPPORT_TAB_LABELS,
   type FaqCategoryId,
   type ResourceCard,
   type SupportTabId,
+  useHelpSupportData,
 } from './helpSupportData';
+import PdfPreview from '../components/PdfPreview';
+import PptxPreview from '../components/PptxPreview';
 import { useSupportVideoPreviewStore } from '../stores/supportVideoPreviewStore';
 import { downloadFile } from '../utils/downloadFile';
+
+const PDF_CONTENT_TYPES = new Set(['application/pdf']);
+const PPTX_CONTENT_TYPES = new Set([
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]);
+
+const getFileExtension = (value?: string): string => {
+  if (!value) {
+    return '';
+  }
+
+  const normalizedValue = value.split('?')[0].toLowerCase();
+  const extensionIndex = normalizedValue.lastIndexOf('.');
+  return extensionIndex >= 0 ? normalizedValue.slice(extensionIndex) : '';
+};
+
+const getDocumentType = (resource: ResourceCard): 'pdf' | 'pptx' | 'unknown' => {
+  const normalizedContentType = resource.contentType?.toLowerCase();
+  if (normalizedContentType && PDF_CONTENT_TYPES.has(normalizedContentType)) {
+    return 'pdf';
+  }
+
+  if (normalizedContentType && PPTX_CONTENT_TYPES.has(normalizedContentType)) {
+    return 'pptx';
+  }
+
+  const extension =
+    getFileExtension(resource.objectKey) ||
+    getFileExtension(resource.title) ||
+    getFileExtension(resource.previewUrl) ||
+    getFileExtension(resource.downloadUrl);
+
+  if (extension === '.pdf') {
+    return 'pdf';
+  }
+
+  if (extension === '.ppt' || extension === '.pptx') {
+    return 'pptx';
+  }
+
+  return 'unknown';
+};
 
 const HelpSupportPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<SupportTabId>('user-guide');
   const [activeFaqCategory, setActiveFaqCategory] = useState<FaqCategoryId>('getting-started');
   const [expandedFaqId, setExpandedFaqId] = useState<string>('getting-started-access');
   const [previewResource, setPreviewResource] = useState<ResourceCard | null>(null);
-  const [visibleResourceCount, setVisibleResourceCount] = useState<number>(
-    INITIAL_VISIBLE_RESOURCE_COUNT
-  );
+  const [visibleResourceCount, setVisibleResourceCount] = useState<number>(6);
+  const {
+    bestPracticesMessage,
+    busyResourceId,
+    faqCategoryLabels,
+    faqContent,
+    initialVisibleResourceCount,
+    isLoadingAssets,
+    openResourcePreview,
+    handleResourceDownload,
+    supportResources,
+    supportTabLabels,
+  } = useHelpSupportData();
   const openVideoPreview = useSupportVideoPreviewStore((state) => state.openVideoPreview);
 
-  const resources = SUPPORT_RESOURCES[activeTab];
-  const faqItems = FAQ_CONTENT[activeFaqCategory];
+  const resources = supportResources[activeTab] ?? [];
+  const faqItems = faqContent[activeFaqCategory];
   const visibleResources = resources.slice(0, visibleResourceCount);
   const hasMoreResources = resources.length > visibleResourceCount;
+  const previewResourceDocumentType = previewResource ? getDocumentType(previewResource) : 'unknown';
 
   useEffect(() => {
-    setVisibleResourceCount(INITIAL_VISIBLE_RESOURCE_COUNT);
-  }, [activeTab]);
+    setVisibleResourceCount(initialVisibleResourceCount);
+  }, [activeTab, initialVisibleResourceCount]);
 
   useEffect(() => {
     if (!previewResource) return;
@@ -58,7 +109,7 @@ const HelpSupportPage: React.FC = () => {
   return (
     <section className="h-full w-full overflow-auto bg-transparent py-5">
       <div className="flex min-h-full w-full flex-col rounded-[28px] border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-[0_18px_60px_rgba(15,23,42,0.06)]">
-        <div className="rounded-t-[28px] border-b border-[var(--color-border-light)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F6F9F8_100%)] px-6 py-16 sm:px-10 lg:px-16">
+        <div className="rounded-t-[28px] border-b border-[var(--color-border-light)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-bg-default)_94%,white)_0%,color-mix(in_srgb,var(--color-bg-muted)_72%,var(--color-bg-default))_100%)] px-6 py-16 sm:px-10 lg:px-16">
           <div className="mx-auto max-w-[920px] text-center">
             <h1 className="font-['Graphik'] text-[28px] font-[500] leading-[1.15] text-[var(--color-text-primary)] sm:text-[32px]">
               Help & Support
@@ -91,9 +142,9 @@ const HelpSupportPage: React.FC = () => {
                 className="flex w-max whitespace-nowrap"
                 style={{ animation: 'support-banner-marquee 24s linear infinite' }}
               >
-                <p className="pr-12">{BEST_PRACTICES_MESSAGE}</p>
+                <p className="pr-12">{bestPracticesMessage}</p>
                 <p className="pr-12" aria-hidden="true">
-                  {BEST_PRACTICES_MESSAGE}
+                  {bestPracticesMessage}
                 </p>
               </div>
             </div>
@@ -103,7 +154,7 @@ const HelpSupportPage: React.FC = () => {
         <div className="px-5 py-10 sm:px-8 lg:px-10">
           <section>
             <div className="flex flex-wrap items-center justify-center gap-6 border-b border-[var(--color-border-light)]">
-              {SUPPORT_TAB_LABELS.map((tab) => {
+              {supportTabLabels.map((tab) => {
                 const isActive = tab.id === activeTab;
                 return (
                   <button
@@ -128,6 +179,12 @@ const HelpSupportPage: React.FC = () => {
             </div>
 
             <div className="max-h-[720px] overflow-y-auto pr-2 pt-9 scrollbar-thin">
+              {isLoadingAssets && resources.length === 0 ? (
+                <div className="flex min-h-[240px] items-center justify-center px-6 text-center text-[15px] leading-6 text-[var(--color-text-secondary)]">
+                  Loading support resources...
+                </div>
+              ) : null}
+
               <div className="mx-auto flex max-w-[1068px] flex-wrap justify-center gap-6">
               {visibleResources.map((resource) => (
                 <article
@@ -141,22 +198,38 @@ const HelpSupportPage: React.FC = () => {
                 >
                   <div className="overflow-hidden rounded-[14px] border border-[var(--color-border-light)] bg-[var(--color-bg-white)]">
                     {resource.previewKind === 'video' ? (
-                      resource.previewUrl ? (
+                      resource.thumbnailUrl || resource.previewUrl ? (
                         <button
                           type="button"
                           aria-label={`Open ${resource.title} preview`}
-                          onClick={() => openVideoPreview(resource)}
+                          onClick={async () => {
+                            try {
+                              const hydratedResource = await openResourcePreview(resource);
+                              void openVideoPreview(hydratedResource);
+                            } catch (error) {
+                              console.error('Failed to open help asset preview', error);
+                            }
+                          }}
                           className="group relative block h-[136px] w-full overflow-hidden bg-[#0f172a] text-left"
                         >
-                          <video
-                            src={resource.previewUrl}
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                            autoPlay
-                            muted
-                            loop
-                            playsInline
-                            preload="metadata"
-                          />
+                          {resource.thumbnailUrl ? (
+                            <img
+                              src={resource.thumbnailUrl}
+                              alt=""
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                              loading="lazy"
+                            />
+                          ) : resource.previewUrl ? (
+                            <video
+                              src={resource.previewUrl}
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                              autoPlay
+                              muted
+                              loop
+                              playsInline
+                              preload="metadata"
+                            />
+                          ) : null}
                           <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(15,23,42,0.06)_0%,rgba(15,23,42,0.3)_100%)]" />
                           <div className="absolute inset-0 flex items-center justify-center">
                             <span className="inline-flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[rgba(166,173,173,0.82)] shadow-[0_18px_48px_rgba(15,23,42,0.24)] transition-transform duration-300 group-hover:scale-[1.04]">
@@ -172,7 +245,7 @@ const HelpSupportPage: React.FC = () => {
                           </div>
                         </div>
                       )
-                    ) : resource.previewUrl ? (
+                    ) : resource.previewUrl && getDocumentType(resource) === 'pdf' && !resource.objectKey ? (
                       <div className="relative h-[136px] overflow-hidden bg-[var(--color-bg-white)]">
                         <iframe
                           title={`${resource.title} preview`}
@@ -209,14 +282,19 @@ const HelpSupportPage: React.FC = () => {
                       <button
                         type="button"
                         aria-haspopup="dialog"
-                        disabled={!resource.previewUrl}
-                        onClick={() => {
-                          if (resource.previewKind === 'video') {
-                            openVideoPreview(resource);
-                            return;
-                          }
+                        disabled={busyResourceId === resource.id || (!resource.previewUrl && !resource.objectKey)}
+                        onClick={async () => {
+                          try {
+                            const hydratedResource = await openResourcePreview(resource);
+                            if (resource.previewKind === 'video') {
+                              void openVideoPreview(hydratedResource);
+                              return;
+                            }
 
-                          setPreviewResource(resource);
+                            setPreviewResource(hydratedResource);
+                          } catch (error) {
+                            console.error('Failed to open help asset preview', error);
+                          }
                         }}
                         className="inline-flex items-center gap-2 rounded-[10px] px-3 py-2 leading-none transition-colors hover:bg-accent-teal hover:text-white focus-visible:bg-accent-teal focus-visible:text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -226,10 +304,18 @@ const HelpSupportPage: React.FC = () => {
                       <span className="leading-none text-[var(--color-border-default)]">|</span>
                       <button
                         type="button"
-                        disabled={!resource.downloadUrl}
+                        disabled={busyResourceId === resource.id || (!resource.downloadUrl && !resource.objectKey)}
                         onClick={async () => {
-                          if (!resource.downloadUrl) return;
-                          await downloadFile(resource.downloadUrl);
+                          try {
+                            const downloadUrl = await handleResourceDownload(resource);
+                            if (!downloadUrl) {
+                              return;
+                            }
+
+                            await downloadFile(downloadUrl);
+                          } catch (error) {
+                            console.error('Failed to download help asset', error);
+                          }
                         }}
                         className="inline-flex items-center gap-2 rounded-[10px] px-3 py-2 leading-none transition-colors hover:bg-accent-teal hover:text-white focus-visible:bg-accent-teal focus-visible:text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -241,6 +327,12 @@ const HelpSupportPage: React.FC = () => {
                 </article>
               ))}
               </div>
+
+              {!isLoadingAssets && resources.length === 0 ? (
+                <div className="flex min-h-[240px] items-center justify-center px-6 text-center text-[15px] leading-6 text-[var(--color-text-secondary)]">
+                  No support resources are available for this category.
+                </div>
+              ) : null}
 
               {hasMoreResources ? (
                 <div className="mt-8 flex justify-center">
@@ -269,7 +361,7 @@ const HelpSupportPage: React.FC = () => {
             <div className="mx-auto mt-10 grid w-full max-w-[980px] grid-cols-1 overflow-hidden rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-default)] lg:grid-cols-[220px_minmax(0,1fr)]">
               <aside className="border-b border-[var(--color-border-light)] bg-[color-mix(in_srgb,var(--color-bg-muted)_55%,var(--color-bg-default))] lg:border-b-0 lg:border-r">
                 <nav className="flex flex-col py-2">
-                  {FAQ_CATEGORY_LABELS.map((category) => {
+                  {faqCategoryLabels.map((category) => {
                     const isActive = category.id === activeFaqCategory;
                     return (
                       <button
@@ -277,11 +369,11 @@ const HelpSupportPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setActiveFaqCategory(category.id);
-                          setExpandedFaqId(FAQ_CONTENT[category.id][0]?.id ?? '');
+                          setExpandedFaqId(faqContent[category.id][0]?.id ?? '');
                         }}
                         className={`px-4 py-4 text-left text-[16px] transition-colors ${
                           isActive
-                            ? 'bg-[#f5f8f8] font-medium text-[var(--color-text-primary)]'
+                            ? 'bg-[color-mix(in_srgb,var(--color-bg-muted)_78%,var(--color-bg-default))] font-medium text-[var(--color-text-primary)]'
                             : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-default)] hover:text-[var(--color-text-primary)]'
                         }`}
                       >
@@ -367,7 +459,7 @@ const HelpSupportPage: React.FC = () => {
                 <div className="flex items-center justify-between border-b border-[var(--color-border-light)] px-5 py-4 sm:px-6">
                   <div>
                     <p className="text-[12px] uppercase tracking-[0.12em] text-[var(--color-text-tertiary)]">
-                      Document Preview
+                      {previewResourceDocumentType === 'pptx' ? 'Presentation Preview' : 'Document Preview'}
                     </p>
                     <h2
                       id="support-resource-preview-title"
@@ -405,11 +497,17 @@ const HelpSupportPage: React.FC = () => {
 
                 <div className="flex-1 overflow-hidden bg-[var(--color-bg-white)]">
                   <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--color-bg-white)]">
-                    {previewResource.previewUrl ? (
-                      <iframe
-                        title={previewResource.title}
+                    {previewResource.previewUrl && previewResourceDocumentType === 'pptx' ? (
+                      <PptxPreview
+                        objectKey={previewResource.objectKey}
                         src={previewResource.previewUrl}
-                        className="h-full min-h-[70vh] w-full bg-white"
+                        title={previewResource.title}
+                      />
+                    ) : previewResource.previewUrl && previewResourceDocumentType === 'pdf' ? (
+                      <PdfPreview
+                        objectKey={previewResource.objectKey}
+                        src={previewResource.previewUrl}
+                        title={previewResource.title}
                       />
                     ) : (
                       <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">

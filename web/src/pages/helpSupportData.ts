@@ -1,3 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
+
+import {
+  getHelpAssetPreviewUrl,
+  getHelpAssetStreamUrl,
+  getHelpVideoThumbnail,
+  listHelpAssets,
+} from '../api/help-assets-api';
 import stepActivityLogPdf from '../assets/step-activity-log_20260422.pdf';
 import sampleWalkthroughVideo from '../assets/video.mp4';
 
@@ -19,6 +27,9 @@ export interface ResourceCard {
   date: string;
   label: string;
   previewKind?: 'document' | 'video';
+  objectKey?: string;
+  contentType?: string;
+  thumbnailUrl?: string;
   previewUrl?: string;
   downloadUrl?: string;
 }
@@ -400,7 +411,7 @@ export const FAQ_CONTENT: Record<FaqCategoryId, FaqItem[]> = {
       id: 'hitl-what-is-task',
       question: 'What is a HITL task and when is one created?',
       answer:
-        'A Human-in-the-Loop task is created when an activity requires explicit human input or a decision before execution can continue. This can be triggered when an activity requires approval or validation, when an agent needs user input to proceed, when confidence thresholds or business rules require human oversight, or when the assigned user is offline during an interaction-dependent execution.',
+        'A Human-in-the-Lead task is created when an activity requires explicit human input or a decision before execution can continue. This can be triggered when an activity requires approval or validation, when an agent needs user input to proceed, when confidence thresholds or business rules require human oversight, or when the assigned user is offline during an interaction-dependent execution.',
     },
     {
       id: 'hitl-how-will-i-know',
@@ -483,13 +494,21 @@ export const SUPPORT_TAB_LABELS: Array<{ id: SupportTabId; label: string }> = [
   { id: 'training', label: 'Training' },
 ];
 
+const SUPPORT_TAB_LABEL_BY_ID: Record<SupportTabId, string> = SUPPORT_TAB_LABELS.reduce(
+  (labels, tab) => {
+    labels[tab.id] = tab.label;
+    return labels;
+  },
+  {} as Record<SupportTabId, string>
+);
+
 export const FAQ_CATEGORY_LABELS: Array<{ id: FaqCategoryId; label: string }> = [
   { id: 'getting-started', label: 'Getting Started' },
   { id: 'chat', label: 'Chat' },
   { id: 'projects', label: 'Projects' },
   { id: 'journeys', label: 'Journeys' },
   { id: 'agent-mapping-execution', label: 'Agent Mapping & Execution' },
-  { id: 'human-in-the-loop-hitl', label: 'Human-in-the-Loop (HITL)' },
+  { id: 'human-in-the-loop-hitl', label: 'Human-in-the-Lead (HITL)' },
   { id: 'execution-history-audit', label: 'Execution History & Audit' },
   { id: 'marketplace-favorites', label: 'Marketplace & Favorites' },
   { id: 'what-is-coming-after-mvp', label: 'What is Coming After MVP' },
@@ -499,3 +518,287 @@ export const BEST_PRACTICES_MESSAGE =
   'Best practices: Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.';
 
 export const INITIAL_VISIBLE_RESOURCE_COUNT = 6;
+
+const formatHelpAssetDate = (modified: string): string => {
+  const parsedDate = new Date(modified);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return modified;
+  }
+
+  return parsedDate
+    .toLocaleDateString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    })
+    .toUpperCase();
+};
+
+const getPreviewKind = (contentType?: string): ResourceCard['previewKind'] =>
+  contentType?.toLowerCase().startsWith('video/') ? 'video' : 'document';
+
+const mapHelpAssetsToResources = (
+  assets: Partial<Record<SupportTabId, Array<{
+    key: string;
+    name: string;
+    modified: string;
+    content_type: string;
+  }>>>
+): Record<SupportTabId, ResourceCard[]> => ({
+  'user-guide': (assets['user-guide'] ?? []).map((asset) => ({
+    id: asset.key,
+    objectKey: asset.key,
+    title: asset.name,
+    date: formatHelpAssetDate(asset.modified),
+    label: SUPPORT_TAB_LABEL_BY_ID['user-guide'],
+    previewKind: getPreviewKind(asset.content_type),
+    contentType: asset.content_type,
+  })),
+  'product-walkthrough': (assets['product-walkthrough'] ?? []).map((asset) => ({
+    id: asset.key,
+    objectKey: asset.key,
+    title: asset.name,
+    date: formatHelpAssetDate(asset.modified),
+    label: SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'],
+    previewKind: getPreviewKind(asset.content_type),
+    contentType: asset.content_type,
+  })),
+  training: (assets.training ?? []).map((asset) => ({
+    id: asset.key,
+    objectKey: asset.key,
+    title: asset.name,
+    date: formatHelpAssetDate(asset.modified),
+    label: SUPPORT_TAB_LABEL_BY_ID.training,
+    previewKind: getPreviewKind(asset.content_type),
+    contentType: asset.content_type,
+  })),
+});
+
+const isProductWalkthroughVideoResource = (resource: ResourceCard): boolean =>
+  resource.previewKind === 'video' &&
+  (resource.objectKey?.startsWith('product-walkthrough/') ||
+    resource.label === SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'] ||
+    resource.id.startsWith('pw-'));
+
+export interface UseHelpSupportDataResult {
+  supportTabLabels: Array<{ id: SupportTabId; label: string }>;
+  faqCategoryLabels: Array<{ id: FaqCategoryId; label: string }>;
+  faqContent: Record<FaqCategoryId, FaqItem[]>;
+  bestPracticesMessage: string;
+  initialVisibleResourceCount: number;
+  supportResources: Record<SupportTabId, ResourceCard[]>;
+  isLoadingAssets: boolean;
+  busyResourceId: string | null;
+  resolveResourceUrl: (resource: ResourceCard, inline: boolean) => Promise<string | undefined>;
+  openResourcePreview: (resource: ResourceCard) => Promise<ResourceCard>;
+  handleResourceDownload: (resource: ResourceCard) => Promise<string | undefined>;
+}
+
+export function useHelpSupportData(): UseHelpSupportDataResult {
+  const [supportResources, setSupportResources] = useState<Record<SupportTabId, ResourceCard[]>>(SUPPORT_RESOURCES);
+  const [isLoadingAssets, setIsLoadingAssets] = useState<boolean>(true);
+  const [busyResourceId, setBusyResourceId] = useState<string | null>(null);
+  const previewUrlCacheRef = useRef<Map<string, string>>(new Map());
+  const downloadUrlCacheRef = useRef<Map<string, string>>(new Map());
+  const metadataThumbnailCacheRef = useRef<Map<string, string>>(new Map());
+
+  const mergeResourceUpdate = (resourceId: string, updates: Partial<ResourceCard>) => {
+    setSupportResources((currentGroups) => {
+      let didUpdate = false;
+      const nextGroups = { ...currentGroups };
+
+      (Object.keys(currentGroups) as SupportTabId[]).forEach((tabId) => {
+        const resourceIndex = currentGroups[tabId].findIndex((resource) => resource.id === resourceId);
+        if (resourceIndex === -1) {
+          return;
+        }
+
+        const nextResources = [...currentGroups[tabId]];
+        nextResources[resourceIndex] = {
+          ...nextResources[resourceIndex],
+          ...updates,
+        };
+        nextGroups[tabId] = nextResources;
+        didUpdate = true;
+      });
+
+      return didUpdate ? nextGroups : currentGroups;
+    });
+  };
+
+  const resolveResourceUrl = async (
+    resource: ResourceCard,
+    inline: boolean
+  ): Promise<string | undefined> => {
+    if (inline && resource.objectKey && isProductWalkthroughVideoResource(resource)) {
+      const streamUrl = getHelpAssetStreamUrl(resource.objectKey);
+      previewUrlCacheRef.current.set(resource.objectKey, streamUrl);
+      mergeResourceUpdate(resource.id, { previewUrl: streamUrl });
+      return streamUrl;
+    }
+
+    if (inline && resource.previewUrl) {
+      return resource.previewUrl;
+    }
+
+    if (!inline && resource.downloadUrl) {
+      return resource.downloadUrl;
+    }
+
+    if (!resource.objectKey) {
+      return inline ? resource.previewUrl : resource.downloadUrl;
+    }
+
+    const cache = inline ? previewUrlCacheRef.current : downloadUrlCacheRef.current;
+    const cachedUrl = cache.get(resource.objectKey);
+    if (cachedUrl) {
+      return cachedUrl;
+    }
+
+    const resolvedUrl = await getHelpAssetPreviewUrl(resource.objectKey, { inline });
+    cache.set(resource.objectKey, resolvedUrl);
+    mergeResourceUpdate(resource.id, inline ? { previewUrl: resolvedUrl } : { downloadUrl: resolvedUrl });
+
+    return resolvedUrl;
+  };
+
+  const openResourcePreview = async (resource: ResourceCard): Promise<ResourceCard> => {
+    setBusyResourceId(resource.id);
+
+    try {
+      const previewUrl = await resolveResourceUrl(resource, true);
+
+      if (resource.previewKind === 'video') {
+        return {
+          ...resource,
+          previewUrl,
+        };
+      }
+
+      const downloadUrl = await resolveResourceUrl(resource, false);
+
+      return {
+        ...resource,
+        previewUrl,
+        downloadUrl,
+      };
+    } finally {
+      setBusyResourceId((current) => (current === resource.id ? null : current));
+    }
+  };
+
+  const handleResourceDownload = async (resource: ResourceCard): Promise<string | undefined> => {
+    setBusyResourceId(resource.id);
+
+    try {
+      return await resolveResourceUrl(resource, false);
+    } finally {
+      setBusyResourceId((current) => (current === resource.id ? null : current));
+    }
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadHelpAssets = async () => {
+      setIsLoadingAssets(true);
+
+      try {
+        const assets = await listHelpAssets();
+        if (isCancelled) {
+          return;
+        }
+
+        setSupportResources(mapHelpAssetsToResources(assets));
+      } catch (error) {
+        if (!isCancelled) {
+          console.error('Failed to load help assets, using static fallback', error);
+          setSupportResources(SUPPORT_RESOURCES);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingAssets(false);
+        }
+      }
+    };
+
+    void loadHelpAssets();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const resourcesNeedingThumbnails = (Object.values(supportResources) as ResourceCard[][])
+      .flat()
+      .filter(
+        (resource) =>
+          isProductWalkthroughVideoResource(resource) &&
+          Boolean(resource.objectKey) &&
+          !resource.thumbnailUrl
+      );
+
+    if (resourcesNeedingThumbnails.length === 0) {
+      return;
+    }
+
+    const hydrateVideoThumbnails = async () => {
+      const thumbnailResults = await Promise.allSettled(
+        resourcesNeedingThumbnails.map(async (resource) => {
+          if (!resource.objectKey) {
+            return null;
+          }
+
+          const cachedThumbnail = metadataThumbnailCacheRef.current.get(resource.objectKey);
+          if (cachedThumbnail) {
+            return { resourceId: resource.id, thumbnailUrl: cachedThumbnail };
+          }
+
+          try {
+            const thumbnailUrl = await getHelpVideoThumbnail(resource.objectKey);
+            metadataThumbnailCacheRef.current.set(resource.objectKey, thumbnailUrl);
+            return { resourceId: resource.id, thumbnailUrl };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      if (isCancelled) {
+        return;
+      }
+
+      thumbnailResults.forEach((result) => {
+        if (result.status !== 'fulfilled' || !result.value) {
+          return;
+        }
+
+        mergeResourceUpdate(result.value.resourceId, { thumbnailUrl: result.value.thumbnailUrl });
+      });
+    };
+
+    void hydrateVideoThumbnails();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [supportResources]);
+
+  return {
+    supportTabLabels: SUPPORT_TAB_LABELS,
+    faqCategoryLabels: FAQ_CATEGORY_LABELS,
+    faqContent: FAQ_CONTENT,
+    bestPracticesMessage: BEST_PRACTICES_MESSAGE,
+    initialVisibleResourceCount: INITIAL_VISIBLE_RESOURCE_COUNT,
+    supportResources,
+    isLoadingAssets,
+    busyResourceId,
+    resolveResourceUrl,
+    openResourcePreview,
+    handleResourceDownload,
+  };
+}
