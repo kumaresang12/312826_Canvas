@@ -984,15 +984,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
-          for (const file of filesToUpload) {
-            await uploadSingleFile(file);
+          for (let i = 0; i < filesToUpload.length; i++) {
+            await uploadSingleFile(filesToUpload[i], i === 0 ? content || undefined : undefined);
           }
         } catch (error) {
           console.error("File upload failed", error);
           onFailUploadStream?.();
           return;
         }
-        startTextStreamOnly?.(content, undefined, streamOptions);
+        // Only stream text separately when no message was sent with the upload.
+        // If content was sent with the file, the upload stream already handled it.
+        if (!content) {
+          startTextStreamOnly?.(content, undefined, streamOptions);
+        }
       }
       return;
     }
