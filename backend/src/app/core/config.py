@@ -94,6 +94,44 @@ class Settings(BaseSettings):
     minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
     minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
 
+    # Help & Support asset storage (S3/MinIO compatible)
+    help_s3_endpoint_url: str = Field(
+        default="",
+        description="S3-compatible endpoint URL (optional, e.g. MinIO or AWS S3 endpoint)",
+    )
+    help_s3_region: str = Field(
+        default="us-east-1",
+        description="S3 region for Help & Support assets",
+    )
+    help_s3_access_key: str = Field(
+        default="",
+        description="Access key for Help & Support S3 storage (optional when using IAM role/IRSA)",
+    )
+    help_s3_secret_key: str = Field(
+        default="",
+        description="Secret key for Help & Support S3 storage (optional when using IAM role/IRSA)",
+    )
+    help_s3_verify_ssl: bool = Field(
+        default=True,
+        description="Whether to verify SSL certificates for Help & Support storage endpoint",
+    )
+    help_bucket_name: str = Field(
+        default="",
+        description="Bucket name for Help & Support assets",
+    )
+    help_thumbnails_bucket_name: str = Field(
+        default="",
+        description="Bucket name for Help & Support thumbnails",
+    )
+    help_presigned_default_hours: int = Field(
+        default=24,
+        description="Default presigned URL lifetime in hours for Help & Support assets",
+    )
+    help_presigned_max_hours: int = Field(
+        default=168,
+        description="Maximum presigned URL lifetime in hours for Help & Support assets (max 7 days)",
+    )
+
     gitlab_private_token: str = Field(
         default="",
         description="GitLab private token for repository API access",

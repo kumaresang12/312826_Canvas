@@ -433,6 +433,57 @@ function findStepByIdentifier(
   return steps.find((step) => step.id === identifier || step.stepUuid === identifier) ?? null;
 }
 
+function getPhaseStepsInHierarchyOrder(
+  phase: StrategyFlowPhase,
+  fallbackSteps: StrategyFlowStep[]
+): StrategyFlowStep[] {
+  const hierarchicalSubPhases = (
+    phase as StrategyFlowPhase & {
+      subPhases?: Array<{
+        order?: number;
+        steps?: StrategyFlowStep[];
+      }>;
+    }
+  ).subPhases;
+
+  if (!Array.isArray(hierarchicalSubPhases) || hierarchicalSubPhases.length === 0) {
+    return [...fallbackSteps].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  const hierarchicalSteps = hierarchicalSubPhases
+    .slice()
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .flatMap((subPhase) =>
+      (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    );
+
+  // Some payloads expose subPhases but keep steps only in the flat fallback list.
+  // Preserve existing behavior by falling back instead of returning an empty phase.
+  if (hierarchicalSteps.length === 0) {
+    return [...fallbackSteps].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  return hierarchicalSteps;
+}
+
+function getAllStepsInHierarchyOrder(
+  phases: StrategyFlowPhase[],
+  fallbackSteps: StrategyFlowStep[]
+): StrategyFlowStep[] {
+  const stepsByPhaseId = new Map<string, StrategyFlowStep[]>();
+
+  for (const step of fallbackSteps) {
+    const existing = stepsByPhaseId.get(step.phaseId) ?? [];
+    existing.push(step);
+    stepsByPhaseId.set(step.phaseId, existing);
+  }
+
+  return phases
+    .slice()
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .flatMap((phase) => getPhaseStepsInHierarchyOrder(phase, stepsByPhaseId.get(phase.id) ?? []));
+}
+
 const WarningIcon = () => (
   <svg
     width="18"
@@ -468,13 +519,21 @@ export interface FullScreenMarkdownPreviewProps {
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
-  _onClose,
+  onClose: _onClose,
   chatSessionId,
   onOpenPublishedCode,
 }) => {
   const { document: journeyDocument } = useStrategyFlowStore();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
   const { activeStepId } = useRightPanel();
+
+  const orderedJourneySteps = useMemo(
+    () =>
+      journeyDocument
+        ? getAllStepsInHierarchyOrder(journeyDocument.phases ?? [], journeyDocument.steps ?? [])
+        : [],
+    [journeyDocument]
+  );
 
   // ── Initial step: prefer the step that was active on the canvas ────────────
   const initialStepId = useMemo(() => {
@@ -487,8 +546,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (currentStep) {
       return currentStep.id;
     }
-    return journeyDocument.steps[0]?.id ?? null;
-  }, [journeyDocument, activeStepId, currentStepId]);
+    return orderedJourneySteps[0]?.id ?? null;
+  }, [journeyDocument, activeStepId, currentStepId, orderedJourneySteps]);
 
   const [selectedStepId, setSelectedStepId] = useState<string | null>(initialStepId);
 
@@ -501,11 +560,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
     if (selectedStepExists) return;
 
-    const nextStepId = initialStepId ?? journeyDocument.steps[0]?.id ?? null;
+    const nextStepId = initialStepId ?? orderedJourneySteps[0]?.id ?? null;
     if (nextStepId && nextStepId !== selectedStepId) {
       setSelectedStepId(nextStepId);
     }
-  }, [journeyDocument, initialStepId, selectedStepId]);
+  }, [journeyDocument, initialStepId, orderedJourneySteps, selectedStepId]);
 
   // ── Initially expand the phase that contains the selected step ─────────────
   const [expandedPhaseIds, setExpandedPhaseIds] = useState<Set<string>>(() => {
@@ -848,9 +907,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       if (!map[step.phaseId]) map[step.phaseId] = [];
       map[step.phaseId].push(step);
     }
-    for (const arr of Object.values(map)) {
-      arr.sort((a, b) => a.order - b.order);
+
+    for (const phase of journeyDocument?.phases ?? []) {
+      map[phase.id] = getPhaseStepsInHierarchyOrder(phase, map[phase.id] ?? []);
     }
+
     return map;
   }, [journeyDocument]);
 

@@ -195,7 +195,7 @@ const PptArtifactCard: React.FC<{
       const blob = await res.blob();
       await forceDownloadFromUrl(
         URL.createObjectURL(blob),
-        pptName.endsWith(".pptx") ? pptName : `${pptName}.pptx`,
+        pptName
       );
     } catch {
       if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -392,7 +392,6 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
-  showEmptyStateMessage?: boolean;
   isAgentCreationTab?: boolean;
   /** Custom empty-state content rendered in the messages area when there are no messages (used by agent preview). */
   previewEmptyState?: React.ReactNode;
@@ -426,13 +425,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
+  startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
-  showEmptyStateMessage = true,
   isAgentCreationTab = false,
   previewEmptyState,
   initialAgent,
@@ -859,6 +858,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
+      params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
@@ -987,7 +987,31 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (isReadOnly) return;
     if (!canSend || isLoading || isActivelyStreaming) return;
 
-    // Combined text + file flow — ONE user message with text, upload all files with message on first
+    // Ask mode + files: upload first (with SSE), then stream after upload completes
+    if (selectedAgent === "Ask" && selectedFiles.length > 0) {
+      if (onAddFileUploadMessages && onStartUploadStream) {
+        const filesToUpload = [...selectedFiles];
+        const content = inputText.trim();
+        onAddFileUploadMessages(filesToUpload, content || undefined, false);
+        setSelectedFiles([]);
+        setInputText("");
+        if (chatSessionId) setChatInputDraft(chatSessionId, "");
+        onStartUploadStream();
+        try {
+          for (const file of filesToUpload) {
+            await uploadSingleFile(file);
+          }
+        } catch (error) {
+          console.error("File upload failed", error);
+          onFailUploadStream?.();
+          return;
+        }
+        startTextStreamOnly?.(content, undefined, streamOptions);
+      }
+      return;
+    }
+
+    // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (
         onAddFileUploadMessages &&
@@ -1365,9 +1389,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         const blobUrl = URL.createObjectURL(blob);
         const a = window.document.createElement("a");
         a.href = blobUrl;
-        a.download = fileName.endsWith(".pptx")
-          ? fileName
-          : `${fileName || "Generated Presentation"}.pptx`;
+        a.download = fileName;
         a.click();
         URL.revokeObjectURL(blobUrl);
       } catch {
@@ -2160,14 +2182,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               Create an agent to automate tasks, generate insights, and support
               your workflows. Customize its behavior, knowledge, and
               capabilities to get consistent, goal-driven results.
-            </p>
-          </div>
-        ) : showEmptyStateMessage ? (
-          <div className="app-chat__message app-chat__message--assistant">
-            <p className="app-chat__message-text">
-              I see you&apos;re currently working with the Citibank account.
-              Would you like help identifying the next best strategic move for
-              this client?
             </p>
           </div>
         ) : null}

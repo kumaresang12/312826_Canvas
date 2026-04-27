@@ -54,7 +54,7 @@ class ToolsService:
         """Dispatch to the appropriate tool handler based on tool_name."""
         if tool_name == "generate-ppt":
             return await self.generate_ppt(
-                project_id, chat_id, tenant_id, user_id, access_token, skills="ppt"
+                project_id, chat_id, tenant_id, user_id, access_token, skills="pptx"
             )
         if tool_name == "generate-docx":
             return await self.generate_ppt(

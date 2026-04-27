@@ -41,7 +41,6 @@ interface RightPanelProps {
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
-    showEmptyStateMessage?: boolean;
     isAgentCreationTab?: boolean;
     initialAgent?: string;
     initialModel?: string;
@@ -91,7 +90,6 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
-            showEmptyStateMessage={chatProps.showEmptyStateMessage}
             isAgentCreationTab={chatProps.isAgentCreationTab}
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
