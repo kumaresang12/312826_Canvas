@@ -1,13 +1,13 @@
 import React, { useCallback, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
-import { img } from "../../utils/assets";
 import sendIcon from "../../icons/send.svg";
+import { img } from "../../utils/assets";
+
+const JOURNEY_LOADER_ICON = img("journey-loader-text.svg");
 import type { AgentCreationState } from "./types";
 import type { PreviewBuildStatus } from "./CreateAgentPage";
 import { streamAgentChat } from "../../api/agent-api";
-
-const JOURNEY_LOADER_BG = img("journey-loader-text.svg");
 
 
 interface PreviewMessage {
@@ -18,16 +18,31 @@ interface PreviewMessage {
 }
 
 
-const PreviewEmptyState: React.FC = () => (
+const PreviewEmptyState: React.FC<{ agentName: string; agentDescription?: string }> = ({
+  agentName,
+  agentDescription,
+}) => (
   <div
-    className="agent-preview-empty journey-flow-view--empty"
-    style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
+    style={{
+      flex: 1,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundImage: `url(${JOURNEY_LOADER_ICON})`,
+      backgroundRepeat: "no-repeat",
+      backgroundPosition: "center",
+      backgroundSize: "min(60vmin, 320px)",
+    }}
   >
-    <div className="journey-flow-empty__content">
-      <h2 className="journey-flow-empty__title">Preview Agent</h2>
-      <p className="journey-flow-empty__subtitle agent-preview-empty__subtitle">
-        Hello! I&apos;m your agent. Send a message to test how I&apos;ll respond
-        using the instructions and model you configured.
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", padding: "2rem", maxWidth: 420 }}>
+      <h2 style={{ margin: "0 0 0.75rem", fontFamily: "Inter, sans-serif", fontSize: "1.5rem", fontWeight: 700, lineHeight: 1.25, color: "var(--color-text-primary)" }}>
+        Preview Agent
+      </h2>
+      <p style={{ margin: 0, fontFamily: "Inter, sans-serif", fontSize: "0.9rem", fontWeight: 400, lineHeight: 1.6, color: "var(--color-text-secondary)" }}>
+        Hello! I&apos;m your {agentName}.
+        {agentDescription && (
+          <><br />{agentDescription}</>
+        )}
       </p>
     </div>
   </div>
@@ -90,11 +105,12 @@ const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({ error
 const ChatPanel: React.FC<{
   agentId: string;
   agentName: string;
+  agentDescription?: string;
   messages: PreviewMessage[];
   isStreaming: boolean;
   onNewMessages: (updater: (prev: PreviewMessage[]) => PreviewMessage[]) => void;
   onStreamingChange: (s: boolean) => void;
-}> = ({ agentId, agentName, messages, isStreaming, onNewMessages, onStreamingChange }) => {
+}> = ({ agentId, agentName, agentDescription, messages, isStreaming, onNewMessages, onStreamingChange }) => {
   const [inputText, setInputText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -175,7 +191,7 @@ const ChatPanel: React.FC<{
     <div className="agent-preview__mini-chat">
       <div className="agent-preview__mini-chat-messages app-chat__messages">
         {messages.length === 0 ? (
-          <PreviewEmptyState />
+          <PreviewEmptyState agentName={agentName} agentDescription={agentDescription} />
         ) : (
           messages.map((msg) => (
             <div
@@ -285,12 +301,6 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
         <div className="agent-preview__card-header">
           <span className="justify-start text-gray-800 dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-7">
             {agentName}
-            {buildStatus === "ready" && (
-              <span className="ml-2 text-xs font-normal px-2 py-0.5 rounded-full"
-                style={{ background: "rgba(70,175,184,0.12)", color: "#46AFB8" }}>
-                Live on Bedrock
-              </span>
-            )}
           </span>
           {buildStatus === "ready" && (
             <button
@@ -320,6 +330,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
             <ChatPanel
               agentId={agentId}
               agentName={agentName}
+              agentDescription={agentState.agentDescription}
               messages={messages}
               isStreaming={isStreaming}
               onNewMessages={setMessages}
