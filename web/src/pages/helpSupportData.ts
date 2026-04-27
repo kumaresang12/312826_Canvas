@@ -1,5 +1,11 @@
-import stepActivityLogPdf from '../assets/step-activity-log_20260422.pdf';
-import sampleWalkthroughVideo from '../assets/video.mp4';
+import { useEffect, useRef, useState } from 'react';
+
+import {
+  getHelpAssetThumbnail,
+  getHelpAssetPreviewUrl,
+  getHelpAssetVideoStreamUrl,
+  listHelpAssets,
+} from '../api/help-assets-api';
 
 export type SupportTabId = 'user-guide' | 'product-walkthrough' | 'training';
 export type FaqCategoryId =
@@ -19,6 +25,9 @@ export interface ResourceCard {
   date: string;
   label: string;
   previewKind?: 'document' | 'video';
+  objectKey?: string;
+  contentType?: string;
+  thumbnailUrl?: string;
   previewUrl?: string;
   downloadUrl?: string;
 }
@@ -30,190 +39,9 @@ export interface FaqItem {
 }
 
 export const SUPPORT_RESOURCES: Record<SupportTabId, ResourceCard[]> = {
-  'user-guide': [
-    {
-      id: 'ug-overview',
-      title: 'User Guide Overview',
-      date: 'APR 20, 2024',
-      label: 'User Guide',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'ug-detailed-1',
-      title: 'User Guide Detailed',
-      date: 'APR 20, 2024',
-      label: 'User Guide',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'ug-detailed-2',
-      title: 'User Guide Detailed',
-      date: 'APR 20, 2024',
-      label: 'User Guide',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-  ],
-  'product-walkthrough': [
-    {
-      id: 'pw-getting-started',
-      title: 'Platform Walkthrough',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-api-fallback-sample',
-      title: 'Walkthrough API Fallback Sample',
-      date: 'APR 21, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-    },
-    {
-      id: 'pw-journey',
-      title: 'Journey Workspace Tour',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-admin',
-      title: 'Project Admin Basics',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-onboarding',
-      title: 'Platform Onboarding & Access',
-      date: 'APR 20, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-canvas',
-      title: 'Canvas Navigation Demo',
-      date: 'APR 19, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-prompts',
-      title: 'Prompt Library Tour',
-      date: 'APR 19, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-worklist',
-      title: 'Worklist Walkthrough',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-    {
-      id: 'pw-favorites',
-      title: 'Favorites & Collections Tour',
-      date: 'APR 18, 2024',
-      label: 'Walkthrough',
-      previewKind: 'video',
-      previewUrl: sampleWalkthroughVideo,
-      downloadUrl: sampleWalkthroughVideo,
-    },
-  ],
-  training: [
-    {
-      id: 'tr-foundations',
-      title: 'Platform Foundations',
-      date: 'APR 16, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-authoring',
-      title: 'Journey Authoring Training',
-      date: 'APR 16, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-collaboration',
-      title: 'Team Collaboration Training',
-      date: 'APR 16, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-onboarding',
-      title: 'New User Onboarding',
-      date: 'APR 15, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-deliverables',
-      title: 'Deliverables Training',
-      date: 'APR 15, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-governance',
-      title: 'Governance & Review Training',
-      date: 'APR 14, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-advanced',
-      title: 'Advanced Workspace Training',
-      date: 'APR 14, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-    {
-      id: 'tr-admins',
-      title: 'Admin Enablement Session',
-      date: 'APR 13, 2024',
-      label: 'Training',
-      previewKind: 'document',
-      previewUrl: stepActivityLogPdf,
-      downloadUrl: stepActivityLogPdf,
-    },
-  ],
+  'user-guide': [],
+  'product-walkthrough': [],
+  training: [],
 };
 
 export const FAQ_CONTENT: Record<FaqCategoryId, FaqItem[]> = {
@@ -400,7 +228,7 @@ export const FAQ_CONTENT: Record<FaqCategoryId, FaqItem[]> = {
       id: 'hitl-what-is-task',
       question: 'What is a HITL task and when is one created?',
       answer:
-        'A Human-in-the-Loop task is created when an activity requires explicit human input or a decision before execution can continue. This can be triggered when an activity requires approval or validation, when an agent needs user input to proceed, when confidence thresholds or business rules require human oversight, or when the assigned user is offline during an interaction-dependent execution.',
+        'A Human-in-the-Lead task is created when an activity requires explicit human input or a decision before execution can continue. This can be triggered when an activity requires approval or validation, when an agent needs user input to proceed, when confidence thresholds or business rules require human oversight, or when the assigned user is offline during an interaction-dependent execution.',
     },
     {
       id: 'hitl-how-will-i-know',
@@ -483,13 +311,21 @@ export const SUPPORT_TAB_LABELS: Array<{ id: SupportTabId; label: string }> = [
   { id: 'training', label: 'Training' },
 ];
 
+const SUPPORT_TAB_LABEL_BY_ID: Record<SupportTabId, string> = SUPPORT_TAB_LABELS.reduce(
+  (labels, tab) => {
+    labels[tab.id] = tab.label;
+    return labels;
+  },
+  {} as Record<SupportTabId, string>
+);
+
 export const FAQ_CATEGORY_LABELS: Array<{ id: FaqCategoryId; label: string }> = [
   { id: 'getting-started', label: 'Getting Started' },
   { id: 'chat', label: 'Chat' },
   { id: 'projects', label: 'Projects' },
   { id: 'journeys', label: 'Journeys' },
   { id: 'agent-mapping-execution', label: 'Agent Mapping & Execution' },
-  { id: 'human-in-the-loop-hitl', label: 'Human-in-the-Loop (HITL)' },
+  { id: 'human-in-the-loop-hitl', label: 'Human-in-the-Lead (HITL)' },
   { id: 'execution-history-audit', label: 'Execution History & Audit' },
   { id: 'marketplace-favorites', label: 'Marketplace & Favorites' },
   { id: 'what-is-coming-after-mvp', label: 'What is Coming After MVP' },
@@ -499,3 +335,344 @@ export const BEST_PRACTICES_MESSAGE =
   'Best practices: Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.';
 
 export const INITIAL_VISIBLE_RESOURCE_COUNT = 6;
+
+const formatHelpAssetDate = (modified: string): string => {
+  const parsedDate = new Date(modified);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return modified;
+  }
+
+  return parsedDate
+    .toLocaleDateString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    })
+    .toUpperCase();
+};
+
+const getPreviewKind = (contentType?: string): ResourceCard['previewKind'] =>
+  contentType?.toLowerCase().startsWith('video/') ? 'video' : 'document';
+
+const PRODUCT_WALKTHROUGH_TITLE_ORDER = [
+  'introduction',
+  'platform fundamentals',
+  'chat sessions',
+  'projects',
+  'journeys',
+] as const;
+
+const normalizeWalkthroughTitle = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/\.[a-z0-9]+$/i, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const getWalkthroughOrderIndex = (title: string): number => {
+  const normalized = normalizeWalkthroughTitle(title);
+  const matchIndex = PRODUCT_WALKTHROUGH_TITLE_ORDER.findIndex((orderedTitle) =>
+    normalized.includes(orderedTitle)
+  );
+
+  return matchIndex === -1 ? Number.MAX_SAFE_INTEGER : matchIndex;
+};
+
+const sortProductWalkthroughResources = (resources: ResourceCard[]): ResourceCard[] =>
+  [...resources].sort((a, b) => {
+    const orderDiff = getWalkthroughOrderIndex(a.title) - getWalkthroughOrderIndex(b.title);
+    if (orderDiff !== 0) {
+      return orderDiff;
+    }
+
+    return a.title.localeCompare(b.title);
+  });
+
+const mapHelpAssetsToResources = (
+  assets: Partial<Record<SupportTabId, Array<{
+    key: string;
+    name: string;
+    modified: string;
+    content_type: string;
+  }>>>
+): Record<SupportTabId, ResourceCard[]> => ({
+  'user-guide': (assets['user-guide'] ?? []).map((asset) => ({
+    id: asset.key,
+    objectKey: asset.key,
+    title: asset.name,
+    date: formatHelpAssetDate(asset.modified),
+    label: SUPPORT_TAB_LABEL_BY_ID['user-guide'],
+    previewKind: getPreviewKind(asset.content_type),
+    contentType: asset.content_type,
+  })),
+  'product-walkthrough': sortProductWalkthroughResources(
+    (assets['product-walkthrough'] ?? []).map((asset) => ({
+      id: asset.key,
+      objectKey: asset.key,
+      title: asset.name,
+      date: formatHelpAssetDate(asset.modified),
+      label: SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'],
+      previewKind: getPreviewKind(asset.content_type),
+      contentType: asset.content_type,
+    }))
+  ),
+  training: (assets.training ?? []).map((asset) => ({
+    id: asset.key,
+    objectKey: asset.key,
+    title: asset.name,
+    date: formatHelpAssetDate(asset.modified),
+    label: SUPPORT_TAB_LABEL_BY_ID.training,
+    previewKind: getPreviewKind(asset.content_type),
+    contentType: asset.content_type,
+  })),
+});
+
+export interface UseHelpSupportDataResult {
+  supportTabLabels: Array<{ id: SupportTabId; label: string }>;
+  faqCategoryLabels: Array<{ id: FaqCategoryId; label: string }>;
+  faqContent: Record<FaqCategoryId, FaqItem[]>;
+  bestPracticesMessage: string;
+  initialVisibleResourceCount: number;
+  supportResources: Record<SupportTabId, ResourceCard[]>;
+  isLoadingAssets: boolean;
+  busyResourceId: string | null;
+  resolveResourceUrl: (resource: ResourceCard, inline: boolean) => Promise<string | undefined>;
+  openResourcePreview: (resource: ResourceCard) => Promise<ResourceCard>;
+  handleResourceDownload: (resource: ResourceCard) => Promise<string | undefined>;
+}
+
+export function useHelpSupportData(): UseHelpSupportDataResult {
+  const [supportResources, setSupportResources] = useState<Record<SupportTabId, ResourceCard[]>>(SUPPORT_RESOURCES);
+  const [isLoadingAssets, setIsLoadingAssets] = useState<boolean>(true);
+  const [busyResourceId, setBusyResourceId] = useState<string | null>(null);
+  const previewUrlCacheRef = useRef<Map<string, string>>(new Map());
+  const downloadUrlCacheRef = useRef<Map<string, string>>(new Map());
+  const metadataThumbnailCacheRef = useRef<Map<string, string>>(new Map());
+  const pendingThumbnailKeysRef = useRef<Set<string>>(new Set());
+  const attemptedThumbnailKeysRef = useRef<Set<string>>(new Set());
+
+  const mergeResourceUpdate = (resourceId: string, updates: Partial<ResourceCard>) => {
+    setSupportResources((currentGroups) => {
+      let didUpdate = false;
+      const nextGroups = { ...currentGroups };
+
+      (Object.keys(currentGroups) as SupportTabId[]).forEach((tabId) => {
+        const resourceIndex = currentGroups[tabId].findIndex((resource) => resource.id === resourceId);
+        if (resourceIndex === -1) {
+          return;
+        }
+
+        const nextResources = [...currentGroups[tabId]];
+        nextResources[resourceIndex] = {
+          ...nextResources[resourceIndex],
+          ...updates,
+        };
+        nextGroups[tabId] = nextResources;
+        didUpdate = true;
+      });
+
+      return didUpdate ? nextGroups : currentGroups;
+    });
+  };
+
+  const resolveResourceUrl = async (
+    resource: ResourceCard,
+    inline: boolean
+  ): Promise<string | undefined> => {
+    if (inline && resource.previewUrl) {
+      return resource.previewUrl;
+    }
+
+    if (!inline && resource.downloadUrl) {
+      return resource.downloadUrl;
+    }
+
+    if (!resource.objectKey) {
+      return inline ? resource.previewUrl : resource.downloadUrl;
+    }
+
+    const cache = inline ? previewUrlCacheRef.current : downloadUrlCacheRef.current;
+    const cachedUrl = cache.get(resource.objectKey);
+    if (cachedUrl) {
+      return cachedUrl;
+    }
+
+    // When fetching an inline preview for a PPTX/PPT file the backend serves a
+    // converted PDF, so replace the extension in the object key accordingly.
+    const apiObjectKey =
+      inline
+        ? resource.objectKey.replace(/\.pptx?$/i, '.pdf')
+        : resource.objectKey;
+
+    const resolvedUrl = await getHelpAssetPreviewUrl(apiObjectKey, { inline });
+    cache.set(resource.objectKey, resolvedUrl);
+    mergeResourceUpdate(resource.id, inline ? { previewUrl: resolvedUrl } : { downloadUrl: resolvedUrl });
+
+    return resolvedUrl;
+  };
+
+  const openResourcePreview = async (resource: ResourceCard): Promise<ResourceCard> => {
+    setBusyResourceId(resource.id);
+
+    try {
+      // For videos: use the same-origin backend stream URL with token in query string
+      // so the <video> element doesn't need an Authorization header and avoids
+      // cross-origin CSP issues with direct MinIO presigned URLs.
+      if (resource.previewKind === 'video' && resource.objectKey) {
+        const videoStreamUrl = getHelpAssetVideoStreamUrl(resource.objectKey);
+        const nextPreviewUrl = videoStreamUrl ?? resource.previewUrl;
+
+        return { ...resource, previewUrl: nextPreviewUrl };
+      }
+
+      const previewUrl = await resolveResourceUrl(resource, true);
+
+      if (resource.previewKind === 'video') {
+        return {
+          ...resource,
+          previewUrl,
+        };
+      }
+
+      // PPTX/PPT files are served as PDF for inline preview (backend converts).
+      // Override contentType so the preview modal renders PdfPreview, not PptxPreview.
+      const isPptx = /\.pptx?$/i.test(resource.objectKey ?? '');
+      return {
+        ...resource,
+        previewUrl,
+        ...(isPptx ? { contentType: 'application/pdf' } : {}),
+      };
+    } finally {
+      setBusyResourceId((current) => (current === resource.id ? null : current));
+    }
+  };
+
+  const handleResourceDownload = async (resource: ResourceCard): Promise<string | undefined> => {
+    setBusyResourceId(resource.id);
+
+    try {
+      return await resolveResourceUrl(resource, false);
+    } finally {
+      setBusyResourceId((current) => (current === resource.id ? null : current));
+    }
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadHelpAssets = async () => {
+      setIsLoadingAssets(true);
+
+      try {
+        const assets = await listHelpAssets();
+        if (isCancelled) {
+          return;
+        }
+
+        setSupportResources(mapHelpAssetsToResources(assets));
+      } catch (error) {
+        if (!isCancelled) {
+          console.error('Failed to load help assets', error);
+          setSupportResources(SUPPORT_RESOURCES);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingAssets(false);
+        }
+      }
+    };
+
+    void loadHelpAssets();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const resourcesNeedingThumbnails = (Object.values(supportResources) as ResourceCard[][])
+      .flat()
+      .filter(
+        (resource) =>
+          Boolean(resource.objectKey) &&
+          !resource.thumbnailUrl &&
+          !attemptedThumbnailKeysRef.current.has(resource.objectKey as string) &&
+          !metadataThumbnailCacheRef.current.has(resource.objectKey as string) &&
+          !pendingThumbnailKeysRef.current.has(resource.objectKey as string)
+      );
+
+    if (resourcesNeedingThumbnails.length === 0) {
+      return;
+    }
+
+    const hydrateCardThumbnails = async () => {
+      resourcesNeedingThumbnails.forEach((resource) => {
+        if (!resource.objectKey) {
+          return;
+        }
+
+        attemptedThumbnailKeysRef.current.add(resource.objectKey);
+        pendingThumbnailKeysRef.current.add(resource.objectKey);
+      });
+
+      const thumbnailResults = await Promise.allSettled(
+        resourcesNeedingThumbnails.map(async (resource) => {
+          if (!resource.objectKey) {
+            return null;
+          }
+
+          const cachedThumbnail = metadataThumbnailCacheRef.current.get(resource.objectKey);
+          if (cachedThumbnail) {
+            return { resourceId: resource.id, thumbnailUrl: cachedThumbnail };
+          }
+
+          try {
+            const thumbnailUrl = await getHelpAssetThumbnail(resource.objectKey);
+            metadataThumbnailCacheRef.current.set(resource.objectKey, thumbnailUrl);
+            return { resourceId: resource.id, thumbnailUrl };
+          } catch {
+            return null;
+          } finally {
+            pendingThumbnailKeysRef.current.delete(resource.objectKey);
+          }
+        })
+      );
+
+      if (isCancelled) {
+        return;
+      }
+
+      thumbnailResults.forEach((result) => {
+        if (result.status !== 'fulfilled' || !result.value) {
+          return;
+        }
+
+        mergeResourceUpdate(result.value.resourceId, { thumbnailUrl: result.value.thumbnailUrl });
+      });
+    };
+
+    void hydrateCardThumbnails();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [supportResources]);
+
+  return {
+    supportTabLabels: SUPPORT_TAB_LABELS,
+    faqCategoryLabels: FAQ_CATEGORY_LABELS,
+    faqContent: FAQ_CONTENT,
+    bestPracticesMessage: BEST_PRACTICES_MESSAGE,
+    initialVisibleResourceCount: INITIAL_VISIBLE_RESOURCE_COUNT,
+    supportResources,
+    isLoadingAssets,
+    busyResourceId,
+    resolveResourceUrl,
+    openResourcePreview,
+    handleResourceDownload,
+  };
+}

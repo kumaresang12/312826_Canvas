@@ -195,7 +195,7 @@ const PptArtifactCard: React.FC<{
       const blob = await res.blob();
       await forceDownloadFromUrl(
         URL.createObjectURL(blob),
-        pptName.endsWith(".pptx") ? pptName : `${pptName}.pptx`,
+        pptName
       );
     } catch {
       if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -844,6 +844,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
+      params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
@@ -1374,9 +1375,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         const blobUrl = URL.createObjectURL(blob);
         const a = window.document.createElement("a");
         a.href = blobUrl;
-        a.download = fileName.endsWith(".pptx")
-          ? fileName
-          : `${fileName || "Generated Presentation"}.pptx`;
+        a.download = fileName;
         a.click();
         URL.revokeObjectURL(blobUrl);
       } catch {
