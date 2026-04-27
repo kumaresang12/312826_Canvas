@@ -170,6 +170,7 @@ export function useNotificationRealtime() {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptsRef = useRef(0);
   const backfillRef = useRef(false);
+  const hasCompletedInitialBackfillRef = useRef(false);
   const maxReconnectAttempts = 10;
 
   const wsUrl = useMemo(() => resolveWsUrl(), []);
@@ -234,11 +235,12 @@ export function useNotificationRealtime() {
     };
 
     const runBackfill = async () => {
-      if (backfillRef.current) return;
+      if (backfillRef.current || hasCompletedInitialBackfillRef.current) return;
       backfillRef.current = true;
       try {
         await useNotificationStore.getState().loadNotifications(false);
         await useNotificationStore.getState().refreshUnreadCount();
+        hasCompletedInitialBackfillRef.current = true;
       } finally {
         backfillRef.current = false;
       }
