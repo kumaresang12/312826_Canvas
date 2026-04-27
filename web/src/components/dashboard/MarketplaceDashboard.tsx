@@ -270,7 +270,9 @@ function TruncatedWithTooltip({ text, className }: { text: string; className?: s
     const el = ref.current;
     if (!el) return;
     const measure = () => {
-      setIsTruncated(el.scrollWidth > el.clientWidth);
+      const isOverflowingX = el.scrollWidth > el.clientWidth + 1;
+      const isOverflowingY = el.scrollHeight > el.clientHeight + 1;
+      setIsTruncated(isOverflowingX || isOverflowingY);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -279,7 +281,12 @@ function TruncatedWithTooltip({ text, className }: { text: string; className?: s
   }, [text]);
 
   return (
-    <AppTooltip content={isTruncated ? text : undefined}>
+    <AppTooltip
+      content={text}
+      multiline
+      disabled={!isTruncated}
+      wrapperClassName="block min-w-0 max-w-full"
+    >
       <span ref={ref} className={className}>
         {text}
       </span>
