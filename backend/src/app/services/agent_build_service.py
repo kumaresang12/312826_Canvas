@@ -416,9 +416,18 @@ def invoke_bedrock_agent_sync(
     )
     output = ""
     for event in response.get("completion", []):
-        chunk = event.get("chunk", {})
-        if "bytes" in chunk:
-            output += chunk["bytes"].decode("utf-8")
+        if "chunk" in event and "bytes" in event["chunk"]:
+            output += event["chunk"]["bytes"].decode("utf-8")
+        elif "accessDeniedException" in event:
+            raise PermissionError(event["accessDeniedException"]["message"])
+        elif "resourceNotFoundException" in event:
+            raise LookupError(event["resourceNotFoundException"]["message"])
+        elif "throttlingException" in event:
+            raise RuntimeError(f"Throttled: {event['throttlingException']['message']}")
+        elif "badGatewayException" in event:
+            raise RuntimeError(f"Bad gateway: {event['badGatewayException']['message']}")
+        elif "internalServerException" in event:
+            raise RuntimeError(f"Bedrock internal error: {event['internalServerException']['message']}")
     return {"output": output, "elapsed": time.perf_counter() - start}
 
 
@@ -448,10 +457,23 @@ def invoke_bedrock_agent_streaming(
             inputText=message,
         )
         for event in response.get("completion", []):
-            chunk = event.get("chunk", {})
-            if "bytes" in chunk:
-                text = chunk["bytes"].decode("utf-8")
-                result_queue.put(text)
+            if "chunk" in event and "bytes" in event["chunk"]:
+                result_queue.put(event["chunk"]["bytes"].decode("utf-8"))
+            elif "accessDeniedException" in event:
+                result_queue.put(PermissionError(event["accessDeniedException"]["message"]))
+                return
+            elif "resourceNotFoundException" in event:
+                result_queue.put(LookupError(event["resourceNotFoundException"]["message"]))
+                return
+            elif "throttlingException" in event:
+                result_queue.put(RuntimeError(f"Throttled: {event['throttlingException']['message']}"))
+                return
+            elif "badGatewayException" in event:
+                result_queue.put(RuntimeError(f"Bad gateway: {event['badGatewayException']['message']}"))
+                return
+            elif "internalServerException" in event:
+                result_queue.put(RuntimeError(f"Bedrock internal error: {event['internalServerException']['message']}"))
+                return
     except Exception as exc:
         result_queue.put(exc)
     finally:
