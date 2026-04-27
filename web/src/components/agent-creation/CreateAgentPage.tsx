@@ -112,10 +112,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       buildPollingRef.current = setInterval(async () => {
         try {
           const statusData = await getAgentStatus(agent_id);
-          if (statusData.status === "ready" || statusData.status === "published") {
+          if (statusData.status === "PREPARED" || statusData.status === "PUBLISHED") {
             stopPolling();
             setPreviewBuildStatus("ready");
-          } else if (statusData.status === "failed") {
+          } else if (statusData.status === "FAILED") {
             stopPolling();
             setPreviewBuildError(statusData.build_error ?? "Build failed");
             setPreviewBuildStatus("failed");

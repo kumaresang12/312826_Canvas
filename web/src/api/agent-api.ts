@@ -40,7 +40,7 @@ export interface AgentBuildResponse {
 
 export interface AgentStatusResponse {
   agent_id: string;
-  status: "building" | "ready" | "published" | "failed" | string;
+  status: "CREATING" | "PREPARING" | "PREPARED" | "NOT_PREPARED" | "FAILED" | "UPDATING" | "DELETING" | "PUBLISHED" | string;
   name: string;
   description?: string;
   icon?: string;

@@ -266,7 +266,7 @@ def publish_agent(
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
-    if agent.get("status") not in ("ready", "published"):
+    if agent.get("status") not in ("PREPARED", "PUBLISHED"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Agent is not ready to publish (status={agent.get('status')})",

@@ -48,7 +48,7 @@ def create_agent_building(
     user_id: str,
     payload: AgentBuildRequest,
 ) -> dict:
-    """Insert an agent row with status='building' and return its dict."""
+    """Insert an agent row with status='CREATING' and return its dict."""
     name = (payload.name or "").strip()
     if not name:
         from app.api.exceptions import ValidationError
@@ -66,7 +66,7 @@ def create_agent_building(
             protocol=payload.protocol,
             model=payload.model,
             tools=[t.model_dump() for t in payload.tools],
-            status="building",
+            status="CREATING",
         )
         session.add(agent)
         session.commit()
@@ -132,9 +132,9 @@ async def run_build_deploy_test_pipeline(
         )
         runtime_config = _make_runtime_config(bedrock_agent_id, alias_id, region)
 
-        # Step 4: Mark ready — user can now test via real invoke
-        _update_agent(agent_id, {"status": "ready", "runtime_config": runtime_config})
-        logger.info("Pipeline [%s]: ready for testing", agent_id)
+        # Step 4: Mark PREPARED — user can now test via real invoke
+        _update_agent(agent_id, {"status": "PREPARED", "runtime_config": runtime_config})
+        logger.info("Pipeline [%s]: PREPARED — ready for testing", agent_id)
 
         # Wait for alias PREPARED (non-blocking to DB; done after marking ready)
         await asyncio.get_event_loop().run_in_executor(
@@ -144,7 +144,7 @@ async def run_build_deploy_test_pipeline(
 
     except Exception as exc:
         logger.error("Pipeline [%s] failed: %s", agent_id, exc, exc_info=True)
-        _update_agent(agent_id, {"status": "failed", "build_error": str(exc)})
+        _update_agent(agent_id, {"status": "FAILED", "build_error": str(exc)})
 
 
 def _make_bedrock_client(service: str, region: str, payload: AgentBuildRequest):
@@ -503,8 +503,8 @@ def _update_agent(agent_id: str, fields: dict) -> None:
 
 
 def mark_agent_published(agent_id: str) -> None:
-    """Flip a ready agent to published status. Called by the explicit Publish action."""
-    _update_agent(agent_id, {"status": "published"})
+    """Flip a PREPARED agent to PUBLISHED status. Called by the explicit Publish action."""
+    _update_agent(agent_id, {"status": "PUBLISHED"})
 
 
 def delete_agent(agent_id: str, tenant_id: str) -> bool:
@@ -591,9 +591,9 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
     """
     Fetch a single non-deleted agent scoped to tenant.
 
-    If the stored status is still 'building' but the agent already has a
-    build_id, quietly ask AWS whether the agent is actually Prepared.  If it
-    is, create/find the live alias and flip the DB record to 'ready' before
+    If the stored status is still 'CREATING' but the agent already has a
+    build_id, quietly ask AWS whether the agent is actually PREPARED.  If it
+    is, create/find the live alias and flip the DB record to 'PREPARED' before
     returning — so the regular status-polling loop self-heals without any
     manual intervention.
     """
@@ -610,7 +610,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
 
             data = agent.model_dump(mode="json")
 
-            if data.get("status") == "building" and data.get("build_id"):
+            if data.get("status") == "CREATING" and data.get("build_id"):
                 try:
                     bedrock_agent_id = data["build_id"]
                     rc = data.get("runtime_config") or {}
@@ -640,11 +640,11 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
                             alias_id = resp["agentAlias"]["agentAliasId"]
 
                         runtime_config = _make_runtime_config(bedrock_agent_id, alias_id, region)
-                        _update_agent(agent_id, {"status": "ready", "runtime_config": runtime_config})
+                        _update_agent(agent_id, {"status": "PREPARED", "runtime_config": runtime_config})
                         logger.info(
-                            "Auto-sync [%s]: healed building→ready (alias=%s)", agent_id, alias_id
+                            "Auto-sync [%s]: healed CREATING→PREPARED (alias=%s)", agent_id, alias_id
                         )
-                        data["status"] = "ready"
+                        data["status"] = "PREPARED"
                         data["runtime_config"] = runtime_config
                 except Exception as sync_exc:
                     # Non-fatal — return whatever is in DB; polling will retry next tick

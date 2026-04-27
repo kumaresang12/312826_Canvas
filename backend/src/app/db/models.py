@@ -929,7 +929,7 @@ class Agent(SQLModel, table=True):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('draft', 'building', 'ready', 'published', 'failed', 'archived')",
+            "status IN ('CREATING', 'PREPARING', 'PREPARED', 'NOT_PREPARED', 'FAILED', 'UPDATING', 'DELETING', 'PUBLISHED')",
             name="agent_status_check"
         ),
         ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
@@ -983,8 +983,8 @@ class Agent(SQLModel, table=True):
 
     # Lifecycle
     status: str = Field(
-        default="draft",
-        sa_column=Column(String(50), nullable=False, server_default="draft"),
+        default="NOT_PREPARED",
+        sa_column=Column(String(50), nullable=False, server_default="NOT_PREPARED"),
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
