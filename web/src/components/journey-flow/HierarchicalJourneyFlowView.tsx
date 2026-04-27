@@ -1968,7 +1968,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                 className="w-3 h-3"
                 style={getPhaseIconStyle(phaseIndex)}
               />
-              {activitiesCount} Activities
+              {activitiesCount} {activitiesCount === 1 ? 'Activity' : 'Activities'}
             </span>
             <span
               style={{
@@ -2154,7 +2154,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  Sub-Phases
+                  {subPhasesCount === 1 ? 'Sub-Phase' : 'Sub-Phases'}
                 </span>
               </span>
               <span
@@ -2185,7 +2185,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  Activities
+                  {activitiesCount === 1 ? 'Activity' : 'Activities'}
                 </span>
               </span>
               <span
@@ -2216,7 +2216,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  Agents
+                  {agentsCount === 1 ? 'Agent' : 'Agents'}
                 </span>
               </span>
             </div>
