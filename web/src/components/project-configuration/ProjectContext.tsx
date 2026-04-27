@@ -1,7 +1,7 @@
 import { IconButton, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FiCopy, FiEdit2, FiSearch } from 'react-icons/fi';
+import { FiAlertOctagon, FiCopy, FiEdit2, FiSearch } from 'react-icons/fi';
 import { MdCheck, MdClose, MdInfo } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
@@ -390,6 +390,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
   const hasAnyContexts = allContexts.length > 0;
   const hasVisibleContexts = visibleContexts.length > 0;
   const isContextLimitReached = allContexts.length >= MAX_CONTEXT_ITEMS_PER_PROJECT;
+  const isCreateProjectMode = !existingProjectId;
+  const showCreateProjectEmptyState =
+    isCreateProjectMode && !isAddContextPanelOpen && !hasAnyContexts;
 
   useEffect(() => {
     if (!isContextLimitReached && isContextLimitError(uploadError)) {
@@ -894,7 +897,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
       />
 
       <div className="flex items-center justify-between gap-3">
-        {hasAnyContexts ? (
+        {showCreateProjectEmptyState ? (
+          <div className="text-sm font-medium text-[color:var(--color-text-primary)]">Contexts</div>
+        ) : hasAnyContexts ? (
           <>
             <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
               Contexts ({allContexts.length})
@@ -908,15 +913,17 @@ const ProjectContext: FC<ProjectContextProps> = ({
             </p>
           </div>
         )}
-        <button
-          type="button"
-          onClick={handleOpenAddContextPanel}
-          disabled={isAddContextPanelOpen}
+        {!showCreateProjectEmptyState && (
+          <button
+            type="button"
+            onClick={handleOpenAddContextPanel}
+            disabled={isAddContextPanelOpen}
             className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
-        >
-          <span aria-hidden>+</span>
-          <span>Add Context</span>
-        </button>
+          >
+            <span aria-hidden>+</span>
+            <span>Add Context</span>
+          </button>
+        )}
       </div>
 
       {!isAddContextPanelOpen && hasAnyContexts && (
@@ -1221,7 +1228,26 @@ const ProjectContext: FC<ProjectContextProps> = ({
           </div>
         )}
 
-        {!isAddContextPanelOpen && !hasAnyContexts && (
+        {showCreateProjectEmptyState && (
+          <div className="flex min-h-[360px] w-full items-center justify-center px-6 py-12">
+            <div className="flex flex-col items-center text-center">
+              <FiAlertOctagon className="mb-3 h-11 w-11 text-[color:var(--color-text-secondary)]" />
+              <p className="m-0 text-sm font-semibold leading-5 text-[color:var(--color-text-primary)]">
+                No Contexts found!
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenAddContextPanel}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+              >
+                <span aria-hidden>+</span>
+                <span>Add Context</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!showCreateProjectEmptyState && !isAddContextPanelOpen && !hasAnyContexts && (
           <div
             role="button"
             tabIndex={0}
