@@ -115,7 +115,7 @@ const LoginPage: React.FC = () => {
                       href="mailto:reinventionai.help@accenture.com"
                       className="font-medium text-primary hover:underline"
                     >
-                      Contact IT Support
+                      Reinvention.ai Support
                     </a>
                   </p>
                 </div>
