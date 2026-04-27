@@ -1503,9 +1503,11 @@ const StepItem: React.FC<StepItemProps> = ({
             size={18}
             onClick={handleToggle}
           />
-          <span className="text-sm font-medium truncate flex-1">
-            {step.title}
-          </span>
+          <AppTooltip content={step.title} wrapperClassName="flex-1 min-w-0">
+            <span className="text-sm font-medium truncate block min-w-0">
+              {step.title}
+            </span>
+          </AppTooltip>
 
           <div
             className={`flex items-center gap-1 transition-opacity ${isStepHovered || isStepSelected || isStepFocused || isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
@@ -1567,12 +1569,14 @@ const StepItem: React.FC<StepItemProps> = ({
               className="shrink-0"
               size={18}
             />
-            <span
-              className="text-sm font-medium truncate flex-1"
-              style={{ color: phaseStyles.primaryColor }}
-            >
-              {item.title}
-            </span>
+            <AppTooltip content={item.title} wrapperClassName="flex-1 min-w-0">
+              <span
+                className="text-sm font-medium truncate block min-w-0"
+                style={{ color: phaseStyles.primaryColor }}
+              >
+                {item.title}
+              </span>
+            </AppTooltip>
           </div>
         ))}
 
@@ -1644,12 +1648,14 @@ const StepItem: React.FC<StepItemProps> = ({
             size={18}
             onClick={handleToggle}
           />
-          <span
-            className="text-sm font-semibold truncate flex-1"
-            style={{ color: phaseStyles.primaryColor }}
-          >
-            {step.title}
-          </span>
+          <AppTooltip content={step.title} wrapperClassName="flex-1 min-w-0">
+            <span
+              className="text-sm font-semibold truncate block min-w-0"
+              style={{ color: phaseStyles.primaryColor }}
+            >
+              {step.title}
+            </span>
+          </AppTooltip>
 
           {/* Drag handle and menu */}
           <div
@@ -1788,12 +1794,17 @@ const StepItem: React.FC<StepItemProps> = ({
                       className="shrink-0"
                       size={16}
                     />
-                    <span
-                      className="text-sm font-medium truncate flex-1 min-w-0"
-                      style={{ color: phaseStyles.primaryColor }}
+                    <AppTooltip
+                      content={subStep.title}
+                      wrapperClassName="flex-1 min-w-0"
                     >
-                      {subStep.title}
-                    </span>
+                      <span
+                        className="text-sm font-medium truncate block min-w-0"
+                        style={{ color: phaseStyles.primaryColor }}
+                      >
+                        {subStep.title}
+                      </span>
+                    </AppTooltip>
 
                     {/* Menu button for SubStep */}
                     <button
@@ -1845,12 +1856,14 @@ const StepItem: React.FC<StepItemProps> = ({
                     className="shrink-0"
                     size={16}
                   />
-                  <span
-                    className="text-sm font-medium truncate flex-1 min-w-0"
-                    style={{ color: phaseStyles.primaryColor }}
-                  >
-                    {item.title}
-                  </span>
+                  <AppTooltip content={item.title} wrapperClassName="flex-1 min-w-0">
+                    <span
+                      className="text-sm font-medium truncate block min-w-0"
+                      style={{ color: phaseStyles.primaryColor }}
+                    >
+                      {item.title}
+                    </span>
+                  </AppTooltip>
                 </div>
               </div>
             ))}

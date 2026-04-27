@@ -880,15 +880,24 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
   };
 
-  // ── Phase accordion: only one phase expanded at a time; click collapses others ─
+  // ── Phase accordion: keep exactly one phase expanded; click switches expansion ─
   const togglePhase = useCallback((phaseId: string) => {
     setExpandedPhaseIds((prev) => {
       if (prev.has(phaseId) && prev.size === 1) {
-        return new Set<string>();
+        return prev;
       }
       return new Set([phaseId]);
     });
-  }, []);
+    // Also select the first step of the toggled phase so the sidebar stays in sync
+    if (journeyDocument) {
+      const phaseSteps = journeyDocument.steps
+        .filter((s) => s.phaseId === phaseId)
+        .sort((a, b) => a.order - b.order);
+      if (phaseSteps.length > 0) {
+        setSelectedStepId(phaseSteps[0].id);
+      }
+    }
+  }, [journeyDocument]);
 
   const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
     setSelectedStepId(stepId);
@@ -924,6 +933,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!journeyDocument || !selectedStep) return null;
     return journeyDocument.phases.find((phase) => phase.id === selectedStep.phaseId) ?? null;
   }, [journeyDocument, selectedStep]);
+
+  // Derive the effective expanded set: always include the selected step's phase
+  // so the sidebar never collapses when the user clicks an activity.
+  const effectiveExpandedPhaseIds = useMemo(() => {
+    const result = new Set(expandedPhaseIds);
+    if (selectedStep) {
+      result.add(selectedStep.phaseId);
+    }
+    if (result.size === 0 && phases.length > 0) {
+      result.add(phases[0].id);
+    }
+    return result;
+  }, [expandedPhaseIds, selectedStep, phases]);
 
   const sourceCodeLaunchRequest = useMemo(
     () =>
@@ -1013,19 +1035,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         {/* ── Sidebar ─────────────────────────────────────────────────── */}
         <aside className="fmp-sidebar" aria-label="Journey phases and steps">
           {phases.map((phase) => {
-            const isExpanded = expandedPhaseIds.has(phase.id);
+            const isExpanded = effectiveExpandedPhaseIds.has(phase.id);
             const phaseSteps = stepsByPhaseId[phase.id] ?? [];
 
             return (
               <div key={phase.id} className="fmp-phase-section">
-                <AppTooltip content={phase.title}>
                 <button
                   type="button"
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
                   aria-expanded={isExpanded}
                 >
-                  <span className="fmp-phase-title">{phase.title}</span>
+                  <AppTooltip content={phase.title} wrapperClassName="flex-1 min-w-0">
+                    <span className="fmp-phase-title">{phase.title}</span>
+                  </AppTooltip>
                   <svg
                     className={`fmp-phase-chevron${isExpanded ? ' fmp-phase-chevron--open' : ''}`}
                     viewBox="0 0 16 16"
@@ -1042,7 +1065,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                     />
                   </svg>
                 </button>
-                </AppTooltip>
 
                 {isExpanded && phaseSteps.length > 0 && (
                   <ul className="fmp-steps-list" role="list">
