@@ -906,7 +906,7 @@ export const useSession = (
       // association saved via handleProjectSave (Canvas) is never overwritten by
       // repeated message-stream updates (session.messages dependency fires often).
       ...(session.projectId != null ? { projectId: session.projectId } : {}),
-      journeyId: session.journeyId ?? null,
+      ...(session.journeyId != null ? { journeyId: session.journeyId } : {}),
       title: session.title ?? null,
       journeyStatus: session.journeyStatus ?? null,
       historyAgentValue:

@@ -135,7 +135,7 @@ const HomePage: React.FC = () => {
       state: {
         initialMessage,
         chatInitiator: 'home',
-        askMode: true,
+        askMode: false,
       },
     });
   };

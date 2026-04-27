@@ -1170,7 +1170,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 				colorWithOpacityFn={colorWithOpacityFn}
 				order={subPhase.order ?? 1}
 				stats={[
-					{ icon: gitMergeIcon, alt: 'Activities', text: `${String(subPhaseActivityCount)} Activities` },
+					{ icon: gitMergeIcon, alt: 'Activities', text: `${String(subPhaseActivityCount)} ${subPhaseActivityCount === 1 ? 'Activity' : 'Activities'}` },
 					{ icon: rowsIcon, alt: 'Status', text: subPhaseStatusText },
 				]}
 			/>
@@ -1196,7 +1196,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 								onAddActivity={() => handleOpenAddActivityDraft(activityIndex)}
 								stats={[
 									...(activity.subActivityCount > 0
-										? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} Sub-Activities` }]
+										? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} ${activity.subActivityCount === 1 ? 'Sub-Activity' : 'Sub-Activities'}` }]
 										: []),
 									{ icon: rowsIcon, alt: 'Status', text: isInProgressExecutionStatus(activity.status) ? 'In Progress' : isCompletedExecutionStatus(activity.status) ? 'Completed' : 'Yet to start' },
 								]}
@@ -1264,6 +1264,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 	const subPhases = phase.subPhases ?? [];
 	const phaseActivityCount = countActivities(phase);
+	const phaseAgentsCount = countAgents(phase);
 	const [subPhaseTargetYs, setSubPhaseTargetYs] = useState<number[]>([]);
 
 	const registerSubPhaseLaneRef = useCallback((subPhaseId: string, node: HTMLDivElement | null) => {
@@ -1338,9 +1339,9 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 						colorWithOpacityFn={colorWithOpacityFn}
 						order={phase.order}
 						stats={[
-							{ icon: JOURNEY_SUBPHASE_ICON, alt: 'Sub-Phases', text: `${String(phase.subPhases?.length ?? 0).padStart(2, '0')} Sub-Phases` },
-							{ icon: JOURNEY_HIERARCHY_ICON, alt: 'Activities', text: `${String(phaseActivityCount).padStart(2, '0')} Activities` },
-							{ icon: JOURNEY_AGENTS_ICON, alt: 'Agents', text: `${countAgents(phase)} Agents` },
+							{ icon: JOURNEY_SUBPHASE_ICON, alt: 'Sub-Phases', text: `${String(phase.subPhases?.length ?? 0).padStart(2, '0')} ${(phase.subPhases?.length ?? 0) === 1 ? 'Sub-Phase' : 'Sub-Phases'}` },
+							{ icon: JOURNEY_HIERARCHY_ICON, alt: 'Activities', text: `${String(phaseActivityCount).padStart(2, '0')} ${phaseActivityCount === 1 ? 'Activity' : 'Activities'}` },
+							{ icon: JOURNEY_AGENTS_ICON, alt: 'Agents', text: `${phaseAgentsCount} ${phaseAgentsCount === 1 ? 'Agent' : 'Agents'}` },
 						]}
 					/>
 				</div>
