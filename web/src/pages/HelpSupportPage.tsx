@@ -173,9 +173,9 @@ const HelpSupportPage: React.FC = () => {
                 className="flex w-max whitespace-nowrap"
                 style={{ animation: 'support-banner-marquee 24s linear infinite' }}
               >
-                <p className="pr-12">{bestPracticesMessage}</p>
+                <p className="pr-12"><span className="font-bold">Best practices:</span> {bestPracticesMessage}</p>
                 <p className="pr-12" aria-hidden="true">
-                  {bestPracticesMessage}
+                  <span className="font-bold">Best practices:</span> {bestPracticesMessage}
                 </p>
               </div>
             </div>
