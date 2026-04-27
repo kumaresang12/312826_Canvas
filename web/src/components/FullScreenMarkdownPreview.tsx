@@ -18,6 +18,8 @@ import {
   useTabContentStore,
 } from '../stores';
 import AppTooltip from './AppTooltip';
+import CollaborativeMonacoEditor from './collaboration/CollaborativeMonacoEditor';
+import { isCollabEnabled } from '../config/runtime';
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
@@ -573,6 +575,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return step ? new Set([step.phaseId]) : new Set<string>();
   });
 
+  // ── Collaborative edit mode ──────────────────────────────────────────────
+  const [isEditMode, setIsEditMode] = useState(false);
+  const collabAvailable = isCollabEnabled();
+
+  // Reset edit mode when step changes
+  useEffect(() => { setIsEditMode(false); }, [selectedStepId]);
+
   // ── Markdown fetch state ───────────────────────────────────────────────────
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -986,6 +995,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       <header className="fmp-header">
         <span className="fmp-header-title">{workflowTitle}</span>
         <div className="fmp-header-actions">
+          {/* Edit / View toggle — only when collaboration is enabled and a step UUID is available */}
+          {collabAvailable && selectedStepUuid && !noPreview && (
+            <button
+              type="button"
+              className="fmp-edit-toggle"
+              onClick={() => setIsEditMode((v) => !v)}
+              aria-pressed={isEditMode}
+              title={isEditMode ? 'Switch to read-only preview' : 'Edit collaboratively'}
+            >
+              {isEditMode ? 'View' : 'Edit'}
+            </button>
+          )}
           <span className={`fmp-status-badge fmp-status-badge--${selectedStepStatus}`}>
             {badgeLabel}
             <svg
@@ -1147,11 +1168,24 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           })}
         </aside>
 
+        {/* ── Main content: collaborative Monaco editor or read-only markdown ── */}
+        {isEditMode && collabAvailable && selectedStepUuid ? (
+          <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+            <CollaborativeMonacoEditor
+              docId={selectedStepUuid}
+              initialContent={markdownContent}
+              language="markdown"
+              style={{ height: '100%' }}
+            />
+          </div>
+        ) : null}
+
         {/* ── Main markdown content ────────────────────────────────────── */}
         <main
           ref={contentRef}
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
+          style={isEditMode && collabAvailable && selectedStepUuid ? { display: 'none' } : undefined}
         >
           {shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
             <div className="fmp-content-banner">

@@ -1225,9 +1225,9 @@ const Canvas: React.FC<CanvasProps> = ({
     // Handle ask_mode_context: render entity markdown in the left canvas panel
     if (meta.event === "ask_mode_context" && meta.markdown) {
       setAskModeMarkdown(meta.markdown);
+      const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
-        const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
         setDocTabs((prev) =>
           prev.map((tab) =>
             tab.chatSessionId === targetSessionId
