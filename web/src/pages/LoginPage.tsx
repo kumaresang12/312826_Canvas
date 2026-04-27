@@ -112,10 +112,10 @@ const LoginPage: React.FC = () => {
                   <p className="mt-6 text-[13px] text-text-secondary">
                     Having trouble signing in?{" "}
                     <a
-                      href="mailto:reinventionai.help@accenture.com"
+                      href="mailto:reinventionai.help@accenture.com?subject=Reinvention.ai%20support"
                       className="font-medium text-primary hover:underline"
                     >
-                      Reinvention.ai Support
+                      Contact IT Support
                     </a>
                   </p>
                 </div>
