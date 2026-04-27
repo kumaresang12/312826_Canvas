@@ -401,13 +401,9 @@ function getStepStatus(
   currentStepId: string | null,
   stepUuidByStepKey: Record<string, string>
 ): StepStatus {
-  const normalizedStepStatus = String(step.status ?? '').trim().toLowerCase();
-  if (normalizedStepStatus === 'error' || normalizedStepStatus === 'failed') return 'error';
-  if (normalizedStepStatus === 'completed') return 'completed';
-  if (normalizedStepStatus === 'in_progress' || normalizedStepStatus === 'started') {
-    return 'in_progress';
-  }
-
+  // Check live execution state first — this reflects actual runtime progress
+  // and must take precedence over the static step.status from the document
+  // (which is set at journey-generation time and does not update during execution).
   const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
   if (index != null) {
     const key = `step-${index}`;
@@ -422,6 +418,7 @@ function getStepStatus(
   }
 
   if (step.id === currentStepId) return 'in_progress';
+
   return 'default';
 }
 
@@ -1069,14 +1066,16 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 {isExpanded && phaseSteps.length > 0 && (
                   <ul className="fmp-steps-list" role="list">
                     {phaseSteps.map((step) => {
-                      const status = getStepStatus(
-                        step,
-                        completedSteps,
-                        startedSteps,
-                        currentStepId,
-                        stepUuidByStepKey
-                      );
                       const isActive = selectedStepId === step.id;
+                      const status = isActive
+                        ? selectedStepStatus
+                        : getStepStatus(
+                            step,
+                            completedSteps,
+                            startedSteps,
+                            currentStepId,
+                            stepUuidByStepKey
+                          );
 
                       return (
                         <li key={step.id} className={`fmp-step-row fmp-step-row--${status}`}>
@@ -1231,9 +1230,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             )
           ) : shouldShowErrorState ? (
             <div className="fmp-state-error">
-              <h4>Failed to load content.</h4>
-              <p>{fetchError}</p>
-              <small>Please select another step or try again later.</small>
+              {fetchError?.toLowerCase().includes('visualizations not found') || fetchError?.toLowerCase().includes('not found for the given step_id') ? (
+                <>
+                  <h4>Execution is not started</h4>
+                  <p>Please wait while this step is picked up for execution</p>
+                </>
+              ) : (
+                <>
+                  <h4>Failed to load content.</h4>
+                  <p>{fetchError}</p>
+                  <small>Please select another step or try again later.</small>
+                </>
+              )}
             </div>
           ) : isSourceCodeVisualization || isAppUrlVisualization ? (
             <></>
