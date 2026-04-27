@@ -7,6 +7,7 @@ interface CreateAgentBottomNavProps {
   onNext: () => void;
   isLastStep: boolean;
   canProceed?: boolean;
+  isPublishing?: boolean;
 }
 
 const STEP_ORDER: AgentCreationStep[] = [
@@ -24,6 +25,7 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
   onNext,
   isLastStep,
   canProceed = true,
+  isPublishing = false,
 }) => {
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isFirstStep = currentStepIndex === 0;
@@ -43,9 +45,9 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
         type="button"
         className="agent-creation-bottom-nav__button agent-creation-bottom-nav__button--primary"
         onClick={onNext}
-        disabled={!canProceed}
+        disabled={!canProceed || isPublishing}
       >
-        {isLastStep ? "Publish" : "Next"}
+        {isLastStep ? (isPublishing ? "Publishing…" : "Publish Agent") : "Next"}
       </button>
     </div>
   );

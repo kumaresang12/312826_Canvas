@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AgentCreationStep, AgentCreationState } from "./types";
 import CreateAgentSidebar from "./CreateAgentSidebar";
 import CreateAgentBottomNav from "./CreateAgentBottomNav";
@@ -9,7 +9,8 @@ import type { KnowledgeFile } from "./CreateAgentKnowledge";
 import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
-import AgentIntelligence from "./AgentIntelligence";
+import AgentIntelligence, { MODEL_OPTIONS } from "./AgentIntelligence";
+import { buildAgent, getAgentStatus, publishAgent } from "../../api/agent-api";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -26,27 +27,127 @@ const STEP_ORDER: AgentCreationStep[] = [
   "publish",
 ];
 
+const POLL_INTERVAL_MS = 3000;
+const POLL_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes max
+
+export type PreviewBuildStatus = "idle" | "building" | "ready" | "failed";
+
 const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   onClose: _onClose,
   onPublish,
 }) => {
   const [currentStep, setCurrentStep] = useState<AgentCreationStep>("identity");
-  const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(
-    new Set(),
-  );
+  const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(new Set());
   const [agentState, setAgentState] = useState<AgentCreationState>({
     agentName: "",
     agentIcon: "😊",
     agentDescription: "",
   });
-  const [isPublished, setIsPublished] = useState(false);
+
+  // Build pipeline state (triggered when entering preview step)
+  const [previewAgentId, setPreviewAgentId] = useState<string | null>(null);
+  const [previewBuildStatus, setPreviewBuildStatus] = useState<PreviewBuildStatus>("idle");
+  const [previewBuildError, setPreviewBuildError] = useState<string | null>(null);
+  const buildPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollStartedRef = useRef(false);       // guard against double-invoke (StrictMode)
+  const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Publish action state
+  const [publishStatus, setPublishStatus] = useState<"idle" | "publishing" | "published">("idle");
+
+  // Clean up polling on unmount
+  useEffect(() => {
+    return () => {
+      if (buildPollingRef.current) clearInterval(buildPollingRef.current);
+      if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+    };
+  }, []);
 
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
 
-  const handleStepClick = (step: AgentCreationStep) => {
-    setCurrentStep(step);
+  const stopPolling = () => {
+    if (buildPollingRef.current) {
+      clearInterval(buildPollingRef.current);
+      buildPollingRef.current = null;
+    }
+    if (pollTimeoutRef.current) {
+      clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
+    }
   };
+
+  const startBuild = async () => {
+    // Guard: don't start a second build if one is already running
+    if (pollStartedRef.current) return;
+    pollStartedRef.current = true;
+
+    setPreviewBuildStatus("building");
+    setPreviewBuildError(null);
+
+    try {
+      const { agent_id } = await buildAgent({
+        name: agentState.agentName,
+        description: agentState.agentDescription,
+        icon: agentState.agentIcon,
+        instructions: agentState.instructions,
+        instruction_template: agentState.instruction_template,
+        model: agentState.intelligenceModel ?? "nova-pro",
+        protocol: "bedrock",
+        tools: [],
+        test_query: "Hello, what can you help me with?",
+      });
+
+      setPreviewAgentId(agent_id);
+
+      // Hard timeout — stop polling after 10 minutes regardless
+      pollTimeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setPreviewBuildError("Build timed out after 10 minutes. Please retry.");
+        setPreviewBuildStatus("failed");
+        pollStartedRef.current = false;
+      }, POLL_TIMEOUT_MS);
+
+      // Poll every 3s — stop on ready, published (legacy), or failed
+      buildPollingRef.current = setInterval(async () => {
+        try {
+          const statusData = await getAgentStatus(agent_id);
+          if (statusData.status === "ready" || statusData.status === "published") {
+            stopPolling();
+            setPreviewBuildStatus("ready");
+          } else if (statusData.status === "failed") {
+            stopPolling();
+            setPreviewBuildError(statusData.build_error ?? "Build failed");
+            setPreviewBuildStatus("failed");
+            pollStartedRef.current = false;
+          }
+        } catch {
+          // ignore transient network errors — keep polling
+        }
+      }, POLL_INTERVAL_MS);
+    } catch (err) {
+      stopPolling();
+      setPreviewBuildError(err instanceof Error ? err.message : String(err));
+      setPreviewBuildStatus("failed");
+      pollStartedRef.current = false;
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!previewAgentId) return;
+    setPublishStatus("publishing");
+    try {
+      await publishAgent(previewAgentId);
+      onPublish?.(agentState);
+      setPublishStatus("published");
+    } catch (err) {
+      // Revert on failure so user can retry
+      setPublishStatus("idle");
+      console.error("Publish failed:", err);
+    }
+  };
+
+  const handleStepClick = (step: AgentCreationStep) => setCurrentStep(step);
 
   const handlePrevious = () => {
     if (currentStepIndex > 0) {
@@ -55,38 +156,59 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   };
 
   const handleNext = () => {
-    // Mark current step as completed
     setCompletedSteps((prev) => new Set([...prev, currentStep]));
 
+    const nextStep = STEP_ORDER[currentStepIndex + 1];
+
     if (isLastStep) {
-      // Publish the agent
-      onPublish?.(agentState);
-      setIsPublished(true);
+      void handlePublish();
     } else {
-      setCurrentStep(STEP_ORDER[currentStepIndex + 1]);
+      setCurrentStep(nextStep);
+      // Entering preview step → kick off Build → Prepare → Alias
+      if (nextStep === "preview" && previewBuildStatus === "idle") {
+        void startBuild();
+      }
     }
+  };
+
+  const handleRetryBuild = () => {
+    stopPolling();
+    pollStartedRef.current = false;
+    setPreviewBuildStatus("idle");
+    setPreviewBuildError(null);
+    void startBuild();
+  };
+
+  const handleCreateAnother = () => {
+    stopPolling();
+    pollStartedRef.current = false;
+    setPreviewAgentId(null);
+    setPreviewBuildStatus("idle");
+    setPreviewBuildError(null);
+    setPublishStatus("idle");
+    setCurrentStep("identity");
+    setCompletedSteps(new Set());
+    setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "" });
   };
 
   const canProceedFromIdentity =
     currentStep === "identity" ? agentState.agentName.trim().length > 0 : true;
 
-  if (isPublished) {
+  // Publish button is disabled while publishing or if agent isn't ready yet
+  const canPublish = previewBuildStatus === "ready" && publishStatus === "idle";
+
+  if (publishStatus === "published") {
     return (
       <AgentPublished
-        agentName={agentState.agentName || "Agent"}
-        onCreateAnother={() => {
-          setIsPublished(false);
-          setCurrentStep("identity");
-          setCompletedSteps(new Set());
-          setAgentState({
-            agentName: "",
-            agentIcon: "😊",
-            agentDescription: "",
-          });
-        }}
+        agentName={agentState.agentName}
+        onCreateAnother={handleCreateAnother}
       />
     );
   }
+
+  const selectedModel = MODEL_OPTIONS.find(
+    (m) => m.value === agentState.intelligenceModel,
+  );
 
   return (
     <div className="agent-creation-page">
@@ -100,38 +222,35 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         <div className="agent-creation-content">
           <div className="agent-creation-main">
             {currentStep === "identity" && (
-              <CreateAgentIdentity
-                state={agentState}
-                onStateChange={setAgentState}
-              />
+              <CreateAgentIdentity state={agentState} onStateChange={setAgentState} />
             )}
 
             {currentStep === "instructions" && (
-              <CreateAgentInstructions
-                state={agentState}
-                onStateChange={setAgentState}
-              />
+              <CreateAgentInstructions state={agentState} onStateChange={setAgentState} />
             )}
 
             {currentStep === "intelligence" && (
-              <AgentIntelligence
-                state={agentState}
-                onStateChange={setAgentState}
+              <AgentIntelligence state={agentState} onStateChange={setAgentState} />
+            )}
+
+            {currentStep === "knowledge" && (
+              <CreateAgentKnowledge
+                files={agentState.knowledgeFiles ?? []}
+                onFilesChange={(files: KnowledgeFile[]) =>
+                  setAgentState((prev) => ({ ...prev, knowledgeFiles: files }))
+                }
               />
             )}
 
-          {currentStep === "knowledge" && (
-            <CreateAgentKnowledge
-              files={agentState.knowledgeFiles ?? []}
-              onFilesChange={(files: KnowledgeFile[]) =>
-                setAgentState((prev) => ({ ...prev, knowledgeFiles: files }))
-              }
-            />
-          )}
-
-          {currentStep === "preview" && (
-            <CreateAgentPreview agentState={agentState} />
-          )}
+            {currentStep === "preview" && (
+              <CreateAgentPreview
+                agentState={agentState}
+                agentId={previewAgentId}
+                buildStatus={previewBuildStatus}
+                buildError={previewBuildError}
+                onRebuild={handleRetryBuild}
+              />
+            )}
 
             {currentStep === "publish" && (
               <ReviewAndPublish
@@ -141,6 +260,21 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                     agentState.agentDescription ||
                     "A Research Assistant agent that gathers, analyzes, and synthesizes information ...",
                 }}
+                instructions={{
+                  templateName: agentState.instruction_template ?? "Custom Template",
+                  instructionText:
+                    agentState.instructions ||
+                    "Act as a reliable research partner that gathers, analyzes, and synthesizes information to deliver clear, ...",
+                }}
+                intelligenceModel={
+                  selectedModel
+                    ? {
+                        modelName: selectedModel.label,
+                        modelDescription: selectedModel.description,
+                        isRecommended: selectedModel.recommended,
+                      }
+                    : undefined
+                }
               />
             )}
           </div>
@@ -152,7 +286,8 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         onPrevious={handlePrevious}
         onNext={handleNext}
         isLastStep={isLastStep}
-        canProceed={canProceedFromIdentity}
+        canProceed={isLastStep ? canPublish : canProceedFromIdentity}
+        isPublishing={publishStatus === "publishing"}
       />
     </div>
   );

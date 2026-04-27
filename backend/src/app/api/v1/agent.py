@@ -1,13 +1,37 @@
 """Agent endpoints."""
 
+import asyncio
+import json
 import logging
+import queue
+import threading
+import time
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import AppException
+from app.core.llm_client import LLMClient
 from app.core.security import extract_tenant_and_user
-from app.models.agent import AgentResponse
+from app.models.agent import (
+    AgentBuildRequest,
+    AgentChatRequest,
+    AgentExecuteRequest,
+    AgentExecuteResponse,
+    AgentPreviewRequest,
+    AgentResponse,
+)
+from app.services.agent_build_service import (
+    create_agent_building,
+    delete_agent,
+    get_agent_by_id,
+    get_agent_runtime_config,
+    invoke_bedrock_agent_streaming,
+    invoke_bedrock_agent_sync,
+    mark_agent_published,
+    run_build_deploy_test_pipeline,
+)
 from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
@@ -28,7 +52,289 @@ def _require_tenant_and_user(
     return tenant_id, user_id
 
 
-@router.get("", response_model=list[AgentResponse], summary="List all agents for the authenticated tenant")
+@router.post(
+    "/preview",
+    summary="Stream a preview response using the agent's instructions and selected model",
+)
+async def preview_agent(
+    body: AgentPreviewRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    SSE streaming endpoint for the agent preview pane.
+    Uses the instructions from the request as the system prompt and maps the
+    UI model key (e.g. "nova-pro") to the LiteLLM proxy model name.
+    """
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    # For preview we always use the default LiteLLM model configured in the proxy
+    # (_MODEL_MAP values are raw Bedrock IDs — not valid LiteLLM router names).
+    messages: list[dict] = []
+    if body.instructions:
+        messages.append({"role": "system", "content": body.instructions})
+    for msg in body.history:
+        messages.append({"role": msg.role, "content": msg.content})
+    messages.append({"role": "user", "content": body.message})
+
+    client = LLMClient()
+
+    async def event_stream():
+        try:
+            async for chunk in client.stream_complete(messages=messages):
+                yield f"data: {json.dumps({'type': 'content', 'content': chunk})}\n\n"
+        except Exception as e:
+            logger.error("Preview stream error: %s", e, exc_info=True)
+            yield f"data: {json.dumps({'type': 'error', 'content': 'Stream failed'})}\n\n"
+        finally:
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post(
+    "/build",
+    response_model=AgentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Build and deploy an AWS Bedrock agent in the background",
+)
+async def build_agent(
+    body: AgentBuildRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Create an agent record (status='building') then kick off the background
+    pipeline: create Bedrock agent → prepare → test invoke.
+    Poll GET /v1/agents/{agent_id} to track progress.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        agent = create_agent_building(tenant_id=tenant_id, user_id=user_id, payload=body)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error initiating agent build: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to initiate agent build",
+        )
+
+    # Fire-and-forget — same asyncio.create_task() pattern used in notification_helper.py
+    asyncio.create_task(
+        run_build_deploy_test_pipeline(
+            agent_id=str(agent["agent_id"]),
+            payload=body,
+        )
+    )
+    return agent
+
+
+@router.post(
+    "/{agent_id}/execute",
+    response_model=AgentExecuteResponse,
+    summary="Execute a published Bedrock agent and return the full response",
+)
+async def execute_agent(
+    agent_id: str,
+    body: AgentExecuteRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Invoke a published AWS Bedrock agent synchronously."""
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
+    if rc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found or not yet published",
+        )
+
+    session_id = body.session_id or f"canvas-{agent_id[:8]}"
+
+    try:
+        result = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: invoke_bedrock_agent_sync(
+                bedrock_agent_id=rc["bedrock_agent_id"],
+                alias_id=rc["alias_id"],
+                region=rc["region"],
+                message=body.message,
+                session_id=session_id,
+            ),
+        )
+        return AgentExecuteResponse(
+            agent_id=agent_id,
+            status="success",
+            output=result["output"],
+            execution_time=result["elapsed"],
+        )
+    except Exception as exc:
+        logger.error("Agent execute error [%s]: %s", agent_id, exc, exc_info=True)
+        return AgentExecuteResponse(
+            agent_id=agent_id,
+            status="failed",
+            output="",
+            execution_time=0.0,
+            error=str(exc),
+        )
+
+
+@router.post(
+    "/{agent_id}/chat",
+    summary="Stream a chat response from a published Bedrock agent (SSE)",
+)
+async def chat_with_agent(
+    agent_id: str,
+    body: AgentChatRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """SSE streaming chat endpoint for a published Bedrock agent."""
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
+    if rc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found or not yet published",
+        )
+
+    session_id = body.session_id or f"canvas-{agent_id[:8]}"
+    result_queue: queue.Queue = queue.Queue()
+
+    # Start Bedrock invocation in a daemon thread
+    threading.Thread(
+        target=invoke_bedrock_agent_streaming,
+        args=(
+            rc["bedrock_agent_id"],
+            rc["alias_id"],
+            rc["region"],
+            body.message,
+            session_id,
+            result_queue,
+        ),
+        daemon=True,
+    ).start()
+
+    async def event_stream():
+        loop = asyncio.get_event_loop()
+        try:
+            while True:
+                item = await loop.run_in_executor(None, result_queue.get)
+                if item is None:
+                    break
+                if isinstance(item, Exception):
+                    logger.error("Agent chat stream error [%s]: %s", agent_id, item)
+                    yield f"data: {json.dumps({'type': 'error', 'content': str(item)})}\n\n"
+                    break
+                yield f"data: {json.dumps({'type': 'content', 'content': item})}\n\n"
+        finally:
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post(
+    "/{agent_id}/publish",
+    response_model=AgentResponse,
+    summary="Publish a ready agent (user-triggered explicit publish action)",
+)
+def publish_agent(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Flip a 'ready' agent to 'published'. Lightweight — no AWS calls.
+    The agent must already be in 'ready' status (Build→Prepare→Alias done).
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    if agent.get("status") not in ("ready", "published"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Agent is not ready to publish (status={agent.get('status')})",
+        )
+    mark_agent_published(agent_id)
+    agent["status"] = "published"
+    return agent
+
+
+@router.delete(
+    "/{agent_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Soft-delete a Canvas agent and remove it from AWS Bedrock",
+)
+def delete_agent_endpoint(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Marks the agent as deleted in Canvas DB and removes the Bedrock agent
+    (aliases first, then the agent itself) from AWS.
+    The DB soft-delete always happens; AWS cleanup is best-effort.
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        found = delete_agent(agent_id=agent_id, tenant_id=tenant_id)
+    except Exception as e:
+        logger.error("Unexpected error deleting agent %s: %s", agent_id, e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete agent",
+        )
+
+    if not found:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+
+
+
+@router.get(
+    "/{agent_id}",
+    response_model=AgentResponse,
+    summary="Get a single agent by ID (use for build status polling)",
+)
+def get_agent(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return a single agent scoped to the authenticated tenant."""
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    return agent
+
+
+@router.get(
+    "",
+    response_model=list[AgentResponse],
+    summary="List all agents for the authenticated tenant",
+)
 def list_agents(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -46,6 +352,7 @@ def list_agents(
     except Exception as e:
         logger.error("Unexpected error listing agents: %s", e, exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to list agents")
+
 
 @router.post(
     "",

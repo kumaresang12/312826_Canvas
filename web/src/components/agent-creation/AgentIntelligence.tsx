@@ -24,7 +24,7 @@ interface PromptExampleState {
   enabled: boolean;
 }
 
-const MODEL_OPTIONS: ModelOption[] = [
+export const MODEL_OPTIONS: ModelOption[] = [
   {
     value: "nova-pro",
     label: "Nova Pro 1.0",

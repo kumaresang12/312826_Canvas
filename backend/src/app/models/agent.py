@@ -29,6 +29,51 @@ class AgentCreateRequest(BaseModel):
     tools: list[AgentToolInput] = Field(default_factory=list)
 
 
+class AgentPreviewMessage(BaseModel):
+    role: str   # "user" | "assistant"
+    content: str
+
+
+class AgentPreviewRequest(BaseModel):
+    message: str
+    model: str                                        # UI key e.g. "nova-pro"
+    instructions: str | None = None
+    history: list[AgentPreviewMessage] = Field(default_factory=list)
+
+
+class AgentBuildRequest(BaseModel):
+    name: str
+    description: str | None = None
+    icon: str | None = None
+    instructions: str | None = None
+    instruction_template: str | None = None
+    model: str                                    # UI key e.g. "nova-pro", "claude-3-sonnet"
+    protocol: str = "bedrock"
+    tools: list[AgentToolInput] = Field(default_factory=list)
+    test_query: str = "Hello, what can you help me with?"
+    # Optional overrides — if blank, values from app settings are used
+    bedrock_agent_role_arn: str | None = None
+    aws_region: str | None = None
+
+
+class AgentChatRequest(BaseModel):
+    message: str
+    session_id: str | None = None
+
+
+class AgentExecuteRequest(BaseModel):
+    message: str
+    session_id: str | None = None
+
+
+class AgentExecuteResponse(BaseModel):
+    agent_id: str
+    status: str                    # "success" | "failed"
+    output: str
+    execution_time: float
+    error: str | None = None
+
+
 class AgentResponse(BaseModel):
     agent_id: UUID
     tenant_id: str
@@ -43,6 +88,10 @@ class AgentResponse(BaseModel):
     knowledge_files: list[AgentKnowledgeFileMetadata] | None = None
     tools: list[AgentToolInput] | None = None
     build_id: str | None = None
+    deploy_url: str | None = None
+    runtime_config: dict | None = None
+    test_result: dict | None = None
+    build_error: str | None = None
     status: str
     created_at: datetime
     updated_at: datetime | None = None

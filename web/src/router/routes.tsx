@@ -52,6 +52,7 @@ export const ROUTE_PATHS = {
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
   SUPPORT: '/support',
+  REVIEW_AND_PUBLISH: '/review-and-publish',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];

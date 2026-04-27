@@ -1,26 +1,19 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import IconSvg from '../../icons/Icon.svg';
 
 interface AgentPublishedProps {
-  onOpenAgent?: () => void;
   onCreateAnother?: () => void;
   agentName?: string;
+  testResult?: { query: string; response: string; passed: boolean };
 }
 
 export const AgentPublished: React.FC<AgentPublishedProps> = ({
-  onOpenAgent: _onOpenAgent,
   onCreateAnother,
-  agentName: _agentName = 'Agent'
+  agentName: _agentName = 'Agent',
+  testResult,
 }) => {
-  const navigate = useNavigate();
-
   const handleCreateAnother = () => {
-    if (onCreateAnother) {
-      onCreateAnother();
-    } else {
-      navigate('/agents/create');
-    }
+    onCreateAnother?.();
   };
 
   return (
@@ -42,9 +35,30 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
           </p>
         </div>
 
+        {/* Test result card */}
+        {testResult?.passed && (
+          <div className="w-full rounded-lg border border-border-default bg-bg-white px-4 py-3 text-left">
+            <p className="mb-1 text-xs font-medium" style={{ color: "#46AFB8" }}>
+              Test passed ✓
+            </p>
+            <p className="text-xs text-text-secondary">"{testResult.query}"</p>
+            {testResult.response && (
+              <p className="mt-1 line-clamp-2 text-xs text-text-primary">
+                {testResult.response}
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Buttons */}
         <div className="flex flex-col gap-3 w-full">
-          {/* Secondary Button */}
+          <button
+            type="button"
+            className="w-full h-12 rounded-[10px] flex items-center justify-center text-center text-white text-base font-medium font-['Inter'] leading-6 transition-all duration-200 hover:opacity-90"
+            style={{ background: 'linear-gradient(135deg, #46AFB8, #D9A439)' }}
+          >
+            Open Agent
+          </button>
           <button
             onClick={handleCreateAnother}
             className="w-full h-12 relative rounded-[10px] outline outline-1 outline-offset-[-1px] outline-accent-teal flex items-center justify-center text-center text-text-primary dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-6 hover:bg-accent-teal/10 dark:hover:bg-white/5 transition-all duration-200 active:scale-95"

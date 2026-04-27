@@ -11,6 +11,7 @@ export interface AgentCreationState {
   agentIcon: string; // emoji or icon identifier
   agentDescription: string;
   instructions?: string;
+  instruction_template?: string;
   intelligence?: string;
   intelligenceModel?: string;
   intelligencePromptExamples?: Array<{

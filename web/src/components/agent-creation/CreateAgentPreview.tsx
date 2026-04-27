@@ -1,15 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
-import { getAccessToken } from "../../auth/authUtils";
-import { API_BASE_URL, useCreateChatSession } from "../../api/session-api";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import { img } from "../../utils/assets";
 import sendIcon from "../../icons/send.svg";
 import type { AgentCreationState } from "./types";
+import type { PreviewBuildStatus } from "./CreateAgentPage";
+import { streamAgentChat } from "../../api/agent-api";
 
 const JOURNEY_LOADER_BG = img("journey-loader-text.svg");
 
-// ── Types ────────────────────────────────────────────────────────────────────
 
 interface PreviewMessage {
   id: string;
@@ -18,7 +17,6 @@ interface PreviewMessage {
   isStreaming?: boolean;
 }
 
-// ── Preview empty state ──────────────────────────────────────────────────────
 
 const PreviewEmptyState: React.FC = () => (
   <div
@@ -28,33 +26,81 @@ const PreviewEmptyState: React.FC = () => (
     <div className="journey-flow-empty__content">
       <h2 className="journey-flow-empty__title">Preview Agent</h2>
       <p className="journey-flow-empty__subtitle agent-preview-empty__subtitle">
-        Hello! I&apos;m your Research Assistant. I can help you analyze data,
-        summarize reports, and find insights. Try asking me a question!
+        Hello! I&apos;m your agent. Send a message to test how I&apos;ll respond
+        using the instructions and model you configured.
       </p>
     </div>
   </div>
 );
 
-// ── Mini chat panel ──────────────────────────────────────────────────────────
+const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
+  <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
+    {/* Gradient spinner */}
+    <div
+      className="w-14 h-14 rounded-full animate-spin"
+      style={{
+        background: "conic-gradient(from 0deg, #46AFB8, #D9A439, #46AFB8)",
+        WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+        mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+      }}
+    />
+    <div>
+      <p className="text-sm font-medium text-text-primary">
+        Preparing <span className="font-semibold">{agentName || "your agent"}</span>…
+      </p>
+      <p className="text-xs text-text-secondary mt-1">
+        Building → Preparing → Creating alias. This takes 1–2 minutes.
+      </p>
+    </div>
+    {/* Stage indicators */}
+    <div className="flex items-center gap-3 mt-2">
+      {["Building", "Preparing", "Creating alias"].map((stage, i) => (
+        <React.Fragment key={stage}>
+          <span className="flex items-center gap-1 text-xs text-text-secondary">
+            <span
+              className="w-1.5 h-1.5 rounded-full animate-pulse"
+              style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)", animationDelay: `${i * 0.3}s` }}
+            />
+            {stage}
+          </span>
+          {i < 2 && <span className="text-text-tertiary text-xs">→</span>}
+        </React.Fragment>
+      ))}
+    </div>
+  </div>
+);
 
-const PreviewMiniChat: React.FC<{
-  chatId: string;
+const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({ error, onRebuild }) => (
+  <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
+    <span className="text-3xl">⚠️</span>
+    <p className="text-sm font-medium text-red-500">Build failed</p>
+    <p className="text-xs text-text-secondary max-w-xs">{error}</p>
+    <button
+      type="button"
+      onClick={onRebuild}
+      className="mt-2 h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
+      style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
+    >
+      Retry Build
+    </button>
+  </div>
+);
+
+
+const ChatPanel: React.FC<{
+  agentId: string;
+  agentName: string;
   messages: PreviewMessage[];
   isStreaming: boolean;
   onNewMessages: (updater: (prev: PreviewMessage[]) => PreviewMessage[]) => void;
-  onStreamingChange: (streaming: boolean) => void;
-}> = ({ chatId, messages, isStreaming, onNewMessages, onStreamingChange }) => {
+  onStreamingChange: (s: boolean) => void;
+}> = ({ agentId, agentName, messages, isStreaming, onNewMessages, onStreamingChange }) => {
   const [inputText, setInputText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const sessionId = useRef(`preview-${agentId}-${Date.now()}`);
 
-  // Auto-scroll to bottom
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  // Auto-resize textarea
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInputText(e.target.value);
     const ta = e.target;
@@ -62,115 +108,64 @@ const PreviewMiniChat: React.FC<{
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
   };
 
-  const sendMessage = useCallback(async () => {
+  const sendMessage = useCallback(() => {
     const text = inputText.trim();
     if (!text || isStreaming) return;
 
-    const userMsgId = crypto.randomUUID();
     const assistantMsgId = crypto.randomUUID();
 
-    // Add user message immediately
     onNewMessages((prev) => [
       ...prev,
-      { id: userMsgId, role: "user", content: text },
+      { id: crypto.randomUUID(), role: "user", content: text },
       { id: assistantMsgId, role: "assistant", content: "", isStreaming: true },
     ]);
 
     setInputText("");
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
-
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
     onStreamingChange(true);
 
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const token = getAccessToken();
-      const response = await fetch(
-        `${API_BASE_URL}/v1/chat-sessions/${chatId}/stream`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            message: text,
-            model: "bedrock-claude-sonnet-4-5",
-          }),
-          signal: controller.signal,
-        },
-      );
-
-      if (!response.ok || !response.body) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        if (controller.signal.aborted) break;
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ") || line.trim() === "data: [DONE]") {
-            continue;
-          }
-          try {
-            const data = JSON.parse(line.slice(6)) as {
-              type: string;
-              content?: string;
-            };
-            if (data.type === "content" && data.content) {
-              onNewMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantMsgId
-                    ? { ...m, content: m.content + data.content }
-                    : m,
-                ),
-              );
-            }
-          } catch {
-            // ignore malformed chunks
-          }
-        }
-      }
-    } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+    const controller = streamAgentChat(
+      agentId,
+      text,
+      sessionId.current,
+      (chunk) => {
+        onNewMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId ? { ...m, content: m.content + chunk } : m,
+          ),
+        );
+      },
+      () => {
+        abortRef.current = null;
+        onStreamingChange(false);
+        onNewMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId ? { ...m, isStreaming: false } : m,
+          ),
+        );
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      },
+      (err) => {
+        abortRef.current = null;
+        onStreamingChange(false);
         onNewMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, content: m.content || "_Failed to get a response._" }
+              ? { ...m, content: m.content || `_Error: ${err}_`, isStreaming: false }
               : m,
           ),
         );
-      }
-    } finally {
-      abortRef.current = null;
-      onStreamingChange(false);
-      // Mark assistant message as no longer streaming
-      onNewMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantMsgId ? { ...m, isStreaming: false } : m,
-        ),
-      );
-    }
-  }, [inputText, isStreaming, chatId, onNewMessages, onStreamingChange]);
+      },
+    );
+
+    abortRef.current = controller;
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [inputText, isStreaming, agentId, onNewMessages, onStreamingChange]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void sendMessage();
+      sendMessage();
     }
   };
 
@@ -178,7 +173,6 @@ const PreviewMiniChat: React.FC<{
 
   return (
     <div className="agent-preview__mini-chat">
-      {/* Messages area */}
       <div className="agent-preview__mini-chat-messages app-chat__messages">
         {messages.length === 0 ? (
           <PreviewEmptyState />
@@ -211,13 +205,12 @@ const PreviewMiniChat: React.FC<{
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input area */}
       <div className="agent-preview__mini-chat-input">
         <div className={`chatTextareaContainer${canSend ? " active" : ""}`}>
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder="Ask anything"
+            placeholder={`Message ${agentName}…`}
             value={inputText}
             rows={1}
             onChange={handleInputChange}
@@ -229,17 +222,11 @@ const PreviewMiniChat: React.FC<{
               <button
                 type="button"
                 className={`bubbleIcon sendBtn${canSend ? " active" : ""}`}
-                onClick={() => void sendMessage()}
+                onClick={sendMessage}
                 disabled={!canSend}
                 aria-label="Send message"
               >
-                <img
-                  src={sendIcon}
-                  className="sendIcon"
-                  width={10}
-                  height={14}
-                  alt=""
-                />
+                <img src={sendIcon} className="sendIcon" width={10} height={14} alt="" />
               </button>
             </div>
           </div>
@@ -249,104 +236,100 @@ const PreviewMiniChat: React.FC<{
   );
 };
 
-// ── Main component ───────────────────────────────────────────────────────────
 
 interface CreateAgentPreviewProps {
   agentState: AgentCreationState;
+  agentId: string | null;
+  buildStatus: PreviewBuildStatus;
+  buildError?: string | null;
+  onRebuild?: () => void;
 }
 
 const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   agentState,
+  agentId,
+  buildStatus,
+  buildError,
+  onRebuild,
 }) => {
-  const createChatSession = useCreateChatSession();
-
-  const [chatId, setChatId] = useState<string | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
   const [messages, setMessages] = useState<PreviewMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
-  const isMountedRef = useRef(true);
 
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+  const agentName = agentState.agentName.trim() || "Your Agent";
 
-  const initSession = useCallback(async () => {
-    if (isCreating) return;
-    setIsCreating(true);
-    setMessages([]);
-    try {
-      const res = await createChatSession();
-      if (isMountedRef.current) {
-        setChatId(res.chat_id);
-      }
-    } catch {
-      // silently fail
-    } finally {
-      if (isMountedRef.current) setIsCreating(false);
-    }
-  }, [createChatSession, isCreating]);
-
-  useEffect(() => {
-    void initSession();
-  }, []);
-
-  const handleClearChat = useCallback(() => {
-    setChatId(null);
+  const handleClearChat = () => {
     setMessages([]);
     setIsStreaming(false);
-    void initSession();
-  }, [initSession]);
-
-  const agentName = agentState.agentName.trim() || "Research Assistant";
+  };
 
   return (
     <div className="agent-preview">
-      {/* Outer header */}
+      {/* Header */}
       <div className="agent-preview__header">
         <h3 className="justify-start text-indigo-950 dark:text-[#F8FAFC] text-lg font-medium font-['Inter']">
-          Preview Your Agent
+          Test Your Agent
         </h3>
         <p className="agent-preview__subtitle">
-          Chat with your agent live using the instructions you defined. Refine
-          before publishing.
+          {buildStatus === "ready"
+            ? "Your agent is live on Bedrock. Chat with it below before publishing."
+            : buildStatus === "building"
+            ? "Setting up your agent on AWS Bedrock — this takes 1–2 minutes…"
+            : buildStatus === "failed"
+            ? "Agent setup failed. Retry to try again."
+            : "Preparing agent…"}
         </p>
       </div>
 
       {/* Chat card */}
       <div className="agent-preview__card">
-        {/* Card header */}
         <div className="agent-preview__card-header">
           <span className="justify-start text-gray-800 dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-7">
-            {agentName} - Live Test
+            {agentName}
+            {buildStatus === "ready" && (
+              <span className="ml-2 text-xs font-normal px-2 py-0.5 rounded-full"
+                style={{ background: "rgba(70,175,184,0.12)", color: "#46AFB8" }}>
+                Live on Bedrock
+              </span>
+            )}
           </span>
-          <button
-            type="button"
-            className="agent-preview__clear-btn"
-            onClick={handleClearChat}
-            disabled={isCreating || isStreaming}
-            aria-label="Clear chat"
-          >
-            <LuRefreshCw size={14} aria-hidden />
-            Clear Chat
-          </button>
+          {buildStatus === "ready" && (
+            <button
+              type="button"
+              className="agent-preview__clear-btn"
+              onClick={handleClearChat}
+              disabled={isStreaming || messages.length === 0}
+              aria-label="Clear chat"
+            >
+              <LuRefreshCw size={14} aria-hidden />
+              Clear
+            </button>
+          )}
         </div>
 
-        {/* Chat body */}
         <div className="agent-preview__chat-body">
-          {isCreating || !chatId ? (
-            <PreviewEmptyState />
-          ) : (
-            <PreviewMiniChat
-              key={chatId}
-              chatId={chatId}
+          {buildStatus === "building" && (
+            <BuildingState agentName={agentName} />
+          )}
+          {buildStatus === "failed" && (
+            <FailedState
+              error={buildError ?? "An unexpected error occurred."}
+              onRebuild={onRebuild ?? (() => {})}
+            />
+          )}
+          {buildStatus === "ready" && agentId && (
+            <ChatPanel
+              agentId={agentId}
+              agentName={agentName}
               messages={messages}
               isStreaming={isStreaming}
               onNewMessages={setMessages}
               onStreamingChange={setIsStreaming}
             />
+          )}
+          {buildStatus === "idle" && (
+            <div className="flex items-center justify-center h-full text-sm text-text-secondary">
+              Initialising…
+            </div>
           )}
         </div>
       </div>

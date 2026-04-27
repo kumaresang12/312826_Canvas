@@ -2204,10 +2204,8 @@ const Canvas: React.FC<CanvasProps> = ({
                     );
                   }
                 }}
-                onPublish={(agent) => {
+                onPublish={() => {
                   sessionStorage.removeItem("agentCreationActive");
-                  console.log("Agent published:", agent);
-                  // Handle agent publication here
                 }}
               />
             </div>

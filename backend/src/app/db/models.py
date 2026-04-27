@@ -929,7 +929,7 @@ class Agent(SQLModel, table=True):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('draft', 'published', 'archived')",
+            "status IN ('draft', 'building', 'ready', 'published', 'failed', 'archived')",
             name="agent_status_check"
         ),
         ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
@@ -974,6 +974,12 @@ class Agent(SQLModel, table=True):
 
     # External build reference
     build_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+
+    # Build pipeline output
+    runtime_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    deploy_url: Optional[str] = Field(default=None, sa_column=Column(String(500), nullable=True))
+    test_result: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    build_error: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
 
     # Lifecycle
     status: str = Field(

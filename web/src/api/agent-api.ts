@@ -1,0 +1,307 @@
+/**
+ * Agent API client
+ * Covers: build, status polling, list, sync execute, streaming chat, preview
+ */
+
+import { getAccessToken } from "../auth/authUtils";
+import { API_BASE_URL } from "./session-api";
+
+
+function authHeaders(): Record<string, string> {
+  const token = getAccessToken();
+  if (!token) throw new Error("User not authenticated");
+  return { Authorization: `Bearer ${token}` };
+}
+
+
+export interface AgentTool {
+  tool_id: string;
+  tool_name: string;
+}
+
+export interface AgentBuildPayload {
+  name: string;
+  description?: string;
+  icon?: string;
+  instructions?: string;
+  instruction_template?: string;
+  model: string;
+  protocol: string;
+  tools: AgentTool[];
+  test_query: string;
+}
+
+export interface AgentBuildResponse {
+  agent_id: string;
+  status: string;
+  name: string;
+  created_at: string;
+}
+
+export interface AgentStatusResponse {
+  agent_id: string;
+  status: "building" | "ready" | "published" | "failed" | string;
+  name: string;
+  description?: string;
+  icon?: string;
+  model?: string;
+  instructions?: string;
+  instruction_template?: string;
+  build_id?: string;
+  deploy_url?: string;
+  runtime_config?: Record<string, unknown>;
+  test_result?: { query: string; response: string; passed: boolean };
+  build_error?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface AgentExecuteResponse {
+  agent_id: string;
+  status: "success" | "failed";
+  output: string;
+  execution_time: number;
+  error?: string;
+}
+
+
+export async function buildAgent(
+  payload: AgentBuildPayload,
+): Promise<AgentBuildResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/build`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentBuildResponse>;
+}
+
+
+export async function publishAgent(
+  agentId: string,
+): Promise<AgentStatusResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/publish`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentStatusResponse>;
+}
+
+
+export async function getAgentStatus(
+  agentId: string,
+): Promise<AgentStatusResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentStatusResponse>;
+}
+
+
+export async function listAgents(): Promise<AgentStatusResponse[]> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentStatusResponse[]>;
+}
+
+
+export async function deleteAgent(agentId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+}
+
+export async function executeAgent(
+  agentId: string,
+  message: string,
+  sessionId?: string,
+): Promise<AgentExecuteResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/execute`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ message, session_id: sessionId }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentExecuteResponse>;
+}
+
+
+/**
+ * Opens an SSE stream to POST /v1/agents/{agentId}/chat.
+ * Calls onChunk for each content chunk, onDone when finished, onError on failure.
+ * Returns an AbortController so the caller can cancel.
+ */
+export function streamAgentChat(
+  agentId: string,
+  message: string,
+  sessionId: string | undefined,
+  onChunk: (text: string) => void,
+  onDone: () => void,
+  onError: (err: string) => void,
+): AbortController {
+  const controller = new AbortController();
+
+  (async () => {
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ message, session_id: sessionId }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        onError(`HTTP ${res.status}`);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        if (controller.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (raw === "[DONE]") {
+            onDone();
+            return;
+          }
+          try {
+            const data = JSON.parse(raw) as { type: string; content?: string };
+            if (data.type === "content" && data.content) onChunk(data.content);
+            if (data.type === "error") onError(data.content ?? "Stream error");
+          } catch {
+            // ignore malformed chunks
+          }
+        }
+      }
+      onDone();
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        onError((err as Error).message);
+      }
+    }
+  })();
+
+  return controller;
+}
+
+// ── Streaming preview (SSE) ───────────────────────────────────────────────────
+
+export interface AgentPreviewMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * Opens an SSE stream to POST /v1/agents/preview.
+ * Uses agent instructions + selected model to power the preview chat.
+ */
+export function streamAgentPreview(
+  message: string,
+  model: string,
+  instructions: string | undefined,
+  history: AgentPreviewMessage[],
+  onChunk: (text: string) => void,
+  onDone: () => void,
+  onError: (err: string) => void,
+): AbortController {
+  const controller = new AbortController();
+
+  (async () => {
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_BASE_URL}/v1/agents/preview`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ message, model, instructions, history }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        onError(`HTTP ${res.status}`);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        if (controller.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (raw === "[DONE]") {
+            onDone();
+            return;
+          }
+          try {
+            const data = JSON.parse(raw) as { type: string; content?: string };
+            if (data.type === "content" && data.content) onChunk(data.content);
+            if (data.type === "error") onError(data.content ?? "Stream error");
+          } catch {
+            // ignore malformed chunks
+          }
+        }
+      }
+      onDone();
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        onError((err as Error).message);
+      }
+    }
+  })();
+
+  return controller;
+}

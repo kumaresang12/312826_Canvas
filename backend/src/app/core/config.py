@@ -188,6 +188,15 @@ class Settings(BaseSettings):
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
 
+    # AWS Bedrock agent creation settings
+    aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")
+    bedrock_agent_role_arn: str = Field(
+        default="",
+        description="IAM role ARN with bedrock:InvokeModel permission for creating Bedrock agents",
+    )
+    aws_access_key_id: str = Field(default="", description="AWS access key ID (leave blank to use instance role)")
+    aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
+
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
     # Marketplace access token generation settings
