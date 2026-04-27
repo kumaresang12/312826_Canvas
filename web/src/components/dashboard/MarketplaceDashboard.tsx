@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import { IoAlertCircleOutline, IoBookmarkOutline } from 'react-icons/io5';
 import { Link, useLocation } from 'react-router-dom';
@@ -307,26 +307,66 @@ function DashboardHoverScrollableList({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
+  const [showTopFade, setShowTopFade] = useState(false);
+  const [showBottomFade, setShowBottomFade] = useState(false);
+
+  const updateScrollFades = useCallback(() => {
+    const el = ref.current;
+    if (!el) {
+      setIsOverflowing(false);
+      setShowTopFade(false);
+      setShowBottomFade(false);
+      return;
+    }
+
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const maxScrollTop = Math.max(0, scrollHeight - clientHeight);
+    const epsilon = 1;
+    const overflowing = maxScrollTop > epsilon;
+
+    setIsOverflowing(overflowing);
+
+    if (!overflowing) {
+      setShowTopFade(false);
+      setShowBottomFade(false);
+      return;
+    }
+
+    setShowTopFade(scrollTop > epsilon);
+    setShowBottomFade(maxScrollTop - scrollTop > epsilon);
+  }, []);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
 
-    const measure = () => {
-      setIsOverflowing(el.scrollHeight > el.clientHeight + 1);
+    updateScrollFades();
+
+    const handleScroll = () => {
+      updateScrollFades();
     };
 
-    measure();
+    el.addEventListener('scroll', handleScroll, { passive: true });
 
-    const resizeObserver = new ResizeObserver(measure);
+    const resizeObserver = new ResizeObserver(() => {
+      updateScrollFades();
+    });
     resizeObserver.observe(el);
 
-    return () => resizeObserver.disconnect();
-  }, [children]);
+    const contentElement = el.firstElementChild;
+    if (contentElement instanceof HTMLElement) {
+      resizeObserver.observe(contentElement);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', handleScroll);
+      resizeObserver.disconnect();
+    };
+  }, [children, updateScrollFades]);
 
   return (
     <div
-      className={`${wrapperClassName}${isOverflowing ? ' dashboard-section-list-wrap--scrollable' : ''}`}
+      className={`relative ${wrapperClassName}${isOverflowing ? ' dashboard-section-list-wrap--scrollable' : ''}`}
     >
       <div
         ref={ref}
@@ -334,6 +374,18 @@ function DashboardHoverScrollableList({
       >
         {children}
       </div>
+      {isOverflowing ? (
+        <>
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute left-0 right-0 top-0 z-10 h-10 bg-gradient-to-b from-bg-white to-transparent transition-opacity duration-[var(--transition-base)] dark:from-bg-panel ${showTopFade ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute left-0 right-0 bottom-0 z-10 h-10 bg-gradient-to-t from-bg-white to-transparent transition-opacity duration-[var(--transition-base)] dark:from-bg-panel ${showBottomFade ? 'opacity-100' : 'opacity-0'}`}
+          />
+        </>
+      ) : null}
     </div>
   );
 }
