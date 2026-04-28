@@ -226,7 +226,7 @@
 .agent-creation-identity__label {
   font-size: 12px;
   font-weight: 400;
-  color: var(--color-text-secondary); 
+  color: var(--color-text-secondary);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -597,8 +597,57 @@
     padding-left: 32px;
   }
 
+  ul {
+    list-style-type: disc;
+  }
+
+  ol {
+    list-style-type: decimal;
+  }
+
+  ul ul {
+    list-style-type: circle;
+    margin-top: 6px;
+    margin-bottom: 6px;
+  }
+
+  ul ul ul {
+    list-style-type: square;
+  }
+
+  ol ol {
+    list-style-type: lower-alpha;
+    margin-top: 6px;
+    margin-bottom: 6px;
+  }
+
+  ol ol ol {
+    list-style-type: lower-roman;
+  }
+
   li {
+    display: list-item;
     margin: 6px 0;
+  }
+
+  li > p {
+    margin: 6px 0;
+  }
+
+  li > ul,
+  li > ol {
+    margin-top: 6px;
+    margin-bottom: 6px;
+  }
+
+  li::marker {
+    color: var(--color-text-secondary, #6b7280);
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--color-accent-teal, #46afb8);
+    margin-right: 8px;
+    vertical-align: middle;
   }
 
   code {
