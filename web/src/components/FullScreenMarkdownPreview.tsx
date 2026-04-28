@@ -14,6 +14,7 @@ import {
 import {
   useRightPanel,
   useStepProgress,
+  useStepProgressStore,
   useStrategyFlowStore,
   useTabContentStore,
 } from '../stores';
@@ -399,14 +400,16 @@ function getStepStatus(
   completedSteps: string[],
   startedSteps: string[],
   currentStepId: string | null,
-  stepUuidByStepKey: Record<string, string>
+  stepUuidByStepKey: Record<string, string>,
+  stepKeyByStepId?: Map<string, string>
 ): StepStatus {
   // Check live execution state first — this reflects actual runtime progress
   // and must take precedence over the static step.status from the document
   // (which is set at journey-generation time and does not update during execution).
-  const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
-  if (index != null) {
-    const key = `step-${index}`;
+  const explicitStepIndex = (step as unknown as { stepIndex?: number }).stepIndex;
+  const key = stepKeyByStepId?.get(step.id) ??
+    (explicitStepIndex != null ? `step-${explicitStepIndex}` : null);
+  if (key) {
     if (completedSteps.includes(key) || completedSteps.includes(step.id)) return 'completed';
     if (startedSteps.includes(key) || startedSteps.includes(step.id)) return 'in_progress';
   }
@@ -521,7 +524,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onOpenPublishedCode,
 }) => {
   const { document: journeyDocument } = useStrategyFlowStore();
-  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
+  const rawProgress = useStepProgress();
+  const progressSessionId = useStepProgressStore((s) => s.currentSessionId);
+  // Only use progress belonging to the current chat session — stale data from a previous
+  // session would match the new journey's step indices and incorrectly show green dots.
+    const sessionProgressMatch = !!progressSessionId && (!chatSessionId || progressSessionId === chatSessionId);
+  const completedSteps = sessionProgressMatch ? rawProgress.completedSteps : [];
+  const startedSteps = sessionProgressMatch ? rawProgress.startedSteps : [];
+  const stepUuidByStepKey = sessionProgressMatch ? rawProgress.stepUuidByStepKey : {};
+  const currentStepId = sessionProgressMatch ? rawProgress.currentStepId : null;
   const { activeStepId } = useRightPanel();
 
   const orderedJourneySteps = useMemo(
@@ -531,6 +542,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         : [],
     [journeyDocument]
   );
+
+  const stepKeyByStepId = useMemo(() => {
+    const map = new Map<string, string>();
+    orderedJourneySteps.forEach((step, index) => {
+      map.set(step.id, `step-${index + 1}`);
+    });
+    return map;
+  }, [orderedJourneySteps]);
 
   // ── Initial step: prefer the step that was active on the canvas ────────────
   const initialStepId = useMemo(() => {
@@ -1016,7 +1035,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       completedSteps,
       startedSteps,
       currentStepId,
-      stepUuidByStepKey
+      stepUuidByStepKey,
+      stepKeyByStepId
     );
   }, [
     journeyDocument,
@@ -1025,6 +1045,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     startedSteps,
     currentStepId,
     stepUuidByStepKey,
+    stepKeyByStepId,
   ]);
 
   const workflowTitle = 'Preview';
@@ -1121,7 +1142,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                             completedSteps,
                             startedSteps,
                             currentStepId,
-                            stepUuidByStepKey
+                            stepUuidByStepKey,
+                            stepKeyByStepId
                           );
 
                       return (
