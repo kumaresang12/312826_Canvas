@@ -1,9 +1,9 @@
 from __future__ import annotations
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 class JourneyStatus(str, Enum):
     DRAFT = "DRAFT"
@@ -97,14 +97,26 @@ class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str
     cxo_level: list[str] = Field(default_factory=list)
     vp_level: list[str] = Field(default_factory=list)    
+
+class TemplateType(str, Enum):
+    JOURNEY = "journey"
+    PROMPT = "prompt"
 class JourneyTemplateRequest(BaseModel):
-    draft_id: UUID
+    draft_id: Optional[UUID] = None
     template_title: str
     template_prompt: str
     role: list[str]
     buyer_persona: list[JourneyTemplateBuyerPersonaItem]
     industry: list[str]
+    template_type: TemplateType
 
+    @model_validator(mode="after")
+    def check_draft_id_required(self):
+        if self.template_type == TemplateType.JOURNEY and not self.draft_id:
+            raise ValueError("draft_id is required to create a journey template")
+        if self.template_type == TemplateType.PROMPT and self.draft_id:
+            raise ValueError("draft_id is not allowed when template_type is prompt")
+        return self
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID

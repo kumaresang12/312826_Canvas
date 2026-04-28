@@ -3709,8 +3709,10 @@ export async function fetchJourneyTemplates(): Promise<JourneyTemplateItem[]> {
     throw new Error(errorMessage);
   }
 
-  const data: JourneyTemplateItem[] = await response.json();
-  return data;
+  const data: { items: JourneyTemplateItem[] } | JourneyTemplateItem[] =
+    await response.json();
+  // API returns paginated response { items: [...], ... }
+  return Array.isArray(data) ? data : data.items ?? [];
 }
 
 // ============================================================================

@@ -4,17 +4,18 @@ import json
 import difflib
 import httpx
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
+    TemplateType,
     JourneyTemplateRequest,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
-    JourneyTemplateDraftRequest
+    JourneyTemplateDraftRequest,
 )
 from app.core.config import settings
 
@@ -25,6 +26,7 @@ from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
     create_journey,
     create_journey_template_for_user,
+    create_prompt_template_for_user,
     delete_template,
     get_journey_for_user,
     get_journey_draft_for_user,
@@ -487,15 +489,30 @@ async def api_create_journey(
             detail="Failed to create journey",
         ) from e
 
-@router.get("/template", response_model=list[dict])
+@router.get("/template", response_model=dict)
 async def api_get_journey_template(
+    page: int = Query(default=1, ge=1, description="1-based page number"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Number of templates per page"),
+    template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
+    role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
+    industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
+    buyer_persona: list[str] | None = Query(default=None, description="Filter templates containing provided buyer persona groups"),
+    description: str | None = Query(default=None, max_length=500, description="Case-insensitive substring search on template prompt (e.g., 'prog' matches 'programme')"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Get all journey templates."""
+    """Get paginated journey templates."""
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
-        templates = get_journey_template_for_user()
+        templates = get_journey_template_for_user(
+            page=page,
+            page_size=page_size,
+            template_type=template_type.value if template_type is not None else None,
+            role=role,
+            industry=industry,
+            buyer_persona=buyer_persona,
+            description=description,
+        )
 
         return templates
 
@@ -914,22 +931,38 @@ async def api_get_journey_version(
 
 
 @router.post("/save/template")
-async def api_save_journey_template(
+async def api_save_promptlibrary_template(
     request: JourneyTemplateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Save a journey as a template for reuse."""
+    """Save a journey or prompt as a template for reuse."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
-        template = create_journey_template_for_user(
-            draft_id=str(request.draft_id),
-            template_title=request.template_title,
-            template_prompt=request.template_prompt,
-            role=request.role,
-            buyer_persona=[item.model_dump() for item in request.buyer_persona],
-            industry=request.industry,
-        )
+        if request.template_type == TemplateType.JOURNEY:
+            template = create_journey_template_for_user(
+                draft_id=str(request.draft_id),
+                template_title=request.template_title,
+                template_prompt=request.template_prompt,
+                role=request.role,
+                buyer_persona=[item.model_dump() for item in request.buyer_persona],
+                industry=request.industry,
+                template_type=request.template_type.value,
+            )
+        elif request.template_type == TemplateType.PROMPT:
+            template = create_prompt_template_for_user(
+                template_title=request.template_title,
+                template_prompt=request.template_prompt,
+                role=request.role,
+                buyer_persona=[item.model_dump() for item in request.buyer_persona],
+                industry=request.industry,
+                template_type=request.template_type.value,
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Unsupported template_type",
+            )
 
         template_id = template.get("template_id") if isinstance(template, dict) else None
         if template_id is not None:
@@ -942,8 +975,9 @@ async def api_save_journey_template(
                 event_data={
                     "fields_audited": {
                         "template_title": request.template_title,
+                        "template_type": request.template_type.value,
                     },
-                    "message": f"{actor_name} created a journey template",
+                    "message": f"{actor_name} created a template",
                 },
             )
 

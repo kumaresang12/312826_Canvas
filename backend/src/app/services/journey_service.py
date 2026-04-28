@@ -5,7 +5,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 
 from sqlmodel import Session, select
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.engine import engine
@@ -814,6 +814,7 @@ def create_journey_template_for_user(
     role: list[str],
     buyer_persona: list[dict[str, Any]],    
     industry: list[str],
+    template_type: str = "journey",
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -842,6 +843,7 @@ def create_journey_template_for_user(
                 role=role,
                 buyer_persona=buyer_persona,
                 industry=industry,
+                template_type=template_type,
             )
             session.add(template)
             session.commit()
@@ -865,28 +867,141 @@ def create_journey_template_for_user(
             message="Failed to create journey template", details=str(e)
         ) from e        
 
-
-def get_journey_template_for_user() -> list[dict]:
-    """Retrieve all JourneyTemplates."""
+def create_prompt_template_for_user(
+    template_title: str,
+    template_prompt: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],    
+    industry: list[str],
+    template_type: str = "prompt",
+) -> dict:
+    """Create a JourneyTemplate from a draft."""
     try:
         with Session(engine) as session:
+            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
+            template = JourneyTemplate(
+                title=template_title,
+                template_prompt=template_prompt,
+                role=role,
+                buyer_persona=buyer_persona,
+                industry=industry,
+                template_type=template_type,
+            )
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+
+            return {
+                "template_id": template.template_id
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating journey template from draft: %s",
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create prompt template", details=str(e)
+        ) from e        
+
+
+def get_journey_template_for_user(
+    page: int = 1,
+    page_size: int = 20,
+    template_type: str | None = None,
+    role: list[str] | None = None,
+    industry: list[str] | None = None,
+    buyer_persona: list[str] | None = None,
+    description: str | None = None,
+) -> dict:
+    """Retrieve paginated JourneyTemplates with optional filtering.
+    
+    Args:
+        page: 1-based page number (default: 1)
+        page_size: Results per page (default: 20, max: 100)
+        template_type: Filter by template type ('journey' or 'prompt')
+        role: Filter by roles (JSONB array contains)
+        industry: Filter by industries (JSONB array contains)
+        buyer_persona: Filter by buyer persona groups (JSONB array of objects)
+        description: Case-insensitive substring search on template_prompt
+    
+    Returns:
+        Paginated response dict with items, pagination metadata, and applied filters.
+    
+    Raises:
+        DatabaseError: If query execution fails
+    """
+    try:
+        with Session(engine) as session:
+            # Helper to apply all filters to a query
+            def _apply_filters(query):
+                if template_type is not None:
+                    query = query.where(JourneyTemplate.template_type == template_type)
+                if role:
+                    query = query.where(JourneyTemplate.role.contains(role))
+                if industry:
+                    query = query.where(JourneyTemplate.industry.contains(industry))
+                if buyer_persona:
+                    for group in buyer_persona:
+                        query = query.where(
+                            JourneyTemplate.buyer_persona.contains([{"group": group}])
+                        )
+                if description and description.strip():
+                    query = query.where(
+                        JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
+                    )
+                return query
+            
+            # Count total matching records
+            total_statement = select(func.count()).select_from(JourneyTemplate)
+            total_statement = _apply_filters(total_statement)
+            total = session.exec(total_statement).one()
+            
+            # Fetch paginated results with stable ordering
+            offset = (page - 1) * page_size
             template_statement = (
                 select(JourneyTemplate)
+                .order_by(
+                    desc(JourneyTemplate.created_at),
+                    desc(JourneyTemplate.template_id),
+                )
+                .offset(offset)
+                .limit(page_size)
             )
+            template_statement = _apply_filters(template_statement)
             template_result = session.exec(template_statement)
             templates = template_result.all()
 
-            return [
+            items = [
                 {
                     "template_id": template.template_id,
                     "title": template.title,
                     "template_prompt": template.template_prompt,
+                    "template_type": template.template_type,
                     "role": template.role,
                     "buyer_persona": template.buyer_persona,
                     "industry": template.industry,
                 }
                 for template in templates
             ]
+
+            total_pages = (total + page_size - 1) // page_size if total else 0
+            return {
+                "items": items,
+                "page": page,
+                "page_size": page_size,
+                "template_type": template_type,
+                "role": role,
+                "industry": industry,
+                "buyer_persona": buyer_persona,
+                "description": description,
+                "total": total,
+                "total_pages": total_pages,
+            }
 
     except Exception as e:
         logger.error(
@@ -908,6 +1023,7 @@ def get_journey_template_details(
             template_statement = (
                 select(JourneyTemplate)
                 .where(JourneyTemplate.template_id == template_uuid)
+                .where(JourneyTemplate.template_type == "journey")
             )
             template_result = session.exec(template_statement)
             template = template_result.first()
@@ -922,6 +1038,7 @@ def get_journey_template_details(
                 "template_id": template.template_id,
                 "title": template.title,
                 "template_prompt": template.template_prompt,
+                "template_type": template.template_type,
                 "flow_json": template.flow_json or {"steps": []},
                 "execution_payload": template.execution_payload or {},
             }
