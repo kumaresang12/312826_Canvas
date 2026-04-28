@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
+import * as monaco from 'monaco-editor';
+import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
+import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
+import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
+import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker';
+import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker';
 import {
   MdFolder,
   MdFolderOpen,
@@ -8,11 +14,7 @@ import {
   MdKeyboardArrowRight,
 } from 'react-icons/md';
 
-const monacoBaseUrl = (() => {
-  const baseUrl = import.meta.env.BASE_URL;
-  return baseUrl.endsWith('/') ? `${baseUrl}vs` : `${baseUrl}/vs`;
-})();
-loader.config({ paths: { vs: monacoBaseUrl } });
+loader.config({ monaco });
 
 import type { UseCanvasReturn } from '../hooks/use-canvas';
 import {
@@ -342,13 +344,12 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
 
   const handleEditorBeforeMount = () => {
     (window as unknown as { MonacoEnvironment?: Record<string, unknown> }).MonacoEnvironment = {
-      baseUrl: monacoBaseUrl,
-      getWorkerUrl(_: string, label: string) {
-        if (label === 'json') return `${monacoBaseUrl}/json.worker.js`;
-        if (label === 'css' || label === 'scss' || label === 'less') return `${monacoBaseUrl}/css.worker.js`;
-        if (label === 'html' || label === 'handlebars' || label === 'razor') return `${monacoBaseUrl}/html.worker.js`;
-        if (label === 'typescript' || label === 'javascript') return `${monacoBaseUrl}/ts.worker.js`;
-        return `${monacoBaseUrl}/editor.worker.js`;
+      getWorker(_: string, label: string) {
+        if (label === 'json') return new jsonWorker();
+        if (label === 'css' || label === 'scss' || label === 'less') return new cssWorker();
+        if (label === 'html' || label === 'handlebars' || label === 'razor') return new htmlWorker();
+        if (label === 'typescript' || label === 'javascript') return new tsWorker();
+        return new editorWorker();
       },
     };
   };

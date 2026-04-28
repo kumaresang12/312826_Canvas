@@ -3501,10 +3501,20 @@ export interface VisualizationApiResponse {
   journey_id?: string | null;
   step_id?: string | null;
   visualization_type: string;
+  version?: number;
+  edited_by?: string | null;
   data: Record<string, unknown>;
   raw_output: Record<string, unknown>;
   created_at: string;
   [key: string]: unknown;
+}
+
+export interface SaveVisualizationRequest {
+  content: string;
+  version: number;
+  doc_state?: string;
+  journey_id?: string;
+  message_id?: string;
 }
 
 /** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
@@ -3664,6 +3674,46 @@ export function useGetMarkdownVisualizationByStepId() {
 
     // Fallback for legacy single-object response (backward compatibility)
     return data as VisualizationApiResponse;
+  }, [user]);
+}
+
+export function useSaveVisualizationByStepId() {
+  const { user } = useAuth();
+
+  return useCallback(async (
+    stepId: string,
+    payload: SaveVisualizationRequest,
+  ): Promise<VisualizationApiResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error("User not authenticated");
+    }
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      {
+        method: "PUT",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return (await response.json()) as VisualizationApiResponse;
   }, [user]);
 }
 
