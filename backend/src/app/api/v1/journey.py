@@ -496,8 +496,38 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona: list[str] | None = Query(default=None, description="Filter templates containing provided buyer persona groups"),
-    description: str | None = Query(default=None, max_length=500, description="Case-insensitive substring search on template prompt (e.g., 'prog' matches 'programme')"),
+    buyer_persona_group: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match: group value in the same object as cxo_level/vp_level filters. "
+            "Example: ?buyer_persona_group=Cybersecurity&cxo_level=Chief%20Information%20Security%20Office"
+        ),
+    ),
+    cxo_level: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match for cxo_level entry. "
+            "Works with buyer_persona_group/vp_level on the same buyer_persona object."
+        ),
+    ),
+    vp_level: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match for vp_level entry. "
+            "Works with buyer_persona_group/cxo_level on the same buyer_persona object."
+        ),
+    ),
+    description: str | None = Query(
+        default=None,
+        max_length=500,
+        description=(
+            "Case-insensitive substring search on template_prompt. "
+            "Example: ?description=prog matches programme"
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Get paginated journey templates."""
@@ -510,7 +540,9 @@ async def api_get_journey_template(
             template_type=template_type.value if template_type is not None else None,
             role=role,
             industry=industry,
-            buyer_persona=buyer_persona,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
             description=description,
         )
 
