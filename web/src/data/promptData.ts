@@ -5541,6 +5541,16 @@ export const excelPromptData: PromptDataItem[] = [
     vpPersonas: ["VP Engineering", "VP Enterprise Architecture", "VP Cloud & Infra", "VP Data & Analytics", "VP AI/ML"],
   },
   {
+    promptId: "LSCI-DCORE-CAL-RNDCAP",
+    promptName: "R&D Capital Efficiency Journey",
+    sellerRole: "CAL",
+    industry: "Life Sciences",
+    reinventionPartner: "Digital Core",
+    prompt: "For CSL, design a journey to improve R&D capital efficiency, from target identification and pre-clinical screening through trial acceleration, regulatory submission, and portfolio prioritisation. Track cost avoidance on failed bets, cycle time reduction, and R&D budget yield.",
+    cxoPersonas: ["CIO", "CTO", "CDO", "Chief AI Officer"],
+    vpPersonas: ["VP Engineering", "VP Enterprise Architecture", "VP Cloud & Infra", "VP Data & Analytics", "VP AI/ML"],
+  },
+  {
     promptId: "LSCI-DCORE-Sales",
     promptName: "Sales Deal Brief",
     sellerRole: "Sales",
