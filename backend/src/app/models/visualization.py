@@ -10,6 +10,8 @@ class VisualizationResponse(BaseModel):
     journey_id: Optional[UUID] = None
     step_id: Optional[UUID] = None
     visualization_type: str
+    version: int = 0
+    edited_by: Optional[UUID] = None
     data: Dict
     raw_output: Dict
     created_at: datetime
@@ -25,3 +27,11 @@ class VisualizationCreateRequest(BaseModel):
     html_output: str
     raw_output: Optional[Dict] = None
     visualization_type: str = "markdown"
+
+
+class VisualizationEditRequest(BaseModel):
+    content: str
+    version: int = 0
+    doc_state: Optional[str] = None
+    journey_id: Optional[UUID] = None
+    message_id: Optional[UUID] = None

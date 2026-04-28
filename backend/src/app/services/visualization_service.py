@@ -59,6 +59,66 @@ class VisualizationService:
         self.db.refresh(visualization)
         return visualization
 
+    def save_edited_visualization(
+        self,
+        *,
+        step_id: UUID,
+        content: str,
+        client_version: int,
+        tenant_id: str,
+        user_id: str,
+        journey_id: Optional[UUID] = None,
+        message_id: Optional[UUID] = None,
+        doc_state: Optional[str] = None,
+        visualization_type: str = "markdown",
+    ) -> Visualization:
+        """Persist an append-only visualization snapshot for edited markdown.
+
+        Day-1 scaffold behavior:
+        - Computes the next version from the latest snapshot for the step/type.
+        - Inserts a new row (never updates existing rows).
+        - Stores optional serialized collaborative state in raw_output metadata.
+        """
+        latest_statement = (
+            select(Visualization)
+            .where(
+                Visualization.step_id == step_id,
+                Visualization.visualization_type == visualization_type,
+            )
+            .order_by(desc(getattr(Visualization, "created_at")))
+        )
+        latest_row = self.db.exec(latest_statement).first()
+
+        latest_version = int(getattr(latest_row, "version", 0) or 0)
+        next_version = latest_version + 1
+
+        try:
+            edited_by_uuid = UUID(str(user_id))
+        except (TypeError, ValueError):
+            edited_by_uuid = None
+
+        snapshot_raw_output: dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "client_version": client_version,
+        }
+        if doc_state:
+            snapshot_raw_output["doc_state"] = doc_state
+
+        visualization = Visualization(
+            message_id=message_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            visualization_type=visualization_type,
+            version=next_version,
+            edited_by=edited_by_uuid,
+            data={"visualization_output": content},
+            raw_output=snapshot_raw_output,
+        )
+        self.db.add(visualization)
+        self.db.commit()
+        self.db.refresh(visualization)
+        return visualization
+
     def get_latest_visualization_by_step_id(self, step_id: UUID):
         statement = select(Visualization).where(Visualization.step_id == step_id).order_by(desc(getattr(Visualization, "created_at")))
         result = self.db.exec(statement)
@@ -93,7 +153,7 @@ class VisualizationService:
         Returns:
             List of the latest visualization per type with step_id and journey_id, or empty list if not found.
         """
-        # Base query: select visualizations for the given step_id
+        # Select all visualizations for the step, newest rows first so dedup keeps the latest per type.
         statement = select(Visualization).where(Visualization.step_id == step_id)
         
         # If tenant_id and user_id are provided, enforce authorization by joining
@@ -113,7 +173,11 @@ class VisualizationService:
                 )
             )
         
-        statement = statement.order_by(desc("created_at"))
+        statement = statement.order_by(
+            desc(Visualization.created_at),
+            desc(Visualization.version),
+            desc(Visualization.visualization_id),
+        )
         
         result = self.db.exec(statement)
         all_visualizations = result.all()
@@ -121,7 +185,7 @@ class VisualizationService:
         if not all_visualizations:
             return []
         
-        # Deduplicate: keep only the latest visualization per type
+        # Deduplicate after ordering so each type keeps only its newest persisted snapshot.
         seen_types = set()
         latest_per_type = []
         for viz in all_visualizations:
