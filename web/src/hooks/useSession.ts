@@ -105,7 +105,7 @@ export interface ChatMessage {
   /** Artifact message (PPT): direct tool invocation result */
   /** MCP UI message: dynamic form UI from stringified JSON content */
   type?: "artifact" | "MCP_UI";
-  artifactType?: "ppt";
+  artifactType?: string;
   url?: string;
   fileName?: string;
   /** For PPT artifact messages from history: MinIO bucket name for on-demand presigned URL */
@@ -906,7 +906,7 @@ export const useSession = (
       // association saved via handleProjectSave (Canvas) is never overwritten by
       // repeated message-stream updates (session.messages dependency fires often).
       ...(session.projectId != null ? { projectId: session.projectId } : {}),
-      journeyId: session.journeyId ?? null,
+      ...(session.journeyId != null ? { journeyId: session.journeyId } : {}),
       title: session.title ?? null,
       journeyStatus: session.journeyStatus ?? null,
       historyAgentValue:
@@ -1759,9 +1759,12 @@ export const useSession = (
 
         // journey_created: attach canvasData to the current (or last) assistant message
         if (reasoningEvent === "journey_created") {
-          const journeyId = typeof meta.journey_id === "string" ? meta.journey_id : undefined;
+          const journeyId =
+            typeof meta.journey_id === "string" ? meta.journey_id : undefined;
           if (journeyId) {
-            const targetId = streamingMessageIdRef.current ?? lastAssistantMessageIdRef.current;
+            const targetId =
+              streamingMessageIdRef.current ??
+              lastAssistantMessageIdRef.current;
             if (targetId) {
               setSession((prev) => {
                 if (!prev) return prev;
@@ -1826,12 +1829,15 @@ export const useSession = (
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
-              const title = parsed.title || extractMarkdownTitle(md) || "Details";
+              const title =
+                parsed.title || extractMarkdownTitle(md) || "Details";
               const streamingId = streamingMessageIdRef.current;
               if (streamingId) {
                 setSession((prev) => {
                   if (!prev) return prev;
-                  const idx = prev.messages.findIndex((m) => m.id === streamingId);
+                  const idx = prev.messages.findIndex(
+                    (m) => m.id === streamingId,
+                  );
                   if (idx === -1) return prev;
                   const updatedMessages = [...prev.messages];
                   const existing = updatedMessages[idx];
@@ -1854,7 +1860,7 @@ export const useSession = (
                       title,
                       chatSessionId: activeSession.sessionId,
                     },
-                  })
+                  }),
                 );
               }
               // Dispatch title event so sidebar can update the chat title
@@ -1862,7 +1868,7 @@ export const useSession = (
                 window.dispatchEvent(
                   new CustomEvent("conversation-title-detected", {
                     detail: { title, chatSessionId: activeSession.sessionId },
-                  })
+                  }),
                 );
               }
               return;
@@ -2048,7 +2054,10 @@ export const useSession = (
               if (lastPart && lastPart.type === "text") {
                 lastPart.value += afterMeta;
               } else {
-                streamingPartsRef.current.push({ type: "text", value: afterMeta });
+                streamingPartsRef.current.push({
+                  type: "text",
+                  value: afterMeta,
+                });
               }
             }
           }
@@ -2122,11 +2131,7 @@ export const useSession = (
         });
       }
     },
-    [
-      session,
-      handleSSEComplete,
-      updateLastUploadingFileMessage,
-    ],
+    [session, handleSSEComplete, updateLastUploadingFileMessage],
   );
 
   const handleSSEError = useCallback(
@@ -2423,7 +2428,7 @@ export const useSession = (
       if (!prev) return prev;
       const updated = { ...prev, journeyId };
       storeSessionData(updated.sessionId, updated);
-      console.log('[useSession] Updated session journeyId:', journeyId);
+      console.log("[useSession] Updated session journeyId:", journeyId);
       return updated;
     });
   }, []);
@@ -2611,7 +2616,8 @@ export const useSession = (
       );
       if (!messageExists) {
         // If a templateId is present (Prompt Library card from API), call /draft instead of /stream
-        const templateId = (location.state as { templateId?: string } | null)?.templateId;
+        const templateId = (location.state as { templateId?: string } | null)
+          ?.templateId;
         const draftOverrides = templateId
           ? {
               overrideUrl: getDraftFromTemplateUrl(),

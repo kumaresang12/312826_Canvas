@@ -131,6 +131,16 @@ function getFileTypeLabel(ext: string): string {
   return ext ? ext.toUpperCase() : "File";
 }
 
+/** Map artifact type to display label */
+function getArtifactTypeLabel(artifactType: string): string {
+  const lower = artifactType.toLowerCase();
+  if (["ppt", "pptx", "presentation"].includes(lower)) return "PPT";
+  if (["docx", "doc", "word"].includes(lower)) return "DOCX";
+  if (["pdf"].includes(lower)) return "PDF";
+  if (["xlsx", "xls", "excel"].includes(lower)) return "Excel";
+  return lower.toUpperCase();
+}
+
 /** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
 async function forceDownloadFromUrl(
   url: string,
@@ -150,10 +160,11 @@ async function forceDownloadFromUrl(
   URL.revokeObjectURL(blobUrl);
 }
 
-/** PPT artifact card: supports direct URL (live generation) or MinIO presigned URL (history) */
-const PptArtifactCard: React.FC<{
+/** Generalized artifact card: supports direct URL (live generation) or MinIO presigned URL (history) */
+const ArtifactCard: React.FC<{
   messageId: string;
   fileName: string;
+  artifactType: string;
   url?: string;
   minioBucketName?: string;
   documentPath?: string;
@@ -162,6 +173,7 @@ const PptArtifactCard: React.FC<{
 }> = ({
   messageId,
   fileName,
+  artifactType,
   url,
   minioBucketName,
   documentPath,
@@ -171,7 +183,9 @@ const PptArtifactCard: React.FC<{
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
 
-  const pptName = fileName || "Generated Presentation.pptx";
+  const displayName =
+    fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
+  const typeLabel = getArtifactTypeLabel(artifactType);
 
   const handleDownload = useCallback(async () => {
     setDownloading(true);
@@ -193,10 +207,7 @@ const PptArtifactCard: React.FC<{
         return;
       }
       const blob = await res.blob();
-      await forceDownloadFromUrl(
-        URL.createObjectURL(blob),
-        pptName
-      );
+      await forceDownloadFromUrl(URL.createObjectURL(blob), displayName);
     } catch {
       if (url) window.open(url, "_blank", "noopener,noreferrer");
     } finally {
@@ -208,7 +219,7 @@ const PptArtifactCard: React.FC<{
     documentPath,
     chatSessionId,
     projectId,
-    pptName,
+    displayName,
     getPresignedArtifactUrl,
   ]);
 
@@ -221,8 +232,8 @@ const PptArtifactCard: React.FC<{
       <div className="pptCard">
         <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
         <div className="pptCard__text">
-          <div className="pptTitle">{pptName}</div>
-          <div className="pptSub">PPT</div>
+          <div className="pptTitle">{displayName}</div>
+          <div className="pptSub">{typeLabel}</div>
         </div>
         <button
           type="button"
@@ -249,6 +260,17 @@ const PptArtifactCard: React.FC<{
     </div>
   );
 };
+
+/** Backward compatibility: PPT-specific card that calls ArtifactCard */
+const _PptArtifactCard: React.FC<{
+  messageId: string;
+  fileName: string;
+  url?: string;
+  minioBucketName?: string;
+  documentPath?: string;
+  chatSessionId?: string;
+  projectId?: string;
+}> = (props) => <ArtifactCard {...props} artifactType="ppt" />;
 
 /** Single file bubble with download: direct URL or MinIO presigned-url on demand */
 const FileBubbleWithDownload: React.FC<{
@@ -607,7 +629,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       // Persist to backend and notify sidebar so "Untitled" becomes the real title
       if (chatSessionId) {
-        renameChatSession(chatSessionId, { title }).catch(() => {/* best-effort */});
+        renameChatSession(chatSessionId, { title }).catch(() => {
+          /* best-effort */
+        });
         markChatUpdated({ chatId: chatSessionId, title, kind: "renamed" });
       }
       const current = storeDocumentRef.current;
@@ -631,7 +655,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, chatSessionId, setDocument, updateDocument, renameChatSession, markChatUpdated],
+    [
+      setConversationTitle,
+      chatSessionId,
+      setDocument,
+      updateDocument,
+      renameChatSession,
+      markChatUpdated,
+    ],
   );
 
   useEffect(() => {
@@ -985,7 +1016,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         onStartUploadStream();
         try {
           for (let i = 0; i < filesToUpload.length; i++) {
-            await uploadSingleFile(filesToUpload[i], i === 0 ? content || undefined : undefined);
+            await uploadSingleFile(
+              filesToUpload[i],
+              i === 0 ? content || undefined : undefined,
+            );
           }
         } catch (error) {
           console.error("File upload failed", error);
@@ -1003,10 +1037,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
-      if (
-        onAddFileUploadMessages &&
-        onStartUploadStream
-      ) {
+      if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
         const content = inputText.trim();
 
@@ -1306,7 +1337,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             )}
           </button>
         </AppTooltip>
-        <AppTooltip content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}>
+        <AppTooltip
+          content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
+        >
           <button
             type="button"
             className={`reactionBtn${thumbVote === "up" ? " reactionBtn--thumb-selected" : ""}`}
@@ -1327,7 +1360,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             />
           </button>
         </AppTooltip>
-        <AppTooltip content={thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"}>
+        <AppTooltip
+          content={thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"}
+        >
           <button
             type="button"
             className={`reactionBtn${thumbVote === "down" ? " reactionBtn--thumb-selected" : ""}`}
@@ -1358,7 +1393,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     shouldShowReactions(assistantMsg) &&
     !assistantIdsDeferMcpReactions.has(assistantMsg.id);
 
-  const handleDownloadPPT = useCallback(
+  const handleDownloadArtifact = useCallback(
     async (url: string, fileName: string, messageId: string) => {
       setDownloadingPptMessageId(messageId);
       try {
@@ -1367,20 +1402,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           window.open(url, "_blank", "noopener,noreferrer");
           return;
         }
-        const contentType = res.headers.get("Content-Type") ?? "";
-        const isPpt =
-          contentType.includes("application/vnd.openxmlformats") ||
-          contentType.includes("application/octet-stream");
-        if (!isPpt) {
-          window.open(url, "_blank", "noopener,noreferrer");
-          return;
-        }
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
         const a = window.document.createElement("a");
         a.href = blobUrl;
         a.download = fileName;
+        a.rel = "noopener noreferrer";
+        window.document.body.appendChild(a);
         a.click();
+        window.document.body.removeChild(a);
         URL.revokeObjectURL(blobUrl);
       } catch {
         window.open(url, "_blank", "noopener,noreferrer");
@@ -1423,7 +1453,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
     };
 
-    const subLabel = cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
+    const subLabel =
+      cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
 
     return (
       <div key={`canvas-btn-${message.id}`} className="canvasRefBtn">
@@ -1448,10 +1479,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 tabIndex={0}
                 onClick={handleDownload}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") handleDownload(e as unknown as React.MouseEvent);
+                  if (e.key === "Enter" || e.key === " ")
+                    handleDownload(e as unknown as React.MouseEvent);
                 }}
               >
-                <img src={downloadIcon} alt="Download" width={18} height={18} aria-hidden />
+                <img
+                  src={downloadIcon}
+                  alt="Download"
+                  width={18}
+                  height={18}
+                  aria-hidden
+                />
               </span>
             </AppTooltip>
           )}
@@ -1506,15 +1544,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       );
     }
 
-    // PPT artifact message (direct tool invocation result or history from tools service)
-    if (message.type === "artifact" && message.artifactType === "ppt") {
+    // Artifact message (PPT, DOCX, PDF, etc.) - direct tool invocation result or history from tools service
+    if (message.type === "artifact" && message.artifactType) {
       const msgWithKey = message as ChatMessage & { key?: string };
-      const pptName = msgWithKey.key
-        ? (String(msgWithKey.key).split("/").pop() ??
-          "Generated Presentation.pptx")
-        : message.fileName || "Generated Presentation.pptx";
+      const artifactName = msgWithKey.key
+        ? String(msgWithKey.key).split("/").pop()
+        : message.fileName ||
+          `Generated ${getArtifactTypeLabel(message.artifactType)}`;
 
-      // Live-generated PPT: url is already present — use original inline renderer
+      // Live-generated artifact: url is already present — use inline renderer
       if (message.url) {
         const url = message.url;
         const downloading = downloadingPptMessageId === message.id;
@@ -1527,15 +1565,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <div className="pptCard">
               <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
               <div className="pptCard__text">
-                <div className="pptTitle">{pptName}</div>
-                <div className="pptSub">PPT</div>
+                <div className="pptTitle">{artifactName}</div>
+                <div className="pptSub">
+                  {getArtifactTypeLabel(message.artifactType)}
+                </div>
               </div>
               <button
                 type="button"
                 className={`pptCard__download ${downloading ? "pptCard__download--loading" : ""}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleDownloadPPT(url, pptName, message.id);
+                  handleDownloadArtifact(
+                    url,
+                    artifactName || "download",
+                    message.id,
+                  );
                 }}
                 disabled={downloading}
               >
@@ -1562,12 +1606,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         );
       }
 
-      // History PPT: no url, fetch presigned URL from MinIO on download
+      // History artifact: no url, fetch presigned URL from MinIO on download
       return (
-        <PptArtifactCard
+        <ArtifactCard
           key={message.id}
           messageId={message.id}
-          fileName={pptName}
+          fileName={artifactName || "download"}
+          artifactType={message.artifactType}
           minioBucketName={message.minioBucketName}
           documentPath={message.documentPath}
           chatSessionId={chatSessionId}
@@ -1827,11 +1872,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         </div>
       );
 
-      return (
-        <React.Fragment key={message.id}>
-          {messageContent}
-        </React.Fragment>
-      );
+      return <React.Fragment key={message.id}>{messageContent}</React.Fragment>;
     }
 
     // FALLBACK: Old architecture (backward compatibility)
@@ -1879,50 +1920,50 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // Wrap with form plugin (always enabled for metadata detection)
     // Pass post-metadata text separately so it renders after forms
     return (
-    <React.Fragment key={message.id}>
-      <FormMessagePlugin
-        key={message.id}
-        message={message}
-        postMetadataText={hasMetadata ? postMetadataText : undefined}
-        renderedPostContent={
-          hasMetadata && postMetadataText ? (
-            <MarkdownRenderer content={postMetadataText} />
-          ) : undefined
-        }
-        onConversationTitleDetected={handleConversationTitleDetected}
-        onFormResponse={async (responseText) => {
-          if (isReadOnly) return;
-          // Send form response directly to API as a user message
-          // Don't display in input box, just send it
-          if (onSendMessage && responseText.trim()) {
-            try {
-              await onSendMessage(responseText, selectedModel, streamOptions);
-            } catch (error) {
-              console.error("Failed to send form response:", error);
-            }
+      <React.Fragment key={message.id}>
+        <FormMessagePlugin
+          key={message.id}
+          message={message}
+          postMetadataText={hasMetadata ? postMetadataText : undefined}
+          renderedPostContent={
+            hasMetadata && postMetadataText ? (
+              <MarkdownRenderer content={postMetadataText} />
+            ) : undefined
           }
-        }}
-        onMetadataSubmit={(messageId) => {
-          onMetadataSubmit?.(messageId);
-        }}
-        projectId={projectId}
-        chatSessionId={chatSessionId}
-        onAppendPPTArtifact={onAppendPPTArtifact}
-        onGeneratePPTFailed={() =>
-          setPptErrorToast({
-            title: "Error",
-            message: "Failed to generate PPT",
-          })
-        }
-        onAddUserMessageOnly={onAddUserMessageOnly}
-        onActivateGeneratePPTLock={(msgId) =>
-          setActiveToolLock({ messageId: msgId, toolName: "generate_ppt" })
-        }
-        onReleaseToolLock={() => setActiveToolLock(null)}
-      >
-        {messageContent}
-      </FormMessagePlugin>
-    </React.Fragment>
+          onConversationTitleDetected={handleConversationTitleDetected}
+          onFormResponse={async (responseText) => {
+            if (isReadOnly) return;
+            // Send form response directly to API as a user message
+            // Don't display in input box, just send it
+            if (onSendMessage && responseText.trim()) {
+              try {
+                await onSendMessage(responseText, selectedModel, streamOptions);
+              } catch (error) {
+                console.error("Failed to send form response:", error);
+              }
+            }
+          }}
+          onMetadataSubmit={(messageId) => {
+            onMetadataSubmit?.(messageId);
+          }}
+          projectId={projectId}
+          chatSessionId={chatSessionId}
+          onAppendPPTArtifact={onAppendPPTArtifact}
+          onGeneratePPTFailed={() =>
+            setPptErrorToast({
+              title: "Error",
+              message: "Failed to generate PPT",
+            })
+          }
+          onAddUserMessageOnly={onAddUserMessageOnly}
+          onActivateGeneratePPTLock={(msgId) =>
+            setActiveToolLock({ messageId: msgId, toolName: "generate_ppt" })
+          }
+          onReleaseToolLock={() => setActiveToolLock(null)}
+        >
+          {messageContent}
+        </FormMessagePlugin>
+      </React.Fragment>
     );
   };
 
