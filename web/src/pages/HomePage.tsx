@@ -34,9 +34,9 @@ const slides: Slide[] = [
     headline: "WHAT'S NEXT.",
     features: [
       {
-        text: "Identify the ",
-        highlight: "next best move",
-        suffix: " for your client and account",
+        text: 'Design an ',
+        highlight: 'enterprise resilience programme',
+        suffix: ' to restore forecast credibility',
       },
       {
         text: "Surface ",
@@ -44,9 +44,9 @@ const slides: Slide[] = [
         suffix: "",
       },
       {
-        text: "Identify ",
-        highlight: "next-wave reinvention opportunities",
-        suffix: " in client processes",
+        text: 'Identify ',
+        highlight: 'AI-driven cost takeout opportunities',
+        suffix: ' across enterprise functions',
       },
     ],
   },
@@ -169,8 +169,8 @@ const HomePage: React.FC = () => {
     navigate(ROUTE_PATHS.PLAYGROUND, {
       state: {
         initialMessage,
-        chatInitiator: "home",
-        askMode: true,
+        chatInitiator: 'home',
+        askMode: false,
       },
     });
   };

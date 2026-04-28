@@ -620,6 +620,8 @@ body:has(.prompt-library-page) {
   background: transparent;
   border-radius: var(--radius-md);
   width: 100%;
+  height: auto;
+  align-self: start;
   background:
     linear-gradient(var(--color-bg-white), var(--color-bg-white)) padding-box,
     var(--gradient-reinvent) border-box;
@@ -675,7 +677,7 @@ body:has(.prompt-library-page) {
 
 .prompt-card-description {
   font-size: 14px !important;
-  line-height: 1.5 !important;
+  line-height: 20px !important;
   letter-spacing: -0.01em;
   font-weight: 400 !important;
   display: -webkit-box;
@@ -798,7 +800,7 @@ body:has(.prompt-library-page) {
 
   .prompt-card-description {
     font-size: var(--font-size-body-md-large) !important;
-    line-height: 1.35 !important;
+    line-height: 1.5 !important;
   }
 
   .prompt-card-chip {
@@ -835,6 +837,7 @@ body:has(.prompt-library-page) {
 
   .prompt-card-description {
     font-size: var(--font-size-body-sm) !important;
+    line-height: 1.5 !important;
   }
 
   .prompt-card-chip {

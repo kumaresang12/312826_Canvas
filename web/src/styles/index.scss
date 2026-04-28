@@ -144,6 +144,34 @@
   background: rgba(255, 255, 255, 0.35);
 }
 
+/* Reveal dashboard card scrollbars only when hovering that card. */
+.dashboard-hover-scroll-area--scrollable {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.dashboard-hover-scroll-area--scrollable::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.dashboard-hover-scroll-card:hover .dashboard-hover-scroll-area--scrollable,
+.dashboard-hover-scroll-card:focus-within .dashboard-hover-scroll-area--scrollable {
+  padding-right: 5px;
+  scrollbar-width: thin;
+}
+
+.dashboard-hover-scroll-card:hover .dashboard-section-list-wrap--scrollable,
+.dashboard-hover-scroll-card:focus-within .dashboard-section-list-wrap--scrollable {
+  padding-right: 1rem;
+}
+
+.dashboard-hover-scroll-card:hover .dashboard-hover-scroll-area--scrollable::-webkit-scrollbar,
+.dashboard-hover-scroll-card:focus-within .dashboard-hover-scroll-area--scrollable::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
 /* Shared custom tooltip surface for app-controlled tooltips */
 .app-uniform-tooltip {
   pointer-events: none;
