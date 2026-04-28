@@ -332,7 +332,7 @@ export const FAQ_CATEGORY_LABELS: Array<{ id: FaqCategoryId; label: string }> = 
 ];
 
 export const BEST_PRACTICES_MESSAGE =
-  'Best practices: Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.';
+  'Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.';
 
 export const INITIAL_VISIBLE_RESOURCE_COUNT = 6;
 

@@ -149,7 +149,7 @@ const AppTooltip: FC<AppTooltipProps> = ({
             id={tooltipId}
             ref={tooltipRef}
             role="tooltip"
-            className={`app-uniform-tooltip ${multiline ? "app-uniform-tooltip--multiline" : "app-uniform-tooltip--nowrap"} fixed`}
+            className={`app-uniform-tooltip ${multiline ? "app-uniform-tooltip--multiline" : "app-uniform-tooltip--nowrap"} fixed pointer-events-none`}
             style={tooltipStyle}
           >
             {content}
