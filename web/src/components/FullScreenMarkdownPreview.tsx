@@ -877,16 +877,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
   };
 
-  // ── Phase accordion: keep exactly one phase expanded; click switches expansion ─
+  // ── Phase accordion: phases expand/collapse independently ─
   const togglePhase = useCallback((phaseId: string) => {
     setExpandedPhaseIds((prev) => {
-      if (prev.has(phaseId) && prev.size === 1) {
-        return prev;
+      const next = new Set(prev);
+      if (next.has(phaseId)) {
+        next.delete(phaseId);
+      } else {
+        next.add(phaseId);
       }
-      return new Set([phaseId]);
+      return next;
     });
-    // Also select the first step of the toggled phase so the sidebar stays in sync
-    if (journeyDocument) {
+
+    if (journeyDocument && !expandedPhaseIds.has(phaseId)) {
       const phaseSteps = journeyDocument.steps
         .filter((s) => s.phaseId === phaseId)
         .sort((a, b) => a.order - b.order);
@@ -894,11 +897,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setSelectedStepId(phaseSteps[0].id);
       }
     }
-  }, [journeyDocument]);
+  }, [journeyDocument, expandedPhaseIds]);
 
   const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
     setSelectedStepId(stepId);
-    setExpandedPhaseIds(new Set([phaseId]));
+    setExpandedPhaseIds((prev) => {
+      if (prev.has(phaseId)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(phaseId);
+      return next;
+    });
   }, []);
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -906,6 +916,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     () => [...(journeyDocument?.phases ?? [])].sort((a, b) => a.order - b.order),
     [journeyDocument]
   );
+
+  const phaseIdSet = useMemo(() => new Set(phases.map((phase) => phase.id)), [phases]);
 
   const stepsByPhaseId = useMemo(() => {
     const map: Record<string, StrategyFlowStep[]> = {};
@@ -921,6 +933,23 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return map;
   }, [journeyDocument]);
 
+  useEffect(() => {
+    setExpandedPhaseIds((prev) => {
+      const next = new Set<string>();
+      prev.forEach((phaseId) => {
+        if (phaseIdSet.has(phaseId)) {
+          next.add(phaseId);
+        }
+      });
+
+      if (next.size === prev.size) {
+        return prev;
+      }
+
+      return next;
+    });
+  }, [phaseIdSet]);
+
   const selectedStep = useMemo(() => {
     if (!journeyDocument || !selectedStepId) return null;
     return journeyDocument.steps.find((step) => step.id === selectedStepId) ?? null;
@@ -931,18 +960,36 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return journeyDocument.phases.find((phase) => phase.id === selectedStep.phaseId) ?? null;
   }, [journeyDocument, selectedStep]);
 
-  // Derive the effective expanded set: always include the selected step's phase
-  // so the sidebar never collapses when the user clicks an activity.
-  const effectiveExpandedPhaseIds = useMemo(() => {
-    const result = new Set(expandedPhaseIds);
-    if (selectedStep) {
-      result.add(selectedStep.phaseId);
+  const expandedVisiblePhaseCount = useMemo(
+    () => phases.reduce((count, phase) => (expandedPhaseIds.has(phase.id) ? count + 1 : count), 0),
+    [phases, expandedPhaseIds]
+  );
+
+  const isAllPhasesCollapsed = phases.length > 0 && expandedVisiblePhaseCount === 0;
+
+  useEffect(() => {
+    if (!journeyDocument || phases.length === 0) {
+      return;
     }
-    if (result.size === 0 && phases.length > 0) {
-      result.add(phases[0].id);
+
+    if (selectedStepId) {
+      const selectedStep = findStepByIdentifier(journeyDocument.steps, selectedStepId);
+      if (selectedStep && expandedPhaseIds.has(selectedStep.phaseId)) {
+        return;
+      }
     }
-    return result;
-  }, [expandedPhaseIds, selectedStep, phases]);
+
+    const firstExpandedPhase = phases.find((phase) => expandedPhaseIds.has(phase.id));
+    if (!firstExpandedPhase) {
+      return;
+    }
+
+    const phaseSteps = stepsByPhaseId[firstExpandedPhase.id] ?? [];
+    const nextStepId = phaseSteps[0]?.id;
+    if (nextStepId && nextStepId !== selectedStepId) {
+      setSelectedStepId(nextStepId);
+    }
+  }, [journeyDocument, phases, expandedPhaseIds, stepsByPhaseId, selectedStepId]);
 
   const sourceCodeLaunchRequest = useMemo(
     () =>
@@ -1032,7 +1079,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         {/* ── Sidebar ─────────────────────────────────────────────────── */}
         <aside className="fmp-sidebar" aria-label="Journey phases and steps">
           {phases.map((phase) => {
-            const isExpanded = effectiveExpandedPhaseIds.has(phase.id);
+            const isExpanded = expandedPhaseIds.has(phase.id);
             const phaseSteps = stepsByPhaseId[phase.id] ?? [];
 
             return (
@@ -1174,7 +1221,16 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
         >
-          {shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
+          {isAllPhasesCollapsed ? (
+            <div className="fmp-state-container">
+              <div className="fmp-state-card">
+                <span aria-hidden>
+                  <WarningIcon />
+                </span>
+                <span>Expand a phase to view execution output.</span>
+              </div>
+            </div>
+          ) : shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
             <div className="fmp-content-banner">
               <div className="fmp-content-banner__body">
                 <p className="fmp-content-banner__text">
@@ -1217,7 +1273,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             </div>
           ) : null}
 
-          {shouldShowLoadingState ? (
+          {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
             selectedStepStatus === 'in_progress' ? (
               <div className="fmp-state-error" aria-live="polite">
                 <h4>Execution in progress</h4>
