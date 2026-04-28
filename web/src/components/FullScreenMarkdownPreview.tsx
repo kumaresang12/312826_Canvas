@@ -14,6 +14,7 @@ import {
 import {
   useRightPanel,
   useStepProgress,
+  useStepProgressStore,
   useStrategyFlowStore,
   useTabContentStore,
 } from '../stores';
@@ -521,7 +522,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onOpenPublishedCode,
 }) => {
   const { document: journeyDocument } = useStrategyFlowStore();
-  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
+  const rawProgress = useStepProgress();
+  const progressSessionId = useStepProgressStore((s) => s.currentSessionId);
+  // Only use progress belonging to the current chat session — stale data from a previous
+  // session would match the new journey's step indices and incorrectly show green dots.
+  const sessionProgressMatch = !chatSessionId || !progressSessionId || progressSessionId === chatSessionId;
+  const completedSteps = sessionProgressMatch ? rawProgress.completedSteps : [];
+  const startedSteps = sessionProgressMatch ? rawProgress.startedSteps : [];
+  const stepUuidByStepKey = sessionProgressMatch ? rawProgress.stepUuidByStepKey : {};
+  const currentStepId = sessionProgressMatch ? rawProgress.currentStepId : null;
   const { activeStepId } = useRightPanel();
 
   const orderedJourneySteps = useMemo(
