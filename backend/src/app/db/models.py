@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint
+from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint, Integer
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
@@ -780,6 +780,14 @@ class Visualization(SQLModel, table=True):
     journey_id: Optional[uuid.UUID] = Field(foreign_key="journey.journey_id", default=None)
     step_id: Optional[uuid.UUID] = Field(default=None)
     visualization_type: str = Field(max_length=50)
+    version: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default=text("0")),
+    )
+    edited_by: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
     data: dict = Field(sa_column=Column(JSONB, nullable=False))
     raw_output: dict = Field(sa_column=Column(JSONB, nullable=False))
     created_at: datetime = Field(

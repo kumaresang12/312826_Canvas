@@ -8,7 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.security import extract_tenant_and_user
-from app.models.visualization import VisualizationResponse, VisualizationListResponse
+from app.models.visualization import VisualizationResponse, VisualizationListResponse, VisualizationEditRequest
+from app.helpers.authorization_helpers import is_step_editor
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
 from app.db.engine import engine
@@ -31,8 +32,8 @@ async def api_get_visualization(
     service: VisualizationService = Depends(get_service),
 ):
     """
-    Get all visualizations for a given step_id.
-    Returns both HTML and Markdown visualizations if they exist.
+    Get the latest visualization for each visualization type for a given step_id.
+    Returns a list containing at most one newest row per detected type.
     
     Authorization: Only returns visualizations that belong to the authenticated user's tenant.
     Access is scoped by joining Visualization → ConversationHistory and validating
@@ -44,7 +45,7 @@ async def api_get_visualization(
         service: Visualization service instance
         
     Returns:
-        VisualizationListResponse containing list of visualizations ordered by creation time
+        VisualizationListResponse containing the newest visualization per type
         
     Raises:
         HTTPException 401: Invalid or expired token
@@ -103,5 +104,58 @@ async def api_get_visualization(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get visualization",
+        ) from e
+
+
+@router.put("/visualization/{step_id}", response_model=VisualizationResponse)
+async def api_save_visualization(
+    step_id: str,
+    payload: VisualizationEditRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
+):
+    """Persist a new append-only markdown snapshot for a step visualization."""
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for save visualization: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    if not tenant_id or not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
+
+    allowed = is_step_editor(step_id=step_uuid, user_id=user_id, tenant_id=tenant_id, db_session=db)
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to edit this step")
+
+    try:
+        saved = service.save_edited_visualization(
+            step_id=step_uuid,
+            content=payload.content,
+            client_version=payload.version,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            journey_id=payload.journey_id,
+            message_id=payload.message_id,
+            doc_state=payload.doc_state,
+            visualization_type="markdown",
+        )
+        response_data = saved.model_dump()
+        response_data["step_id"] = saved.step_id
+        response_data["journey_id"] = saved.journey_id
+        return VisualizationResponse.model_validate(response_data)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in save visualization: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save visualization",
         ) from e
 
