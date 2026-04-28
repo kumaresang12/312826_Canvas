@@ -56,6 +56,51 @@ class AgentBuildRequest(BaseModel):
     aws_region: str | None = None
 
 
+class AgentHttpAuth(BaseModel):
+    type: str = "none"           # none | api_key | bearer | oauth2 | aws_sigv4 | gcp_adc
+    # bearer
+    token: str | None = None
+    # api_key
+    api_key: str | None = None
+    header_name: str = "x-api-key"
+    # oauth2 (client credentials)
+    token_url: str | None = None
+    client_id: str | None = None
+    client_secret: str | None = None
+    scopes: list[str] = Field(default_factory=list)
+    # aws_sigv4
+    region: str | None = None
+    service: str = "execute-api"
+    # gcp_adc
+    gcp_scopes: list[str] = Field(default_factory=list)
+    # Values may reference env vars as ${ENV_VAR_NAME}
+
+
+class AgentHttpConfig(BaseModel):
+    url: str
+    http_method: str = "POST"
+    auth: AgentHttpAuth = Field(default_factory=AgentHttpAuth)
+    headers: dict[str, str] = Field(default_factory=dict)
+    timeout: int = 60
+    # Field name in the request body that receives the user message
+    message_field: str = "message"
+    # Field name in the JSON response that contains the agent's reply
+    response_field: str = "response"
+    # Optional payload template with {{field}} placeholders (same as POC)
+    payload_template: dict | None = None
+    # Optional input_schema (same format as POC) for field defaults
+    input_schema: dict | None = None
+
+
+class AgentRegisterHttpRequest(BaseModel):
+    name: str
+    description: str | None = None
+    icon: str | None = None
+    instructions: str | None = None
+    instruction_template: str | None = None
+    http_config: AgentHttpConfig
+
+
 class AgentChatRequest(BaseModel):
     message: str
     session_id: str | None = None

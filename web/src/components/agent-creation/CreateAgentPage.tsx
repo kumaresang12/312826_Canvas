@@ -93,7 +93,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         instructions: agentState.instructions,
         instruction_template: agentState.instruction_template,
         model: agentState.intelligenceModel ?? "nova-pro",
-        protocol: "bedrock",
+        protocol: "http",
         tools: [],
         test_query: "Hello, what can you help me with?",
       });

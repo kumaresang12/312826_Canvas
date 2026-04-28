@@ -20,15 +20,19 @@ from app.models.agent import (
     AgentExecuteRequest,
     AgentExecuteResponse,
     AgentPreviewRequest,
+    AgentRegisterHttpRequest,
     AgentResponse,
 )
 from app.services.agent_build_service import (
     create_agent_building,
+    create_agent_http,
     delete_agent,
     get_agent_by_id,
     get_agent_runtime_config,
     invoke_bedrock_agent_streaming,
     invoke_bedrock_agent_sync,
+    invoke_http_agent_streaming,
+    invoke_http_agent_sync,
     mark_agent_published,
     run_build_deploy_test_pipeline,
 )
@@ -92,6 +96,34 @@ async def preview_agent(
             yield "data: [DONE]\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post(
+    "/register-http",
+    response_model=AgentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a pre-existing HTTP agent (no AWS pipeline needed)",
+)
+async def register_http_agent(
+    body: AgentRegisterHttpRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Register an HTTP agent by storing its URL + auth config.
+    The agent is immediately PREPARED — no build pipeline runs.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        return create_agent_http(tenant_id=tenant_id, user_id=user_id, payload=body)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error registering HTTP agent: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to register agent")
 
 
 @router.post(
@@ -161,16 +193,26 @@ async def execute_agent(
     session_id = body.session_id or f"canvas-{agent_id[:8]}"
 
     try:
-        result = await asyncio.get_event_loop().run_in_executor(
-            None,
-            lambda: invoke_bedrock_agent_sync(
-                bedrock_agent_id=rc["bedrock_agent_id"],
-                alias_id=rc["alias_id"],
-                region=rc["region"],
-                message=body.message,
-                session_id=session_id,
-            ),
-        )
+        if rc.get("protocol") == "http":
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: invoke_http_agent_sync(
+                    http_config=rc["http_config"],
+                    message=body.message,
+                    session_id=session_id,
+                ),
+            )
+        else:
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: invoke_bedrock_agent_sync(
+                    bedrock_agent_id=rc["bedrock_agent_id"],
+                    alias_id=rc["alias_id"],
+                    region=rc["region"],
+                    message=body.message,
+                    session_id=session_id,
+                ),
+            )
         return AgentExecuteResponse(
             agent_id=agent_id,
             status="success",
@@ -213,19 +255,25 @@ async def chat_with_agent(
     session_id = body.session_id or f"canvas-{agent_id[:8]}"
     result_queue: queue.Queue = queue.Queue()
 
-    # Start Bedrock invocation in a daemon thread
-    threading.Thread(
-        target=invoke_bedrock_agent_streaming,
-        args=(
-            rc["bedrock_agent_id"],
-            rc["alias_id"],
-            rc["region"],
-            body.message,
-            session_id,
-            result_queue,
-        ),
-        daemon=True,
-    ).start()
+    if rc.get("protocol") == "http":
+        threading.Thread(
+            target=invoke_http_agent_streaming,
+            args=(rc["http_config"], body.message, session_id, result_queue),
+            daemon=True,
+        ).start()
+    else:
+        threading.Thread(
+            target=invoke_bedrock_agent_streaming,
+            args=(
+                rc["bedrock_agent_id"],
+                rc["alias_id"],
+                rc["region"],
+                body.message,
+                session_id,
+                result_queue,
+            ),
+            daemon=True,
+        ).start()
 
     async def event_stream():
         loop = asyncio.get_event_loop()

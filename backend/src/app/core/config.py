@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # App settings
     app_name: str = Field(default="", description="Application name")
+    agentcore_qa_client_id: str = Field(default="", description="OAuth client ID for AgentCore QA environment")
+    agentcore_qa_client_secret: str = Field(default="", description="OAuth client secret for AgentCore QA environment")
     environment: Environment = Field(
         default=Environment.DEV, description="Environment type"
     )
