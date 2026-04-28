@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import { IoAlertCircleOutline, IoBookmarkOutline } from 'react-icons/io5';
 import { Link, useLocation } from 'react-router-dom';
@@ -126,11 +126,13 @@ const MARKETPLACE_VIEW_ALL_HREF = '/home/marketplace';
  * Was unbounded (`flex` only) so the whole page grew and no column scrollbar appeared.
  */
 const DASHBOARD_PROJECT_LIST_SCROLL_CLASS =
-  'min-h-0 max-h-dashboard-project-list overflow-y-auto overflow-x-hidden flex flex-col gap-3 pr-1 [scrollbar-gutter:stable]';
+  'dashboard-hover-scroll-area min-h-0 max-h-dashboard-project-list overflow-y-auto overflow-x-hidden flex flex-col gap-3';
+const DASHBOARD_SECTION_HEADER_WRAP_CLASS = 'shrink-0 px-5 pt-5 md:px-6';
+const DASHBOARD_SECTION_LIST_WRAP_CLASS = 'dashboard-section-list-wrap min-h-0 pl-5 pr-6 pb-5 md:pl-6 md:pr-6';
 const DASHBOARD_STACKED_PROJECT_SECTION_CLASS =
-  'flex min-h-[288px] w-full min-w-0 flex-1 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[288px] w-full min-w-0 flex-1 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 const DASHBOARD_SINGLE_PROJECT_SECTION_CLASS =
-  'flex min-h-[600px] w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[600px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 
 /** App dashboard routes (see `routes.tsx`: `/home/dashboard` and `/dashboard`). */
 function isDashboardPathname(pathname: string): boolean {
@@ -227,10 +229,10 @@ function DashboardListRowIconTile() {
 }
 
 function SummaryMetricIcon({ iconKey, className }: { iconKey: SummaryStatIconKey; className?: string }) {
-  const cn = className ?? 'h-4 w-4';
+  const cn = className ?? 'h-5 w-6';
   switch (iconKey) {
     case 'projects':
-      return <ProjectsFolderIcon className="h-4 w-4 shrink-0" />;
+      return <ProjectsFolderIcon className={`${cn} shrink-0`} />;
     case 'tasks':
       return (
         <svg viewBox="0 0 24 24" fill="none" className={cn} aria-hidden stroke="currentColor" strokeWidth="1.5">
@@ -270,7 +272,9 @@ function TruncatedWithTooltip({ text, className }: { text: string; className?: s
     const el = ref.current;
     if (!el) return;
     const measure = () => {
-      setIsTruncated(el.scrollWidth > el.clientWidth);
+      const isOverflowingX = el.scrollWidth > el.clientWidth + 1;
+      const isOverflowingY = el.scrollHeight > el.clientHeight + 1;
+      setIsTruncated(isOverflowingX || isOverflowingY);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -279,7 +283,12 @@ function TruncatedWithTooltip({ text, className }: { text: string; className?: s
   }, [text]);
 
   return (
-    <AppTooltip content={isTruncated ? text : undefined}>
+    <AppTooltip
+      content={text}
+      multiline
+      disabled={!isTruncated}
+      wrapperClassName="block min-w-0 max-w-full"
+    >
       <span ref={ref} className={className}>
         {text}
       </span>
@@ -287,11 +296,105 @@ function TruncatedWithTooltip({ text, className }: { text: string; className?: s
   );
 }
 
+function DashboardHoverScrollableList({
+  children,
+  wrapperClassName,
+  areaClassName,
+}: {
+  children: React.ReactNode;
+  wrapperClassName: string;
+  areaClassName: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const [showTopFade, setShowTopFade] = useState(false);
+  const [showBottomFade, setShowBottomFade] = useState(false);
+
+  const updateScrollFades = useCallback(() => {
+    const el = ref.current;
+    if (!el) {
+      setIsOverflowing(false);
+      setShowTopFade(false);
+      setShowBottomFade(false);
+      return;
+    }
+
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const maxScrollTop = Math.max(0, scrollHeight - clientHeight);
+    const epsilon = 1;
+    const overflowing = maxScrollTop > epsilon;
+
+    setIsOverflowing(overflowing);
+
+    if (!overflowing) {
+      setShowTopFade(false);
+      setShowBottomFade(false);
+      return;
+    }
+
+    setShowTopFade(scrollTop > epsilon);
+    setShowBottomFade(maxScrollTop - scrollTop > epsilon);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    updateScrollFades();
+
+    const handleScroll = () => {
+      updateScrollFades();
+    };
+
+    el.addEventListener('scroll', handleScroll, { passive: true });
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateScrollFades();
+    });
+    resizeObserver.observe(el);
+
+    const contentElement = el.firstElementChild;
+    if (contentElement instanceof HTMLElement) {
+      resizeObserver.observe(contentElement);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', handleScroll);
+      resizeObserver.disconnect();
+    };
+  }, [children, updateScrollFades]);
+
+  return (
+    <div
+      className={`relative ${wrapperClassName}${isOverflowing ? ' dashboard-section-list-wrap--scrollable' : ''}`}
+    >
+      <div
+        ref={ref}
+        className={`${areaClassName}${isOverflowing ? ' dashboard-hover-scroll-area--scrollable' : ''}`}
+      >
+        {children}
+      </div>
+      {isOverflowing ? (
+        <>
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute left-0 right-0 top-0 z-10 h-10 bg-gradient-to-b from-bg-white to-transparent transition-opacity duration-[var(--transition-base)] dark:from-bg-panel ${showTopFade ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute left-0 right-0 bottom-0 z-10 h-10 bg-gradient-to-t from-bg-white to-transparent transition-opacity duration-[var(--transition-base)] dark:from-bg-panel ${showBottomFade ? 'opacity-100' : 'opacity-0'}`}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function ListRowCard({ row }: { row: DashboardListRow }) {
   return (
     <Link
       to={projectDetailHref(row.id)}
-      className="flex gap-3 rounded-xl border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
+      className="flex gap-3 rounded-md border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
       aria-label={`Open project: ${row.title}`}
     >
       <DashboardListRowIconTile />
@@ -343,7 +446,7 @@ function FavoriteListRowCard({
     <div
       role="button"
       tabIndex={0}
-      className="min-w-0 cursor-pointer rounded-xl border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+      className="min-w-0 cursor-pointer rounded-md border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       aria-label={`Open favorite: ${label}`}
       onClick={() => onOpen(source)}
       onKeyDown={(e) => {
@@ -446,7 +549,7 @@ function MarketplaceCard({
 }) {
   return (
     <div
-      className={`flex min-h-0 min-w-0 flex-col rounded-xl border border-border-light bg-bg-white p-5 shadow-sm md:p-6 dark:bg-bg-panel ${className}`}
+      className={`flex min-h-0 min-w-0 flex-col rounded-lg border border-border-light bg-bg-white p-5 shadow-sm md:p-6 dark:bg-bg-panel ${className}`}
     >
       <div className="flex justify-between items-center gap-2 pb-3 mb-3 border-b border-border-light shrink-0">
         <h2 className="font-medium flex items-center gap-2 text-h3 text-text-primary tracking-tight min-w-0">
@@ -473,7 +576,7 @@ function MarketplaceCard({
           {stats.map((stat) => (
             <div
               key={stat.label}
-              className="flex flex-col justify-center gap-1 rounded-xl border border-border-light bg-bg-white px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
+              className="flex flex-col justify-center gap-1 rounded-md border border-border-light bg-bg-white px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
             >
               <p className="font-medium text-dashboard-display leading-none text-text-primary tracking-tight">{stat.value}</p>
               <p className="text-body-sm leading-snug text-text-secondary">
@@ -726,7 +829,7 @@ export const MarketplaceDashboard: React.FC = () => {
         <div className="flex w-full min-w-0 flex-col gap-6 md:gap-8">
 
           <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
-            <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-light bg-gradient-horizontal p-5 shadow-sm md:p-6 lg:col-span-2">
+            <div className="flex min-w-0 flex-col gap-6 rounded-lg border border-border-light bg-gradient-horizontal p-5 shadow-sm md:p-6 lg:col-span-2">
               <div>
                 <p className="text-dashboard-display font-medium text-text-primary tracking-tight">
                   {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
@@ -744,10 +847,10 @@ export const MarketplaceDashboard: React.FC = () => {
                   return (
                     <div
                       key={`${stat.iconKey}-${stat.label}`}
-                      className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border-light bg-bg-white px-3 py-4 text-center shadow-sm dark:bg-bg-panel"
+                          className="flex h-36 flex-col items-center justify-center gap-2 rounded-md border border-border-light bg-bg-white px-3 py-4 text-center shadow-sm dark:bg-bg-panel"
                     >
                       <span className="text-primary shrink-0">
-                        <SummaryMetricIcon iconKey={stat.iconKey} className="h-4 w-4" />
+                        <SummaryMetricIcon iconKey={stat.iconKey} className="h-5 w-6" />
                       </span>
                       <p
                         className={`text-dashboard-display font-medium tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
@@ -777,16 +880,21 @@ export const MarketplaceDashboard: React.FC = () => {
           <div className="grid min-h-0 min-w-0 grid-cols-1 items-start gap-6 pb-1 xl:grid-cols-3 xl:gap-6">
             <div className="flex min-h-[600px] min-w-0 flex-col gap-6">
               <section className={DASHBOARD_STACKED_PROJECT_SECTION_CLASS}>
-                <SectionHeader
-                  title={data.activeOpportunities.title}
-                  href={data.activeOpportunities.viewAllHref}
-                  leadingIcon={
-                    <span className="text-primary shrink-0">
-                      <SummaryMetricIcon iconKey="opportunities" className="h-4 w-4" />
-                    </span>
-                  }
-                />
-                <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+                <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
+                  <SectionHeader
+                    title={data.activeOpportunities.title}
+                    href={data.activeOpportunities.viewAllHref}
+                    leadingIcon={
+                      <span className="text-primary shrink-0">
+                        <SummaryMetricIcon iconKey="opportunities" className="h-5 w-6" />
+                      </span>
+                    }
+                  />
+                </div>
+                <DashboardHoverScrollableList
+                  wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
+                  areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+                >
                   {projectsLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
@@ -800,20 +908,25 @@ export const MarketplaceDashboard: React.FC = () => {
                   ) : (
                     data.activeOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
                   )}
-                </div>
+                </DashboardHoverScrollableList>
               </section>
 
               <section className={DASHBOARD_STACKED_PROJECT_SECTION_CLASS}>
-                <SectionHeader
-                  title={data.preOpportunities.title}
-                  href={data.preOpportunities.viewAllHref}
-                  leadingIcon={
-                    <span className="text-primary shrink-0">
-                      <SummaryMetricIcon iconKey="opportunities" className="h-4 w-4" />
-                    </span>
-                  }
-                />
-                <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+                <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
+                  <SectionHeader
+                    title={data.preOpportunities.title}
+                    href={data.preOpportunities.viewAllHref}
+                    leadingIcon={
+                      <span className="text-primary shrink-0">
+                        <SummaryMetricIcon iconKey="opportunities" className="h-5 w-6" />
+                      </span>
+                    }
+                  />
+                </div>
+                <DashboardHoverScrollableList
+                  wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
+                  areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+                >
                   {projectsLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
@@ -827,17 +940,22 @@ export const MarketplaceDashboard: React.FC = () => {
                   ) : (
                     data.preOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
                   )}
-                </div>
+                </DashboardHoverScrollableList>
               </section>
             </div>
 
             <section className={DASHBOARD_SINGLE_PROJECT_SECTION_CLASS}>
-              <SectionHeader
-                title={data.activeProjects.title}
-                href={data.activeProjects.viewAllHref}
-                leadingIcon={<ProjectsFolderIcon className="h-5 w-5 shrink-0" />}
-              />
-              <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+              <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
+                <SectionHeader
+                  title={data.activeProjects.title}
+                  href={data.activeProjects.viewAllHref}
+                  leadingIcon={<ProjectsFolderIcon className="h-5 w-5 shrink-0" />}
+                />
+              </div>
+              <DashboardHoverScrollableList
+                wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
+                areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+              >
                 {projectsLoadError ? (
                   <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                     <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
@@ -851,21 +969,26 @@ export const MarketplaceDashboard: React.FC = () => {
                 ) : (
                   data.activeProjects.items.map((row) => <ListRowCard key={row.id} row={row} />)
                 )}
-              </div>
+              </DashboardHoverScrollableList>
             </section>
 
             <aside className="flex h-full flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
-                <SectionHeader
-                  title={data.keyTasks.title}
-                  href={data.keyTasks.viewAllHref}
-                  leadingIcon={
-                    <span className="text-primary shrink-0">
-                      <SummaryMetricIcon iconKey="tasks" className="h-4 w-4" />
-                    </span>
-                  }
-                />
-                <div className="flex flex-col gap-3 overflow-y-auto min-h-0">
+              <section className="dashboard-hover-scroll-card flex flex-1 min-h-0 flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
+                <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
+                  <SectionHeader
+                    title={data.keyTasks.title}
+                    href={data.keyTasks.viewAllHref}
+                    leadingIcon={
+                      <span className="text-primary shrink-0">
+                        <SummaryMetricIcon iconKey="tasks" className="h-5 w-6" />
+                      </span>
+                    }
+                  />
+                </div>
+                <DashboardHoverScrollableList
+                  wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
+                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                >
                   {keyTasksLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
@@ -882,7 +1005,7 @@ export const MarketplaceDashboard: React.FC = () => {
                     data.keyTasks.items.map((task) => (
                       <div
                         key={task.id}
-                        className="min-w-0 rounded-xl border border-border-light bg-bg-white px-3.5 py-3 shadow-sm dark:bg-bg-panel"
+                        className="min-w-0 rounded-md border border-border-light bg-bg-white px-3.5 py-3 shadow-sm dark:bg-bg-panel"
                       >
                         <div className="min-w-0 overflow-hidden">
                           <TruncatedWithTooltip
@@ -899,20 +1022,25 @@ export const MarketplaceDashboard: React.FC = () => {
                       </div>
                     ))
                   )}
-                </div>
+                </DashboardHoverScrollableList>
               </section>
 
-              <section className="flex flex-1 min-h-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
-                <SectionHeader
-                  title={data.favorites.title}
-                  href={data.favorites.viewAllHref}
-                  leadingIcon={
-                    <span className="text-primary shrink-0">
-                      <IoBookmarkOutline className="h-4 w-4" aria-hidden />
-                    </span>
-                  }
-                />
-                <div className="flex flex-col gap-3">
+              <section className="dashboard-hover-scroll-card flex flex-1 min-h-0 flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
+                <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
+                  <SectionHeader
+                    title={data.favorites.title}
+                    href={data.favorites.viewAllHref}
+                    leadingIcon={
+                      <span className="text-primary shrink-0">
+                        <IoBookmarkOutline className="h-4 w-4" aria-hidden />
+                      </span>
+                    }
+                  />
+                </div>
+                <DashboardHoverScrollableList
+                  wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
+                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                >
                   {favoritesLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
@@ -936,7 +1064,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p>{EMPTY_FAVORITES}</p>
                     </div>
                   )}
-                </div>
+                </DashboardHoverScrollableList>
               </section>
             </aside>
           </div>

@@ -332,7 +332,7 @@ export const FAQ_CATEGORY_LABELS: Array<{ id: FaqCategoryId; label: string }> = 
 ];
 
 export const BEST_PRACTICES_MESSAGE =
-  'Best practices: Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.';
+  'Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.';
 
 export const INITIAL_VISIBLE_RESOURCE_COUNT = 6;
 
@@ -355,6 +355,41 @@ const formatHelpAssetDate = (modified: string): string => {
 const getPreviewKind = (contentType?: string): ResourceCard['previewKind'] =>
   contentType?.toLowerCase().startsWith('video/') ? 'video' : 'document';
 
+const PRODUCT_WALKTHROUGH_TITLE_ORDER = [
+  'introduction',
+  'platform fundamentals',
+  'chat sessions',
+  'projects',
+  'journeys',
+] as const;
+
+const normalizeWalkthroughTitle = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/\.[a-z0-9]+$/i, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const getWalkthroughOrderIndex = (title: string): number => {
+  const normalized = normalizeWalkthroughTitle(title);
+  const matchIndex = PRODUCT_WALKTHROUGH_TITLE_ORDER.findIndex((orderedTitle) =>
+    normalized.includes(orderedTitle)
+  );
+
+  return matchIndex === -1 ? Number.MAX_SAFE_INTEGER : matchIndex;
+};
+
+const sortProductWalkthroughResources = (resources: ResourceCard[]): ResourceCard[] =>
+  [...resources].sort((a, b) => {
+    const orderDiff = getWalkthroughOrderIndex(a.title) - getWalkthroughOrderIndex(b.title);
+    if (orderDiff !== 0) {
+      return orderDiff;
+    }
+
+    return a.title.localeCompare(b.title);
+  });
+
 const mapHelpAssetsToResources = (
   assets: Partial<Record<SupportTabId, Array<{
     key: string;
@@ -372,15 +407,17 @@ const mapHelpAssetsToResources = (
     previewKind: getPreviewKind(asset.content_type),
     contentType: asset.content_type,
   })),
-  'product-walkthrough': (assets['product-walkthrough'] ?? []).map((asset) => ({
-    id: asset.key,
-    objectKey: asset.key,
-    title: asset.name,
-    date: formatHelpAssetDate(asset.modified),
-    label: SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'],
-    previewKind: getPreviewKind(asset.content_type),
-    contentType: asset.content_type,
-  })),
+  'product-walkthrough': sortProductWalkthroughResources(
+    (assets['product-walkthrough'] ?? []).map((asset) => ({
+      id: asset.key,
+      objectKey: asset.key,
+      title: asset.name,
+      date: formatHelpAssetDate(asset.modified),
+      label: SUPPORT_TAB_LABEL_BY_ID['product-walkthrough'],
+      previewKind: getPreviewKind(asset.content_type),
+      contentType: asset.content_type,
+    }))
+  ),
   training: (assets.training ?? []).map((asset) => ({
     id: asset.key,
     objectKey: asset.key,
@@ -462,7 +499,14 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
       return cachedUrl;
     }
 
-    const resolvedUrl = await getHelpAssetPreviewUrl(resource.objectKey, { inline });
+    // When fetching an inline preview for a PPTX/PPT file the backend serves a
+    // converted PDF, so replace the extension in the object key accordingly.
+    const apiObjectKey =
+      inline
+        ? resource.objectKey.replace(/\.pptx?$/i, '.pdf')
+        : resource.objectKey;
+
+    const resolvedUrl = await getHelpAssetPreviewUrl(apiObjectKey, { inline });
     cache.set(resource.objectKey, resolvedUrl);
     mergeResourceUpdate(resource.id, inline ? { previewUrl: resolvedUrl } : { downloadUrl: resolvedUrl });
 
@@ -480,12 +524,6 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
         const videoStreamUrl = getHelpAssetVideoStreamUrl(resource.objectKey);
         const nextPreviewUrl = videoStreamUrl ?? resource.previewUrl;
 
-        // Do not block video playback on download URL generation.
-        // Some environments fail download-url resolution while stream playback works.
-        void resolveResourceUrl(resource, false).catch((error) => {
-          console.error('Failed to prefetch help asset download URL for video', error);
-        });
-
         return { ...resource, previewUrl: nextPreviewUrl };
       }
 
@@ -498,12 +536,13 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
         };
       }
 
-      const downloadUrl = await resolveResourceUrl(resource, false);
-
+      // PPTX/PPT files are served as PDF for inline preview (backend converts).
+      // Override contentType so the preview modal renders PdfPreview, not PptxPreview.
+      const isPptx = /\.pptx?$/i.test(resource.objectKey ?? '');
       return {
         ...resource,
         previewUrl,
-        downloadUrl,
+        ...(isPptx ? { contentType: 'application/pdf' } : {}),
       };
     } finally {
       setBusyResourceId((current) => (current === resource.id ? null : current));

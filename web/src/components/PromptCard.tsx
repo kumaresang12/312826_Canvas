@@ -209,7 +209,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
             ref={descriptionRef}
             className="prompt-card-description text-left text-text-secondary"
           >
-            <Typography variant="body-md" className="text-text-secondary">
+            <Typography variant="body-md" className="text-text-secondary !leading-5">
               {description}
             </Typography>
           </div>

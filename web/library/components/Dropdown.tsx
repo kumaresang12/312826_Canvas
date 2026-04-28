@@ -593,7 +593,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         )}
 
         <div className="relative">
-          <div className="overflow-y-auto max-h-[230px] pr-3">
+          <div className="overflow-y-auto max-h-[230px]">
             {!hasOptions ? (
               <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
                 No options available

@@ -358,9 +358,9 @@ const MultiSelectDropdown = <T extends string>({
       }
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("click", handleClickOutside);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("click", handleClickOutside);
     };
   }, []);
 
@@ -469,9 +469,9 @@ const BuyerPersonaDropdown = ({
       }
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("click", handleClickOutside);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("click", handleClickOutside);
     };
   }, []);
 
@@ -750,7 +750,7 @@ const PromptLibrary: React.FC = () => {
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
-        askMode: prompt.variant === "journey" ? false : undefined,
+        askMode: false,
         ...(prompt.templateId && { templateId: prompt.templateId }),
       };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {

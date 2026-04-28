@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LuArrowUpRight,
@@ -7,6 +7,8 @@ import {
   LuCircleX,
   LuDownload,
   LuLightbulb,
+  LuMaximize2,
+  LuMinimize2,
   LuPlay,
 } from 'react-icons/lu';
 import {
@@ -69,7 +71,9 @@ const HelpSupportPage: React.FC = () => {
   const [activeFaqCategory, setActiveFaqCategory] = useState<FaqCategoryId>('getting-started');
   const [expandedFaqId, setExpandedFaqId] = useState<string>('getting-started-access');
   const [previewResource, setPreviewResource] = useState<ResourceCard | null>(null);
+  const [isPreviewFullscreen, setIsPreviewFullscreen] = useState<boolean>(false);
   const [visibleResourceCount, setVisibleResourceCount] = useState<number>(6);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
   const {
     bestPracticesMessage,
     busyResourceId,
@@ -95,10 +99,21 @@ const HelpSupportPage: React.FC = () => {
   }, [activeTab, initialVisibleResourceCount]);
 
   useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsPreviewFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  useEffect(() => {
     if (!previewResource) return;
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // When fullscreen is active the browser exits it on Escape and fires
+      // fullscreenchange, which already resets isPreviewFullscreen. Only close
+      // the modal when we are not in fullscreen.
+      if (event.key === 'Escape' && !document.fullscreenElement) {
         setPreviewResource(null);
       }
     };
@@ -106,6 +121,21 @@ const HelpSupportPage: React.FC = () => {
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [previewResource]);
+
+  const togglePreviewFullscreen = () => {
+    if (!document.fullscreenElement) {
+      previewDialogRef.current?.requestFullscreen();
+    } else {
+      void document.exitFullscreen();
+    }
+  };
+
+  const closePreview = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    }
+    setPreviewResource(null);
+  };
 
   return (
     <section className="h-full w-full overflow-auto bg-transparent py-5">
@@ -135,7 +165,7 @@ const HelpSupportPage: React.FC = () => {
 
         <div className="border-b border-[var(--color-border-light)] bg-[rgba(70,175,184,0.15)] px-5 py-4 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3 overflow-hidden text-[15px] leading-6 text-[var(--color-text-primary)]">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-info-text)_12%,transparent)] text-[var(--color-info-text)]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,#46AFB8_12%,transparent)] text-[#46AFB8]">
               <LuLightbulb className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1 overflow-hidden">
@@ -143,9 +173,9 @@ const HelpSupportPage: React.FC = () => {
                 className="flex w-max whitespace-nowrap"
                 style={{ animation: 'support-banner-marquee 24s linear infinite' }}
               >
-                <p className="pr-12">{bestPracticesMessage}</p>
+                <p className="pr-12"><span className="font-bold">Best practices:</span> {bestPracticesMessage}</p>
                 <p className="pr-12" aria-hidden="true">
-                  {bestPracticesMessage}
+                  <span className="font-bold">Best practices:</span> {bestPracticesMessage}
                 </p>
               </div>
             </div>
@@ -254,9 +284,9 @@ const HelpSupportPage: React.FC = () => {
                           className="h-full w-full object-cover"
                           loading="lazy"
                         />
-                        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-end bg-[linear-gradient(180deg,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0)_100%)] px-4 py-3 text-[10px] uppercase tracking-[0.16em] text-[var(--color-text-tertiary)]">
+                        {/* <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-end bg-[linear-gradient(180deg,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0)_100%)] px-4 py-3 text-[10px] uppercase tracking-[0.16em] text-[var(--color-text-tertiary)]">
                           Reinvention AI
-                        </div>
+                        </div> */}
                       </div>
                     ) : resource.previewUrl && getDocumentType(resource) === 'pdf' && !resource.objectKey ? (
                       <div className="relative h-[136px] overflow-hidden bg-[var(--color-bg-white)]">
@@ -372,8 +402,8 @@ const HelpSupportPage: React.FC = () => {
             </div>
 
             <div className="mx-auto mt-10 grid w-full max-w-[980px] grid-cols-1 overflow-hidden rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-default)] lg:grid-cols-[220px_minmax(0,1fr)]">
-              <aside className="border-b border-[var(--color-border-light)] bg-[color-mix(in_srgb,var(--color-bg-muted)_55%,var(--color-bg-default))] lg:border-b-0 lg:border-r">
-                <nav className="flex flex-col py-2">
+              <aside className="border-b border-[var(--color-border-light)] bg-[var(--color-bg-default)] lg:border-b-0 lg:border-r">
+                <nav className="flex flex-col">
                   {faqCategoryLabels.map((category) => {
                     const isActive = category.id === activeFaqCategory;
                     return (
@@ -384,13 +414,14 @@ const HelpSupportPage: React.FC = () => {
                           setActiveFaqCategory(category.id);
                           setExpandedFaqId(faqContent[category.id][0]?.id ?? '');
                         }}
-                        className={`px-4 py-4 text-left text-[16px] transition-colors ${
+                        aria-pressed={isActive}
+                        className={`w-full border-0 pl-4 pr-3 py-3 text-left text-sm transition-colors duration-200 focus:outline-none ${
                           isActive
-                            ? 'bg-[color-mix(in_srgb,var(--color-bg-muted)_78%,var(--color-bg-default))] font-medium text-[var(--color-text-primary)]'
-                            : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-default)] hover:text-[var(--color-text-primary)]'
+                            ? 'bg-[color-mix(in_srgb,var(--color-bg-muted)_78%,var(--color-bg-default))] font-medium text-text-primary'
+                            : 'bg-[var(--color-bg-default)] text-text-secondary hover:bg-[color-mix(in_srgb,var(--color-bg-muted)_78%,var(--color-bg-default))] hover:text-text-primary'
                         }`}
                       >
-                        {category.label}
+                        <span className="block whitespace-normal break-words">{category.label}</span>
                       </button>
                     );
                   })}
@@ -412,7 +443,7 @@ const HelpSupportPage: React.FC = () => {
                           className="flex w-full items-center justify-between gap-4 px-5 py-5 text-left"
                           aria-expanded={isExpanded}
                         >
-                          <span className="text-[18px] font-medium text-[var(--color-text-primary)]">
+                          <span className="text-[17px] font-medium text-[var(--color-text-primary)]">
                             {item.question}
                           </span>
                           {isExpanded ? (
@@ -422,7 +453,7 @@ const HelpSupportPage: React.FC = () => {
                           )}
                         </button>
                         {isExpanded ? (
-                          <div className="border-t border-[var(--color-border-light)] bg-[color-mix(in_srgb,var(--color-bg-muted)_50%,var(--color-bg-default))] px-5 py-4 text-[16px] leading-7 text-[var(--color-text-secondary)]">
+                          <div className="border-t border-[var(--color-border-light)] bg-[color-mix(in_srgb,var(--color-bg-muted)_50%,var(--color-bg-default))] px-5 py-4 text-[15px] leading-7 text-[var(--color-text-secondary)]">
                             {item.answer}
                           </div>
                         ) : null}
@@ -460,10 +491,11 @@ const HelpSupportPage: React.FC = () => {
             <div className="fixed inset-0 z-[1400] flex items-center justify-center px-2 py-2 sm:px-4 sm:py-4">
               <div
                 className="absolute inset-0 bg-[#0f172a]/40 backdrop-blur-[2px]"
-                onClick={() => setPreviewResource(null)}
+                onClick={closePreview}
               />
 
               <div
+                ref={previewDialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="support-resource-preview-title"
@@ -483,6 +515,19 @@ const HelpSupportPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-3">
+                    {previewResourceDocumentType === 'pdf' && (activeTab === 'user-guide' || activeTab === 'training') ? (
+                      <button
+                        type="button"
+                        aria-label={isPreviewFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                        onClick={togglePreviewFullscreen}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                      >
+                        {isPreviewFullscreen
+                          ? <LuMinimize2 className="h-5 w-5" />
+                          : <LuMaximize2 className="h-5 w-5" />}
+                      </button>
+                    ) : null}
+
                     {previewResource.downloadUrl ? (
                       <button
                         type="button"
@@ -500,7 +545,7 @@ const HelpSupportPage: React.FC = () => {
                     <button
                       type="button"
                       aria-label="Close document preview"
-                      onClick={() => setPreviewResource(null)}
+                      onClick={closePreview}
                       className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                     >
                       <LuCircleX className="h-5 w-5" />
