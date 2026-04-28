@@ -750,7 +750,7 @@ const PromptLibrary: React.FC = () => {
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
-        askMode: prompt.variant === "journey" ? false : undefined,
+        askMode: false,
         ...(prompt.templateId && { templateId: prompt.templateId }),
       };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {

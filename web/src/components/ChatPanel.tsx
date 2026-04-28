@@ -262,7 +262,7 @@ const ArtifactCard: React.FC<{
 };
 
 /** Backward compatibility: PPT-specific card that calls ArtifactCard */
-const PptArtifactCard: React.FC<{
+const _PptArtifactCard: React.FC<{
   messageId: string;
   fileName: string;
   url?: string;
