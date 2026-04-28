@@ -9,7 +9,6 @@ import type { AgentCreationState } from "./types";
 import type { PreviewBuildStatus } from "./CreateAgentPage";
 import { streamAgentChat } from "../../api/agent-api";
 
-
 interface PreviewMessage {
   id: string;
   role: "user" | "assistant";
@@ -17,32 +16,79 @@ interface PreviewMessage {
   isStreaming?: boolean;
 }
 
-
-const PreviewEmptyState: React.FC<{ agentName: string; agentDescription?: string }> = ({
-  agentName,
-  agentDescription,
-}) => (
+const PreviewEmptyState: React.FC<{
+  agentName: string;
+  agentDescription?: string;
+}> = ({ agentName, agentDescription }) => (
   <div
     style={{
       flex: 1,
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      backgroundImage: `url(${JOURNEY_LOADER_ICON})`,
-      backgroundRepeat: "no-repeat",
-      backgroundPosition: "center",
-      backgroundSize: "min(60vmin, 320px)",
     }}
   >
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", padding: "2rem", maxWidth: 420 }}>
-      <h2 style={{ margin: "0 0 0.75rem", fontFamily: "Inter, sans-serif", fontSize: "1.5rem", fontWeight: 700, lineHeight: 1.25, color: "var(--color-text-primary)" }}>
-        Preview Agent
-      </h2>
-      <p style={{ margin: 0, fontFamily: "Inter, sans-serif", fontSize: "0.9rem", fontWeight: 400, lineHeight: 1.6, color: "var(--color-text-secondary)" }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        textAlign: "center",
+        padding: "2rem",
+        maxWidth: 420,
+      }}
+    >
+      <div
+        style={{
+          position: "relative",
+          width: 100,
+          height: 100,
+          // marginBottom: "1rem",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <img
+          src={JOURNEY_LOADER_ICON}
+          alt=""
+          aria-hidden="true"
+          style={{ width: 100, height: 100, objectFit: "contain" }}
+        />
+        <h2
+          style={{
+            position: "absolute",
+            margin: 0,
+            fontFamily: "Inter, sans-serif",
+            fontSize: "1.25rem",
+            fontWeight: 700,
+            lineHeight: 1.25,
+            color: "var(--color-text-primary)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          Preview Agent
+        </h2>
+      </div>
+      <p
+        style={{
+          margin: 0,
+          fontFamily: "Inter, sans-serif",
+          fontSize: "0.9rem",
+          fontWeight: 400,
+          lineHeight: 1.6,
+          color: "var(--color-text-secondary)",
+        }}
+      >
         Hello! I&apos;m your {agentName}.
         {agentDescription && (
-          <><br />{agentDescription}</>
+          <>
+            <br />
+            {agentDescription}
+          </>
         )}
+        <br />
+        Try asking me a question!
       </p>
     </div>
   </div>
@@ -55,13 +101,15 @@ const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
       className="w-14 h-14 rounded-full animate-spin"
       style={{
         background: "conic-gradient(from 0deg, #46AFB8, #D9A439, #46AFB8)",
-        WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+        WebkitMask:
+          "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
         mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
       }}
     />
     <div>
       <p className="text-sm font-medium text-text-primary">
-        Preparing <span className="font-semibold">{agentName || "your agent"}</span>…
+        Preparing{" "}
+        <span className="font-semibold">{agentName || "your agent"}</span>…
       </p>
       <p className="text-xs text-text-secondary mt-1">
         Building → Preparing → Creating alias. This takes 1–2 minutes.
@@ -74,7 +122,10 @@ const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
           <span className="flex items-center gap-1 text-xs text-text-secondary">
             <span
               className="w-1.5 h-1.5 rounded-full animate-pulse"
-              style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)", animationDelay: `${i * 0.3}s` }}
+              style={{
+                background: "linear-gradient(135deg, #46AFB8, #D9A439)",
+                animationDelay: `${i * 0.3}s`,
+              }}
             />
             {stage}
           </span>
@@ -85,7 +136,10 @@ const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
   </div>
 );
 
-const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({ error, onRebuild }) => (
+const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
+  error,
+  onRebuild,
+}) => (
   <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
     <span className="text-3xl">⚠️</span>
     <p className="text-sm font-medium text-red-500">Build failed</p>
@@ -101,16 +155,25 @@ const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({ error
   </div>
 );
 
-
 const ChatPanel: React.FC<{
   agentId: string;
   agentName: string;
   agentDescription?: string;
   messages: PreviewMessage[];
   isStreaming: boolean;
-  onNewMessages: (updater: (prev: PreviewMessage[]) => PreviewMessage[]) => void;
+  onNewMessages: (
+    updater: (prev: PreviewMessage[]) => PreviewMessage[],
+  ) => void;
   onStreamingChange: (s: boolean) => void;
-}> = ({ agentId, agentName, agentDescription, messages, isStreaming, onNewMessages, onStreamingChange }) => {
+}> = ({
+  agentId,
+  agentName,
+  agentDescription,
+  messages,
+  isStreaming,
+  onNewMessages,
+  onStreamingChange,
+}) => {
   const [inputText, setInputText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -167,7 +230,11 @@ const ChatPanel: React.FC<{
         onNewMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, content: m.content || `_Error: ${err}_`, isStreaming: false }
+              ? {
+                  ...m,
+                  content: m.content || `_Error: ${err}_`,
+                  isStreaming: false,
+                }
               : m,
           ),
         );
@@ -191,7 +258,10 @@ const ChatPanel: React.FC<{
     <div className="agent-preview__mini-chat">
       <div className="agent-preview__mini-chat-messages app-chat__messages">
         {messages.length === 0 ? (
-          <PreviewEmptyState agentName={agentName} agentDescription={agentDescription} />
+          <PreviewEmptyState
+            agentName={agentName}
+            agentDescription={agentDescription}
+          />
         ) : (
           messages.map((msg) => (
             <div
@@ -210,7 +280,9 @@ const ChatPanel: React.FC<{
                     <MarkdownRenderer content={msg.content} />
                   ) : msg.isStreaming ? (
                     <span className="app-chat__thinking-dots">
-                      <span /><span /><span />
+                      <span />
+                      <span />
+                      <span />
                     </span>
                   ) : null}
                 </div>
@@ -242,7 +314,13 @@ const ChatPanel: React.FC<{
                 disabled={!canSend}
                 aria-label="Send message"
               >
-                <img src={sendIcon} className="sendIcon" width={10} height={14} alt="" />
+                <img
+                  src={sendIcon}
+                  className="sendIcon"
+                  width={10}
+                  height={14}
+                  alt=""
+                />
               </button>
             </div>
           </div>
@@ -251,7 +329,6 @@ const ChatPanel: React.FC<{
     </div>
   );
 };
-
 
 interface CreateAgentPreviewProps {
   agentState: AgentCreationState;
@@ -283,16 +360,18 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       {/* Header */}
       <div className="agent-preview__header">
         <h3 className="justify-start text-indigo-950 dark:text-[#F8FAFC] text-lg font-medium font-['Inter']">
-          Test Your Agent
+          Preview Your Agent
         </h3>
         <p className="agent-preview__subtitle">
-          {buildStatus === "ready"
+          {/* {buildStatus === "ready"
             ? "Your agent is live on Bedrock. Chat with it below before publishing."
             : buildStatus === "building"
             ? "Setting up your agent on AWS Bedrock — this takes 1–2 minutes…"
             : buildStatus === "failed"
             ? "Agent setup failed. Retry to try again."
-            : "Preparing agent…"}
+            : "Preparing agent…"} */}
+          Chat with your agent live using the instructions you defined. Refine
+          before publishing.
         </p>
       </div>
 
@@ -300,7 +379,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       <div className="agent-preview__card">
         <div className="agent-preview__card-header">
           <span className="justify-start text-gray-800 dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-7">
-            {agentName}
+            {agentName} - Live Test
           </span>
           {buildStatus === "ready" && (
             <button
@@ -311,7 +390,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
               aria-label="Clear chat"
             >
               <LuRefreshCw size={14} aria-hidden />
-              Clear
+              Clear Chat
             </button>
           )}
         </div>
