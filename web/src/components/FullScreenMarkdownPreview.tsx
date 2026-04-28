@@ -45,6 +45,30 @@ interface AppUrlLaunchRequest {
   appUrl: string;
 }
 
+interface HierarchicalSubPhaseLike {
+  id?: string;
+  title?: string;
+  subPhaseTitle?: string;
+  sub_phase_title?: string;
+  subphase_title?: string;
+  name?: string;
+  label?: string;
+  order?: number;
+  steps?: StrategyFlowStep[];
+}
+
+interface SubPhaseStepGroup {
+  id: string;
+  title: string;
+  order: number;
+  steps: StrategyFlowStep[];
+}
+
+interface StepSubPhaseRef {
+  id: string;
+  title: string;
+}
+
 const POLLINATIONS_MAX_RETRIES = 3;
 // Wait up to 80s per fetch attempt for Pollinations image generation.
 const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
@@ -437,14 +461,7 @@ function getPhaseStepsInHierarchyOrder(
   phase: StrategyFlowPhase,
   fallbackSteps: StrategyFlowStep[]
 ): StrategyFlowStep[] {
-  const hierarchicalSubPhases = (
-    phase as StrategyFlowPhase & {
-      subPhases?: Array<{
-        order?: number;
-        steps?: StrategyFlowStep[];
-      }>;
-    }
-  ).subPhases;
+  const hierarchicalSubPhases = getPhaseSubPhases(phase);
 
   if (!Array.isArray(hierarchicalSubPhases) || hierarchicalSubPhases.length === 0) {
     return [...fallbackSteps].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -464,6 +481,158 @@ function getPhaseStepsInHierarchyOrder(
   }
 
   return hierarchicalSteps;
+}
+
+function getSubPhaseTitle(subPhase: HierarchicalSubPhaseLike, fallbackIndex: number): string {
+  // Mirror HierarchicalJourneyFlowView: prefer the first step's title so the
+  // sidebar shows the same label as the Journey canvas sub-phase cards.
+  const firstStepTitle =
+    Array.isArray(subPhase.steps) && subPhase.steps.length > 0
+      ? subPhase.steps[0].title
+      : undefined;
+  if (typeof firstStepTitle === 'string' && firstStepTitle.trim().length > 0) {
+    return firstStepTitle.trim();
+  }
+
+  const titleCandidates = [
+    subPhase.title,
+    subPhase.subPhaseTitle,
+    subPhase.sub_phase_title,
+    subPhase.subphase_title,
+    subPhase.name,
+    subPhase.label,
+  ];
+  for (const candidate of titleCandidates) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+  }
+  return `Sub-phase ${fallbackIndex + 1}`;
+}
+
+function getPhaseSubPhases(phase: StrategyFlowPhase): HierarchicalSubPhaseLike[] {
+  const phaseRecord = phase as StrategyFlowPhase & {
+    subPhases?: HierarchicalSubPhaseLike[];
+    subphases?: HierarchicalSubPhaseLike[];
+    sub_phases?: HierarchicalSubPhaseLike[];
+  };
+
+  if (Array.isArray(phaseRecord.subPhases) && phaseRecord.subPhases.length > 0) {
+    return phaseRecord.subPhases;
+  }
+  if (Array.isArray(phaseRecord.subphases) && phaseRecord.subphases.length > 0) {
+    return phaseRecord.subphases;
+  }
+  if (Array.isArray(phaseRecord.sub_phases) && phaseRecord.sub_phases.length > 0) {
+    return phaseRecord.sub_phases;
+  }
+
+  return [];
+}
+
+function getStepSubPhaseRef(step: StrategyFlowStep): StepSubPhaseRef | null {
+  const record = step as Record<string, unknown>;
+  const idCandidates = [
+    record.subPhaseId,
+    record.sub_phase_id,
+    record.subphase_id,
+    record.subPhase,
+    record.sub_phase,
+    record.subphase,
+  ];
+  const titleCandidates = [
+    record.subPhaseTitle,
+    record.sub_phase_title,
+    record.subphase_title,
+    record.subPhaseName,
+    record.sub_phase_name,
+    record.subphase_name,
+  ];
+
+  const resolvedId = idCandidates.find(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0
+  );
+  const resolvedTitle = titleCandidates.find(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0
+  );
+
+  if (!resolvedId && !resolvedTitle) {
+    return null;
+  }
+
+  const fallback = resolvedTitle ?? resolvedId ?? '';
+  const normalized = fallback.trim();
+  if (!normalized) {
+    return null;
+  }
+
+  return {
+    id: (resolvedId ?? normalized).trim(),
+    title: (resolvedTitle ?? normalized).trim(),
+  };
+}
+
+function getPhaseSubPhaseGroups(
+  phase: StrategyFlowPhase,
+  fallbackSteps: StrategyFlowStep[]
+): SubPhaseStepGroup[] {
+  const subPhases = getPhaseSubPhases(phase);
+  const normalizedFallbackSteps = [...fallbackSteps].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+  if (Array.isArray(subPhases) && subPhases.length > 0) {
+    return subPhases
+      .slice()
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((subPhase, index) => {
+        const hierarchicalSteps = Array.isArray(subPhase.steps)
+          ? [...subPhase.steps].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          : [];
+
+        const fallbackStepsForSubPhase = normalizedFallbackSteps.filter((step) => {
+          const stepRef = getStepSubPhaseRef(step);
+          return typeof subPhase.id === 'string' && subPhase.id.length > 0 && stepRef?.id === subPhase.id;
+        });
+
+        const steps = hierarchicalSteps.length > 0 ? hierarchicalSteps : fallbackStepsForSubPhase;
+
+        return {
+          id: (typeof subPhase.id === 'string' && subPhase.id.length > 0)
+            ? subPhase.id
+            : `subphase-${phase.id}-${index + 1}`,
+          title: getSubPhaseTitle(subPhase, index),
+          order: subPhase.order ?? index,
+          steps,
+        };
+      });
+  }
+
+  const fallbackGroupsById = new Map<string, SubPhaseStepGroup>();
+
+  normalizedFallbackSteps.forEach((step, index) => {
+    const ref = getStepSubPhaseRef(step);
+    if (!ref) return;
+
+    const existing = fallbackGroupsById.get(ref.id);
+    if (existing) {
+      existing.steps.push(step);
+      return;
+    }
+
+    fallbackGroupsById.set(ref.id, {
+      id: ref.id,
+      title: ref.title,
+      order: index,
+      steps: [step],
+    });
+  });
+
+  return Array.from(fallbackGroupsById.values())
+    .slice()
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((group) => ({
+      ...group,
+      steps: group.steps.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    }));
 }
 
 function getAllStepsInHierarchyOrder(
@@ -507,6 +676,24 @@ const WarningIcon = () => (
         <rect width="18" height="18" fill="white" transform="translate(18 18) rotate(-180)" />
       </clipPath>
     </defs>
+  </svg>
+);
+
+const AccordionChevron: React.FC<{ className: string }> = ({ className }) => (
+  <svg
+    className={className}
+    viewBox="0 0 16 16"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden
+  >
+    <path
+      d="M4 6L8 10L12 6"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 );
 
@@ -588,6 +775,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     const step = journeyDocument.steps.find((s) => s.id === initialStepId);
     return step ? new Set([step.phaseId]) : new Set<string>();
   });
+    const [expandedSubPhaseIds, setExpandedSubPhaseIds] = useState<Set<string>>(new Set<string>());
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
@@ -921,9 +1109,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
     setSelectedStepId(stepId);
     setExpandedPhaseIds((prev) => {
-      if (prev.has(phaseId)) {
-        return prev;
-      }
+      if (prev.has(phaseId)) return prev;
       const next = new Set(prev);
       next.add(phaseId);
       return next;
@@ -951,6 +1137,43 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
     return map;
   }, [journeyDocument]);
+
+  const subPhaseGroupsByPhaseId = useMemo(() => {
+    const map: Record<string, SubPhaseStepGroup[]> = {};
+    for (const phase of journeyDocument?.phases ?? []) {
+      map[phase.id] = getPhaseSubPhaseGroups(phase, stepsByPhaseId[phase.id] ?? []);
+    }
+    return map;
+  }, [journeyDocument, stepsByPhaseId]);
+
+  const toggleSubPhase = useCallback((subPhaseId: string) => {
+    setExpandedSubPhaseIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(subPhaseId)) {
+        next.delete(subPhaseId);
+      } else {
+        next.add(subPhaseId);
+      }
+      return next;
+    });
+  }, []);
+
+  // When the selected step changes, ensure its containing subphase is expanded.
+  useEffect(() => {
+    if (!selectedStepId) return;
+    for (const groups of Object.values(subPhaseGroupsByPhaseId)) {
+      const containingGroup = groups.find((g) => g.steps.some((s) => s.id === selectedStepId));
+      if (containingGroup) {
+        setExpandedSubPhaseIds((prev) => {
+          if (prev.has(containingGroup.id)) return prev;
+          const next = new Set(prev);
+          next.add(containingGroup.id);
+          return next;
+        });
+        break;
+      }
+    }
+  }, [selectedStepId, subPhaseGroupsByPhaseId]);
 
   useEffect(() => {
     setExpandedPhaseIds((prev) => {
@@ -1066,6 +1289,93 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
   const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
+  const renderStepRows = (steps: StrategyFlowStep[]) =>
+    steps.map((step) => {
+      const isActive = selectedStepId === step.id;
+      const status = isActive
+        ? selectedStepStatus
+        : getStepStatus(
+            step,
+            completedSteps,
+            startedSteps,
+            currentStepId,
+            stepUuidByStepKey,
+            stepKeyByStepId
+          );
+
+      return (
+        <li key={step.id} className={`fmp-step-row fmp-step-row--${status}`}>
+          {isActive && headings.length > 0 && (
+            <div className={`fmp-step-connector fmp-step-connector--${status}`} />
+          )}
+
+          <button
+            type="button"
+            className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
+            onClick={() => handleStepSelect(step.id, step.phaseId)}
+            aria-current={isActive ? 'true' : undefined}
+          >
+            <div className="fmp-step-icon-wrapper">
+              {status === 'completed' ? (
+                <svg
+                  className="fmp-status-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-label="completed"
+                >
+                  <circle cx="8" cy="8" r="7" fill="#22C55E" />
+                </svg>
+              ) : (
+                <svg
+                  className="fmp-status-icon"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-label={status.replace('_', ' ')}
+                >
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r="7"
+                    fill={
+                      status === 'in_progress'
+                        ? '#F59E0B'
+                        : status === 'error'
+                          ? '#EF4444'
+                          : '#9CA3AF'
+                    }
+                  />
+                  <rect x="7.25" y="4" width="1.5" height="5" rx="0.75" fill="white" />
+                  <circle cx="8" cy="11.5" r="1" fill="white" />
+                </svg>
+              )}
+            </div>
+            <span className="fmp-step-title">{step.title}</span>
+          </button>
+
+          {isActive && headings.length > 0 && (
+            <ul className="fmp-toc-items" role="list">
+              {headings.map(({ id, text, level }) => {
+                const isActiveHeading = id === activeHeadingId;
+                return (
+                  <li key={id} className={`fmp-toc-list-item fmp-toc-list-item--h${level}`}>
+                    <button
+                      type="button"
+                      className={`fmp-toc-sub-item${isActiveHeading ? ' fmp-toc-sub-item--active' : ''}`}
+                      onClick={() => scrollToHeading(id)}
+                    >
+                      <span className="fmp-toc-sub-item__text">{text}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </li>
+      );
+    });
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="fmp-container">
@@ -1102,6 +1412,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           {phases.map((phase) => {
             const isExpanded = expandedPhaseIds.has(phase.id);
             const phaseSteps = stepsByPhaseId[phase.id] ?? [];
+            const subPhaseGroups = subPhaseGroupsByPhaseId[phase.id] ?? [];
+            const hasSubPhaseHierarchy = subPhaseGroups.length > 0;
 
             return (
               <div key={phase.id} className="fmp-phase-section">
@@ -1114,124 +1426,45 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <AppTooltip content={phase.title} wrapperClassName="flex-1 min-w-0">
                     <span className="fmp-phase-title">{phase.title}</span>
                   </AppTooltip>
-                  <svg
+                  <AccordionChevron
                     className={`fmp-phase-chevron${isExpanded ? ' fmp-phase-chevron--open' : ''}`}
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden
-                  >
-                    <path
-                      d="M4 6L8 10L12 6"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  />
                 </button>
 
-                {isExpanded && phaseSteps.length > 0 && (
-                  <ul className="fmp-steps-list" role="list">
-                    {phaseSteps.map((step) => {
-                      const isActive = selectedStepId === step.id;
-                      const status = isActive
-                        ? selectedStepStatus
-                        : getStepStatus(
-                            step,
-                            completedSteps,
-                            startedSteps,
-                            currentStepId,
-                            stepUuidByStepKey,
-                            stepKeyByStepId
-                          );
-
-                      return (
-                        <li key={step.id} className={`fmp-step-row fmp-step-row--${status}`}>
-                          {/* Connector line — spans only alongside the TOC items when active */}
-                          {isActive && headings.length > 0 && (
-                            <div className={`fmp-step-connector fmp-step-connector--${status}`} />
-                          )}
-
-                          <button
-                            type="button"
-                            className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
-                            onClick={() => handleStepSelect(step.id, step.phaseId)}
-                            aria-current={isActive ? 'true' : undefined}
-                          >
-                            <div className="fmp-step-icon-wrapper">
-                              {status === 'completed' ? (
-                                <svg
-                                  className="fmp-status-icon"
-                                  viewBox="0 0 16 16"
-                                  fill="none"
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  aria-label="completed"
-                                >
-                                  <circle cx="8" cy="8" r="7" fill="#22C55E" />
-                                </svg>
-                              ) : (
-                                <svg
-                                  className="fmp-status-icon"
-                                  viewBox="0 0 16 16"
-                                  fill="none"
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  aria-label={status.replace('_', ' ')}
-                                >
-                                  <circle
-                                    cx="8"
-                                    cy="8"
-                                    r="7"
-                                    fill={
-                                      status === 'in_progress'
-                                        ? '#F59E0B'
-                                        : status === 'error'
-                                          ? '#EF4444'
-                                          : '#9CA3AF'
-                                    }
-                                  />
-                                  <rect
-                                    x="7.25"
-                                    y="4"
-                                    width="1.5"
-                                    height="5"
-                                    rx="0.75"
-                                    fill="white"
-                                  />
-                                  <circle cx="8" cy="11.5" r="1" fill="white" />
-                                </svg>
+                {isExpanded && phaseSteps.length > 0 &&
+                    (hasSubPhaseHierarchy ? (
+                      <ul className="fmp-subphase-list" role="list">
+                        {subPhaseGroups.map((subPhaseGroup) => {
+                          const isSubPhaseExpanded = expandedSubPhaseIds.has(subPhaseGroup.id);
+                          return (
+                            <li key={subPhaseGroup.id} className="fmp-subphase-item">
+                              <button
+                                type="button"
+                                className="fmp-subphase-header"
+                                onClick={() => toggleSubPhase(subPhaseGroup.id)}
+                                aria-expanded={isSubPhaseExpanded}
+                              >
+                                <AppTooltip content={subPhaseGroup.title} wrapperClassName="flex-1 min-w-0">
+                                  <span className="fmp-subphase-title">{subPhaseGroup.title}</span>
+                                </AppTooltip>
+                                <AccordionChevron
+                                  className={`fmp-subphase-chevron${isSubPhaseExpanded ? ' fmp-subphase-chevron--open' : ''}`}
+                                />
+                              </button>
+                              {isSubPhaseExpanded && subPhaseGroup.steps.length > 0 && (
+                                <ul className="fmp-steps-list" role="list">
+                                  {renderStepRows(subPhaseGroup.steps)}
+                                </ul>
                               )}
-                            </div>
-                            <span className="fmp-step-title">{step.title}</span>
-                          </button>
-
-                          {/* TOC headings inline under the active step */}
-                          {isActive && headings.length > 0 && (
-                            <ul className="fmp-toc-items" role="list">
-                              {headings.map(({ id, text, level }) => {
-                                const isActiveHeading = id === activeHeadingId;
-                                return (
-                                  <li
-                                    key={id}
-                                    className={`fmp-toc-list-item fmp-toc-list-item--h${level}`}
-                                  >
-                                    <button
-                                      type="button"
-                                      className={`fmp-toc-sub-item${isActiveHeading ? ' fmp-toc-sub-item--active' : ''}`}
-                                      onClick={() => scrollToHeading(id)}
-                                    >
-                                      <span className="fmp-toc-sub-item__text">{text}</span>
-                                    </button>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                  ) : (
+                    <ul className="fmp-steps-list" role="list">
+                      {renderStepRows(phaseSteps)}
+                    </ul>
+                  ))}
               </div>
             );
           })}

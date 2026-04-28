@@ -194,6 +194,55 @@
   padding: 0 0 8px 0;
 }
 
+.fmp-subphase-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+
+.fmp-subphase-item {
+  margin: 0;
+}
+
+.fmp-subphase-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  gap: 6px;
+
+  &:hover {
+    background-color: var(--color-bg-hover);
+  }
+}
+
+.fmp-subphase-title {
+  font-family: var(--font-family-primary);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.fmp-subphase-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  transition: transform 0.15s ease;
+
+  &.fmp-subphase-chevron--open {
+    transform: rotate(180deg);
+  }
+}
+
 .fmp-step-row {
   display: flex;
   flex-direction: column;
@@ -254,7 +303,7 @@
   &.fmp-step-item--active {
     background-color: var(--color-bg-hover);
     .fmp-step-title {
-      font-weight: 600;
+      font-weight: 500;
       color: var(--color-text-primary);
     }
   }
