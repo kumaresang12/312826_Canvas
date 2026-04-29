@@ -2,6 +2,7 @@
 require('dotenv').config();
 
 const http = require('http');
+const { randomUUID } = require('crypto');
 const jwt = require('jsonwebtoken');
 const jwksClient = require('jwks-rsa');
 const { WebSocketServer } = require('ws');
@@ -23,6 +24,7 @@ const KEYCLOAK_VERIFY_SSL = String(process.env.KEYCLOAK_VERIFY_SSL || 'true').to
 
 const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379';
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
+const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 
 if (!KEYCLOAK_URL || !KEYCLOAK_REALM) {
   throw new Error(
@@ -43,9 +45,98 @@ const keycloakJwks = jwksClient({
 });
 
 const redisPub = new Redis(REDIS_URL);
+const redisSub = new Redis(REDIS_URL);
+const roomConnections = new Map();
+const subscribedRooms = new Set();
+
+function roomChannel(roomName) {
+  return `${REDIS_CHANNEL_PREFIX}:room:${roomName}`;
+}
+
+function getRoomConnectionSet(roomName) {
+  if (!roomConnections.has(roomName)) {
+    roomConnections.set(roomName, new Set());
+  }
+  return roomConnections.get(roomName);
+}
+
+function removeRoomConnection(roomName, conn) {
+  const set = roomConnections.get(roomName);
+  if (!set) {
+    return;
+  }
+  set.delete(conn);
+  if (set.size === 0) {
+    roomConnections.delete(roomName);
+  }
+}
+
+async function ensureRoomSubscription(roomName) {
+  if (subscribedRooms.has(roomName)) {
+    return;
+  }
+  await redisSub.subscribe(roomChannel(roomName));
+  subscribedRooms.add(roomName);
+}
+
+async function maybeUnsubscribeRoom(roomName) {
+  const set = roomConnections.get(roomName);
+  if (set && set.size > 0) {
+    return;
+  }
+  if (!subscribedRooms.has(roomName)) {
+    return;
+  }
+  await redisSub.unsubscribe(roomChannel(roomName));
+  subscribedRooms.delete(roomName);
+}
+
+function broadcastRedisFrame(roomName, encodedPayload, senderConnId) {
+  const conns = roomConnections.get(roomName);
+  if (!conns || conns.size === 0) {
+    return;
+  }
+
+  const frame = Buffer.from(encodedPayload, 'base64');
+  for (const conn of conns) {
+    if (conn.readyState !== conn.OPEN) {
+      continue;
+    }
+    if (senderConnId && conn.collabConnId === senderConnId) {
+      continue;
+    }
+    conn.send(frame, { binary: true });
+  }
+}
+
+redisSub.on('message', (channel, rawMessage) => {
+  try {
+    const payload = JSON.parse(rawMessage);
+    if (!payload || payload.type !== 'yjs.frame') {
+      return;
+    }
+
+    if (payload.instanceId === INSTANCE_ID) {
+      return;
+    }
+
+    const roomName = payload.room;
+    if (!roomName || channel !== roomChannel(roomName) || typeof payload.payload !== 'string') {
+      return;
+    }
+
+    broadcastRedisFrame(roomName, payload.payload, payload.senderConnId || null);
+  } catch (err) {
+    console.error('[collab] Failed to process redis message:', err.message);
+  }
+});
 
 redisPub.on('error', (err) => {
   console.error('[collab] Redis pub error:', err.message);
+});
+
+redisSub.on('error', (err) => {
+  console.error('[collab] Redis sub error:', err.message);
 });
 
 const server = http.createServer();
@@ -141,19 +232,27 @@ server.on('upgrade', async (req, socket, head) => {
 wss.on('connection', async (conn, req) => {
   const roomName = req.collabRoom || 'unknown';
   const userId = String(req.collabAuth?.sub || req.collabAuth?.user_id || 'anonymous');
+  const connId = randomUUID();
+  conn.collabConnId = connId;
+  getRoomConnectionSet(roomName).add(conn);
 
   try {
+    await ensureRoomSubscription(roomName);
+
     await redisPub.publish(
-      `${REDIS_CHANNEL_PREFIX}:room:${roomName}`,
+      roomChannel(roomName),
       JSON.stringify({
         type: 'presence.join',
         room: roomName,
         userId,
+        instanceId: INSTANCE_ID,
+        senderConnId: connId,
         ts: Date.now(),
       })
     );
   } catch (err) {
     console.error('[collab] Redis setup failed:', err);
+    removeRoomConnection(roomName, conn);
     conn.close(1011, 'Redis unavailable');
     return;
   }
@@ -161,18 +260,46 @@ wss.on('connection', async (conn, req) => {
   // y-websocket handles CRDT sync + awareness for all clients in this process.
   setupWSConnection(conn, req, { gc: true });
 
+  conn.on('message', async (message, isBinary) => {
+    if (!isBinary) {
+      return;
+    }
+    try {
+      const encoded = Buffer.from(message).toString('base64');
+      await redisPub.publish(
+        roomChannel(roomName),
+        JSON.stringify({
+          type: 'yjs.frame',
+          room: roomName,
+          instanceId: INSTANCE_ID,
+          senderConnId: connId,
+          payload: encoded,
+          ts: Date.now(),
+        })
+      );
+    } catch (err) {
+      console.error('[collab] Failed to publish Yjs frame:', err.message);
+    }
+  });
+
   conn.on('close', async () => {
+    removeRoomConnection(roomName, conn);
+
     await redisPub
       .publish(
-        `${REDIS_CHANNEL_PREFIX}:room:${roomName}`,
+        roomChannel(roomName),
         JSON.stringify({
           type: 'presence.leave',
           room: roomName,
           userId,
+          instanceId: INSTANCE_ID,
+          senderConnId: connId,
           ts: Date.now(),
         })
       )
       .catch(() => undefined);
+
+    await maybeUnsubscribeRoom(roomName).catch(() => undefined);
   });
 });
 
