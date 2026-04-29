@@ -35,6 +35,11 @@ export interface RuntimeConfig {
   VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI?: string;
   VITE_USE_PKCE?: string;
   VITE_KEYCLOAK_IDENTITY_PROVIDER?: string;
+  /** WebSocket base URL for real-time document collaboration (ws:// or wss://).
+   *  Defaults to VITE_API_BASE_URL with http(s) → ws(s) if not set. */
+  VITE_COLLAB_WS_URL?: string;
+  /** Set to "true" to enable CRDT collaborative editing features. */
+  VITE_COLLAB_ENABLED?: string;
 }
 
 /**
@@ -66,4 +71,26 @@ export function getRequiredConfig(key: keyof RuntimeConfig, context?: string): s
     );
   }
   return value;
+}
+
+/**
+ * Resolve the WebSocket base URL for document collaboration.
+ * Uses VITE_COLLAB_WS_URL if set, otherwise derives it from VITE_API_BASE_URL
+ * by replacing http(s) schemes with ws(s).
+ */
+export function getCollabWsBaseUrl(): string {
+  const explicit = getConfig('VITE_COLLAB_WS_URL');
+  if (explicit) return explicit.replace(/\/$/, '');
+
+  const apiBase = getConfig('VITE_API_BASE_URL');
+  if (apiBase) {
+    return apiBase.replace(/^http(s?):\/\//i, (_, s: string) => `ws${s}://`).replace(/\/$/, '');
+  }
+
+  return '';
+}
+
+/** Returns true when CRDT collaborative editing is enabled at runtime. */
+export function isCollabEnabled(): boolean {
+  return getConfig('VITE_COLLAB_ENABLED').toLowerCase() === 'true';
 }

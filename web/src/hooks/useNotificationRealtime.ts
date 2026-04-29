@@ -164,6 +164,10 @@ function resolveWsUrl(): string {
   return 'ws://localhost:8001/ws/v1/notifications';
 }
 
+function normalizeSocketToken(value: string): string {
+  return value.replace(/^Bearer\s+/i, '').trim();
+}
+
 export function useNotificationRealtime() {
   const [status, setStatus] = useState<NotificationSocketStatus>('idle');
   const wsRef = useRef<WebSocket | null>(null);
@@ -258,7 +262,8 @@ export function useNotificationRealtime() {
       clearReconnectTimer();
       closeSocket();
 
-      const token = getAccessToken();
+      const rawToken = getAccessToken();
+      const token = rawToken ? normalizeSocketToken(rawToken) : '';
       if (!token) {
         setStatus('idle');
         return;
