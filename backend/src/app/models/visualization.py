@@ -9,6 +9,7 @@ class VisualizationResponse(BaseModel):
     message_id: Optional[UUID]
     journey_id: Optional[UUID] = None
     step_id: Optional[UUID] = None
+    doc_id: Optional[str] = None
     visualization_type: str
     version: int = 0
     edited_by: Optional[UUID] = None
@@ -33,5 +34,6 @@ class VisualizationEditRequest(BaseModel):
     content: str
     version: int = 0
     doc_state: Optional[str] = None
+    doc_id: Optional[str] = None
     journey_id: Optional[UUID] = None
     message_id: Optional[UUID] = None

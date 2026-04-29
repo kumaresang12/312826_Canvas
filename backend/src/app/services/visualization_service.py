@@ -10,6 +10,13 @@ class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
 
+    @staticmethod
+    def build_doc_id(step_id: UUID | str | None) -> Optional[str]:
+        step_text = str(step_id or "").strip()
+        if not step_text:
+            return None
+        return f"visualization:{step_text}"
+
     def _acquire_snapshot_lock(self, *, step_id: UUID, visualization_type: str) -> None:
         """Serialize version assignment per step/type on PostgreSQL.
 
@@ -69,6 +76,7 @@ class VisualizationService:
             data=data_payload,
             raw_output=raw_output or {},
             step_id=step_id,
+            doc_id=self.build_doc_id(step_id),
             journey_id=journey_id,
         )
         self.db.add(visualization)
@@ -132,6 +140,7 @@ class VisualizationService:
             message_id=message_id,
             journey_id=journey_id,
             step_id=step_id,
+            doc_id=self.build_doc_id(step_id),
             visualization_type=visualization_type,
             version=next_version,
             edited_by=edited_by_uuid,

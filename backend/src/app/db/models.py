@@ -779,6 +779,7 @@ class Visualization(SQLModel, table=True):
     message_id: Optional[uuid.UUID] = Field(foreign_key="conversation_history.message_id")
     journey_id: Optional[uuid.UUID] = Field(foreign_key="journey.journey_id", default=None)
     step_id: Optional[uuid.UUID] = Field(default=None)
+    doc_id: Optional[str] = Field(default=None, max_length=255)
     visualization_type: str = Field(max_length=50)
     version: int = Field(
         default=0,
