@@ -120,3 +120,18 @@ class JourneyTemplateRequest(BaseModel):
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID
+
+
+class PromptTemplateSeedRequest(BaseModel):
+    dry_run: bool = False
+
+
+class PromptTemplateSeedResponse(BaseModel):
+    source_path: str
+    total: int
+    inserted: int
+    updated: int
+    skipped: int
+    dry_run: bool
+    already_seeded: bool
+    message: str

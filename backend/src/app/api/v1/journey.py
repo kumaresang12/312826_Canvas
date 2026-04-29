@@ -11,6 +11,8 @@ from app.models.journey import (
     JourneyCreateRequest,
     TemplateType,
     JourneyTemplateRequest,
+    PromptTemplateSeedRequest,
+    PromptTemplateSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
@@ -32,6 +34,7 @@ from app.services.journey_service import (
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
+    seed_prompt_templates_from_file,
     update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
@@ -1043,6 +1046,68 @@ async def api_save_promptlibrary_template(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save journey template",
         ) from e       
+
+
+@router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
+async def api_seed_prompt_templates(
+    request: PromptTemplateSeedRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Seed prompt templates from backend JSON data into journey_template."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        result = seed_prompt_templates_from_file(
+            dry_run=request.dry_run,
+        )
+
+        emit_audit_event(
+            event_type="journey_template.seeded",
+            resource_type="journey_template",
+            resource_id="prompt-template-seed",
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={
+                "fields_audited": {
+                    "source_path": result.get("source_path"),
+                    "total": result.get("total"),
+                    "inserted": result.get("inserted"),
+                    "updated": result.get("updated"),
+                    "skipped": result.get("skipped"),
+                    "dry_run": result.get("dry_run"),
+                },
+                "message": f"{actor_name} seeded prompt templates",
+            },
+        )
+
+        return PromptTemplateSeedResponse.model_validate(result)
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to seed prompt templates",
+        ) from e
 
 @router.post("/draft")
 async def api_draft_for_journey_template(

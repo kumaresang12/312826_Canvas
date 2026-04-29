@@ -1,5 +1,7 @@
 """Business logic for Journey operations."""
 import logging
+import json
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 from datetime import datetime, timezone
@@ -11,8 +13,11 @@ from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.engine import engine
 from app.db.models import Journey, JourneyDraft, JourneyChatSession, ChatSession, JourneyTemplate, JourneyVersion, User
 from app.helpers.journey_helpers import append_or_create_draft
+from app.models.journey import JourneyTemplateRequest, TemplateType
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_PROMPT_TEMPLATE_SEED_PATH = Path(__file__).resolve().parents[3] / "assets" / "seeds" / "prompt_template_seed_data.json"
 
 
 def _get_journey_link_and_chat_session(
@@ -878,16 +883,16 @@ def create_prompt_template_for_user(
     """Create a JourneyTemplate from a draft."""
     try:
         with Session(engine) as session:
-            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
-            template = JourneyTemplate(
-                title=template_title,
+            template, _, _ = _save_prompt_template(
+                session=session,
+                template_title=template_title,
                 template_prompt=template_prompt,
                 role=role,
                 buyer_persona=buyer_persona,
                 industry=industry,
                 template_type=template_type,
+                allow_update_if_exists=False,
             )
-            session.add(template)
             session.commit()
             session.refresh(template)
 
@@ -907,6 +912,197 @@ def create_prompt_template_for_user(
         raise DatabaseError(
             message="Failed to create prompt template", details=str(e)
         ) from e        
+
+
+def _prompt_template_has_changes(
+    existing: JourneyTemplate,
+    *,
+    template_title: str,
+    template_prompt: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],
+    industry: list[str],
+    template_type: str,
+) -> bool:
+    return any(
+        (
+            existing.title != template_title,
+            existing.template_prompt != template_prompt,
+            existing.role != role,
+            existing.buyer_persona != buyer_persona,
+            existing.industry != industry,
+            existing.template_type != template_type,
+        )
+    )
+
+
+def _save_prompt_template(
+    *,
+    session: Session,
+    template_title: str,
+    template_prompt: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],
+    industry: list[str],
+    template_type: str,
+    allow_update_if_exists: bool,
+) -> tuple[JourneyTemplate, bool, bool]:
+    existing_statement = (
+        select(JourneyTemplate)
+        .where(JourneyTemplate.template_prompt == template_prompt)
+        .where(JourneyTemplate.template_type == template_type)
+    )
+    existing_result = session.exec(existing_statement)
+    existing = existing_result.first()
+
+    if existing:
+        if allow_update_if_exists and _prompt_template_has_changes(
+            existing,
+            template_title=template_title,
+            template_prompt=template_prompt,
+            role=role,
+            buyer_persona=buyer_persona,
+            industry=industry,
+            template_type=template_type,
+        ):
+            existing.title = template_title
+            existing.template_prompt = template_prompt
+            existing.role = role
+            existing.buyer_persona = buyer_persona
+            existing.industry = industry
+            existing.template_type = template_type
+            session.add(existing)
+            return existing, False, True
+
+        return existing, False, False
+
+    template = JourneyTemplate(
+        title=template_title,
+        template_prompt=template_prompt,
+        role=role,
+        buyer_persona=buyer_persona,
+        industry=industry,
+        template_type=template_type,
+    )
+    session.add(template)
+    return template, True, False
+
+
+def seed_prompt_templates_from_file(
+    dry_run: bool = False,
+    source_path: str | None = None,
+) -> dict[str, Any]:
+    """Insert prompt templates from a backend JSON file."""
+    resolved_source_path = Path(source_path).resolve() if source_path else DEFAULT_PROMPT_TEMPLATE_SEED_PATH.resolve()
+
+    if not resolved_source_path.exists():
+        raise NotFoundError(
+            message=f"Prompt template seed file not found: {resolved_source_path}",
+            resource="prompt_template_seed_file",
+        )
+
+    try:
+        payload = json.loads(resolved_source_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise DatabaseError(
+            message="Failed to load prompt template seed data",
+            details=str(e),
+        ) from e
+
+    if not isinstance(payload, list):
+        raise DatabaseError(
+            message="Prompt template seed data must be a JSON array",
+            details=str(resolved_source_path),
+        )
+
+    inserted = 0
+    updated = 0
+    skipped = 0
+
+    try:
+        validated_records: list[JourneyTemplateRequest] = []
+        for index, item in enumerate(payload):
+            if not isinstance(item, dict):
+                raise DatabaseError(
+                    message="Invalid prompt template record",
+                    details=f"Record at index {index} is not an object",
+                )
+
+            validated = JourneyTemplateRequest.model_validate(item)
+            if validated.template_type != TemplateType.PROMPT:
+                raise DatabaseError(
+                    message="Invalid template type in prompt seed",
+                    details=f"Record at index {index} is not template_type=prompt",
+                )
+            validated_records.append(validated)
+
+        with Session(engine) as session:
+            existing_records = 0
+            for validated in validated_records:
+                existing = session.exec(
+                    select(JourneyTemplate.template_id)
+                    .where(JourneyTemplate.template_prompt == validated.template_prompt)
+                    .where(JourneyTemplate.template_type == validated.template_type.value)
+                ).first()
+                if existing:
+                    existing_records += 1
+
+            if existing_records == len(validated_records):
+                return {
+                    "source_path": str(resolved_source_path),
+                    "total": len(validated_records),
+                    "inserted": 0,
+                    "updated": 0,
+                    "skipped": len(validated_records),
+                    "dry_run": dry_run,
+                    "already_seeded": True,
+                    "message": "Prompt templates are already seeded for this file.",
+                }
+
+            for validated in validated_records:
+
+                template = JourneyTemplate(
+                    title=validated.template_title,
+                    template_prompt=validated.template_prompt,
+                    role=validated.role,
+                    buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                    industry=validated.industry,
+                    template_type=validated.template_type.value,
+                )
+                session.add(template)
+                inserted += 1
+
+            if dry_run:
+                session.rollback()
+            else:
+                session.commit()
+
+    except NotFoundError:
+        raise
+    except DatabaseError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error seeding prompt templates from %s: %s",
+            resolved_source_path,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to seed prompt templates",
+            details=str(e),
+        ) from e
+
+    return {
+        "source_path": str(resolved_source_path),
+        "total": len(payload),
+        "inserted": inserted,
+        "updated": updated,
+        "skipped": skipped,
+        "dry_run": dry_run,
+        "already_seeded": False,
+        "message": "Prompt templates seeded successfully.",
+    }
 
 
 def get_journey_template_for_user(
