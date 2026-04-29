@@ -26,11 +26,10 @@ const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
-const AUTHZ_URL_TEMPLATE =
-  process.env.CANVAS_COLLAB_AUTHZ_URL || 'http://app:8000/v1/visualization/{step_id}/can-edit';
-const REDIS_BATCH_MS = Number(process.env.CANVAS_COLLAB_REDIS_BATCH_MS || 50);
-const REDIS_BATCH_MAX = Number(process.env.CANVAS_COLLAB_REDIS_BATCH_MAX || 64);
-const REDIS_MAX_PENDING_FRAMES = Number(process.env.CANVAS_COLLAB_MAX_PENDING_FRAMES || 1024);
+const AUTHZ_URL_TEMPLATE = 'http://app:8000/v1/visualization/{step_id}/can-edit';
+const REDIS_BATCH_MS = 50;
+const REDIS_BATCH_MAX = 64;
+const REDIS_MAX_PENDING_FRAMES = 1024;
 
 if (!KEYCLOAK_URL || !KEYCLOAK_REALM) {
   throw new Error(
