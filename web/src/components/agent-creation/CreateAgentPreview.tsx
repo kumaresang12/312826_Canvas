@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import sendIcon from "../../icons/send.svg";
+import loaderIcon from "../../icons/loader.svg";
 import { img } from "../../utils/assets";
 
 const JOURNEY_LOADER_ICON = img("journey-loader-text.svg");
@@ -279,11 +280,12 @@ const ChatPanel: React.FC<{
                   {msg.content ? (
                     <MarkdownRenderer content={msg.content} />
                   ) : msg.isStreaming ? (
-                    <span className="app-chat__thinking-dots">
-                      <span />
-                      <span />
-                      <span />
-                    </span>
+                    <div className="app-chat__thinking-loader" aria-live="polite" aria-label="Thinking…">
+                      <div className="app-chat__thinking-loader__spinner-wrapper">
+                        <img src={loaderIcon} alt="" className="app-chat__thinking-loader__spinner-icon" />
+                      </div>
+                      <span className="app-chat__thinking-loader__text">Thinking…</span>
+                    </div>
                   ) : null}
                 </div>
               )}
@@ -370,8 +372,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
             : buildStatus === "failed"
             ? "Agent setup failed. Retry to try again."
             : "Preparing agent…"} */}
-          Chat with your agent live using the instructions you defined. Refine
-          before publishing.
+          Chat with your agent live using the instructions you defined. Refine before publishing.
         </p>
       </div>
 

@@ -42,6 +42,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     agentName: "",
     agentIcon: "😊",
     agentDescription: "",
+    protocol: "http",
   });
 
   // Build pipeline state (triggered when entering preview step)
@@ -93,7 +94,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         instructions: agentState.instructions,
         instruction_template: agentState.instruction_template,
         model: agentState.intelligenceModel ?? "nova-pro",
-        protocol: "sdk",
+        protocol: agentState.protocol,
         tools: [],
         test_query: "Hello, what can you help me with?",
       });
@@ -188,7 +189,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     setPublishStatus("idle");
     setCurrentStep("identity");
     setCompletedSteps(new Set());
-    setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "" });
+    setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "", protocol: "http" });
   };
 
   const canProceedFromIdentity =

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { AGENT_ICONS } from "./types";
-import type { AgentCreationState } from "./types";
+import type { AgentCreationState, AgentProtocol } from "./types";
 import infoCircleIcon from "../../icons/info-circle.svg";
 
 interface CreateAgentIdentityProps {
@@ -39,6 +39,15 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
       agentIcon: icon,
     });
   };
+
+  const handleProtocolSelect = (protocol: AgentProtocol) => {
+    onStateChange({ ...state, protocol });
+  };
+
+  const PROTOCOL_OPTIONS: { value: AgentProtocol; label: string; description: string }[] = [
+    { value: "http", label: "HTTP", description: "REST-based invocation" },
+    { value: "sdk", label: "SDK", description: "Bedrock Agent SDK" },
+  ];
 
   return (
     <div className="agent-creation-identity">
@@ -128,6 +137,31 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
                 aria-pressed={selectedIcon === icon}
               >
                 <span className="agent-creation-identity__icon">{icon}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Protocol Selection */}
+        <div className="agent-creation-identity__field">
+          <label className="agent-creation-identity__label">
+            Protocol
+          </label>
+          <div className="agent-creation-identity__protocol-options">
+            {PROTOCOL_OPTIONS.map(({ value, label, description }) => (
+              <button
+                key={value}
+                type="button"
+                className={`agent-creation-identity__protocol-btn${
+                  state.protocol === value
+                    ? " agent-creation-identity__protocol-btn--selected"
+                    : ""
+                }`}
+                onClick={() => handleProtocolSelect(value)}
+                aria-pressed={state.protocol === value}
+              >
+                <span className="agent-creation-identity__protocol-label">{label}</span>
+                <span className="agent-creation-identity__protocol-desc">{description}</span>
               </button>
             ))}
           </div>

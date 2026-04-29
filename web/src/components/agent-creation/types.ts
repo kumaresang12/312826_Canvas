@@ -6,10 +6,13 @@ export type AgentCreationStep =
   | "preview"
   | "publish";
 
+export type AgentProtocol = "http" | "sdk";
+
 export interface AgentCreationState {
   agentName: string;
   agentIcon: string; // emoji or icon identifier
   agentDescription: string;
+  protocol: AgentProtocol;
   instructions?: string;
   instruction_template?: string;
   intelligence?: string;
