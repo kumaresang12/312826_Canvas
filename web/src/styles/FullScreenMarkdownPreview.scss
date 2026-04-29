@@ -433,52 +433,6 @@
   padding: 24px 32px 80px;
   background-color: transparent;
 
-.fmp-preview-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.fmp-preview-btn {
-  border: 1px solid var(--color-border-default);
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-}
-
-.fmp-preview-btn--primary {
-  background: var(--color-black);
-  color: var(--color-bg-white);
-}
-
-.fmp-preview-btn--secondary {
-  background: var(--color-bg-white);
-  color: var(--color-text-primary);
-}
-
-.fmp-preview-save-message {
-  margin-bottom: 10px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
-
-.fmp-preview-editor-wrap {
-  height: calc(100vh - 240px);
-  min-height: 420px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
 
 .fmp-content-banner {
   display: flex;

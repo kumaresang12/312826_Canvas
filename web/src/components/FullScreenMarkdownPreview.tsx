@@ -1,7 +1,5 @@
 import 'github-markdown-css/github-markdown.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Editor, { loader } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import rehypeSlug from 'rehype-slug';
@@ -11,7 +9,6 @@ import type { VisualizationApiResponse } from '../api/session-api';
 import {
   useGetVisualizationByStepId,
   useGetMarkdownVisualizationByStepId,
-  useSaveVisualizationByStepId,
   type PublishedCodeSource,
 } from '../api/session-api';
 import {
@@ -61,8 +58,6 @@ const IMAGE_FETCH_START_DELAY_MS = 80;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
-
-loader.config({ monaco });
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -605,10 +600,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [editedMarkdown, setEditedMarkdown] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
@@ -621,7 +612,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const getVisualizationByStepId = useGetVisualizationByStepId('source-code');
   const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
-  const saveVisualizationByStepId = useSaveVisualizationByStepId();
   const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
   const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
   const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
@@ -636,12 +626,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
-
-  useEffect(() => {
-    if (!isEditMode) {
-      setEditedMarkdown(markdownContent);
-    }
-  }, [isEditMode, markdownContent]);
   const imageUrlCandidates = useMemo(
     () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
     [apiMarkdown]
@@ -771,9 +755,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   useEffect(() => {
     _setApiMarkdown(null);
-    setIsEditMode(false);
-    setEditedMarkdown('');
-    setSaveMessage(null);
     setHeadings([]);
     setActiveHeadingId('');
     setNoPreview(false);
@@ -1093,65 +1074,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const shouldShowSourceCodeBanner =
     Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
   const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
-  const canEditMarkdown =
-    !isAllPhasesCollapsed &&
-    !shouldShowLoadingState &&
-    !shouldShowErrorState &&
-    !isSourceCodeVisualization &&
-    !isAppUrlVisualization &&
-    !noPreview &&
-    !!apiMarkdown &&
-    !!selectedStepUuid;
-
-  const onEnterEditMode = useCallback(() => {
-    setEditedMarkdown(markdownContent);
-    setSaveMessage(null);
-    setIsEditMode(true);
-  }, [markdownContent]);
-
-  const onCancelEdit = useCallback(() => {
-    setEditedMarkdown(markdownContent);
-    setSaveMessage(null);
-    setIsEditMode(false);
-  }, [markdownContent]);
-
-  const onSaveEdit = useCallback(async () => {
-    if (!apiMarkdown || !selectedStepUuid) {
-      return;
-    }
-
-    setIsSaving(true);
-    setSaveMessage(null);
-
-    try {
-      const saved = await saveVisualizationByStepId(selectedStepUuid, {
-        content: editedMarkdown,
-        version: Number(apiMarkdown.version ?? 0),
-        journey_id: typeof apiMarkdown.journey_id === 'string' ? apiMarkdown.journey_id : undefined,
-        message_id: typeof apiMarkdown.message_id === 'string' ? apiMarkdown.message_id : undefined,
-      });
-
-      _setApiMarkdown(saved);
-      if (chatSessionId) {
-        setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, saved);
-      }
-
-      setIsEditMode(false);
-      setSaveMessage('Saved');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to save markdown';
-      setFetchError(message);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [
-    apiMarkdown,
-    chatSessionId,
-    editedMarkdown,
-    saveVisualizationByStepId,
-    selectedStepUuid,
-    setMarkdownPreviewForStep,
-  ]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -1355,37 +1277,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           aria-label="Step markdown preview"
           style={isEditMode && collabAvailable && selectedStepUuid ? { display: 'none' } : undefined}
         >
-          {canEditMarkdown ? (
-            <div className="fmp-preview-toolbar">
-              {!isEditMode ? (
-                <button type="button" className="fmp-preview-btn fmp-preview-btn--primary" onClick={onEnterEditMode}>
-                  Edit
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="fmp-preview-btn fmp-preview-btn--secondary"
-                    onClick={onCancelEdit}
-                    disabled={isSaving}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="fmp-preview-btn fmp-preview-btn--primary"
-                    onClick={onSaveEdit}
-                    disabled={isSaving}
-                  >
-                    {isSaving ? 'Saving...' : 'Save'}
-                  </button>
-                </>
-              )}
-            </div>
-          ) : null}
-
-          {saveMessage ? <div className="fmp-preview-save-message">{saveMessage}</div> : null}
-
           {isAllPhasesCollapsed ? (
             <div className="fmp-state-container">
               <div className="fmp-state-card">
@@ -1478,24 +1369,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                     : 'Select a step to view its preview'}
                 </span>
               </div>
-            </div>
-          ) : isEditMode ? (
-            <div className="fmp-preview-editor-wrap">
-              <Editor
-                value={editedMarkdown}
-                language="markdown"
-                theme="vs-light"
-                onChange={(value) => setEditedMarkdown(value ?? '')}
-                options={{
-                  minimap: { enabled: false },
-                  wordWrap: 'on',
-                  automaticLayout: true,
-                  lineNumbers: 'on',
-                  tabSize: 2,
-                  fontSize: 14,
-                  scrollBeyondLastLine: false,
-                }}
-              />
             </div>
           ) : (
             <>

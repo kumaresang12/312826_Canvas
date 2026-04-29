@@ -1,14 +1,12 @@
 import 'github-markdown-css/github-markdown.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Editor, { loader } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
-import { useGetAgentPreviewInMarkdown, useSaveVisualizationByStepId } from '../api/session-api';
+import { useGetAgentPreviewInMarkdown } from '../api/session-api';
 import {
   useRightPanel,
   useStepProgress,
@@ -29,8 +27,6 @@ interface Heading {
 interface PreviewMarkdownProps {
   chatSessionId?: string;
 }
-
-loader.config({ monaco });
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -78,10 +74,6 @@ function getMarkdownFromPreviewResponse(
 const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [editedMarkdown, setEditedMarkdown] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [isFetchingPreview, setIsFetchingPreview] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
   const lastFetchedStepIdRef = useRef<string | null>(null);
@@ -90,7 +82,6 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const [activeId, setActiveId] = useState<string>('');
 
   const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
-  const saveVisualizationByStepId = useSaveVisualizationByStepId();
   const { currentStepId, stepUuidByStepKey } = useStepProgress();
   const { activeStepId } = useRightPanel();
   const { document: journeyDocument } = useStrategyFlowStore();
@@ -128,12 +119,6 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const effectiveStepId = selectedStepUuid || currentStepId || null;
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
-
-  useEffect(() => {
-    if (!isEditMode) {
-      setEditedMarkdown(markdownContent);
-    }
-  }, [markdownContent, isEditMode]);
 
   useEffect(() => {
     if (!effectiveStepId) {
@@ -280,55 +265,6 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
     }
   };
 
-  const onEnterEditMode = useCallback(() => {
-    setEditedMarkdown(markdownContent);
-    setSaveMessage(null);
-    setIsEditMode(true);
-  }, [markdownContent]);
-
-  const onCancelEdit = useCallback(() => {
-    setEditedMarkdown(markdownContent);
-    setSaveMessage(null);
-    setIsEditMode(false);
-  }, [markdownContent]);
-
-  const onSaveEdit = useCallback(async () => {
-    if (!apiMarkdown || !effectiveStepId) {
-      return;
-    }
-    setIsSaving(true);
-    setSaveMessage(null);
-
-    try {
-      const saved = await saveVisualizationByStepId(effectiveStepId, {
-        content: editedMarkdown,
-        version: Number(apiMarkdown.version ?? 0),
-        journey_id: typeof apiMarkdown.journey_id === 'string' ? apiMarkdown.journey_id : undefined,
-        message_id: typeof apiMarkdown.message_id === 'string' ? apiMarkdown.message_id : undefined,
-      });
-
-      _setApiMarkdown(saved);
-      if (chatSessionId) {
-        setMarkdownPreviewForStep(chatSessionId, effectiveStepId, saved);
-      }
-
-      setIsEditMode(false);
-      setSaveMessage('Saved');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to save markdown';
-      setError(message);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [
-    apiMarkdown,
-    chatSessionId,
-    editedMarkdown,
-    effectiveStepId,
-    saveVisualizationByStepId,
-    setMarkdownPreviewForStep,
-  ]);
-
   if (isFetchingPreview) {
     return (
       <div className="md-preview-loading">
@@ -434,10 +370,6 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         <aside className="col-span-3 border-r border-border-light pr-4 h-full min-h-0 flex flex-col">
           <div className="md-toc-title">Table of Contents</div>
 
-          {isEditMode && (
-            <div className="md-edit-mode-note">Edit mode enabled</div>
-          )}
-
           <nav className="flex-1 min-h-0 overflow-y-auto">
             <ul className="md-preview-toc-list">
               {headings.map(({ id, text, level }) => (
@@ -485,58 +417,9 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
           ref={contentRef}
           className="col-span-9 pl-4 overflow-y-auto h-full md-preview-markdown markdown-body"
         >
-          <div className="md-preview-toolbar">
-            {!isEditMode ? (
-              <button type="button" className="md-preview-btn md-preview-btn-primary" onClick={onEnterEditMode}>
-                Edit
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="md-preview-btn md-preview-btn-secondary"
-                  onClick={onCancelEdit}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="md-preview-btn md-preview-btn-primary"
-                  onClick={onSaveEdit}
-                  disabled={isSaving}
-                >
-                  {isSaving ? 'Saving...' : 'Save'}
-                </button>
-              </>
-            )}
-          </div>
-
-          {saveMessage ? <div className="md-preview-save-message">{saveMessage}</div> : null}
-
-          {isEditMode ? (
-            <div className="md-preview-editor-wrap">
-              <Editor
-                value={editedMarkdown}
-                language="markdown"
-                theme="vs-light"
-                onChange={(value) => setEditedMarkdown(value ?? '')}
-                options={{
-                  minimap: { enabled: false },
-                  wordWrap: 'on',
-                  automaticLayout: true,
-                  lineNumbers: 'on',
-                  tabSize: 2,
-                  fontSize: 14,
-                  scrollBeyondLastLine: false,
-                }}
-              />
-            </div>
-          ) : (
-            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
-              {markdownContent}
-            </ReactMarkdown>
-          )}
+          <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
+            {markdownContent}
+          </ReactMarkdown>
         </main>
       </div>
     </div>
