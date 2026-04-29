@@ -1,21 +1,30 @@
 /**
  * CollaborativeMonacoEditor
  *
- * A Monaco editor wired to a Yjs CRDT document via `useCollaborativeDocument`.
- * Supports:
- *  - Real-time collaborative editing (multiple users)
- *  - Manual save via Save button
- *  - Participant/collaborator avatars in the toolbar
- *  - Connection status indicator
- *  - Fallback read-only mode when collab is disabled or WebSocket unavailable
+ * A Monaco editor for editing markdown with manual save to the visualization API.
+ * No real-time collaboration — changes are persisted only when Save is clicked.
+ *
+ * Features:
+ *  - Clean markdown editing with Monaco
+ *  - Manual Save button
+ *  - Connection/save status indicator
+ *  - Theme-aware styling (light/dark mode)
  */
 
-import MonacoEditor from '@monaco-editor/react';
+import MonacoEditor, { loader } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
-import React, { useCallback, useRef } from 'react';
+import * as monaco from 'monaco-editor';
+import { MonacoBinding } from 'y-monaco';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useCollaborativeDocument } from '../../collaboration/useCollaborativeDocument';
 import type { CollabConnectionStatus, CollabSaveStatus } from '../../collaboration/types';
+import CollaboratorCursors from '../CollaboratorCursors';
+import { isCollabRealtimeEnabled } from '../../config/runtime';
+import { useVisualizationCollaboration } from '../../hooks/useVisualizationCollaboration';
+import { useTheme } from '../../theme';
+
+loader.config({ monaco });
 
 // ─── Small inline styles (no external CSS dependency) ───────────────────────
 const styles = {
@@ -54,22 +63,6 @@ const styles = {
     userSelect: 'none' as const,
   },
   spacer: { flex: 1 },
-  avatar: (color: string) => ({
-    width: '22px',
-    height: '22px',
-    borderRadius: '50%',
-    background: color,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: '10px',
-    fontWeight: 700,
-    color: '#fff',
-    flexShrink: 0,
-    marginLeft: '-4px',
-    border: '2px solid #252526',
-    title: '',
-  }),
   saveButton: (saveStatus: CollabSaveStatus) => ({
     padding: '3px 10px',
     borderRadius: '4px',
@@ -87,15 +80,25 @@ const styles = {
     opacity: saveStatus === 'saving' ? 0.7 : 1,
     transition: 'background 0.2s',
   }),
+  discardButton: {
+    padding: '3px 10px',
+    borderRadius: '4px',
+    border: '1px solid var(--color-border-default)',
+    cursor: 'pointer',
+    fontSize: '12px',
+    fontWeight: 600,
+    background: 'transparent',
+    color: 'var(--color-text-primary)',
+  },
 };
 
 function statusLabel(status: CollabConnectionStatus): string {
   switch (status) {
-    case 'connected': return 'Live';
-    case 'connecting': return 'Connecting…';
+    case 'connected': return 'Ready';
+    case 'connecting': return 'Loading…';
     case 'reconnecting': return 'Reconnecting…';
-    case 'disconnected': return 'Offline';
-    case 'error': return 'Connection error';
+    case 'disconnected': return 'Ready';
+    case 'error': return 'Error';
   }
 }
 
@@ -111,16 +114,24 @@ function saveLabel(s: CollabSaveStatus): string {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export interface CollaborativeMonacoEditorProps {
-  /** doc_id = step_uuid */
+  /** step_uuid */
   docId: string;
   /** Initial markdown content (from visualization API, used as seed) */
   initialContent?: string;
+  /** Journey ID for save payload */
+  journeyId?: string;
+  /** Message ID for save payload lineage */
+  messageId?: string;
   /** Monaco language mode (default: 'markdown') */
   language?: string;
   /** Whether the editor is read-only (disables editing + save) */
   readOnly?: boolean;
-  /** Callback fired whenever the shared content changes */
+  /** Callback fired whenever the editor content changes */
   onChange?: (value: string) => void;
+  /** Callback fired whenever dirty state changes */
+  onDirtyChange?: (isDirty: boolean) => void;
+  /** Callback fired after successful save */
+  onSaved?: (content: string) => void;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -128,103 +139,219 @@ export interface CollaborativeMonacoEditorProps {
 const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   docId,
   initialContent = '',
+  journeyId,
+  messageId,
   language = 'markdown',
   readOnly = false,
   onChange,
+  onDirtyChange,
+  onSaved,
   className,
   style,
 }) => {
-  const collab = useCollaborativeDocument({ docId, initialContent });
-  const cleanupBindingRef = useRef<(() => void) | null>(null);
+  const { mode } = useTheme();
+  const realtimeEnabled = !readOnly && isCollabRealtimeEnabled();
+  const realtime = useVisualizationCollaboration({
+    stepId: docId,
+    enabled: realtimeEnabled,
+    initialContent,
+  });
 
-  const handleEditorMount = useCallback(
-    (editor: Monaco.editor.IStandaloneCodeEditor, monaco: typeof Monaco) => {
-      // Destroy any previous binding before creating a new one.
-      if (cleanupBindingRef.current) {
-        cleanupBindingRef.current();
-        cleanupBindingRef.current = null;
-      }
+  const collab = useCollaborativeDocument({ 
+    docId, 
+    initialContent,
+    journeyId,
+    messageId,
+    getDocState: realtime.getSerializedState,
+  });
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const bindingRef = useRef<MonacoBinding | null>(null);
+  const [editorRetryKey, setEditorRetryKey] = useState(0);
 
-      editor.updateOptions({ readOnly });
+  const monacoTheme = mode === 'dark' ? 'vs-dark' : 'vs';
 
-      // Bind Monaco to Yjs asynchronously
-      collab.bindMonaco(editor, monaco).then((cleanup) => {
-        cleanupBindingRef.current = cleanup;
-      }).catch((error) => {
-        console.error('Failed to bind Monaco:', error);
-      });
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [docId, readOnly]
+  const rootStyle = useMemo(
+    () => ({
+      ...styles.root,
+      background: 'var(--color-bg-card)',
+      border: '1px solid var(--color-border-default)',
+    }),
+    []
   );
 
-  // Mirror Yjs text changes to the onChange prop.
-  React.useEffect(() => {
-    if (onChange) {
-      onChange(collab.content);
-    }
-  }, [collab.content, onChange]);
+  const toolbarStyle = useMemo(
+    () => ({
+      ...styles.toolbar,
+      background: 'var(--color-bg-muted)',
+      borderBottom: '1px solid var(--color-border-default)',
+    }),
+    []
+  );
 
-  // Cleanup binding on unmount.
+  const statusLabelStyle = useMemo(
+    () => ({
+      ...styles.statusLabel,
+      color: 'var(--color-text-secondary)',
+    }),
+    []
+  );
+
+  const helperTextStyle = useMemo(
+    () => ({
+      fontSize: '12px',
+      color: 'var(--color-text-secondary)',
+      marginTop: '8px',
+      textAlign: 'center' as const,
+    }),
+    []
+  );
+
+  const effectiveConnectionStatus = realtime.isRealtimeActive
+    ? realtime.connectionStatus
+    : collab.connectionStatus;
+
+  const bindMonacoToYjs = useCallback(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+
+    if (!editor || !model || !realtime.isRealtimeActive || !realtime.yText || !realtime.provider) {
+      bindingRef.current?.destroy();
+      bindingRef.current = null;
+      return;
+    }
+
+    bindingRef.current?.destroy();
+    bindingRef.current = new MonacoBinding(
+      realtime.yText,
+      model,
+      new Set([editor]),
+      realtime.provider.awareness
+    );
+  }, [realtime.isRealtimeActive, realtime.provider, realtime.yText]);
+
+  const handleEditorMount = useCallback(
+    (editor: Monaco.editor.IStandaloneCodeEditor) => {
+      editorRef.current = editor;
+      editor.updateOptions({ readOnly });
+
+      // Set initial content if it was provided and not yet in the editor
+      const model = editor.getModel();
+      if (model && collab.content && model.getValue() !== collab.content) {
+        editor.setValue(collab.content);
+      }
+
+      bindMonacoToYjs();
+    },
+    [readOnly, collab.content, bindMonacoToYjs]
+  );
+
+  const handleEditorChange = useCallback(
+    (value: string | undefined) => {
+      if (value !== undefined) {
+        collab.setLocalContent(value);
+        onChange?.(value);
+      }
+    },
+    [collab, onChange]
+  );
+
+  // Auto-retry if editor doesn't mount after timeout
+  React.useEffect(() => {
+    if (!editorRef.current) {
+      const timeout = window.setTimeout(() => {
+        if (!editorRef.current) {
+          setEditorRetryKey((prev) => prev + 1);
+        }
+      }, 6000);
+      return () => window.clearTimeout(timeout);
+    }
+  }, [editorRef, editorRetryKey]);
+
+  // Update editor content from collab state (when loaded from backend)
+  React.useEffect(() => {
+    if (editorRef.current && collab.content) {
+      const model = editorRef.current.getModel();
+      if (model && model.getValue() !== collab.content && !realtime.isRealtimeActive) {
+        editorRef.current.setValue(collab.content);
+      }
+    }
+  }, [collab.content, realtime.isRealtimeActive]);
+
+  React.useEffect(() => {
+    bindMonacoToYjs();
+    return () => {
+      bindingRef.current?.destroy();
+      bindingRef.current = null;
+    };
+  }, [bindMonacoToYjs]);
+
+  React.useEffect(() => {
+    onDirtyChange?.(collab.hasUnsavedChanges);
+  }, [collab.hasUnsavedChanges, onDirtyChange]);
+
+  const handleSave = useCallback(async () => {
+    const currentContent = editorRef.current?.getValue() ?? collab.content;
+    const success = await collab.save(currentContent, realtime.getSerializedState());
+    if (success) {
+      onSaved?.(currentContent);
+    }
+  }, [collab, onSaved, realtime]);
+
+  // Cleanup on unmount
   React.useEffect(() => {
     return () => {
-      cleanupBindingRef.current?.();
       collab.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [collab]);
 
   return (
-    <div style={{ ...styles.root, ...style }} className={className}>
+    <div style={{ ...rootStyle, ...style }} className={className}>
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
-      <div style={styles.toolbar}>
-        {/* Connection indicator */}
-        <span style={styles.statusDot(collab.connectionStatus)} aria-hidden />
-        <span style={styles.statusLabel}>{statusLabel(collab.connectionStatus)}</span>
+      <div style={toolbarStyle}>
+        {/* Connection/Status indicator */}
+        <span style={styles.statusDot(effectiveConnectionStatus)} aria-hidden />
+        <span style={statusLabelStyle}>{statusLabel(effectiveConnectionStatus)}</span>
 
-        {/* Collaborator avatars */}
-        {collab.participants.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', marginLeft: '8px' }}>
-            {collab.participants.slice(0, 6).map((p) => (
-              <span
-                key={p.userId}
-                style={styles.avatar(p.color)}
-                title={p.userName}
-                aria-label={p.userName}
-              >
-                {p.userName.charAt(0).toUpperCase()}
-              </span>
-            ))}
-            {collab.participants.length > 6 && (
-              <span style={{ fontSize: '11px', color: '#9ca3af', marginLeft: '6px' }}>
-                +{collab.participants.length - 6}
-              </span>
-            )}
-          </div>
-        )}
+        {realtime.isRealtimeActive ? (
+          <CollaboratorCursors participants={realtime.participants} />
+        ) : null}
 
         <div style={styles.spacer} />
 
-        {/* Save button (only in edit mode) */}
+        {/* Save button */}
         {!readOnly && (
-          <button
-            type="button"
-            style={styles.saveButton(collab.saveStatus)}
-            disabled={collab.saveStatus === 'saving'}
-            onClick={() => { void collab.save(); }}
-            aria-label="Save document"
-          >
-            {saveLabel(collab.saveStatus)}
-          </button>
+          <>
+            {collab.hasUnsavedChanges && (
+              <button
+                type="button"
+                style={styles.discardButton}
+                onClick={collab.discardChanges}
+                aria-label="Discard changes"
+              >
+                Discard
+              </button>
+            )}
+            <button
+              type="button"
+              style={styles.saveButton(collab.saveStatus)}
+              disabled={collab.saveStatus === 'saving'}
+              onClick={() => { void handleSave(); }}
+              aria-label="Save document"
+            >
+              {saveLabel(collab.saveStatus)}
+            </button>
+          </>
         )}
       </div>
 
       {/* ── Monaco Editor ───────────────────────────────────────────────── */}
       <div style={{ flex: 1, overflow: 'hidden' }}>
         <MonacoEditor
+          key={`${docId}:${editorRetryKey}`}
+          defaultValue={initialContent}
           height="100%"
           language={language}
-          theme="vs-dark"
+          theme={monacoTheme}
           options={{
             readOnly,
             minimap: { enabled: false },
@@ -235,7 +362,9 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
             fontSize: 14,
             tabSize: 2,
           }}
+          loading={<div style={helperTextStyle}>Loading editor…</div>}
           onMount={handleEditorMount}
+          onChange={handleEditorChange}
         />
       </div>
     </div>

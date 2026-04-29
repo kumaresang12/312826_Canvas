@@ -38,8 +38,8 @@ export interface RuntimeConfig {
   /** WebSocket base URL for real-time document collaboration (ws:// or wss://).
    *  Defaults to VITE_API_BASE_URL with http(s) → ws(s) if not set. */
   VITE_COLLAB_WS_URL?: string;
-  /** Set to "true" to enable CRDT collaborative editing features. */
-  VITE_COLLAB_ENABLED?: string;
+  /** Set to "true" to enable realtime Yjs/WebSocket mode inside the editor. */
+  VITE_COLLAB_REALTIME_ENABLED?: string;
 }
 
 /**
@@ -90,7 +90,7 @@ export function getCollabWsBaseUrl(): string {
   return '';
 }
 
-/** Returns true when CRDT collaborative editing is enabled at runtime. */
-export function isCollabEnabled(): boolean {
-  return getConfig('VITE_COLLAB_ENABLED').toLowerCase() === 'true';
+/** Returns true when realtime Yjs + WebSocket sync should be activated. */
+export function isCollabRealtimeEnabled(): boolean {
+  return getConfig('VITE_COLLAB_REALTIME_ENABLED').toLowerCase() === 'true';
 }

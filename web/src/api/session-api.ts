@@ -3501,6 +3501,9 @@ export interface VisualizationApiResponse {
   journey_id?: string | null;
   step_id?: string | null;
   visualization_type: string;
+  /** Version counter — incremented on each PUT /v1/visualization/{step_id} save */
+  version?: number;
+  edited_by?: string | null;
   data: Record<string, unknown>;
   raw_output: Record<string, unknown>;
   created_at: string;
@@ -3665,6 +3668,65 @@ export function useGetMarkdownVisualizationByStepId() {
     // Fallback for legacy single-object response (backward compatibility)
     return data as VisualizationApiResponse;
   }, [user]);
+}
+
+export interface SaveVisualizationRequest {
+  content: string;
+  version: number;
+  journey_id?: string | null;
+  message_id?: string | null;
+  doc_state?: string | null;
+}
+
+export interface SaveVisualizationResponse {
+  visualization_id: string;
+  step_id: string;
+  version?: number;
+  edited_by?: string | null;
+  created_at: string;
+}
+
+export function useSaveVisualization() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content: payload.content,
+          version: payload.version,
+          journey_id: payload.journey_id ?? null,
+          message_id: payload.message_id ?? null,
+          doc_state: payload.doc_state ?? null,
+        }),
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as SaveVisualizationResponse;
+    },
+    [user]
+  );
 }
 
 // ============================================================================

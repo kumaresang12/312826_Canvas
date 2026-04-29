@@ -26,8 +26,10 @@ export interface CollabParticipant {
   userId: string;
   /** Display name */
   userName: string;
-  /** Hex colour for cursor / avatar */
+  /** CSS colour for cursor / avatar */
   color: string;
+  /** Optional avatar URL for presence UI */
+  avatarUrl?: string;
 }
 
 // ─── Save ─────────────────────────────────────────────────────────────────────
@@ -50,7 +52,7 @@ export interface CollaborativeDocumentState {
   connectionStatus: CollabConnectionStatus;
   saveStatus: CollabSaveStatus;
   /** Persist the current content to the backend */
-  save: () => Promise<void>;
+  save: (contentOverride?: string, docStateOverride?: string) => Promise<boolean>;
   /** Disconnect and clean up */
   disconnect: () => void;
 }

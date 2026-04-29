@@ -1,13 +1,13 @@
 /**
- * REST helpers for the collaborative document endpoints.
+ * REST helpers for the collaborative editing via visualization endpoints.
  *
- * Backend routes (Module A / D from the Collaborative Document Flow README):
- *   GET  /v1/documents/{doc_id}        — load initial state
- *   POST /v1/documents/{doc_id}/save   — persist current content (manual save)
+ * Backend routes:
+ *   GET  /v1/visualization/{step_id}   — load initial markdown state
+ *   PUT  /v1/visualization/{step_id}   — persist edited markdown (manual save)
  */
 
 import { getConfig } from '../config/runtime';
-import type { DocumentLoadResponse, DocumentSaveResponse } from './types';
+import type { VisualizationApiResponse } from '../api/session-api';
 
 const API_BASE_URL = () => getConfig('VITE_API_BASE_URL');
 
@@ -28,16 +28,23 @@ async function parseError(response: Response): Promise<string> {
   }
 }
 
+export interface VisualizationSaveResponse {
+  visualization_id: string;
+  step_id: string;
+  version: number;
+  updated_at: string;
+}
+
 /**
- * Load the initial document state for a given doc_id (= step_uuid).
- * Returns null if the document has not yet been created on the backend.
+ * Load the current visualization (markdown) for a given step_uuid.
+ * Returns null if no visualization exists yet for the step.
  */
 export async function loadDocument(
-  docId: string,
+  stepId: string,
   token: string
-): Promise<DocumentLoadResponse | null> {
+): Promise<{ content: string; version: number } | null> {
   const response = await fetch(
-    `${API_BASE_URL()}/v1/documents/${encodeURIComponent(docId)}`,
+    `${API_BASE_URL()}/v1/visualization/${encodeURIComponent(stepId)}`,
     {
       method: 'GET',
       headers: authHeaders(token),
@@ -50,24 +57,62 @@ export async function loadDocument(
     throw new Error(await parseError(response));
   }
 
-  return response.json() as Promise<DocumentLoadResponse>;
+  const data = await response.json() as { visualizations?: VisualizationApiResponse[] };
+  
+  // Extract the markdown visualization from the list (prefer the latest one)
+  const visualizations = Array.isArray(data.visualizations) ? data.visualizations : [];
+  const markdownVis = visualizations.find((v) => v.visualization_type === 'markdown');
+  
+  if (!markdownVis) return null;
+
+  // Extract content from the visualization data.
+  // Backend stores edited markdown under data.visualization_output (see save_edited_visualization).
+  // Fall back to other common field names for backward compat.
+  const d = markdownVis.data as Record<string, unknown>;
+  const markdownContent =
+    (d?.visualization_output as string) ||
+    (d?.content as string) ||
+    (d?.markdown as string) ||
+    '';
+
+  return {
+    content: typeof markdownContent === 'string' ? markdownContent : '',
+    version: typeof markdownVis.version === 'number' ? markdownVis.version : 0,
+  };
+}
+
+export interface SaveDocumentPayload {
+  content: string;
+  version: number;
+  journeyId?: string;
+  messageId?: string;
+  docState?: string;
 }
 
 /**
- * Save the current markdown content for a given doc_id.
+ * Save (PUT) the edited markdown content for a given step_uuid.
  * Called on manual save (Save button click).
  */
 export async function saveDocument(
-  docId: string,
+  stepId: string,
   content: string,
-  token: string
-): Promise<DocumentSaveResponse> {
+  token: string,
+  payload?: SaveDocumentPayload
+): Promise<VisualizationSaveResponse> {
+  const body = {
+    content,
+    version: payload?.version ?? 0,
+    journey_id: payload?.journeyId ?? null,
+    message_id: payload?.messageId ?? null,
+    doc_state: payload?.docState ?? null,
+  };
+
   const response = await fetch(
-    `${API_BASE_URL()}/v1/documents/${encodeURIComponent(docId)}/save`,
+    `${API_BASE_URL()}/v1/visualization/${encodeURIComponent(stepId)}`,
     {
-      method: 'POST',
+      method: 'PUT',
       headers: authHeaders(token),
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(body),
     }
   );
 
@@ -75,5 +120,18 @@ export async function saveDocument(
     throw new Error(await parseError(response));
   }
 
-  return response.json() as Promise<DocumentSaveResponse>;
+  const result = await response.json() as {
+    visualization_id?: string;
+    step_id?: string;
+    version?: number;
+    created_at?: string;
+  };
+
+  return {
+    visualization_id: result.visualization_id || '',
+    step_id: result.step_id || stepId,
+    version: result.version ?? 1,
+    // Backend returns created_at (append-only rows); fall back to now.
+    updated_at: result.created_at || new Date().toISOString(),
+  };
 }

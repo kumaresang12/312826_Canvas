@@ -20,7 +20,6 @@ import {
 } from '../stores';
 import AppTooltip from './AppTooltip';
 import CollaborativeMonacoEditor from './collaboration/CollaborativeMonacoEditor';
-import { isCollabEnabled } from '../config/runtime';
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
@@ -388,6 +387,8 @@ function resolveStepUuid(
   stepUuidByStepKey: Record<string, string>
 ): string | null {
   if (step.stepUuid) return step.stepUuid;
+  const rawStepUuid = (step as unknown as { step_uuid?: unknown }).step_uuid;
+  if (typeof rawStepUuid === 'string' && rawStepUuid.trim().length > 0) return rawStepUuid.trim();
   if (isUuid(step.id)) return step.id;
   const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
   if (index != null) {
@@ -593,10 +594,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Collaborative edit mode ──────────────────────────────────────────────
   const [isEditMode, setIsEditMode] = useState(false);
-  const collabAvailable = isCollabEnabled();
+  const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
 
   // Reset edit mode when step changes
-  useEffect(() => { setIsEditMode(false); }, [selectedStepId]);
+  useEffect(() => {
+    setIsEditMode(false);
+    setHasUnsavedEdits(false);
+  }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
@@ -907,6 +911,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Phase accordion: phases expand/collapse independently ─
   const togglePhase = useCallback((phaseId: string) => {
+    if (isEditMode && hasUnsavedEdits) {
+      window.alert('You have unsaved changes. Please Save or Discard the changes before proceeding.');
+      return;
+    }
+
     setExpandedPhaseIds((prev) => {
       const next = new Set(prev);
       if (next.has(phaseId)) {
@@ -925,9 +934,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setSelectedStepId(phaseSteps[0].id);
       }
     }
-  }, [journeyDocument, expandedPhaseIds]);
+  }, [journeyDocument, expandedPhaseIds, isEditMode, hasUnsavedEdits]);
 
   const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
+    if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
+      window.alert('You have unsaved changes. Please Save or Discard the changes before proceeding.');
+      return;
+    }
+
     setSelectedStepId(stepId);
     setExpandedPhaseIds((prev) => {
       if (prev.has(phaseId)) {
@@ -937,7 +951,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       next.add(phaseId);
       return next;
     });
-  }, []);
+  }, [isEditMode, hasUnsavedEdits, selectedStepId]);
 
   // ── Derived data ───────────────────────────────────────────────────────────
   const phases: StrategyFlowPhase[] = useMemo(
@@ -1075,6 +1089,38 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
   const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
+  const canEditSelectedStep =
+    !!selectedStep &&
+    !!selectedStepUuid &&
+    !noPreview &&
+    selectedStepStatus === 'completed';
+
+  const handleEditorSaved = useCallback(
+    (savedContent: string) => {
+      _setApiMarkdown((prev) => {
+        if (!prev) return prev;
+
+        const next = {
+          ...prev,
+          data: {
+            ...(prev.data as Record<string, unknown>),
+            visualization_output: savedContent,
+          },
+        };
+
+        if (chatSessionId && selectedStepUuid) {
+          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, next);
+        }
+
+        return next;
+      });
+
+      setHasUnsavedEdits(false);
+      setIsEditMode(false);
+    },
+    [chatSessionId, selectedStepUuid, setMarkdownPreviewForStep]
+  );
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="fmp-container">
@@ -1082,14 +1128,24 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       <header className="fmp-header">
         <span className="fmp-header-title">{workflowTitle}</span>
         <div className="fmp-header-actions">
-          {/* Edit / View toggle — only when collaboration is enabled and a step UUID is available */}
-          {collabAvailable && selectedStepUuid && !noPreview && (
+          {/* Edit / View toggle — visible when a step is selected and preview is available */}
+          {selectedStep && !noPreview && (
             <button
               type="button"
               className="fmp-edit-toggle"
-              onClick={() => setIsEditMode((v) => !v)}
+              onClick={() => {
+                if (!canEditSelectedStep) return;
+                setIsEditMode((v) => !v);
+              }}
               aria-pressed={isEditMode}
-              title={isEditMode ? 'Switch to read-only preview' : 'Edit collaboratively'}
+              title={
+                canEditSelectedStep
+                  ? isEditMode
+                    ? 'Switch to read-only preview'
+                    : 'Edit collaboratively'
+                  : 'Edit is enabled only after the step is completed'
+              }
+              disabled={!canEditSelectedStep}
             >
               {isEditMode ? 'View' : 'Edit'}
             </button>
@@ -1259,12 +1315,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         </aside>
 
         {/* ── Main content: collaborative Monaco editor or read-only markdown ── */}
-        {isEditMode && collabAvailable && selectedStepUuid ? (
+        {isEditMode && selectedStepUuid ? (
           <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
             <CollaborativeMonacoEditor
               docId={selectedStepUuid}
               initialContent={markdownContent}
+              journeyId={
+                typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined
+              }
+              messageId={
+                typeof apiMarkdown?.message_id === 'string' ? apiMarkdown.message_id : undefined
+              }
               language="markdown"
+              onDirtyChange={setHasUnsavedEdits}
+              onSaved={handleEditorSaved}
               style={{ height: '100%' }}
             />
           </div>
@@ -1275,7 +1339,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           ref={contentRef}
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
-          style={isEditMode && collabAvailable && selectedStepUuid ? { display: 'none' } : undefined}
+          style={isEditMode && selectedStepUuid ? { display: 'none' } : undefined}
         >
           {isAllPhasesCollapsed ? (
             <div className="fmp-state-container">

@@ -1,232 +1,176 @@
 /**
  * useCollaborativeDocument
  *
- * The central hook for CRDT-based real-time document editing.
+ * Simplified hook for manual-save document editing via the visualization API.
  *
  * What it does:
- *  1. Creates a `Y.Doc` (yjs) for the given doc_id (= step_uuid).
- *  2. Loads the initial document state via REST.
- *  3. Connects to the backend WebSocket (/ws/documents/{doc_id}).
- *  4. Applies incoming binary Yjs state/update frames to the Y.Doc.
- *  5. Broadcasts local Y.Doc changes back to the server.
- *  6. Tracks presence (collaborator list) from JSON presence frames.
- *  7. Provides a manual `save()` function.
- *  8. Returns a `bindMonaco(editor, monaco)` async helper that wires the Y.Text
- *     to a Monaco editor instance using `y-monaco` (loaded dynamically).
+ *  1. Loads the current visualization (markdown) for the given step_id.
+ *  2. Manages local editing state (content and version).
+ *  3. Provides a manual `save()` function that PUTs to the visualization endpoint.
+ *  4. Tracks connection and save status for the UI.
  *
- * Usage:
- *   const collab = useCollaborativeDocument({ docId: step.stepUuid!, token });
- *   // In Monaco onMount: await collab.bindMonaco(editor, monaco);
+ * NO real-time sync: Changes are only persisted when save() is called explicitly.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import * as Y from 'yjs';
-import type * as Monaco from 'monaco-editor';
 
 import { getAccessToken } from '../auth/authUtils';
-import { loadDocument, saveDocument } from './collaborativeDocumentApi';
-import { useDocumentCollabSocket } from './useDocumentCollabSocket';
+import { loadDocument, saveDocument, type SaveDocumentPayload } from './collaborativeDocumentApi';
 import type {
   CollabConnectionStatus,
-  CollabJsonMessage,
   CollabParticipant,
   CollabSaveStatus,
   CollaborativeDocumentState,
 } from './types';
 
-// ─── Text field name inside the Y.Doc ────────────────────────────────────────
-const YTEXT_FIELD = 'content';
-
 export interface UseCollaborativeDocumentOptions {
-  /** doc_id = step_uuid */
+  /** step_id (UUID of the step) */
   docId: string;
-  /** Initial markdown seeded from the visualization API (used only when backend
-   *  returns no document, i.e. first open). Falls back to '' if absent. */
+  /** Initial markdown seeded from the visualization API response */
   initialContent?: string;
+  /** Journey ID for PUT payload */
+  journeyId?: string;
+  /** Message ID for PUT payload lineage */
+  messageId?: string;
+  /** Optional callback to provide serialized CRDT state on save */
+  getDocState?: () => string | undefined;
 }
 
 export interface UseCollaborativeDocumentReturn extends CollaborativeDocumentState {
   /**
-   * Bind a Monaco editor instance to the shared Yjs text.
-   * Call this inside the Monaco `onMount` callback.
-   * Returns a promise that resolves to a cleanup function — call it when unmounting the editor.
+   * Update local content (called by editor changes).
    */
-  bindMonaco: (
-    editor: Monaco.editor.IStandaloneCodeEditor,
-    monacoInstance: typeof Monaco
-  ) => Promise<() => void>;
-  /** The underlying Y.Doc (exposed for advanced use cases) */
-  ydoc: Y.Doc;
+  setLocalContent: (content: string) => void;
+  /** Current local version number (increments after each save) */
+  currentVersion: number;
+  /** True when local content differs from the last loaded/saved content */
+  hasUnsavedChanges: boolean;
+  /** Revert editor content back to last loaded/saved value */
+  discardChanges: () => void;
 }
 
 export function useCollaborativeDocument(
   options: UseCollaborativeDocumentOptions
 ): UseCollaborativeDocumentReturn {
-  const { docId, initialContent = '' } = options;
+  const { docId, initialContent = '', journeyId, messageId, getDocState } = options;
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   const token = getAccessToken();
 
-  // ── Yjs document (stable across renders for a given docId) ───────────────
-  const ydocRef = useRef<Y.Doc>(new Y.Doc());
-
   // ── State ─────────────────────────────────────────────────────────────────
   const [content, setContent] = useState<string>(initialContent);
-  const [participants, setParticipants] = useState<CollabParticipant[]>([]);
+  const [lastSavedContent, setLastSavedContent] = useState<string>(initialContent);
+  const [currentVersion, setCurrentVersion] = useState<number>(0);
+  const [connectionStatus, setConnectionStatus] = useState<CollabConnectionStatus>('disconnected');
   const [saveStatus, setSaveStatus] = useState<CollabSaveStatus>('idle');
 
-  // ── When docId changes, recreate the Y.Doc ────────────────────────────────
+  // Track if we've loaded initial content from backend
+  const initialLoadRef = useRef(false);
+
+  // ── Load initial content on mount ─────────────────────────────────────────
   useEffect(() => {
-    const oldDoc = ydocRef.current;
-    oldDoc.destroy();
+    if (!token || initialLoadRef.current) return;
+    initialLoadRef.current = true;
 
-    const newDoc = new Y.Doc();
-    ydocRef.current = newDoc;
+    setConnectionStatus('connecting');
 
-    // Seed with initialContent so the editor has something to show while WS connects.
-    const yText = newDoc.getText(YTEXT_FIELD);
-    if (initialContent) {
-      newDoc.transact(() => {
-        yText.delete(0, yText.length);
-        yText.insert(0, initialContent);
-      });
-    }
-
-    setContent(initialContent);
-    setParticipants([]);
-    setSaveStatus('idle');
-
-    // Load persisted content from backend and apply as initial state.
-    if (token) {
-      loadDocument(docId, token)
-        .then((doc) => {
-          if (!doc) return;
-          newDoc.transact(() => {
-            const t = newDoc.getText(YTEXT_FIELD);
-            t.delete(0, t.length);
-            t.insert(0, doc.content);
-          });
+    loadDocument(docId, token)
+      .then((doc) => {
+        if (!doc) {
+          // No existing visualization; use provided initialContent
+          setContent(initialContent);
+          setLastSavedContent(initialContent);
+          setCurrentVersion(0);
+        } else {
+          // Found existing visualization; load its content and version
           setContent(doc.content);
-        })
-        .catch(() => {
-          // Backend doc not found or error — keep initial content, WS will sync.
-        });
-    }
+          setLastSavedContent(doc.content);
+          setCurrentVersion(doc.version);
+        }
+        setConnectionStatus('connected');
+      })
+      .catch((error) => {
+        console.error('Failed to load document:', error);
+        // Fall back to initialContent on error
+        setContent(initialContent);
+        setLastSavedContent(initialContent);
+        setCurrentVersion(0);
+        setConnectionStatus('error');
+      });
 
-    // Mirror Y.Text changes into React state for non-Monaco consumers.
-    const yText2 = newDoc.getText(YTEXT_FIELD);
-    const observer = () => setContent(yText2.toString());
-    yText2.observe(observer);
-
+    // Reset on docId change
     return () => {
-      yText2.unobserve(observer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId]);
-
-  // ── WebSocket callbacks ───────────────────────────────────────────────────
-  const handleBinaryMessage = useCallback((data: ArrayBuffer) => {
-    const update = new Uint8Array(data);
-    Y.applyUpdate(ydocRef.current, update);
-  }, []);
-
-  const handleJsonMessage = useCallback((message: CollabJsonMessage) => {
-    if (message.type === 'presence') {
-      setParticipants(message.users);
-    }
-  }, []);
-
-  // ── WebSocket transport ───────────────────────────────────────────────────
-  const { connectionStatus, sendBinary, sendJson, disconnect } = useDocumentCollabSocket({
-    docId,
-    token: token ?? '',
-    onBinaryMessage: handleBinaryMessage,
-    onJsonMessage: handleJsonMessage,
-  });
-
-  // ── Broadcast local Yjs updates to the server ────────────────────────────
-  useEffect(() => {
-    const ydoc = ydocRef.current;
-
-    const onUpdate = (update: Uint8Array) => {
-      sendBinary(update);
-    };
-
-    ydoc.on('update', onUpdate);
-    return () => {
-      ydoc.off('update', onUpdate);
-    };
-  }, [docId, sendBinary]);
-
-  // ── Monaco binding helper ─────────────────────────────────────────────────
-  const bindMonaco = useCallback(
-    async (
-      editor: Monaco.editor.IStandaloneCodeEditor,
-      monacoInstance: typeof Monaco
-    ): Promise<() => void> => {
-      const ydoc = ydocRef.current;
-      const yText = ydoc.getText(YTEXT_FIELD);
-      const monacoModel = editor.getModel();
-      if (!monacoModel) return () => undefined;
-
-      try {
-        // Dynamically import y-monaco to avoid Vite pre-bundling issues
-        const { MonacoBinding } = await import('y-monaco');
-        const binding = new MonacoBinding(
-          yText,
-          monacoModel,
-          new Set([editor]),
-          // Awareness can be added later for cursor presence
-          undefined
-        );
-
-        return () => {
-          binding.destroy();
-        };
-      } catch (error) {
-        console.error('Failed to bind Monaco to Yjs:', error);
-        // Even if binding fails, editor will still work as standalone
-        return () => undefined;
+      if (docId) {
+        initialLoadRef.current = false;
       }
-    },
-    // docId change is handled by recreating the Y.Doc in the effect above;
-    // the caller should re-call bindMonaco after the editor remounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [docId]
-  );
+    };
+  }, [docId, token, initialContent]);
 
-  // ── Manual save ───────────────────────────────────────────────────────────
-  const save = useCallback(async () => {
+  // ── Manual save to backend ────────────────────────────────────────────────
+  const save = useCallback(async (contentOverride?: string, docStateOverride?: string) => {
     if (!token) {
       setSaveStatus('error');
-      return;
+      console.error('No auth token available for save');
+      return false;
     }
+
+    const contentToSave = typeof contentOverride === 'string' ? contentOverride : content;
+    const docState = docStateOverride ?? getDocState?.();
 
     setSaveStatus('saving');
+
     try {
-      const currentContent = ydocRef.current.getText(YTEXT_FIELD).toString();
-      await saveDocument(docId, currentContent, token);
+      const payload: SaveDocumentPayload = {
+        content: contentToSave,
+        version: currentVersion,
+        journeyId,
+        messageId,
+        docState,
+      };
+
+      const result = await saveDocument(docId, contentToSave, token, payload);
+
+      // Update version after successful save
+      setCurrentVersion(result.version);
+      setLastSavedContent(contentToSave);
+      setContent(contentToSave);
+
       setSaveStatus('saved');
 
-      // Notify collaborators of the save
-      sendJson({ type: 'system', event: 'save_triggered' });
-
       // Reset to idle after a brief success indicator
-      window.setTimeout(() => setSaveStatus('idle'), 3000);
-    } catch {
+      window.setTimeout(() => setSaveStatus('idle'), 2500);
+      return true;
+    } catch (error) {
+      console.error('Failed to save document:', error);
       setSaveStatus('error');
       window.setTimeout(() => setSaveStatus('idle'), 5000);
+      return false;
     }
-  }, [docId, token, sendJson]);
+  }, [content, currentVersion, docId, journeyId, messageId, token, getDocState]);
+
+  // ── Simple content update for editor changes ──────────────────────────────
+  const setLocalContent = useCallback((newContent: string) => {
+    setContent(newContent);
+  }, []);
+
+  const discardChanges = useCallback(() => {
+    setContent(lastSavedContent);
+  }, [lastSavedContent]);
+
+  const hasUnsavedChanges = content !== lastSavedContent;
 
   return {
     content,
-    participants,
-    connectionStatus: connectionStatus as CollabConnectionStatus,
+    participants: [], // No real-time presence tracking without WebSocket
+    connectionStatus,
     saveStatus,
     save,
-    disconnect,
-    bindMonaco,
-    ydoc: ydocRef.current,
+    disconnect: () => {
+      setConnectionStatus('disconnected');
+    },
+    setLocalContent,
+    currentVersion,
+    hasUnsavedChanges,
+    discardChanges,
   };
 }
