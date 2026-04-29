@@ -605,7 +605,7 @@ body:has(.prompt-library-page) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--spacing-md);
   grid-auto-rows: auto;
-  align-items: stretch;
+  align-items: start;
   min-height: 0;
   flex: 1;
   overflow-y: auto;
@@ -620,7 +620,8 @@ body:has(.prompt-library-page) {
   background: transparent;
   border-radius: var(--radius-md);
   width: 100%;
-  height: 100%;
+  height: auto;
+  align-self: start;
   background:
     linear-gradient(var(--color-bg-white), var(--color-bg-white)) padding-box,
     var(--gradient-reinvent) border-box;
