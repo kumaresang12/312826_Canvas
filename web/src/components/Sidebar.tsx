@@ -45,6 +45,7 @@ import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
 import { getRoleByEmail } from "../utils/userRoles";
 import ClampedText from "./ClampedText";
+import AppTooltip from "./AppTooltip"
 
 const AVATAR_IMAGE = img("user_avatar.svg");
 const ELLIPSE_BORDER_IMAGE = img("user-ellipse.svg");
@@ -1981,9 +1982,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       aria-label="Chat name"
                                     />
                                   ) : (
-                                    <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
-                                      {chat.title || "Untitled"}
-                                    </span>
+                                    <AppTooltip
+                                      content={chat.title || "Untitled"}
+                                      wrapperClassName="block min-w-0"
+                                    >
+                                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                        {chat.title || "Untitled"}
+                                      </span>
+                                    </AppTooltip>
                                   )}
                                 </button>
                                 <button
