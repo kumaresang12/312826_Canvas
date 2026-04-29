@@ -30,7 +30,7 @@ class VisualizationService:
             return
 
         lock_key = f"visualization:{step_id}:{visualization_type}"
-        self.db.exec(
+        self.db.connection().execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
             {"lock_key": lock_key},
         )
