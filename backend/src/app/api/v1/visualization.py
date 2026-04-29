@@ -8,7 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.security import extract_tenant_and_user
-from app.models.visualization import VisualizationResponse, VisualizationListResponse, VisualizationEditRequest
+from app.models.visualization import (
+    VisualizationResponse,
+    VisualizationListResponse,
+    VisualizationEditRequest,
+    VisualizationEditPermissionResponse,
+)
 from app.helpers.authorization_helpers import is_step_editor
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
@@ -24,6 +29,28 @@ def get_db():
 
 def get_service(db: Session = Depends(get_db)) -> VisualizationService:
     return VisualizationService(db)
+
+
+@router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)
+async def api_can_edit_visualization(
+    step_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db),
+):
+    """Check whether the authenticated user can edit visualization content for the step."""
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for can-edit: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    can_edit = is_step_editor(step_id=step_uuid, user_id=user_id, tenant_id=tenant_id, db_session=db)
+    return VisualizationEditPermissionResponse(step_id=step_uuid, can_edit=bool(can_edit))
 
 @router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(

@@ -26,6 +26,11 @@ const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
+const AUTHZ_URL_TEMPLATE =
+  process.env.CANVAS_COLLAB_AUTHZ_URL || 'http://app:8000/v1/visualization/{step_id}/can-edit';
+const REDIS_BATCH_MS = Number(process.env.CANVAS_COLLAB_REDIS_BATCH_MS || 50);
+const REDIS_BATCH_MAX = Number(process.env.CANVAS_COLLAB_REDIS_BATCH_MAX || 64);
+const REDIS_MAX_PENDING_FRAMES = Number(process.env.CANVAS_COLLAB_MAX_PENDING_FRAMES || 1024);
 
 if (!KEYCLOAK_URL || !KEYCLOAK_REALM) {
   throw new Error(
@@ -49,6 +54,7 @@ const redisPub = new Redis(REDIS_URL);
 const redisSub = new Redis(REDIS_URL);
 const roomConnections = new Map();
 const subscribedRooms = new Set();
+const roomPublishQueues = new Map();
 
 function roomChannel(roomName) {
   return `${REDIS_CHANNEL_PREFIX}:room:${roomName}`;
@@ -110,10 +116,90 @@ function broadcastRedisFrame(roomName, encodedPayload, senderConnId) {
   }
 }
 
+function broadcastRedisBatch(roomName, frames) {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return;
+  }
+  for (const frame of frames) {
+    if (!frame || typeof frame.payload !== 'string') {
+      continue;
+    }
+    broadcastRedisFrame(roomName, frame.payload, frame.senderConnId || null);
+  }
+}
+
+async function flushRoomQueue(roomName) {
+  const queue = roomPublishQueues.get(roomName);
+  if (!queue) {
+    return;
+  }
+
+  if (queue.timer) {
+    clearTimeout(queue.timer);
+    queue.timer = null;
+  }
+
+  if (queue.flushing || queue.frames.length === 0) {
+    return;
+  }
+
+  queue.flushing = true;
+  const frames = queue.frames.splice(0, queue.frames.length);
+  try {
+    await redisPub.publish(
+      roomChannel(roomName),
+      JSON.stringify({
+        type: 'yjs.frame.batch',
+        room: roomName,
+        instanceId: INSTANCE_ID,
+        frames,
+        ts: Date.now(),
+      })
+    );
+  } finally {
+    queue.flushing = false;
+    if (queue.frames.length > 0 && !queue.timer) {
+      queue.timer = setTimeout(() => {
+        flushRoomQueue(roomName).catch((err) => {
+          console.error('[collab] Failed to flush redis batch:', err.message);
+        });
+      }, REDIS_BATCH_MS);
+    }
+  }
+}
+
+function enqueueRedisFrame(roomName, senderConnId, payload) {
+  let queue = roomPublishQueues.get(roomName);
+  if (!queue) {
+    queue = { frames: [], timer: null, flushing: false };
+    roomPublishQueues.set(roomName, queue);
+  }
+
+  if (queue.frames.length >= REDIS_MAX_PENDING_FRAMES) {
+    throw new Error('Redis room queue overflow');
+  }
+
+  queue.frames.push({ senderConnId, payload });
+
+  if (queue.frames.length >= REDIS_BATCH_MAX) {
+    return flushRoomQueue(roomName);
+  }
+
+  if (!queue.timer) {
+    queue.timer = setTimeout(() => {
+      flushRoomQueue(roomName).catch((err) => {
+        console.error('[collab] Failed to flush redis batch:', err.message);
+      });
+    }, REDIS_BATCH_MS);
+  }
+
+  return Promise.resolve();
+}
+
 redisSub.on('message', (channel, rawMessage) => {
   try {
     const payload = JSON.parse(rawMessage);
-    if (!payload || payload.type !== 'yjs.frame') {
+    if (!payload || (payload.type !== 'yjs.frame' && payload.type !== 'yjs.frame.batch')) {
       return;
     }
 
@@ -122,11 +208,19 @@ redisSub.on('message', (channel, rawMessage) => {
     }
 
     const roomName = payload.room;
-    if (!roomName || channel !== roomChannel(roomName) || typeof payload.payload !== 'string') {
+    if (!roomName || channel !== roomChannel(roomName)) {
       return;
     }
 
-    broadcastRedisFrame(roomName, payload.payload, payload.senderConnId || null);
+    if (payload.type === 'yjs.frame') {
+      if (typeof payload.payload !== 'string') {
+        return;
+      }
+      broadcastRedisFrame(roomName, payload.payload, payload.senderConnId || null);
+      return;
+    }
+
+    broadcastRedisBatch(roomName, payload.frames || []);
   } catch (err) {
     console.error('[collab] Failed to process redis message:', err.message);
   }
@@ -173,6 +267,17 @@ function getTokenFromRequest(req) {
     req.headers['x-collab-token'] ||
     ''
   );
+}
+
+function extractStepIdFromRoom(roomName) {
+  if (!roomName || !roomName.startsWith('visualization:')) {
+    return '';
+  }
+  return roomName.slice('visualization:'.length).trim();
+}
+
+function buildCanEditUrl(stepId) {
+  return AUTHZ_URL_TEMPLATE.replace('{step_id}', encodeURIComponent(stepId));
 }
 
 function closeUnauthorized(socket, reason) {
@@ -226,6 +331,29 @@ async function verifyToken(rawToken) {
   return verifyWithKeycloakJwks(token);
 }
 
+async function verifyStepPermission(token, roomName) {
+  const stepId = extractStepIdFromRoom(roomName);
+  if (!stepId) {
+    throw new Error('Invalid room path. Missing step id.');
+  }
+
+  const response = await fetch(buildCanEditUrl(stepId), {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Permission check failed (${response.status})`);
+  }
+
+  const body = await response.json();
+  if (!body || body.can_edit !== true) {
+    throw new Error('Permission denied for visualization room');
+  }
+}
+
 server.on('upgrade', async (req, socket, head) => {
   try {
     const roomName = getRoomFromRequest(req);
@@ -233,7 +361,9 @@ server.on('upgrade', async (req, socket, head) => {
       return closeUnauthorized(socket, 'Invalid room path. Expected /visualization:<step_id>.');
     }
 
-    const claims = await verifyToken(getTokenFromRequest(req));
+    const token = String(getTokenFromRequest(req) || '').trim();
+    const claims = await verifyToken(token);
+    await verifyStepPermission(token, roomName);
     req.collabAuth = claims;
     req.collabRoom = roomName;
 
@@ -286,19 +416,12 @@ wss.on('connection', async (conn, req) => {
     }
     try {
       const encoded = Buffer.from(message).toString('base64');
-      await redisPub.publish(
-        roomChannel(roomName),
-        JSON.stringify({
-          type: 'yjs.frame',
-          room: roomName,
-          instanceId: INSTANCE_ID,
-          senderConnId: connId,
-          payload: encoded,
-          ts: Date.now(),
-        })
-      );
+      await enqueueRedisFrame(roomName, connId, encoded);
     } catch (err) {
       console.error('[collab] Failed to publish Yjs frame:', err.message);
+      if (String(err && err.message).includes('overflow')) {
+        conn.close(1013, 'Server overloaded. Please reconnect.');
+      }
     }
   });
 
@@ -330,6 +453,11 @@ server.listen(PORT, HOST, () => {
 
 function shutdown() {
   clearInterval(heartbeatTimer);
+  for (const queue of roomPublishQueues.values()) {
+    if (queue.timer) {
+      clearTimeout(queue.timer);
+    }
+  }
   Promise.allSettled([redisPub.quit(), redisSub.quit()]).finally(() => {
     server.close(() => process.exit(0));
   });

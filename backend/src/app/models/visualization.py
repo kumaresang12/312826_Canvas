@@ -21,6 +21,11 @@ class VisualizationListResponse(BaseModel):
     """Response model for list of visualizations (e.g., HTML and Markdown for same step)."""
     visualizations: List[VisualizationResponse]
 
+
+class VisualizationEditPermissionResponse(BaseModel):
+    step_id: UUID
+    can_edit: bool
+
 class VisualizationCreateRequest(BaseModel):
     message_id: UUID
     journey_id: UUID

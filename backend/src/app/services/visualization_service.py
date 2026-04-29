@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlmodel import Session, select, or_
 from sqlalchemy import desc, text
 from app.db.models import Visualization, ConversationHistory
+from app.core.config import settings
 
 
 class VisualizationService:
@@ -33,6 +34,35 @@ class VisualizationService:
             text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
             {"lock_key": lock_key},
         )
+
+    def _compact_doc_state_history(self, *, step_id: UUID, visualization_type: str) -> None:
+        """Retain doc_state only for recent snapshots to limit JSONB growth."""
+        keep_recent = max(1, int(settings.canvas_visualization_doc_state_keep_recent))
+
+        rows = self.db.exec(
+            select(Visualization)
+            .where(
+                Visualization.step_id == step_id,
+                Visualization.visualization_type == visualization_type,
+            )
+            .order_by(
+                desc(Visualization.created_at),
+                desc(Visualization.version),
+                desc(Visualization.visualization_id),
+            )
+        ).all()
+
+        changed = False
+        for row in rows[keep_recent:]:
+            raw_output = dict(getattr(row, "raw_output", {}) or {})
+            if "doc_state" not in raw_output:
+                continue
+            raw_output.pop("doc_state", None)
+            row.raw_output = raw_output
+            changed = True
+
+        if changed:
+            self.db.commit()
 
     def store_visual_output(
         self,
@@ -82,6 +112,7 @@ class VisualizationService:
         self.db.add(visualization)
         self.db.commit()
         self.db.refresh(visualization)
+
         return visualization
 
     def save_edited_visualization(
@@ -150,6 +181,15 @@ class VisualizationService:
         self.db.add(visualization)
         self.db.commit()
         self.db.refresh(visualization)
+
+        compaction_interval = max(1, int(settings.canvas_visualization_compaction_interval))
+        if doc_state and next_version % compaction_interval == 0:
+            try:
+                self._compact_doc_state_history(step_id=step_id, visualization_type=visualization_type)
+            except Exception:
+                # Compaction should never block successful snapshot persistence.
+                pass
+
         return visualization
 
     def get_latest_visualization_by_step_id(self, step_id: UUID):

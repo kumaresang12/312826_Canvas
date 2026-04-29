@@ -42,6 +42,10 @@ services:
       CANVAS_COLLAB_HOST: 0.0.0.0
       CANVAS_COLLAB_PORT: 1234
       CANVAS_COLLAB_REDIS_URL: redis://redis:6379
+      CANVAS_COLLAB_AUTHZ_URL: http://app:8000/v1/visualization/{step_id}/can-edit
+      CANVAS_COLLAB_REDIS_BATCH_MS: 50
+      CANVAS_COLLAB_REDIS_BATCH_MAX: 64
+      CANVAS_COLLAB_MAX_PENDING_FRAMES: 1024
     networks:
       - backend-network
     restart: unless-stopped
