@@ -2,13 +2,30 @@
 from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
-from sqlalchemy import desc
+from sqlalchemy import desc, text
 from app.db.models import Visualization, ConversationHistory
 
 
 class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
+
+    def _acquire_snapshot_lock(self, *, step_id: UUID, visualization_type: str) -> None:
+        """Serialize version assignment per step/type on PostgreSQL.
+
+        Advisory locks are transaction-scoped and released automatically after commit/rollback.
+        Non-PostgreSQL dialects skip locking and keep existing behavior.
+        """
+        bind = self.db.get_bind()
+        dialect_name = str(getattr(getattr(bind, "dialect", None), "name", "")).lower()
+        if dialect_name != "postgresql":
+            return
+
+        lock_key = f"visualization:{step_id}:{visualization_type}"
+        self.db.exec(
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+            {"lock_key": lock_key},
+        )
 
     def store_visual_output(
         self,
@@ -79,13 +96,19 @@ class VisualizationService:
         - Inserts a new row (never updates existing rows).
         - Stores optional serialized collaborative state in raw_output metadata.
         """
+        self._acquire_snapshot_lock(step_id=step_id, visualization_type=visualization_type)
+
         latest_statement = (
             select(Visualization)
             .where(
                 Visualization.step_id == step_id,
                 Visualization.visualization_type == visualization_type,
             )
-            .order_by(desc(getattr(Visualization, "created_at")))
+            .order_by(
+                desc(getattr(Visualization, "created_at")),
+                desc(getattr(Visualization, "version")),
+                desc(getattr(Visualization, "visualization_id")),
+            )
         )
         latest_row = self.db.exec(latest_statement).first()
 
@@ -100,6 +123,7 @@ class VisualizationService:
         snapshot_raw_output: dict[str, Any] = {
             "tenant_id": tenant_id,
             "client_version": client_version,
+            "server_base_version": latest_version,
         }
         if doc_state:
             snapshot_raw_output["doc_state"] = doc_state

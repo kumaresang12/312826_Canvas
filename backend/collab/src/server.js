@@ -25,6 +25,7 @@ const KEYCLOAK_VERIFY_SSL = String(process.env.KEYCLOAK_VERIFY_SSL || 'true').to
 const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379';
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
+const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
 
 if (!KEYCLOAK_URL || !KEYCLOAK_REALM) {
   throw new Error(
@@ -142,6 +143,21 @@ redisSub.on('error', (err) => {
 const server = http.createServer();
 const wss = new WebSocketServer({ noServer: true });
 
+const heartbeatTimer = setInterval(() => {
+  for (const conn of wss.clients) {
+    if (conn.isAlive === false) {
+      conn.terminate();
+      continue;
+    }
+    conn.isAlive = false;
+    try {
+      conn.ping();
+    } catch (_err) {
+      conn.terminate();
+    }
+  }
+}, HEARTBEAT_MS);
+
 function getRoomFromRequest(req) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   // Accept /visualization:<step_id> or /ws/visualization:<step_id>
@@ -234,6 +250,10 @@ wss.on('connection', async (conn, req) => {
   const userId = String(req.collabAuth?.sub || req.collabAuth?.user_id || 'anonymous');
   const connId = randomUUID();
   conn.collabConnId = connId;
+  conn.isAlive = true;
+  conn.on('pong', () => {
+    conn.isAlive = true;
+  });
   getRoomConnectionSet(roomName).add(conn);
 
   try {
@@ -307,3 +327,13 @@ server.listen(PORT, HOST, () => {
   console.log(`[collab] y-websocket server listening on ws://${HOST}:${PORT}`);
   console.log(`[collab] redis adapter bootstrap active via ${REDIS_URL}`);
 });
+
+function shutdown() {
+  clearInterval(heartbeatTimer);
+  Promise.allSettled([redisPub.quit(), redisSub.quit()]).finally(() => {
+    server.close(() => process.exit(0));
+  });
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
