@@ -1,4 +1,4 @@
-"""add version and edited_by columns to visualization
+"""add version, edited_by, and doc_id columns to visualization
 
 Revision ID: d2f4a6c8e0b1
 Revises: 9f3e2d1c4b6a
@@ -28,8 +28,30 @@ def upgrade() -> None:
         "visualization",
         sa.Column("edited_by", postgresql.UUID(as_uuid=True), nullable=True),
     )
+    op.add_column(
+        "visualization",
+        sa.Column("doc_id", sa.String(length=255), nullable=True),
+    )
+
+    op.execute(
+        """
+        UPDATE visualization
+        SET doc_id = 'visualization:' || step_id::text
+        WHERE step_id IS NOT NULL
+          AND (doc_id IS NULL OR doc_id = '');
+        """
+    )
+
+    op.create_index(
+        "ix_visualization_doc_id",
+        "visualization",
+        ["doc_id"],
+        unique=False,
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_visualization_doc_id", table_name="visualization")
+    op.drop_column("visualization", "doc_id")
     op.drop_column("visualization", "edited_by")
     op.drop_column("visualization", "version")

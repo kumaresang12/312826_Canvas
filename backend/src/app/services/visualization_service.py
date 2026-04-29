@@ -2,13 +2,67 @@
 from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
-from sqlalchemy import desc
+from sqlalchemy import desc, text
 from app.db.models import Visualization, ConversationHistory
+from app.core.config import settings
 
 
 class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
+
+    @staticmethod
+    def build_doc_id(step_id: UUID | str | None) -> Optional[str]:
+        step_text = str(step_id or "").strip()
+        if not step_text:
+            return None
+        return f"visualization:{step_text}"
+
+    def _acquire_snapshot_lock(self, *, step_id: UUID, visualization_type: str) -> None:
+        """Serialize version assignment per step/type on PostgreSQL.
+
+        Advisory locks are transaction-scoped and released automatically after commit/rollback.
+        Non-PostgreSQL dialects skip locking and keep existing behavior.
+        """
+        bind = self.db.get_bind()
+        dialect_name = str(getattr(getattr(bind, "dialect", None), "name", "")).lower()
+        if dialect_name != "postgresql":
+            return
+
+        lock_key = f"visualization:{step_id}:{visualization_type}"
+        self.db.exec(
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+            {"lock_key": lock_key},
+        )
+
+    def _compact_doc_state_history(self, *, step_id: UUID, visualization_type: str) -> None:
+        """Retain doc_state only for recent snapshots to limit JSONB growth."""
+        keep_recent = max(1, int(settings.canvas_visualization_doc_state_keep_recent))
+
+        rows = self.db.exec(
+            select(Visualization)
+            .where(
+                Visualization.step_id == step_id,
+                Visualization.visualization_type == visualization_type,
+            )
+            .order_by(
+                desc(Visualization.created_at),
+                desc(Visualization.version),
+                desc(Visualization.visualization_id),
+            )
+        ).all()
+
+        changed = False
+        for row in rows[keep_recent:]:
+            raw_output = dict(getattr(row, "raw_output", {}) or {})
+            if "doc_state" not in raw_output:
+                continue
+            raw_output.pop("doc_state", None)
+            row.raw_output = raw_output
+            changed = True
+
+        if changed:
+            self.db.commit()
 
     def store_visual_output(
         self,
@@ -52,11 +106,13 @@ class VisualizationService:
             data=data_payload,
             raw_output=raw_output or {},
             step_id=step_id,
+            doc_id=self.build_doc_id(step_id),
             journey_id=journey_id,
         )
         self.db.add(visualization)
         self.db.commit()
         self.db.refresh(visualization)
+
         return visualization
 
     def save_edited_visualization(
@@ -79,13 +135,19 @@ class VisualizationService:
         - Inserts a new row (never updates existing rows).
         - Stores optional serialized collaborative state in raw_output metadata.
         """
+        self._acquire_snapshot_lock(step_id=step_id, visualization_type=visualization_type)
+
         latest_statement = (
             select(Visualization)
             .where(
                 Visualization.step_id == step_id,
                 Visualization.visualization_type == visualization_type,
             )
-            .order_by(desc(getattr(Visualization, "created_at")))
+            .order_by(
+                desc(getattr(Visualization, "created_at")),
+                desc(getattr(Visualization, "version")),
+                desc(getattr(Visualization, "visualization_id")),
+            )
         )
         latest_row = self.db.exec(latest_statement).first()
 
@@ -100,6 +162,7 @@ class VisualizationService:
         snapshot_raw_output: dict[str, Any] = {
             "tenant_id": tenant_id,
             "client_version": client_version,
+            "server_base_version": latest_version,
         }
         if doc_state:
             snapshot_raw_output["doc_state"] = doc_state
@@ -108,6 +171,7 @@ class VisualizationService:
             message_id=message_id,
             journey_id=journey_id,
             step_id=step_id,
+            doc_id=self.build_doc_id(step_id),
             visualization_type=visualization_type,
             version=next_version,
             edited_by=edited_by_uuid,
@@ -117,6 +181,15 @@ class VisualizationService:
         self.db.add(visualization)
         self.db.commit()
         self.db.refresh(visualization)
+
+        compaction_interval = max(1, int(settings.canvas_visualization_compaction_interval))
+        if doc_state and next_version % compaction_interval == 0:
+            try:
+                self._compact_doc_state_history(step_id=step_id, visualization_type=visualization_type)
+            except Exception:
+                # Compaction should never block successful snapshot persistence.
+                pass
+
         return visualization
 
     def get_latest_visualization_by_step_id(self, step_id: UUID):

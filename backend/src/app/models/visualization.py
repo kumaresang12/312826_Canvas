@@ -9,6 +9,7 @@ class VisualizationResponse(BaseModel):
     message_id: Optional[UUID]
     journey_id: Optional[UUID] = None
     step_id: Optional[UUID] = None
+    doc_id: Optional[str] = None
     visualization_type: str
     version: int = 0
     edited_by: Optional[UUID] = None
@@ -19,6 +20,11 @@ class VisualizationResponse(BaseModel):
 class VisualizationListResponse(BaseModel):
     """Response model for list of visualizations (e.g., HTML and Markdown for same step)."""
     visualizations: List[VisualizationResponse]
+
+
+class VisualizationEditPermissionResponse(BaseModel):
+    step_id: UUID
+    can_edit: bool
 
 class VisualizationCreateRequest(BaseModel):
     message_id: UUID
@@ -33,5 +39,6 @@ class VisualizationEditRequest(BaseModel):
     content: str
     version: int = 0
     doc_state: Optional[str] = None
+    doc_id: Optional[str] = None
     journey_id: Optional[UUID] = None
     message_id: Optional[UUID] = None
