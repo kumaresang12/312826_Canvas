@@ -1323,6 +1323,7 @@ async def edit_project_handler(
                 actor_id=str(user_id),
                 actor_name=actor_name,
                 owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
             )
 
         if request.team_members is not None:
@@ -1338,6 +1339,7 @@ async def edit_project_handler(
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
             for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
                 fire_team_member_removed(
@@ -1349,6 +1351,7 @@ async def edit_project_handler(
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
         # ─────────────────────────────────────────────────────────────────
 
@@ -1480,6 +1483,7 @@ async def restore_project_by_id(
                 actor_name=actor_name,
                 owner_user_id=_creator_id,
                 all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
             )
         # ─────────────────────────────────────────────────────────────────
 
@@ -2094,6 +2098,7 @@ async def update_project_by_id(
                 actor_id=str(user_id),
                 actor_name=actor_name,
                 owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
             )
 
         if request.team_members is not None:
@@ -2109,6 +2114,7 @@ async def update_project_by_id(
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
             for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
                 fire_team_member_removed(
@@ -2120,6 +2126,7 @@ async def update_project_by_id(
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
         # ─────────────────────────────────────────────────────────────────
 
@@ -2187,6 +2194,7 @@ async def delete_project_by_id(
                 actor_name=actor_name,
                 owner_user_id=_creator_id,
                 all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
             )
         # ─────────────────────────────────────────────────────────────────
 

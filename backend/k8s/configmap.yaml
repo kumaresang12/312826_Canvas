@@ -69,15 +69,10 @@ data:
   EM_AUDIENCE: "${EM_AUDIENCE}"
 
   # ==========================================================================
-  # Notifications (shared Kafka/Redis infrastructure)
+  # Notifications
   # ==========================================================================
   NOTIFICATION_ENABLED: "true"
-  NOTIFICATION_KAFKA_BROKERS: "${KAFKA_BROKERS}"
-  NOTIFICATION_KAFKA_SECURITY_PROTOCOL: "PLAINTEXT"
-  REDIS_HOST: "redis"
-  REDIS_PORT: "6379"
-  REDIS_DB: "0"
-  REDIS_SSL: "false"
+  NOTIFICATION_SERVICE_BASE_URL: "${NOTIFICATION_SERVICE_BASE_URL}"
 
   # ==========================================================================
   # MinIO (Object Storage)
