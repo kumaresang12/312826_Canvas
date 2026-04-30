@@ -10,8 +10,7 @@ import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
 import AgentIntelligence, { MODEL_OPTIONS } from "./AgentIntelligence";
-import { AgentBuilding } from "./AgentBuilding";
-import { buildAgent, getAgentStatus, publishAgent } from "../../api/agent-api";
+import { buildAgent, getAgentStatus, publishAgent, getEmConfig, type EnterpriseMemoryConfig } from "../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import "./agent-creation.scss";
 
@@ -61,25 +60,33 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   // IH models cache (fetch once on mount, reuse throughout)
   const [ihModels, setIhModels] = useState<ModelItemFromApi[]>([]);
 
-  // Fetch IH models once on component mount
+  // EM config cache (fetch once on mount for building agents with knowledge files)
+  const [emConfig, setEmConfig] = useState<Omit<EnterpriseMemoryConfig, "ingestion_ids"> | null>(null);
+
+  // Fetch IH models and EM config once on component mount
   useEffect(() => {
     let mounted = true;
 
-    const loadIhModels = async () => {
+    const loadInitialData = async () => {
       try {
-        const models = await fetchIhModels();
+        const [models, emCfg] = await Promise.all([
+          fetchIhModels(),
+          getEmConfig(),
+        ]);
         if (mounted) {
           setIhModels(models || []);
+          setEmConfig(emCfg || null);
         }
       } catch (error) {
-        console.error("Failed to load IH models:", error);
+        console.error("Failed to load initial data:", error);
         if (mounted) {
           setIhModels([]);
+          setEmConfig(null);
         }
       }
     };
 
-    void loadIhModels();
+    void loadInitialData();
 
     return () => {
       mounted = false;
@@ -117,6 +124,20 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     setPreviewBuildError(null);
 
     try {
+      // Build em_config if knowledge files were uploaded
+      let em_config: EnterpriseMemoryConfig | undefined;
+      const knowledgeFiles = agentState.knowledgeFiles || [];
+      const ingestionIds = knowledgeFiles
+        .map((kf) => kf.ingestion_id)
+        .filter((id): id is string => Boolean(id));
+
+      if (ingestionIds.length > 0 && emConfig) {
+        em_config = {
+          ...emConfig,
+          ingestion_ids: ingestionIds,
+        };
+      }
+
       const { agent_id } = await buildAgent({
         name: agentState.agentName,
         description: agentState.agentDescription,
@@ -127,6 +148,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         protocol: agentState.protocol,
         tools: [],
         test_query: "Hello, what can you help me with?",
+        em_config,
       });
 
       setPreviewAgentId(agent_id);

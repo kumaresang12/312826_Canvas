@@ -15,10 +15,51 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# AWS clients
-ecr_client = boto3.client("ecr", region_name=settings.aws_region or "us-east-1")
-lambda_client = boto3.client("lambda", region_name=settings.aws_region or "us-east-1")
-iam_client = boto3.client("iam", region_name=settings.aws_region or "us-east-1")
+
+def _aws_credential_kwargs() -> dict:
+    """Return explicit AWS credential kwargs only when env vars are set.
+    Otherwise, boto3 uses default credential resolution: IAM roles, STS assumed roles, etc.
+    """
+    kwargs: dict = {}
+    if settings.aws_access_key_id and settings.aws_secret_access_key:
+        kwargs["aws_access_key_id"] = settings.aws_access_key_id
+        kwargs["aws_secret_access_key"] = settings.aws_secret_access_key
+    return kwargs
+
+
+def _get_aws_clients():
+    """Get AWS clients with proper credential handling (supports assumed roles, instance profiles, etc.)."""
+    region = settings.aws_region or "us-east-1"
+    return {
+        "ecr": boto3.client("ecr", region_name=region, **_aws_credential_kwargs()),
+        "lambda": boto3.client("lambda", region_name=region, **_aws_credential_kwargs()),
+        "iam": boto3.client("iam", **_aws_credential_kwargs()),
+    }
+
+
+# AWS clients - created lazily to allow credential resolution at request time
+_aws_clients_cache: dict = {}
+
+
+def _get_ecr_client():
+    """Get ECR client (cached, recreated on first call)."""
+    if "ecr" not in _aws_clients_cache:
+        _aws_clients_cache.update(_get_aws_clients())
+    return _aws_clients_cache["ecr"]
+
+
+def _get_lambda_client():
+    """Get Lambda client (cached, recreated on first call)."""
+    if "lambda" not in _aws_clients_cache:
+        _aws_clients_cache.update(_get_aws_clients())
+    return _aws_clients_cache["lambda"]
+
+
+def _get_iam_client():
+    """Get IAM client (cached, recreated on first call)."""
+    if "iam" not in _aws_clients_cache:
+        _aws_clients_cache.update(_get_aws_clients())
+    return _aws_clients_cache["iam"]
 
 
 def _extract_env_from_keycloak_url() -> str:
@@ -120,14 +161,14 @@ def _push_to_github(build_dir: Path, agent_id: str, agent_name: str, tenant_id: 
 def _get_or_create_ecr_repository(repo_name: str) -> str:
     """Get or create ECR repository and return the URI."""
     try:
-        response = ecr_client.describe_repositories(repositoryNames=[repo_name])
+        response = _get_ecr_client().describe_repositories(repositoryNames=[repo_name])
         repo_uri = response["repositories"][0]["repositoryUri"]
         logger.info("Using existing ECR repository: %s", repo_uri)
         return repo_uri
     except ClientError as e:
         if e.response["Error"]["Code"] == "RepositoryNotFoundException":
             logger.info("Creating new ECR repository: %s", repo_name)
-            response = ecr_client.create_repository(repositoryName=repo_name)
+            response = _get_ecr_client().create_repository(repositoryName=repo_name)
             repo_uri = response["repository"]["repositoryUri"]
             logger.info("Created ECR repository: %s", repo_uri)
             return repo_uri
@@ -154,7 +195,7 @@ def _build_and_push_to_ecr(build_dir: Path, image_name: str, repo_uri: str) -> s
 
     # Get ECR login token
     logger.info("Getting ECR login token...")
-    auth_response = ecr_client.get_authorization_token()
+    auth_response = _get_ecr_client().get_authorization_token()
     auth_data = auth_response["authorizationData"][0]
     token = auth_data["authorizationToken"]
     registry = auth_data["proxyEndpoint"].replace("https://", "")
@@ -193,7 +234,7 @@ def _get_or_create_lambda_role() -> str:
     role_name = "CanvasLambdaAgentRole"
 
     try:
-        response = iam_client.get_role(RoleName=role_name)
+        response = _get_iam_client().get_role(RoleName=role_name)
         role_arn = response["Role"]["Arn"]
         logger.info("Using existing IAM role: %s", role_arn)
         return role_arn
@@ -212,7 +253,7 @@ def _get_or_create_lambda_role() -> str:
                 ],
             }
 
-            response = iam_client.create_role(
+            response = _get_iam_client().create_role(
                 RoleName=role_name,
                 AssumeRolePolicyDocument=json.dumps(assume_role_policy),
                 Description="Role for Canvas Lambda agents",
@@ -220,7 +261,7 @@ def _get_or_create_lambda_role() -> str:
             role_arn = response["Role"]["Arn"]
 
             # Attach ECR read policy
-            iam_client.attach_role_policy(
+            _get_iam_client().attach_role_policy(
                 RoleName=role_name,
                 PolicyArn="arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly",
             )
@@ -285,12 +326,12 @@ def _deploy_to_lambda_zip(
 
     try:
         # Try to update existing function
-        lambda_client.update_function_code(
+        _get_lambda_client().update_function_code(
             FunctionName=function_name,
             ZipFile=zip_content,
         )
         # Also update environment variables
-        lambda_client.update_function_configuration(
+        _get_lambda_client().update_function_configuration(
             FunctionName=function_name,
             Environment={"Variables": env_variables},
         )
@@ -298,7 +339,7 @@ def _deploy_to_lambda_zip(
     except ClientError as e:
         if e.response["Error"]["Code"] == "ResourceNotFoundException":
             # Create new function
-            lambda_client.create_function(
+            _get_lambda_client().create_function(
                 FunctionName=function_name,
                 Role=role_arn,
                 Code={"ZipFile": zip_content},
@@ -320,6 +361,7 @@ async def deploy_http_agent_to_lambda(
     agent_name: str,
     tenant_id: str = "",
     use_ecr: bool = False,
+    em_config: dict | None = None,
 ) -> str:
     """
     Deploy agent to Lambda using ZIP (default) or ECR (optional).
@@ -336,14 +378,35 @@ async def deploy_http_agent_to_lambda(
     function_name = f"canvas-agent-{agent_id[:8]}"
     image_name = f"canvas-agent-{agent_name.lower().replace(' ', '-')}"
 
-    # Load environment variables from .env file
-    env_file_path = build_dir / ".env"
-    env_variables = _load_env_file(env_file_path)
-    # Add Lambda-specific variables
-    env_variables["AGENT_ID"] = agent_id
-    env_variables["AGENT_NAME"] = agent_name
-    env_variables["DEPLOYMENT_TYPE"] = "lambda"
-    env_variables["DEPLOYMENT_METHOD"] = "ecr" if use_ecr else "zip"
+    # Build environment variables from backend settings (no secrets from files)
+    env_variables = {
+        "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
+        "LLM_PROXY_API_KEY": settings.llm_proxy_api_key or "",
+        "PORT": "8001",
+        "AGENT_ID": agent_id,
+        "AGENT_NAME": agent_name,
+        "DEPLOYMENT_TYPE": "lambda",
+        "DEPLOYMENT_METHOD": "ecr" if use_ecr else "zip",
+    }
+
+    # Add Enterprise Memory configuration if knowledge files are used
+    if em_config:
+        env_variables.update({
+            "EM_BASE_URL": em_config.get("base_url", ""),
+            "EM_TENANT_ID": em_config.get("tenant_id", ""),
+            "EM_CLASSIFICATION_CONTEXT": em_config.get("classification_context", "sop"),
+            "EM_LANGUAGE": em_config.get("language", "en"),
+            "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
+            "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
+            "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids", [])),
+            "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
+            "KEYCLOAK_URL": settings.keycloak_url or "",
+            "KEYCLOAK_REALM": settings.keycloak_realm or "",
+            "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+            "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
+            "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+            "KEYCLOAK_ENABLED": "true",
+        })
 
     logger.info("\n\n⚙️  CONFIGURING LAMBDA DEPLOYMENT")
     logger.info("   Function Name: %s", function_name)
@@ -373,7 +436,7 @@ async def deploy_http_agent_to_lambda(
     # Check if this is an update or create
     is_update = False
     try:
-        lambda_client.get_function(FunctionName=function_name)
+        _get_lambda_client().get_function(FunctionName=function_name)
         is_update = True
     except ClientError as e:
         if e.response["Error"]["Code"] != "ResourceNotFoundException":
@@ -383,18 +446,18 @@ async def deploy_http_agent_to_lambda(
     if use_ecr:
         logger.info("Creating/updating Lambda function [%s] with ECR image", function_name)
         try:
-            lambda_client.update_function_code(
+            _get_lambda_client().update_function_code(
                 FunctionName=function_name,
                 ImageUri=image_uri,
             )
-            lambda_client.update_function_configuration(
+            _get_lambda_client().update_function_configuration(
                 FunctionName=function_name,
                 Environment={"Variables": env_variables},
             )
             logger.info("Updated existing Lambda function: %s", function_name)
         except ClientError as e:
             if e.response["Error"]["Code"] == "ResourceNotFoundException":
-                lambda_client.create_function(
+                _get_lambda_client().create_function(
                     FunctionName=function_name,
                     Role=role_arn,
                     Code={"ImageUri": image_uri},
@@ -424,14 +487,14 @@ async def deploy_http_agent_to_lambda(
     # Create or get Function URL
     logger.info("Creating/getting Function URL for: %s", function_name)
     try:
-        url_response = lambda_client.get_function_url_config(
+        url_response = _get_lambda_client().get_function_url_config(
             FunctionName=function_name
         )
         function_url = url_response["FunctionUrl"]
         logger.info("Using existing Function URL: %s", function_url)
     except ClientError as e:
         if e.response["Error"]["Code"] == "ResourceNotFoundException":
-            url_response = lambda_client.create_function_url_config(
+            url_response = _get_lambda_client().create_function_url_config(
                 FunctionName=function_name,
                 AuthType="NONE",  # Public endpoint
                 Cors={
@@ -458,7 +521,7 @@ def delete_lambda_function(agent_id: str) -> None:
 
     try:
         logger.info("Deleting Lambda function: %s", function_name)
-        lambda_client.delete_function(FunctionName=function_name)
+        _get_lambda_client().delete_function(FunctionName=function_name)
         logger.info("Deleted Lambda function: %s", function_name)
     except ClientError as e:
         if e.response["Error"]["Code"] != "ResourceNotFoundException":

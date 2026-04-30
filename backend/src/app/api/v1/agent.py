@@ -65,6 +65,30 @@ def _require_tenant_and_user(
     return tenant_id, user_id
 
 
+@router.get(
+    "/em-config",
+    summary="Get Enterprise Memory configuration defaults for agent creation",
+)
+async def get_em_config(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return EM config defaults (base_url, tenant_id, etc.) for building agents with knowledge files."""
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    return {
+        "base_url": settings.em_api_url or "",
+        "tenant_id": settings.em_tenant_id or "",
+        "classification_context": settings.tools_classification_context or "sop",
+        "language": "en",
+        "similarity_percentage": 60,
+        "chunk_limit": 10,
+        "em_token_audience": settings.em_audience or "enterprise-memory-backend-core",
+    }
+
+
 @router.post(
     "/preview",
     summary="Stream a preview response using the agent's instructions and selected model",

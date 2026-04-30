@@ -20,6 +20,17 @@ export interface AgentTool {
 }
 
 
+export interface EnterpriseMemoryConfig {
+  base_url: string;
+  tenant_id: string;
+  classification_context: string;
+  language: string;
+  similarity_percentage: number;
+  chunk_limit: number;
+  ingestion_ids: string[];
+  em_token_audience: string;
+}
+
 export interface AgentBuildPayload {
   name: string;
   description?: string;
@@ -30,6 +41,7 @@ export interface AgentBuildPayload {
   protocol: string;
   tools: AgentTool[];
   test_query: string;
+  em_config?: EnterpriseMemoryConfig;
 }
 
 export interface AgentBuildResponse {
@@ -63,6 +75,18 @@ export interface AgentExecuteResponse {
   output: string;
   execution_time: number;
   error?: string;
+}
+
+
+export async function getEmConfig(): Promise<Omit<EnterpriseMemoryConfig, "ingestion_ids">> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/em-config`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json();
 }
 
 

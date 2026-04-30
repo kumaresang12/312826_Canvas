@@ -9,6 +9,7 @@ export interface KnowledgeFile {
   file: File;
   status: "pending" | "uploading" | "success" | "error";
   errorMessage?: string;
+  ingestion_id?: string;
 }
 
 interface CreateAgentKnowledgeProps {
@@ -39,7 +40,8 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const uploadFile = useCallback(async (knowledgeFile: KnowledgeFile) => {
-    await uploadKnowledgeFile(knowledgeFile.file);
+    const response = await uploadKnowledgeFile(knowledgeFile.file);
+    return response.ingestion_id;
   }, []);
 
   const processFiles = useCallback(
@@ -68,9 +70,9 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
       for (const kf of newKnowledgeFiles) {
         const idx = updated.findIndex((f) => f.id === kf.id);
         try {
-          await uploadFile(kf);
+          const ingestion_id = await uploadFile(kf);
           if (idx !== -1) {
-            updated[idx] = { ...updated[idx], status: "success" as const };
+            updated[idx] = { ...updated[idx], status: "success" as const, ingestion_id };
           }
         } catch {
           if (idx !== -1) {

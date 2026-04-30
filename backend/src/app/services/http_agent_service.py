@@ -386,27 +386,11 @@ agent_graph = build_graph()'''
     )
     (build_dir / "agent.py").write_text(agent_py, encoding="utf-8")
 
-    # Setup environment variables only if needed
-    em_env_lines = []
+    # Generate environment variable templates (NEVER include actual secrets in code)
+    # All secrets are configured via Lambda environment variables at deployment time
     em_example_lines = ""
     if has_knowledge_files:
         (build_dir / "em_tool.py").write_text(_EM_TOOL_TEMPLATE, encoding="utf-8")
-        em_env_lines = [
-            f"EM_BASE_URL={em.base_url}",
-            f"EM_TENANT_ID={em.tenant_id}",
-            f"EM_CLASSIFICATION_CONTEXT={em.classification_context}",
-            f"EM_LANGUAGE={em.language}",
-            f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage}",
-            f"EM_CHUNK_LIMIT={em.chunk_limit}",
-            f"EM_INGESTION_IDS={','.join(em.ingestion_ids)}",
-            f"EM_TOKEN_AUDIENCE={em.em_token_audience}",
-            f"KEYCLOAK_URL={settings.keycloak_url}",
-            f"KEYCLOAK_REALM={settings.keycloak_realm}",
-            f"KEYCLOAK_CLIENT_ID={settings.keycloak_client_id}",
-            f"KEYCLOAK_CLIENT_SECRET={settings.keycloak_client_secret}",
-            f"KEYCLOAK_VERIFY_SSL={'true' if settings.keycloak_verify_ssl else 'false'}",
-            "KEYCLOAK_ENABLED=true",
-        ]
         em_example_lines = (
             "EM_BASE_URL=\nEM_TENANT_ID=\nEM_CLASSIFICATION_CONTEXT=\n"
             "EM_LANGUAGE=en\nEM_SIMILARITY_PERCENTAGE=60\nEM_CHUNK_LIMIT=10\n"
@@ -447,18 +431,13 @@ agent_graph = build_graph()'''
     }
     (build_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
-    env_lines = [
-        f"AWS_ACCESS_KEY_ID={settings.aws_access_key_id}",
-        f"AWS_SECRET_ACCESS_KEY={settings.aws_secret_access_key}",
-        f"AWS_DEFAULT_REGION={settings.aws_region or 'us-east-1'}",
-        f"AGENTCORE_QA_CLIENT_ID={settings.agentcore_qa_client_id}",
-        f"AGENTCORE_QA_CLIENT_SECRET={settings.agentcore_qa_client_secret}",
-        f"PORT={port}",
-    ] + em_env_lines
-    (build_dir / ".env").write_text("\n".join(env_lines), encoding="utf-8")
+    # Write .env.example template only (no actual secrets in code)
+    # Lambda environment variables are set during deployment via deploy_http_agent_to_lambda()
     (build_dir / ".env.example").write_text(
-        "AWS_ACCESS_KEY_ID=\nAWS_SECRET_ACCESS_KEY=\nAWS_DEFAULT_REGION=us-east-1\n"
-        "AGENTCORE_QA_CLIENT_ID=\nAGENTCORE_QA_CLIENT_SECRET=\nPORT=8001\n"
+        "# LiteLLM Configuration\n"
+        "LLM_PROXY_URL=http://localhost:4000\n"
+        "LLM_PROXY_API_KEY=\n"
+        "PORT=8001\n"
         + em_example_lines,
         encoding="utf-8",
     )
@@ -568,7 +547,10 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         logger.info("\n\n🚀 DEPLOYING TO AWS LAMBDA")
         logger.info("   Deployment Method: %s", "ECR (Containerized)" if use_ecr else "ZIP (Direct)")
         logger.info("   Building Lambda function...\n")
-        function_url = await deploy_http_agent_to_lambda(agent_id, build_dir, payload.name, tenant_id, use_ecr=use_ecr)
+        function_url = await deploy_http_agent_to_lambda(
+            agent_id, build_dir, payload.name, tenant_id, use_ecr=use_ecr,
+            em_config=payload.em_config.model_dump() if payload.em_config else None
+        )
         logger.info("\n\n✅ DEPLOYED TO AWS LAMBDA")
         logger.info("   Function URL: %s\n\n", function_url)
 
