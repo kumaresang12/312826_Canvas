@@ -1,15 +1,19 @@
-import { Typography } from '@reinvention-ai/canvas-core';
-import React from 'react';
-import { createPortal } from 'react-dom';
-import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'react-icons/ai';
+import { Typography } from "@reinvention-ai/canvas-core";
+import React from "react";
+import { createPortal } from "react-dom";
+import {
+  AiOutlineLogout,
+  AiOutlineQuestionCircle,
+  AiOutlineSetting,
+} from "react-icons/ai";
 
-import { useAuth } from '../auth/hooks/useAuth';
-import { img } from '../utils/assets';
-import { getRoleByEmail } from '../utils/userRoles';
-import ClampedText from './ClampedText';
+import { useAuth } from "../auth/hooks/useAuth";
+import { img } from "../utils/assets";
+import { getUserJobTitle } from "../utils/userRoles";
+import ClampedText from "./ClampedText";
 
-const AVATAR_IMAGE = img('user_avatar.svg');
-const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
+const AVATAR_IMAGE = img("user_avatar.svg");
+const ELLIPSE_BORDER_IMAGE = img("user-ellipse.svg");
 
 interface UserMenuProps {
   position: { x: number; y: number };
@@ -42,7 +46,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
 
   React.useLayoutEffect(() => {
     const updatePosition = () => {
-      if (typeof window === 'undefined') {
+      if (typeof window === "undefined") {
         return;
       }
 
@@ -57,12 +61,12 @@ const UserMenu: React.FC<UserMenuProps> = ({
         x: clampToViewport(
           position.x,
           VIEWPORT_PADDING,
-          window.innerWidth - width - VIEWPORT_PADDING
+          window.innerWidth - width - VIEWPORT_PADDING,
         ),
         y: clampToViewport(
           position.y,
           VIEWPORT_PADDING,
-          window.innerHeight - height - VIEWPORT_PADDING
+          window.innerHeight - height - VIEWPORT_PADDING,
         ),
       };
 
@@ -76,10 +80,10 @@ const UserMenu: React.FC<UserMenuProps> = ({
     };
 
     updatePosition();
-    window.addEventListener('resize', updatePosition);
+    window.addEventListener("resize", updatePosition);
 
     return () => {
-      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener("resize", updatePosition);
     };
   }, [position]);
 
@@ -90,31 +94,37 @@ const UserMenu: React.FC<UserMenuProps> = ({
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [onClose]);
 
   const menuItems = [
     {
-      id: 'settings',
-      label: 'Settings',
-      icon: <AiOutlineSetting className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
+      id: "settings",
+      label: "Settings",
+      icon: (
+        <AiOutlineSetting className="text-[var(--font-size-body-lg)] flex-shrink-0" />
+      ),
       onClick: onSettings,
       hasDivider: false,
     },
     {
-      id: 'help',
-      label: 'Help & Support',
-      icon: <AiOutlineQuestionCircle className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
+      id: "help",
+      label: "Help & Support",
+      icon: (
+        <AiOutlineQuestionCircle className="text-[var(--font-size-body-lg)] flex-shrink-0" />
+      ),
       onClick: onHelpSupport,
       hasDivider: true,
     },
     {
-      id: 'logout',
-      label: 'Logout',
-      icon: <AiOutlineLogout className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
+      id: "logout",
+      label: "Logout",
+      icon: (
+        <AiOutlineLogout className="text-[var(--font-size-body-lg)] flex-shrink-0" />
+      ),
       onClick: onLogout,
       hasDivider: false,
     },
@@ -124,7 +134,11 @@ const UserMenu: React.FC<UserMenuProps> = ({
     <div
       ref={menuRef}
       className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
-      style={{ left: resolvedPosition.x, top: resolvedPosition.y, height: 'auto' }}
+      style={{
+        left: resolvedPosition.x,
+        top: resolvedPosition.y,
+        height: "auto",
+      }}
       role="menu"
       aria-label="User menu"
     >
@@ -135,9 +149,9 @@ const UserMenu: React.FC<UserMenuProps> = ({
               className="p-[var(--size-hairline)] rounded-full border border-transparent box-border"
               style={{
                 backgroundImage:
-                  'linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))',
-                backgroundOrigin: 'padding-box, border-box',
-                backgroundClip: 'padding-box, border-box',
+                  "linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))",
+                backgroundOrigin: "padding-box, border-box",
+                backgroundClip: "padding-box, border-box",
               }}
             >
               <div className="w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
@@ -156,7 +170,10 @@ const UserMenu: React.FC<UserMenuProps> = ({
             </div>
             <div
               className="absolute right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[color:var(--color-bg-default)] rounded-full z-10"
-              style={{ top: 'var(--spacing-sm)', transform: 'translate(25%, 0)' }}
+              style={{
+                top: "var(--spacing-sm)",
+                transform: "translate(25%, 0)",
+              }}
             />
           </div>
           <div className="flex-1 min-w-0">
@@ -165,10 +182,10 @@ const UserMenu: React.FC<UserMenuProps> = ({
               className="font-semibold text-[var(--color-text-primary)] whitespace-nowrap truncate"
               as="p"
             >
-              {user?.name || 'Matthew Hogger'}
+              {user?.name || "Matthew Hogger"}
             </Typography>
             <ClampedText
-              text={getRoleByEmail(user?.email)}
+              text={getUserJobTitle()}
               className="text-[var(--color-text-tertiary)] !text-[12px] leading-[1.3]"
               lines={2}
             />
@@ -207,7 +224,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
         ))}
       </div>
     </div>,
-    document.body
+    document.body,
   );
 };
 
