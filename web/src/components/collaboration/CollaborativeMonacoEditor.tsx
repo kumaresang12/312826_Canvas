@@ -18,7 +18,7 @@ import { MonacoBinding } from 'y-monaco';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useCollaborativeDocument } from '../../collaboration/useCollaborativeDocument';
-import type { CollabConnectionStatus, CollabSaveStatus } from '../../collaboration/types';
+import type { CollabConnectionStatus, CollabParticipant, CollabSaveStatus } from '../../collaboration/types';
 import CollaboratorCursors from '../CollaboratorCursors';
 import { isCollabRealtimeEnabled } from '../../config/runtime';
 import { useVisualizationCollaboration } from '../../hooks/useVisualizationCollaboration';
@@ -209,12 +209,14 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   const effectiveConnectionStatus = realtime.isRealtimeActive
     ? realtime.connectionStatus
     : collab.connectionStatus;
+  const isRealtimeConnected =
+    realtime.isRealtimeActive && realtime.connectionStatus === 'connected';
 
   const bindMonacoToYjs = useCallback(() => {
     const editor = editorRef.current;
     const model = editor?.getModel();
 
-    if (!editor || !model || !realtime.isRealtimeActive || !realtime.yText || !realtime.provider) {
+    if (!editor || !model || !isRealtimeConnected || !realtime.yText || !realtime.provider) {
       bindingRef.current?.destroy();
       bindingRef.current = null;
       return;
@@ -227,7 +229,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
       new Set([editor]),
       realtime.provider.awareness
     );
-  }, [realtime.isRealtimeActive, realtime.provider, realtime.yText]);
+  }, [isRealtimeConnected, realtime.provider, realtime.yText]);
 
   const handleEditorMount = useCallback(
     (editor: Monaco.editor.IStandaloneCodeEditor) => {
@@ -271,11 +273,11 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   React.useEffect(() => {
     if (editorRef.current && collab.content) {
       const model = editorRef.current.getModel();
-      if (model && model.getValue() !== collab.content && !realtime.isRealtimeActive) {
+      if (model && model.getValue() !== collab.content && !isRealtimeConnected) {
         editorRef.current.setValue(collab.content);
       }
     }
-  }, [collab.content, realtime.isRealtimeActive]);
+  }, [collab.content, isRealtimeConnected]);
 
   React.useEffect(() => {
     bindMonacoToYjs();
@@ -297,6 +299,50 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     }
   }, [collab, onSaved, realtime]);
 
+  const handleDiscard = useCallback(() => {
+    const discardTarget = collab.lastSavedContent;
+    collab.discardChanges();
+
+    if (isRealtimeConnected && realtime.yText) {
+      const yText = realtime.yText;
+      yText.doc?.transact(() => {
+        if (yText.length > 0) {
+          yText.delete(0, yText.length);
+        }
+        if (discardTarget.length > 0) {
+          yText.insert(0, discardTarget);
+        }
+      });
+      return;
+    }
+
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (editor && model && model.getValue() !== discardTarget) {
+      editor.setValue(discardTarget);
+    }
+  }, [collab, isRealtimeConnected, realtime.yText]);
+
+  const handleParticipantSelect = useCallback((participant: CollabParticipant) => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    if (
+      typeof participant.cursorLine !== 'number' ||
+      typeof participant.cursorColumn !== 'number'
+    ) {
+      return;
+    }
+
+    const line = Math.max(1, Math.min(participant.cursorLine, model.getLineCount()));
+    const maxColumn = model.getLineMaxColumn(line);
+    const column = Math.max(1, Math.min(participant.cursorColumn, maxColumn));
+
+    editor.revealPositionInCenter({ lineNumber: line, column });
+    editor.setPosition({ lineNumber: line, column });
+    editor.focus();
+  }, []);
+
   // Cleanup on unmount
   React.useEffect(() => {
     return () => {
@@ -313,7 +359,10 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
         <span style={statusLabelStyle}>{statusLabel(effectiveConnectionStatus)}</span>
 
         {realtime.isRealtimeActive ? (
-          <CollaboratorCursors participants={realtime.participants} />
+          <CollaboratorCursors
+            participants={realtime.participants}
+            onParticipantSelect={handleParticipantSelect}
+          />
         ) : null}
 
         <div style={styles.spacer} />
@@ -325,7 +374,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
               <button
                 type="button"
                 style={styles.discardButton}
-                onClick={collab.discardChanges}
+                onClick={handleDiscard}
                 aria-label="Discard changes"
               >
                 Discard

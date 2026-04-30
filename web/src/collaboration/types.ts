@@ -30,6 +30,11 @@ export interface CollabParticipant {
   color: string;
   /** Optional avatar URL for presence UI */
   avatarUrl?: string;
+  /** Current caret location in the shared document (1-based) */
+  cursorLine?: number;
+  cursorColumn?: number;
+  /** True when user currently has a non-collapsed selection */
+  hasSelection?: boolean;
 }
 
 // ─── Save ─────────────────────────────────────────────────────────────────────

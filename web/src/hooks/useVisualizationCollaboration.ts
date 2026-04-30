@@ -28,6 +28,33 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function indexToLineColumn(content: string, index: number): { line: number; column: number } {
+  const safeIndex = Math.max(0, Math.min(index, content.length));
+  let line = 1;
+  let column = 1;
+
+  for (let i = 0; i < safeIndex; i += 1) {
+    if (content[i] === '\n') {
+      line += 1;
+      column = 1;
+    } else {
+      column += 1;
+    }
+  }
+
+  return { line, column };
+}
+
+function resolveRelativePositionIndex(yDoc: Y.Doc, position: unknown): number | undefined {
+  if (!position || typeof position !== 'object') return undefined;
+  const absolutePosition = Y.createAbsolutePositionFromRelativePosition(
+    position as Y.RelativePosition,
+    yDoc
+  );
+  if (!absolutePosition) return undefined;
+  return absolutePosition.index;
+}
+
 export interface UseVisualizationCollaborationOptions {
   stepId: string;
   enabled: boolean;
@@ -56,6 +83,7 @@ export function useVisualizationCollaboration(
   const providerRef = useRef<WebsocketProvider | null>(null);
   const indexedDbRef = useRef<IndexeddbPersistence | null>(null);
   const hasSeededInitialContentRef = useRef(false);
+  const remoteSelectionStyleRef = useRef<HTMLStyleElement | null>(null);
 
   const roomName = useMemo(() => `visualization:${stepId}`, [stepId]);
 
@@ -80,6 +108,14 @@ export function useVisualizationCollaboration(
     const yDoc = new Y.Doc();
     const yText = yDoc.getText('content');
 
+    console.log('@@@@Initializing collaboration', {
+      roomName,
+      userName: currentUser?.name || 'anonymous',
+      yDoc,
+      yText,
+      yTextValue: yText.toString(),
+      yTextLength: yText.length,
+    });
     const indexedDb = new IndexeddbPersistence(roomName, yDoc);
     const provider = new WebsocketProvider(wsBaseUrl, roomName, yDoc, {
       connect: true,
@@ -113,16 +149,92 @@ export function useVisualizationCollaboration(
       avatarUrl: null,
     });
 
+    const styleEl = document.createElement('style');
+    styleEl.setAttribute('data-collab-room', roomName);
+    document.head.appendChild(styleEl);
+    remoteSelectionStyleRef.current = styleEl;
+
+    const updateRemoteSelectionStyles = () => {
+      const styleNode = remoteSelectionStyleRef.current;
+      if (!styleNode) return;
+
+      let css = `
+.yRemoteSelection {
+  border-radius: 2px;
+}
+.yRemoteSelectionHead {
+  position: relative;
+}
+`;
+
+      awareness.getStates().forEach((state: unknown, clientId: number) => {
+        const typedState = state as { user?: Record<string, unknown> };
+        const userColor =
+          typeof typedState.user?.color === 'string'
+            ? typedState.user.color
+            : colorFromId(String(clientId));
+
+        css += `
+.yRemoteSelection-${clientId} {
+  background-color: color-mix(in srgb, ${userColor} 24%, transparent);
+}
+.yRemoteSelectionHead-${clientId} {
+  border-left: 2px solid ${userColor};
+  margin-left: -1px;
+}
+`;
+      });
+
+      styleNode.textContent = css;
+    };
+
     const updateParticipants = () => {
       const nextParticipants: CollabParticipant[] = [];
+      const content = yText.toString();
+
       awareness.getStates().forEach((state: unknown) => {
-        const user = (state as { user?: Record<string, unknown> }).user;
+        const typedState = state as {
+          user?: Record<string, unknown>;
+          selection?: {
+            anchor?: unknown;
+            head?: unknown;
+          };
+          cursor?: {
+            anchor?: unknown;
+            head?: unknown;
+          };
+        };
+
+        const user = typedState.user;
         if (!user) return;
 
         const userId = typeof user.userId === 'string' ? user.userId : '';
         const userName = typeof user.userName === 'string' ? user.userName : 'User';
         const color = typeof user.color === 'string' ? user.color : colorFromId(userId || userName);
         const avatarUrl = typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined;
+
+        const selectionAnchor = typedState.selection?.anchor;
+        const selectionHead = typedState.selection?.head;
+        const cursorAnchor = typedState.cursor?.anchor;
+        const cursorHead = typedState.cursor?.head;
+
+        const anchorIndex = resolveRelativePositionIndex(
+          yDoc,
+          selectionAnchor ?? cursorAnchor
+        );
+        const headIndex = resolveRelativePositionIndex(
+          yDoc,
+          selectionHead ?? cursorHead
+        );
+        const caretIndex = typeof headIndex === 'number' ? headIndex : anchorIndex;
+
+        const cursorLocation =
+          typeof caretIndex === 'number' ? indexToLineColumn(content, caretIndex) : undefined;
+
+        const hasSelection =
+          typeof anchorIndex === 'number' &&
+          typeof headIndex === 'number' &&
+          anchorIndex !== headIndex;
 
         if (!userId && !userName) return;
 
@@ -131,9 +243,13 @@ export function useVisualizationCollaboration(
           userName,
           color,
           avatarUrl,
+          cursorLine: cursorLocation?.line,
+          cursorColumn: cursorLocation?.column,
+          hasSelection,
         });
       });
       setParticipants(nextParticipants);
+      updateRemoteSelectionStyles();
     };
 
     const handleSync = (isSynced: boolean) => {
@@ -162,6 +278,11 @@ export function useVisualizationCollaboration(
       indexedDb.destroy();
       yDoc.destroy();
 
+      if (remoteSelectionStyleRef.current) {
+        remoteSelectionStyleRef.current.remove();
+        remoteSelectionStyleRef.current = null;
+      }
+
       providerRef.current = null;
       indexedDbRef.current = null;
       yDocRef.current = null;
@@ -170,7 +291,7 @@ export function useVisualizationCollaboration(
       setConnectionStatus('disconnected');
       setParticipants([]);
     };
-  }, [enabled, initialContent, roomName, stepId]);
+  }, [enabled, roomName, stepId]);
 
   const getSerializedState = useCallback((): string | undefined => {
     const yDoc = yDocRef.current;

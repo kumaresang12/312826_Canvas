@@ -58,6 +58,8 @@ const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
+const inFlightVisualizationFetchKeys = new Set<string>();
+
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
 ): string {
@@ -608,6 +610,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
   const lastFetchedUuidRef = useRef<string | null>(null);
+  const inFlightMarkdownFetchKeyRef = useRef<string | null>(null);
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
   const [headings, setHeadings] = useState<Heading[]>([]);
@@ -764,6 +767,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setNoPreview(false);
     setFetchError(null);
     lastFetchedUuidRef.current = null;
+    inFlightMarkdownFetchKeyRef.current = null;
   }, [selectedStepId]);
 
   useEffect(() => {
@@ -794,7 +798,17 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
     lastFetchedUuidRef.current = selectedStepUuid;
 
+    const fetchKey = `${chatSessionId}:${selectedStepUuid}`;
+    if (
+      inFlightMarkdownFetchKeyRef.current === fetchKey ||
+      inFlightVisualizationFetchKeys.has(fetchKey)
+    ) {
+      return;
+    }
+
     const fetchData = async () => {
+      inFlightMarkdownFetchKeyRef.current = fetchKey;
+      inFlightVisualizationFetchKeys.add(fetchKey);
       try {
         setIsFetching(true);
         setFetchError(null);
@@ -828,6 +842,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           setFetchError(message);
         }
       } finally {
+        inFlightVisualizationFetchKeys.delete(fetchKey);
+        if (inFlightMarkdownFetchKeyRef.current === fetchKey) {
+          inFlightMarkdownFetchKeyRef.current = null;
+        }
         setIsFetching(false);
       }
     };
@@ -837,10 +855,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     chatSessionId,
     getVisualizationByStepId,
     getMarkdownVisualizationByStepId,
-    getMarkdownPreviewForStep,
-    setMarkdownPreviewForStep,
-    getNoMarkdownPreviewForStep,
-    setNoMarkdownPreviewForStep,
   ]);
 
   // ── Collect headings after content renders ─────────────────────────────────
@@ -848,6 +862,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!contentRef.current) return;
     const elements =
       contentRef.current.querySelectorAll<HTMLHeadingElement>('h1[id], h2[id], h3[id]');
+
     const newHeadings: Heading[] = [];
     elements.forEach((elem) => {
       newHeadings.push({

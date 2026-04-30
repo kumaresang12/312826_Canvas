@@ -14,14 +14,34 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
-import { loadDocument, saveDocument, type SaveDocumentPayload } from './collaborativeDocumentApi';
+import type { VisualizationApiResponse } from '../api/session-api';
+import {
+  useGetMarkdownVisualizationByStepId,
+  useSaveVisualization,
+} from '../api/session-api';
 import type {
   CollabConnectionStatus,
-  CollabParticipant,
   CollabSaveStatus,
   CollaborativeDocumentState,
 } from './types';
+
+function extractDocumentState(
+  response: VisualizationApiResponse | null | undefined
+): { content: string; version: number } | null {
+  if (!response || typeof response !== 'object') return null;
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const markdownContent =
+    (data?.visualization_output as string) ||
+    (data?.content as string) ||
+    (data?.markdown as string) ||
+    '';
+
+  return {
+    content: typeof markdownContent === 'string' ? markdownContent : '',
+    version: typeof response.version === 'number' ? response.version : 0,
+  };
+}
 
 export interface UseCollaborativeDocumentOptions {
   /** step_id (UUID of the step) */
@@ -47,15 +67,16 @@ export interface UseCollaborativeDocumentReturn extends CollaborativeDocumentSta
   hasUnsavedChanges: boolean;
   /** Revert editor content back to last loaded/saved value */
   discardChanges: () => void;
+  /** Last persisted content from backend/save */
+  lastSavedContent: string;
 }
 
 export function useCollaborativeDocument(
   options: UseCollaborativeDocumentOptions
 ): UseCollaborativeDocumentReturn {
   const { docId, initialContent = '', journeyId, messageId, getDocState } = options;
-
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  const token = getAccessToken();
+  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
+  const saveVisualization = useSaveVisualization();
 
   // ── State ─────────────────────────────────────────────────────────────────
   const [content, setContent] = useState<string>(initialContent);
@@ -69,23 +90,33 @@ export function useCollaborativeDocument(
 
   // ── Load initial content on mount ─────────────────────────────────────────
   useEffect(() => {
-    if (!token || initialLoadRef.current) return;
+    if (initialLoadRef.current) return;
     initialLoadRef.current = true;
 
     setConnectionStatus('connecting');
 
-    loadDocument(docId, token)
+    // If initialContent is provided and non-empty, use it directly without API call
+    if (initialContent && initialContent.trim().length > 0) {
+      setContent(initialContent);
+      setLastSavedContent(initialContent);
+      setCurrentVersion(0);
+      setConnectionStatus('connected');
+      return;
+    }
+
+    getMarkdownVisualizationByStepId(docId)
       .then((doc) => {
-        if (!doc) {
+        const resolvedDoc = extractDocumentState(doc);
+        if (!resolvedDoc) {
           // No existing visualization; use provided initialContent
           setContent(initialContent);
           setLastSavedContent(initialContent);
           setCurrentVersion(0);
         } else {
           // Found existing visualization; load its content and version
-          setContent(doc.content);
-          setLastSavedContent(doc.content);
-          setCurrentVersion(doc.version);
+          setContent(resolvedDoc.content);
+          setLastSavedContent(resolvedDoc.content);
+          setCurrentVersion(resolvedDoc.version);
         }
         setConnectionStatus('connected');
       })
@@ -104,34 +135,26 @@ export function useCollaborativeDocument(
         initialLoadRef.current = false;
       }
     };
-  }, [docId, token, initialContent]);
+  }, [docId, getMarkdownVisualizationByStepId, initialContent]);
 
   // ── Manual save to backend ────────────────────────────────────────────────
   const save = useCallback(async (contentOverride?: string, docStateOverride?: string) => {
-    if (!token) {
-      setSaveStatus('error');
-      console.error('No auth token available for save');
-      return false;
-    }
-
     const contentToSave = typeof contentOverride === 'string' ? contentOverride : content;
     const docState = docStateOverride ?? getDocState?.();
 
     setSaveStatus('saving');
 
     try {
-      const payload: SaveDocumentPayload = {
+      const result = await saveVisualization(docId, {
         content: contentToSave,
         version: currentVersion,
-        journeyId,
-        messageId,
-        docState,
-      };
-
-      const result = await saveDocument(docId, contentToSave, token, payload);
+        journey_id: journeyId ?? null,
+        message_id: messageId ?? null,
+        doc_state: docState ?? null,
+      });
 
       // Update version after successful save
-      setCurrentVersion(result.version);
+      setCurrentVersion(result.version ?? currentVersion + 1);
       setLastSavedContent(contentToSave);
       setContent(contentToSave);
 
@@ -146,7 +169,7 @@ export function useCollaborativeDocument(
       window.setTimeout(() => setSaveStatus('idle'), 5000);
       return false;
     }
-  }, [content, currentVersion, docId, journeyId, messageId, token, getDocState]);
+  }, [content, currentVersion, docId, getDocState, journeyId, messageId, saveVisualization]);
 
   // ── Simple content update for editor changes ──────────────────────────────
   const setLocalContent = useCallback((newContent: string) => {
@@ -172,5 +195,6 @@ export function useCollaborativeDocument(
     currentVersion,
     hasUnsavedChanges,
     discardChanges,
+    lastSavedContent,
   };
 }

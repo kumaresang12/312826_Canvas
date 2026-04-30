@@ -16,7 +16,7 @@ This directory contains the CRDT-based real-time collaborative markdown editing 
 │ Collaboration Layer                                          │
 │  • useCollaborativeDocument()   (Yjs + Monaco binding)      │
 │  • useDocumentCollabSocket()    (WS transport)              │
-│  • collaborativeDocumentApi.ts  (REST endpoints)            │
+│  • session-api.ts               (visualization REST hooks)  │
 │  • types.ts                     (shared interfaces)         │
 └─────────────────────┬──────────────────────────────────────┘
                       │
@@ -50,10 +50,10 @@ This directory contains the CRDT-based real-time collaborative markdown editing 
 
 #### API Helpers
 
-- **[collaborativeDocumentApi.ts](./collaborativeDocumentApi.ts)**
-  - `loadDocument(docId, token)` → initial state from backend
-  - `saveDocument(docId, content, token)` → persist markdown
-  - Handles 404 gracefully for first-edit scenarios
+- **[../api/session-api.ts](../api/session-api.ts)**
+  - `useGetMarkdownVisualizationByStepId()` → initial state from backend
+  - `useSaveVisualization()` → persist markdown snapshots
+  - Shared visualization API surface used by both preview and editor flows
 
 #### Types & Constants
 
