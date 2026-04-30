@@ -190,6 +190,7 @@ def search_knowledge_base(query: str) -> str:
 
 _AGENT_PY_TEMPLATE = '''\
 """LangGraph Agent - __DISPLAY_NAME__"""
+import os
 from pathlib import Path
 from typing import TypedDict, Annotated, Sequence
 from langgraph.graph import StateGraph, END__GRAPH_IMPORTS__
@@ -204,7 +205,10 @@ class AgentState(TypedDict):
 
 __TOOLS_INIT__
 
-llm = LiteLLM(model="__MODEL__", api_base="__LLM_PROXY_URL__", api_key="__LLM_PROXY_API_KEY__", temperature=0.7)
+# Read LLM configuration from environment variables (set at runtime)
+llm_proxy_url = os.environ.get("LLM_PROXY_URL", "http://localhost:4000")
+llm_proxy_api_key = os.environ.get("LLM_PROXY_API_KEY", "")
+llm = LiteLLM(model="__MODEL__", api_base=llm_proxy_url, api_key=llm_proxy_api_key, temperature=0.7)
 __LLM_WITH_TOOLS__
 
 def agent_node(state: AgentState) -> dict:
@@ -370,12 +374,11 @@ def build_graph() -> StateGraph:
 agent_graph = build_graph()'''
 
     # Generate agent.py with only necessary parts
+    # Note: LLM_PROXY_URL and LLM_PROXY_API_KEY are NOT replaced here - read from env at runtime
     agent_py = (
         _AGENT_PY_TEMPLATE
         .replace("__DISPLAY_NAME__", agent_name)
         .replace("__MODEL__", model_id)
-        .replace("__LLM_PROXY_URL__", settings.llm_proxy_url or "http://localhost:4000")
-        .replace("__LLM_PROXY_API_KEY__", settings.llm_proxy_api_key or "")
         .replace("__GRAPH_IMPORTS__", graph_imports)
         .replace("__EM_TOOL_IMPORT__", em_tool_import)
         .replace("__TOOLS_INIT__", tools_init)
