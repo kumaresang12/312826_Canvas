@@ -545,14 +545,9 @@ def update_project_context(
             )
 
     # MinIO init
-    minio_client = MinioClient(
-        endpoint=os.getenv("MINIO_ENDPOINT"),
-        access_key=os.getenv("MINIO_ACCESS_KEY"),
-        secret_key=os.getenv("MINIO_SECRET_KEY"),
-        secure=False,
-    )
+    minio_client = _get_canvas_minio_client()
 
-    bucket = os.getenv("MINIO_BUCKET_NAME", "canvas-bucket")
+    bucket = settings.minio_bucket_name or "canvas-bucket"
 
     with Session(engine) as session:
         project = _get_project_for_tenant(session, tenant_id, project_id)
