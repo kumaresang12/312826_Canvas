@@ -72,7 +72,7 @@ data:
   # Notifications
   # ==========================================================================
   NOTIFICATION_ENABLED: "true"
-  NOTIFICATION_SERVICE_BASE_URL: "${NOTIFICATION_SERVICE_BASE_URL}"
+  NOTIFICATION_SERVICE_BASE_URL: "${ENVIRONMENT_URL}/riai/notification-service"
 
   # ==========================================================================
   # MinIO (Object Storage)
