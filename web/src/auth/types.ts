@@ -1,4 +1,8 @@
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+export type AuthStatus =
+  | "loading"
+  | "authenticated"
+  | "unauthenticated"
+  | "error";
 
 export interface User {
   id: string;
@@ -44,6 +48,7 @@ export interface IdTokenClaims {
   sub: string;
   email: string;
   name: string;
+  jobTitle?: string;
   preferred_username?: string;
   given_name?: string;
   family_name?: string;
