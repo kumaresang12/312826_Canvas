@@ -3510,6 +3510,12 @@ export interface VisualizationApiResponse {
   [key: string]: unknown;
 }
 
+export interface VisualizationEditPermissionResponse {
+  step_id: string;
+  can_edit: boolean;
+  reason?: string | null;
+}
+
 /** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
 interface VisualizationListApiResponse {
   visualizations: VisualizationApiResponse[];
@@ -3667,6 +3673,41 @@ export function useGetMarkdownVisualizationByStepId() {
 
     // Fallback for legacy single-object response (backward compatibility)
     return data as VisualizationApiResponse;
+  }, [user]);
+}
+
+export function useCanEditVisualization() {
+  const { user } = useAuth();
+
+  return useCallback(async (stepId: string): Promise<VisualizationEditPermissionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return (await response.json()) as VisualizationEditPermissionResponse;
   }, [user]);
 }
 

@@ -55,6 +55,10 @@ function resolveRelativePositionIndex(yDoc: Y.Doc, position: unknown): number | 
   return absolutePosition.index;
 }
 
+function escapeCssText(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, ' ');
+}
+
 export interface UseVisualizationCollaborationOptions {
   stepId: string;
   enabled: boolean;
@@ -169,10 +173,15 @@ export function useVisualizationCollaboration(
 
       awareness.getStates().forEach((state: unknown, clientId: number) => {
         const typedState = state as { user?: Record<string, unknown> };
+        const userName =
+          typeof typedState.user?.userName === 'string'
+            ? typedState.user.userName
+            : `User ${clientId}`;
         const userColor =
           typeof typedState.user?.color === 'string'
             ? typedState.user.color
             : colorFromId(String(clientId));
+        const safeUserName = escapeCssText(userName);
 
         css += `
 .yRemoteSelection-${clientId} {
@@ -181,6 +190,22 @@ export function useVisualizationCollaboration(
 .yRemoteSelectionHead-${clientId} {
   border-left: 2px solid ${userColor};
   margin-left: -1px;
+}
+.yRemoteSelectionHead-${clientId}::after {
+  content: '${safeUserName}';
+  position: absolute;
+  left: 0;
+  top: -1.35em;
+  transform: translateY(-100%);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: ${userColor};
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
 }
 `;
       });

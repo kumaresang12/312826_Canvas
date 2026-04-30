@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import {
+  useCanEditVisualization,
   useGetVisualizationByStepId,
   useGetMarkdownVisualizationByStepId,
   type PublishedCodeSource,
@@ -59,6 +60,8 @@ const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
 const inFlightVisualizationFetchKeys = new Set<string>();
+const canEditPermissionCache = new Map<string, boolean>();
+const canEditPermissionRequests = new Map<string, Promise<boolean>>();
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -597,11 +600,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Collaborative edit mode ──────────────────────────────────────────────
   const [isEditMode, setIsEditMode] = useState(false);
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  const [canEditSelectedStep, setCanEditSelectedStep] = useState<boolean | null>(null);
 
   // Reset edit mode when step changes
   useEffect(() => {
     setIsEditMode(false);
     setHasUnsavedEdits(false);
+    setCanEditSelectedStep(null);
   }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
@@ -619,6 +624,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const getVisualizationByStepId = useGetVisualizationByStepId('source-code');
   const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
+  const canEditVisualization = useCanEditVisualization();
   const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
   const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
   const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
@@ -633,6 +639,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+  const selectedVisualizationType = useMemo(() => {
+    return normalizeVisualizationType(apiMarkdown?.visualization_type);
+  }, [apiMarkdown?.visualization_type]);
+
   const imageUrlCandidates = useMemo(
     () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
     [apiMarkdown]
@@ -857,6 +867,53 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     getMarkdownVisualizationByStepId,
   ]);
 
+  useEffect(() => {
+    const canShowEditForVisualization =
+      selectedVisualizationType === 'html' || selectedVisualizationType === 'markdown';
+
+    if (!selectedStepUuid || !canShowEditForVisualization) {
+      return;
+    }
+
+    const cachedCanEdit = canEditPermissionCache.get(selectedStepUuid);
+    if (typeof cachedCanEdit === 'boolean') {
+      setCanEditSelectedStep(cachedCanEdit);
+      return;
+    }
+
+    let cancelled = false;
+
+    const requestPromise =
+      canEditPermissionRequests.get(selectedStepUuid) ??
+      canEditVisualization(selectedStepUuid).then(
+        (response) => Boolean(response.can_edit),
+        () => false
+      );
+
+    canEditPermissionRequests.set(selectedStepUuid, requestPromise);
+
+    void requestPromise
+      .then((response) => {
+        if (cancelled) return;
+        canEditPermissionCache.set(selectedStepUuid, response);
+        canEditPermissionRequests.delete(selectedStepUuid);
+        setCanEditSelectedStep(response);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        canEditPermissionRequests.delete(selectedStepUuid);
+        setCanEditSelectedStep(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    canEditVisualization,
+    selectedVisualizationType,
+    selectedStepUuid,
+  ]);
+
   // ── Collect headings after content renders ─────────────────────────────────
   const collectHeadings = useCallback(() => {
     if (!contentRef.current) return;
@@ -1061,7 +1118,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const appUrlLaunchRequest = useMemo(() => buildAppUrlLaunchRequest(apiMarkdown), [apiMarkdown]);
 
   const isSourceCodeVisualization = apiMarkdown?.visualization_type === 'source-code';
-  const isAppUrlVisualization = normalizeVisualizationType(apiMarkdown?.visualization_type) === 'app-url';
+  const isAppUrlVisualization = selectedVisualizationType === 'app-url';
+  const isEditableVisualization =
+    selectedVisualizationType === 'html' || selectedVisualizationType === 'markdown';
 
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
@@ -1104,11 +1163,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
   const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
-  const canEditSelectedStep =
-    !!selectedStep &&
-    !!selectedStepUuid &&
-    !noPreview &&
-    selectedStepStatus === 'completed';
+  const shouldShowEditButton =
+    isEditableVisualization &&
+    canEditSelectedStep === true;
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
@@ -1144,7 +1201,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         <span className="fmp-header-title">{workflowTitle}</span>
         <div className="fmp-header-actions">
           {/* Edit / View toggle — visible when a step is selected and preview is available */}
-          {selectedStep && !noPreview && (
+          {shouldShowEditButton && (
             <button
               type="button"
               className="fmp-edit-toggle"
