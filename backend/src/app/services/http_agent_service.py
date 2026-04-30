@@ -73,7 +73,7 @@ _subject_token_ctx: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 
 
 def set_subject_token(token: str | None) -> None:
-    """Called by run_agent() to thread the user\'s Bearer token into tool calls."""
+    """Called by run_agent() to thread the user's Bearer token into tool calls."""
     _subject_token_ctx.set(token)
 
 
@@ -84,7 +84,7 @@ def _exchange_token(subject_token: str) -> str | None:
         return None
 
     token_endpoint = (
-        f"{_KEYCLOAK_URL.rstrip(\'/\')}/realms/{_KEYCLOAK_REALM}"
+        f"{_KEYCLOAK_URL.rstrip('/')}/realms/{_KEYCLOAK_REALM}"
         "/protocol/openid-connect/token"
     )
     data = {
@@ -160,7 +160,7 @@ def search_knowledge_base(query: str) -> str:
                     payload["ingestion_id"] = ingestion_id
 
                 resp = client.post(
-                    f"{_EM_BASE_URL.rstrip(\'/\')}/v1/retrieval",
+                    f"{_EM_BASE_URL.rstrip('/')}/v1/retrieval",
                     json=payload,
                     headers=headers,
                 )
@@ -185,7 +185,7 @@ def search_knowledge_base(query: str) -> str:
 
     if not all_texts:
         return "No relevant information found in the knowledge base."
-    return "\n\n---\n\n".join(all_texts)
+    return "\\n\\n---\\n\\n".join(all_texts)
 '''
 
 _AGENT_PY_TEMPLATE = '''\
@@ -193,9 +193,10 @@ _AGENT_PY_TEMPLATE = '''\
 import os
 from pathlib import Path
 from typing import TypedDict, Annotated, Sequence
-from langgraph.graph import StateGraph, END__GRAPH_IMPORTS__
+from langgraph.graph import StateGraph, END
 from langchain_core.messages import HumanMessage, SystemMessage, BaseMessage
-from langchain_community.llms import LiteLLM
+from langchain_community.chat_models.litellm import ChatLiteLLM
+__GRAPH_IMPORTS__
 __EM_TOOL_IMPORT__
 
 SYSTEM_INSTRUCTIONS = (Path(__file__).parent / "instructions.md").read_text(encoding="utf-8") if (Path(__file__).parent / "instructions.md").exists() else ""
@@ -208,7 +209,7 @@ __TOOLS_INIT__
 # Read LLM configuration from environment variables (set at runtime)
 llm_proxy_url = os.environ.get("LLM_PROXY_URL", "http://localhost:4000")
 llm_proxy_api_key = os.environ.get("LLM_PROXY_API_KEY", "")
-llm = LiteLLM(model="__MODEL__", api_base=llm_proxy_url, api_key=llm_proxy_api_key, temperature=0.7)
+llm = ChatLiteLLM(model="__MODEL__", api_base=llm_proxy_url, api_key=llm_proxy_api_key, temperature=0.7)
 __LLM_WITH_TOOLS__
 
 def agent_node(state: AgentState) -> dict:
@@ -310,7 +311,9 @@ langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
 langchain-community>=0.3.0
+litellm>=1.0.0
 httpx>=0.27.0
+requests>=2.31.0
 '''
 
 
@@ -343,7 +346,7 @@ def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildReque
 
     # Build template variable values
     em_tool_import = "from em_tool import search_knowledge_base, set_subject_token" if has_knowledge_files else ""
-    graph_imports = ", ToolNode, tools_condition" if has_tools else ""
+    graph_imports = "\nfrom langgraph.prebuilt import ToolNode, tools_condition" if has_tools else ""
     tools_init = "tools = [search_knowledge_base]" if has_knowledge_files else "tools = []"
     llm_with_tools = "llm_with_tools = llm.bind_tools(tools)" if has_tools else "llm_with_tools = llm"
     invoke_method = "_with_tools" if has_tools else ""
