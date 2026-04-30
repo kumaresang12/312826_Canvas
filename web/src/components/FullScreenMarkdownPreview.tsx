@@ -10,6 +10,7 @@ import {
   useCanEditVisualization,
   useGetVisualizationByStepId,
   useGetMarkdownVisualizationByStepId,
+  useGetProject,
   type PublishedCodeSource,
 } from '../api/session-api';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../stores';
 import AppTooltip from './AppTooltip';
 import CollaborativeMonacoEditor from './collaboration/CollaborativeMonacoEditor';
+import InviteTeamDropdown from './InviteTeamDropdown';
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
@@ -523,12 +525,14 @@ const WarningIcon = () => (
 export interface FullScreenMarkdownPreviewProps {
   onClose: () => void;
   chatSessionId?: string;
+  projectId?: string;
   onOpenPublishedCode?: (request: PublishedCodeLaunchRequest) => void;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onClose: _onClose,
   chatSessionId,
+  projectId,
   onOpenPublishedCode,
 }) => {
   const { document: journeyDocument } = useStrategyFlowStore();
@@ -536,12 +540,41 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const progressSessionId = useStepProgressStore((s) => s.currentSessionId);
   // Only use progress belonging to the current chat session — stale data from a previous
   // session would match the new journey's step indices and incorrectly show green dots.
-    const sessionProgressMatch = !!progressSessionId && (!chatSessionId || progressSessionId === chatSessionId);
+  const sessionProgressMatch = !!progressSessionId && (!chatSessionId || progressSessionId === chatSessionId);
   const completedSteps = sessionProgressMatch ? rawProgress.completedSteps : [];
   const startedSteps = sessionProgressMatch ? rawProgress.startedSteps : [];
   const stepUuidByStepKey = sessionProgressMatch ? rawProgress.stepUuidByStepKey : {};
   const currentStepId = sessionProgressMatch ? rawProgress.currentStepId : null;
   const { activeStepId } = useRightPanel();
+
+  // ── Invite dropdown state ────────────────────────────────────────────────
+  const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
+  const [projectTeamMembers, setProjectTeamMembers] = useState<
+    import('../api/session-api').GetProjectTeamMember[]
+  >([]);
+  const [isLoadingTeamMembers, setIsLoadingTeamMembers] = useState(false);
+  const inviteButtonRef = useRef<HTMLButtonElement>(null);
+  const getProject = useGetProject();
+
+  // Fetch project team members when dropdown is opened
+  useEffect(() => {
+    if (!isInviteDropdownOpen || !projectId) return;
+
+    const loadTeamMembers = async () => {
+      try {
+        setIsLoadingTeamMembers(true);
+        const project = await getProject(projectId);
+        setProjectTeamMembers(project.team_members ?? []);
+      } catch (error) {
+        console.error('Failed to load project team members:', error);
+        setProjectTeamMembers([]);
+      } finally {
+        setIsLoadingTeamMembers(false);
+      }
+    };
+
+    void loadTeamMembers();
+  }, [isInviteDropdownOpen, projectId, getProject]);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -1202,25 +1235,44 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         <div className="fmp-header-actions">
           {/* Edit / View toggle — visible when a step is selected and preview is available */}
           {shouldShowEditButton && (
-            <button
-              type="button"
-              className="fmp-edit-toggle"
-              onClick={() => {
-                if (!canEditSelectedStep) return;
-                setIsEditMode((v) => !v);
-              }}
-              aria-pressed={isEditMode}
-              title={
-                canEditSelectedStep
-                  ? isEditMode
-                    ? 'Switch to read-only preview'
-                    : 'Edit collaboratively'
-                  : 'Edit is enabled only after the step is completed'
-              }
-              disabled={!canEditSelectedStep}
-            >
-              {isEditMode ? 'View' : 'Edit'}
-            </button>
+            <>
+              <button
+                ref={inviteButtonRef}
+                type="button"
+                className="fmp-edit-toggle"
+                onClick={() => {
+                  if (!canEditSelectedStep) return;
+                  setIsInviteDropdownOpen((v) => !v);
+                }}
+                title={
+                  canEditSelectedStep
+                    ? 'Invite collaborators'
+                    : 'Invite is enabled only after the step is completed'
+                }
+                disabled={!canEditSelectedStep}
+              >
+                Invite
+              </button>
+              <button
+                type="button"
+                className="fmp-edit-toggle"
+                onClick={() => {
+                  if (!canEditSelectedStep) return;
+                  setIsEditMode((v) => !v);
+                }}
+                aria-pressed={isEditMode}
+                title={
+                  canEditSelectedStep
+                    ? isEditMode
+                      ? 'Switch to read-only preview'
+                      : 'Edit collaboratively'
+                    : 'Edit is enabled only after the step is completed'
+                }
+                disabled={!canEditSelectedStep}
+              >
+                {isEditMode ? 'View' : 'Edit'}
+              </button>
+            </>
           )}
           <span className={`fmp-status-badge fmp-status-badge--${selectedStepStatus}`}>
             {badgeLabel}
@@ -1243,6 +1295,22 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           </span>
         </div>
       </header>
+
+      {/* ── Invite team dropdown ────────────────────────────────────────── */}
+      <InviteTeamDropdown
+        teamMembers={projectTeamMembers}
+        isOpen={isInviteDropdownOpen}
+        onClose={() => setIsInviteDropdownOpen(false)}
+        triggerRef={inviteButtonRef}
+        isLoading={isLoadingTeamMembers}
+        projectId={projectId}
+        onInviteSent={() => {
+          // Refresh team members after successful invitation
+          if (projectId) {
+            setProjectTeamMembers([]);
+          }
+        }}
+      />
 
       {/* ── Body ────────────────────────────────────────────────────────── */}
       <div className="fmp-body">

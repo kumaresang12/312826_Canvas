@@ -2133,6 +2133,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
+                            projectId={sessionProjectId}
                           />
                         ) : (
                           <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">
@@ -2385,6 +2386,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     >
                       <FullScreenMarkdownPreview
                         chatSessionId={activeChatSessionId}
+                        projectId={sessionProjectId}
                         onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                         onClose={() => setPreviewPanelForActiveChat(false)}
                       />
