@@ -3,8 +3,7 @@ import React from "react";
 import {
   LuArrowLeft,
   LuChevronDown,
-  LuChevronLeft,
-  LuChevronRight,
+  LuArrowDown,
   LuSearch,
 } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
@@ -631,12 +630,19 @@ const PromptLibrary: React.FC = () => {
   } | null>(null);
   const [apiResponse, setApiResponse] =
     React.useState<JourneyTemplatesResponse | null>(null);
+  const [allPrompts, setAllPrompts] = React.useState<PromptLibraryCardItem[]>(
+    [],
+  );
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(false);
+  const [isInitialLoad, setIsInitialLoad] = React.useState(true);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
       setCurrentPage(1);
+      setAllPrompts([]);
+      setApiResponse(null);
+      setIsInitialLoad(true);
       setDebouncedSearchValue(searchValue);
     }, 500);
 
@@ -648,6 +654,9 @@ const PromptLibrary: React.FC = () => {
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
       setCurrentPage(1);
+      setAllPrompts([]);
+      setApiResponse(null);
+      setIsInitialLoad(true);
       setDebouncedActiveTab(activeTab);
       setDebouncedSelectedIndustries(selectedIndustries);
       setDebouncedSelectedBuyerPersonas(selectedBuyerPersonas);
@@ -751,13 +760,28 @@ const PromptLibrary: React.FC = () => {
     fetchJourneyTemplates(fetchParams)
       .then((response) => {
         if (!cancelled) {
+          const mappedItems = response.items.map(mapJourneyTemplateToCardItem);
           setApiResponse(response);
+          setAllPrompts((previousItems) => {
+            if (response.page <= 1) {
+              return mappedItems;
+            }
+
+            const seenIds = new Set(previousItems.map((item) => item.promptId));
+            const nextItems = mappedItems.filter(
+              (item) => !seenIds.has(item.promptId),
+            );
+
+            return [...previousItems, ...nextItems];
+          });
           setIsLoading(false);
+          setIsInitialLoad(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setIsLoading(false);
+          setIsInitialLoad(false);
           setErrorToast({
             title: "Failed to load templates",
             message: "Unable to fetch templates. Please try again.",
@@ -786,46 +810,23 @@ const PromptLibrary: React.FC = () => {
   const hasActiveSearch = searchValue.trim().length > 0;
   const hasActiveFilters = totalSelectedFilters > 0 || activeTab !== "ALL";
   const shouldShowResultsCount =
-    (hasActiveSearch || hasActiveFilters || apiResponse) && !isLoading;
+    (hasActiveSearch || hasActiveFilters || apiResponse) &&
+    (!isLoading || allPrompts.length > 0);
 
-  const allPrompts = React.useMemo(() => {
+  const hasNextPage = React.useMemo(() => {
     if (!apiResponse) {
-      return [];
+      return false;
     }
-    return apiResponse.items.map(mapJourneyTemplateToCardItem);
-  }, [apiResponse]);
+    return currentPage < apiResponse.total_pages;
+  }, [apiResponse, currentPage]);
 
-  const paginationItems = React.useMemo(() => {
-    if (!apiResponse || apiResponse.total_pages <= 1) {
-      return [] as Array<number | "ellipsis">;
-    }
-
-    const totalPages = apiResponse.total_pages;
-    const current = apiResponse.page;
-    const pages = new Set<number>([1, totalPages, current]);
-
-    for (let page = current - 1; page <= current + 1; page += 1) {
-      if (page > 1 && page < totalPages) {
-        pages.add(page);
-      }
+  const handleLoadMore = (): void => {
+    if (!hasNextPage || isLoading) {
+      return;
     }
 
-    const sortedPages = Array.from(pages).sort((a, b) => a - b);
-    const items: Array<number | "ellipsis"> = [];
-
-    for (let index = 0; index < sortedPages.length; index += 1) {
-      const page = sortedPages[index];
-      const prevPage = sortedPages[index - 1];
-
-      if (index > 0 && prevPage && page - prevPage > 1) {
-        items.push("ellipsis");
-      }
-
-      items.push(page);
-    }
-
-    return items;
-  }, [apiResponse]);
+    setCurrentPage((page) => page + 1);
+  };
 
   // Note: filteredPrompts is no longer needed - API now returns only the requested template type
 
@@ -867,6 +868,9 @@ const PromptLibrary: React.FC = () => {
     setDebouncedSelectedIndustries(industries);
     setDebouncedActiveTab(activeTab);
     setCurrentPage(1);
+    setAllPrompts([]);
+    setApiResponse(null);
+    setIsInitialLoad(true);
     setSearchValue("");
     setDebouncedSearchValue("");
   };
@@ -1033,7 +1037,7 @@ const PromptLibrary: React.FC = () => {
                   className="prompt-library-search-input"
                 />
               </label>
-              {shouldShowResultsCount && !isLoading && apiResponse && (
+              {shouldShowResultsCount && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
                   Showing {allPrompts.length} of {apiResponse.total} result
                   {apiResponse.total !== 1 ? "s" : ""} (Page {apiResponse.page}{" "}
@@ -1043,7 +1047,7 @@ const PromptLibrary: React.FC = () => {
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
-              {isLoading && (
+              {isLoading && isInitialLoad && (
                 <div
                   style={{
                     gridColumn: "1 / -1",
@@ -1077,72 +1081,24 @@ const PromptLibrary: React.FC = () => {
                   onClick={() => handlePromptClick(prompt)}
                 />
               ))}
-            </section>
 
-            {apiResponse && apiResponse.total_pages > 1 && !isLoading && (
-              <nav
-                className="prompt-library-pagination"
-                aria-label="Pagination"
-              >
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="prompt-library-pagination-btn is-nav"
-                >
-                  <LuChevronLeft aria-hidden="true" />
-                  <span>Previous</span>
-                </button>
-
-                <div className="prompt-library-pagination-pages">
-                  {paginationItems.map((item, index) => {
-                    if (item === "ellipsis") {
-                      return (
-                        <span
-                          key={`ellipsis-${index}`}
-                          className="prompt-library-pagination-ellipsis"
-                          aria-hidden="true"
-                        >
-                          ...
-                        </span>
-                      );
-                    }
-
-                    return (
-                      <button
-                        key={`page-${item}`}
-                        type="button"
-                        className={`prompt-library-pagination-btn ${item === currentPage ? "is-active" : ""}`}
-                        onClick={() => setCurrentPage(item)}
-                        aria-current={item === currentPage ? "page" : undefined}
-                      >
-                        {item}
-                      </button>
-                    );
-                  })}
+              {apiResponse && hasNextPage && (
+                <div className="prompt-library-load-more-row">
+                  <button
+                    type="button"
+                    className="prompt-library-load-more"
+                    onClick={handleLoadMore}
+                    disabled={isLoading}
+                  >
+                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                    <LuArrowDown
+                      className="prompt-library-load-more-icon"
+                      aria-hidden="true"
+                    />
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCurrentPage((p) =>
-                      Math.min(apiResponse.total_pages, p + 1),
-                    )
-                  }
-                  disabled={currentPage === apiResponse.total_pages}
-                  className="prompt-library-pagination-btn is-nav"
-                >
-                  <span>Next</span>
-                  <LuChevronRight aria-hidden="true" />
-                </button>
-              </nav>
-            )}
-
-            {isLoading && (
-              <div className="prompt-library-main-overlay" aria-live="polite">
-                <EllipseLoader size={56} speed={2} />
-              </div>
-            )}
+              )}
+            </section>
           </div>
         </div>
 
