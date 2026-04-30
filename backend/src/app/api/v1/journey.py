@@ -4,14 +4,13 @@ import json
 import difflib
 import httpx
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
     TemplateType,
     JourneyTemplateRequest,
-    PromptTemplateSeedRequest,
     PromptTemplateSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
@@ -34,7 +33,7 @@ from app.services.journey_service import (
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
-    seed_prompt_templates_from_file,
+    seed_prompt_templates_from_json_content,
     update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
@@ -1050,15 +1049,41 @@ async def api_save_promptlibrary_template(
 
 @router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
 async def api_seed_prompt_templates(
-    request: PromptTemplateSeedRequest,
+    file: UploadFile = File(...),
+    dry_run: bool | None = Form(default=True),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Seed prompt templates from backend JSON data into journey_template."""
+    """Seed prompt templates from an uploaded JSON file into journey_template."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        resolved_dry_run = bool(dry_run) if dry_run is not None else True
 
-        result = seed_prompt_templates_from_file(
-            dry_run=request.dry_run,
+        filename = (file.filename or "").strip()
+        if not filename.lower().endswith(".json"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file must be a .json file",
+            )
+
+        raw_content = await file.read()
+        if not raw_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty",
+            )
+
+        try:
+            json_content = raw_content.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded JSON file must be UTF-8 encoded",
+            ) from e
+
+        result = seed_prompt_templates_from_json_content(
+            json_content=json_content,
+            source_name=filename or "uploaded_prompt_templates.json",
+            dry_run=resolved_dry_run,
         )
 
         emit_audit_event(
@@ -1072,8 +1097,8 @@ async def api_seed_prompt_templates(
                     "source_path": result.get("source_path"),
                     "total": result.get("total"),
                     "inserted": result.get("inserted"),
-                    "updated": result.get("updated"),
                     "skipped": result.get("skipped"),
+                    "skipped_objects": result.get("skipped_objects"),
                     "dry_run": result.get("dry_run"),
                 },
                 "message": f"{actor_name} seeded prompt templates",
@@ -1081,6 +1106,9 @@ async def api_seed_prompt_templates(
         )
 
         return PromptTemplateSeedResponse.model_validate(result)
+
+    except HTTPException:
+        raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)

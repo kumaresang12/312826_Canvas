@@ -1,7 +1,6 @@
 """Business logic for Journey operations."""
 import logging
 import json
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 from datetime import datetime, timezone
@@ -16,8 +15,6 @@ from app.helpers.journey_helpers import append_or_create_draft
 from app.models.journey import JourneyTemplateRequest, TemplateType
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_PROMPT_TEMPLATE_SEED_PATH = Path(__file__).resolve().parents[3] / "assets" / "seeds" / "prompt_template_seed_data.json"
 
 
 def _get_journey_link_and_chat_session(
@@ -988,21 +985,15 @@ def _save_prompt_template(
     return template, True, False
 
 
-def seed_prompt_templates_from_file(
+def seed_prompt_templates_from_json_content(
+    json_content: str,
+    source_name: str,
     dry_run: bool = False,
-    source_path: str | None = None,
 ) -> dict[str, Any]:
-    """Insert prompt templates from a backend JSON file."""
-    resolved_source_path = Path(source_path).resolve() if source_path else DEFAULT_PROMPT_TEMPLATE_SEED_PATH.resolve()
-
-    if not resolved_source_path.exists():
-        raise NotFoundError(
-            message=f"Prompt template seed file not found: {resolved_source_path}",
-            resource="prompt_template_seed_file",
-        )
+    """Insert prompt templates from uploaded JSON content."""
 
     try:
-        payload = json.loads(resolved_source_path.read_text(encoding="utf-8"))
+        payload = json.loads(json_content)
     except Exception as e:
         raise DatabaseError(
             message="Failed to load prompt template seed data",
@@ -1012,65 +1003,77 @@ def seed_prompt_templates_from_file(
     if not isinstance(payload, list):
         raise DatabaseError(
             message="Prompt template seed data must be a JSON array",
-            details=str(resolved_source_path),
+            details=f"source={source_name}",
         )
 
     inserted = 0
-    updated = 0
     skipped = 0
+    skipped_objects: list[dict[str, Any]] = []
+    valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
 
     try:
-        validated_records: list[JourneyTemplateRequest] = []
         for index, item in enumerate(payload):
             if not isinstance(item, dict):
-                raise DatabaseError(
-                    message="Invalid prompt template record",
-                    details=f"Record at index {index} is not an object",
+                skipped += 1
+                skipped_objects.append(
+                    {
+                        "index": index,
+                        "object": item,
+                        "reason": "Record is not a JSON object",
+                    }
                 )
+                continue
 
-            validated = JourneyTemplateRequest.model_validate(item)
-            if validated.template_type != TemplateType.PROMPT:
-                raise DatabaseError(
-                    message="Invalid template type in prompt seed",
-                    details=f"Record at index {index} is not template_type=prompt",
+            try:
+                validated = JourneyTemplateRequest.model_validate(item)
+            except Exception as e:
+                skipped += 1
+                skipped_objects.append(
+                    {
+                        "index": index,
+                        "object": item,
+                        "reason": f"Schema validation failed: {e}",
+                    }
                 )
-            validated_records.append(validated)
+                continue
+
+            if validated.template_type != TemplateType.PROMPT:
+                skipped += 1
+                skipped_objects.append(
+                    {
+                        "index": index,
+                        "object": item,
+                        "reason": "template_type must be 'prompt'",
+                    }
+                )
+                continue
+
+            valid_records.append((index, item, validated))
 
         with Session(engine) as session:
-            existing_records = 0
-            for validated in validated_records:
-                existing = session.exec(
-                    select(JourneyTemplate.template_id)
-                    .where(JourneyTemplate.template_prompt == validated.template_prompt)
-                    .where(JourneyTemplate.template_type == validated.template_type.value)
-                ).first()
-                if existing:
-                    existing_records += 1
+            for index, item, validated in valid_records:
+                try:
+                    template = JourneyTemplate(
+                        title=validated.template_title,
+                        template_prompt=validated.template_prompt,
+                        role=validated.role,
+                        buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                        industry=validated.industry,
+                        template_type=validated.template_type.value,
+                    )
+                    session.add(template)
+                    inserted += 1
 
-            if existing_records == len(validated_records):
-                return {
-                    "source_path": str(resolved_source_path),
-                    "total": len(validated_records),
-                    "inserted": 0,
-                    "updated": 0,
-                    "skipped": len(validated_records),
-                    "dry_run": dry_run,
-                    "already_seeded": True,
-                    "message": "Prompt templates are already seeded for this file.",
-                }
-
-            for validated in validated_records:
-
-                template = JourneyTemplate(
-                    title=validated.template_title,
-                    template_prompt=validated.template_prompt,
-                    role=validated.role,
-                    buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
-                    industry=validated.industry,
-                    template_type=validated.template_type.value,
-                )
-                session.add(template)
-                inserted += 1
+                except Exception as e:
+                    skipped += 1
+                    skipped_objects.append(
+                        {
+                            "index": index,
+                            "object": item,
+                            "reason": f"Insert failed: {e}",
+                        }
+                    )
+                    continue
 
             if dry_run:
                 session.rollback()
@@ -1083,8 +1086,8 @@ def seed_prompt_templates_from_file(
         raise
     except Exception as e:
         logger.error(
-            "Error seeding prompt templates from %s: %s",
-            resolved_source_path,
+            "Error seeding prompt templates from uploaded source %s: %s",
+            source_name,
             e,
             exc_info=True,
         )
@@ -1093,15 +1096,23 @@ def seed_prompt_templates_from_file(
             details=str(e),
         ) from e
 
+    no_valid_records = inserted == 0 and skipped == len(payload)
+
+    if dry_run:
+        message = "Dry run completed. No records were inserted."
+    elif no_valid_records:
+        message = "No valid prompt templates to insert."
+    else:
+        message = "Prompt templates inserted successfully."
+
     return {
-        "source_path": str(resolved_source_path),
+        "source_path": source_name,
         "total": len(payload),
         "inserted": inserted,
-        "updated": updated,
         "skipped": skipped,
+        "skipped_objects": skipped_objects,
         "dry_run": dry_run,
-        "already_seeded": False,
-        "message": "Prompt templates seeded successfully.",
+        "message": message,
     }
 
 
@@ -1166,6 +1177,7 @@ def get_journey_template_for_user(
                     query = query.where(
                         JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
                     )
+                print("Constructed query with filters:", query)    
                 return query
             
             # Count total matching records

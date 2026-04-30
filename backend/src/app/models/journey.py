@@ -122,16 +122,11 @@ class JourneyTemplateDraftRequest(BaseModel):
     chat_id: UUID
 
 
-class PromptTemplateSeedRequest(BaseModel):
-    dry_run: bool = False
-
-
 class PromptTemplateSeedResponse(BaseModel):
     source_path: str
     total: int
     inserted: int
-    updated: int
     skipped: int
+    skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
     dry_run: bool
-    already_seeded: bool
     message: str
