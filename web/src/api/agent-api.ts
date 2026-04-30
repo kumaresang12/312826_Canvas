@@ -19,6 +19,7 @@ export interface AgentTool {
   tool_name: string;
 }
 
+
 export interface AgentBuildPayload {
   name: string;
   description?: string;
@@ -304,4 +305,34 @@ export function streamAgentPreview(
   })();
 
   return controller;
+}
+
+// ── Knowledge File Upload ─────────────────────────────────────────────────
+
+export interface KnowledgeFileUploadResponse {
+  file_name: string;
+  ingestion_id: string;
+  object_path: string;
+  bucket: string;
+  size: number;
+  content_type: string;
+  em_response: Record<string, unknown>;
+}
+
+export async function uploadKnowledgeFile(
+  file: File,
+): Promise<KnowledgeFileUploadResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch(`${API_BASE_URL}/v1/agents/upload-knowledge-file`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<KnowledgeFileUploadResponse>;
 }

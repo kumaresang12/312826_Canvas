@@ -4,6 +4,17 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class EnterpriseMemoryConfig(BaseModel):
+    base_url: str
+    tenant_id: str
+    classification_context: str
+    language: str = "en"
+    similarity_percentage: int = 60
+    chunk_limit: int = 10
+    ingestion_ids: list[str] = Field(default_factory=list)
+    em_token_audience: str = "enterprise-memory-backend-core"
+
+
 class AgentToolInput(BaseModel):
     tool_id: str
     tool_name: str
@@ -15,6 +26,7 @@ class AgentKnowledgeFileMetadata(BaseModel):
     size_bytes: int
     minio_bucket_name: str
     minio_object_path: str
+    ingestion_id: str | None = None
 
 
 class AgentCreateRequest(BaseModel):
@@ -54,6 +66,7 @@ class AgentBuildRequest(BaseModel):
     # Optional overrides — if blank, values from app settings are used
     bedrock_agent_role_arn: str | None = None
     aws_region: str | None = None
+    em_config: EnterpriseMemoryConfig | None = None
 
 
 class AgentHttpAuth(BaseModel):

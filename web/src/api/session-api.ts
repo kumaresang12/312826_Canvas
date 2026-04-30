@@ -813,8 +813,10 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
     throw new Error(errorMessage);
   }
 
-  const data: ModelItemFromApi[] = await response.json();
-  return data;
+  const responseData = await response.json();
+  // IH API returns { object: "list", data: [...] }, extract the data array
+  const items = Array.isArray(responseData) ? responseData : (responseData?.data ?? []);
+  return items as ModelItemFromApi[];
 }
 
 export interface WorklistTaskItem {

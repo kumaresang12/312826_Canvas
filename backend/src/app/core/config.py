@@ -139,6 +139,16 @@ class Settings(BaseSettings):
         description="GitLab private token for repository API access",
     )
 
+    # GitHub settings for Canvas agent code repository
+    github_url: str = Field(
+        default="",
+        description="GitHub repository URL for pushing agent builds",
+    )
+    git_pat_token: str = Field(
+        default="",
+        description="GitHub Personal Access Token for repository authentication",
+    )
+
     # Upload limits
     upload_max_files: int = Field(
         default=10,
@@ -150,9 +160,12 @@ class Settings(BaseSettings):
     )
     upload_allowed_file_types: str = Field(
         default=(
-            "application/pdf,application/vnd.ms-excel,"
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,"
-            ".pdf,.xls,.xlsx,.csv,.txt"
+            "application/pdf,application/msword,"
+            "application/vnd.ms-excel,"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
+            "text/csv,text/plain,"
+            ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
         ),
         description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
     )

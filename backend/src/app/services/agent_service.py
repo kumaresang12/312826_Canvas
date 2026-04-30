@@ -1,9 +1,11 @@
+import io
 import json
 import logging
 import re
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 from fastapi import UploadFile
 from sqlmodel import Session, select, desc
 
@@ -19,6 +21,7 @@ from app.utils.file_validation import (
     validate_file_count,
     validate_file_type_allowed,
 )
+from app.utils.keycloak import exchange_token_for_access
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
@@ -89,11 +92,54 @@ def _build_agent_knowledge_file_path(tenant_id: str, user_id: str, filename: str
     return f"{tenant_id}/{user_id}/agents/{unique_filename}"
 
 
+async def _ingest_file_to_em(
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    access_token: str,
+) -> str | None:
+    """Upload a file to Enterprise Memory and return the ingestion_id, or None on failure."""
+    em_api_url = getattr(settings, "em_api_url", "") or ""
+    em_tenant_id = getattr(settings, "em_tenant_id", "") or ""
+    em_audience = getattr(settings, "em_audience", "") or ""
+    if not em_api_url or not em_tenant_id:
+        logger.debug("EM not configured — skipping EM ingestion for %s", filename)
+        return None
+    try:
+        em_token = await exchange_token_for_access(access_token, audience=em_audience)
+        if not em_token:
+            logger.warning("OBO exchange returned no token — skipping EM ingestion for %s", filename)
+            return None
+        headers = {
+            "authorization": f"Bearer {em_token}",
+            "tenant-id": em_tenant_id,
+            "classification-context": "sop",
+            "language": "en",
+            "x-productCaller": "canvas-backend",
+        }
+        files = {"files": (filename, io.BytesIO(file_bytes), content_type)}
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{em_api_url.rstrip('/')}/v1/ingestions",
+                files=files,
+                headers=headers,
+            )
+        resp.raise_for_status()
+        ingestion_id = resp.json().get("ingestion_id")
+        if ingestion_id:
+            logger.info("EM ingestion created for %s: ingestion_id=%s", filename, ingestion_id)
+        return ingestion_id
+    except Exception as exc:
+        logger.warning("EM ingestion failed for %s (non-fatal): %s", filename, exc)
+        return None
+
+
 async def _upload_knowledge_files_to_minio(
     tenant_id: str,
     user_id: str,
     uploaded_files: list[UploadFile],
     expected_count: int,
+    access_token: str | None = None,
 ) -> list[AgentKnowledgeFileMetadata]:
     if expected_count < 0:
         raise ValidationError("kf_count must be zero or greater")
@@ -140,6 +186,10 @@ async def _upload_knowledge_files_to_minio(
                 logger.error("Failed to upload agent knowledge file '%s': %s", filename, e, exc_info=True)
                 raise DatabaseError(message="Failed to upload agent knowledge files", details=str(e)) from e
 
+            ingestion_id: str | None = None
+            if access_token:
+                ingestion_id = await _ingest_file_to_em(file_bytes, filename, content_type, access_token)
+
             uploaded_metadata.append(
                 AgentKnowledgeFileMetadata(
                     filename=filename,
@@ -147,6 +197,7 @@ async def _upload_knowledge_files_to_minio(
                     size_bytes=len(file_bytes),
                     minio_bucket_name=settings.minio_bucket_name,
                     minio_object_path=object_path,
+                    ingestion_id=ingestion_id,
                 )
             )
     except Exception:
@@ -178,6 +229,7 @@ async def create_agent_from_multipart(
     kf_count: int,
     raw_tools: str | None,
     knowledge_files: list[UploadFile],
+    access_token: str | None = None,
 ) -> dict:
     normalized_name = _normalize_optional_text(name)
     if normalized_name is None:
@@ -190,6 +242,7 @@ async def create_agent_from_multipart(
         user_id=user_id,
         uploaded_files=knowledge_files,
         expected_count=kf_count,
+        access_token=access_token,
     )
 
     payload = AgentCreateRequest(
@@ -228,6 +281,14 @@ def create_agent_for_user(
 ) -> dict:
     """Create an agent record for a given tenant and user."""
     try:
+        logger.info("\n\n✅ IDENTITY STEP COMPLETED\n")
+        logger.info("   Name: %s", payload.name)
+        logger.info("   Icon: %s", payload.icon)
+        logger.info("   Description: %s", payload.description)
+        logger.info("   Protocol: %s", payload.protocol)
+        logger.info("   Model: %s", payload.model)
+        logger.info("   Status: Saved to Database\n\n")
+
         with Session(engine) as session:
             agent = Agent(
                 tenant_id=tenant_id,

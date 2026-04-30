@@ -109,30 +109,11 @@ const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
     />
     <div>
       <p className="text-sm font-medium text-text-primary">
-        Preparing{" "}
-        <span className="font-semibold">{agentName || "your agent"}</span>…
+        Setting up <span className="font-semibold">{agentName || "your agent"}</span>…
       </p>
-      <p className="text-xs text-text-secondary mt-1">
-        Building → Preparing → Creating alias. This takes 1–2 minutes.
+      <p className="text-xs text-text-secondary mt-2">
+        This usually takes about 1–2 minutes.
       </p>
-    </div>
-    {/* Stage indicators */}
-    <div className="flex items-center gap-3 mt-2">
-      {["Building", "Preparing", "Creating alias"].map((stage, i) => (
-        <React.Fragment key={stage}>
-          <span className="flex items-center gap-1 text-xs text-text-secondary">
-            <span
-              className="w-1.5 h-1.5 rounded-full animate-pulse"
-              style={{
-                background: "linear-gradient(135deg, #46AFB8, #D9A439)",
-                animationDelay: `${i * 0.3}s`,
-              }}
-            />
-            {stage}
-          </span>
-          {i < 2 && <span className="text-text-tertiary text-xs">→</span>}
-        </React.Fragment>
-      ))}
     </div>
   </div>
 );

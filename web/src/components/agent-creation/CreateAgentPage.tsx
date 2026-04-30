@@ -10,7 +10,9 @@ import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
 import AgentIntelligence, { MODEL_OPTIONS } from "./AgentIntelligence";
+import { AgentBuilding } from "./AgentBuilding";
 import { buildAgent, getAgentStatus, publishAgent } from "../../api/agent-api";
+import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -55,6 +57,34 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   // Publish action state
   const [publishStatus, setPublishStatus] = useState<"idle" | "publishing" | "published">("idle");
+
+  // IH models cache (fetch once on mount, reuse throughout)
+  const [ihModels, setIhModels] = useState<ModelItemFromApi[]>([]);
+
+  // Fetch IH models once on component mount
+  useEffect(() => {
+    let mounted = true;
+
+    const loadIhModels = async () => {
+      try {
+        const models = await fetchIhModels();
+        if (mounted) {
+          setIhModels(models || []);
+        }
+      } catch (error) {
+        console.error("Failed to load IH models:", error);
+        if (mounted) {
+          setIhModels([]);
+        }
+      }
+    };
+
+    void loadIhModels();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Clean up polling on unmount
   useEffect(() => {
@@ -231,7 +261,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             )}
 
             {currentStep === "intelligence" && (
-              <AgentIntelligence state={agentState} onStateChange={setAgentState} />
+              <AgentIntelligence state={agentState} onStateChange={setAgentState} ihModels={ihModels} />
             )}
 
             {currentStep === "knowledge" && (

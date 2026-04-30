@@ -4,14 +4,17 @@ import asyncio
 import json
 import logging
 import queue
+import tempfile
 import threading
 import time
+from functools import partial
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import AppException
+from app.core.config import settings
 from app.core.llm_client import LLMClient
 from app.core.security import extract_tenant_and_user
 from app.models.agent import (
@@ -29,17 +32,23 @@ from app.services.agent_build_service import (
     delete_agent,
     get_agent_by_id,
     get_agent_runtime_config,
-    invoke_bedrock_agent_streaming,
-    invoke_bedrock_agent_sync,
-    invoke_http_agent_streaming,
-    invoke_http_agent_sync,
     mark_agent_published,
     run_build_deploy_test_pipeline,
 )
+from app.services import sdk_agent_service, http_agent_service
 from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
 )
+from app.services.artifact_service import ArtifactService
+from app.utils.file_validation import (
+    validate_file_type_allowed,
+    validate_file_count,
+    validate_file_content,
+    resolve_content_type_for_validation,
+    read_upload_file_bytes,
+)
+from app.utils.minio_client import build_object_path
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +171,7 @@ async def build_agent(
         run_build_deploy_test_pipeline(
             agent_id=str(agent["agent_id"]),
             payload=body,
+            access_token=credentials.credentials,
         )
     )
     return agent
@@ -196,7 +206,7 @@ async def execute_agent(
         if rc.get("protocol") == "http":
             result = await asyncio.get_event_loop().run_in_executor(
                 None,
-                lambda: invoke_http_agent_sync(
+                lambda: http_agent_service.invoke_http_agent_sync(
                     http_config=rc["http_config"],
                     message=body.message,
                     session_id=session_id,
@@ -205,7 +215,7 @@ async def execute_agent(
         else:
             result = await asyncio.get_event_loop().run_in_executor(
                 None,
-                lambda: invoke_bedrock_agent_sync(
+                lambda: sdk_agent_service.invoke_bedrock_agent_sync(
                     bedrock_agent_id=rc["bedrock_agent_id"],
                     alias_id=rc["alias_id"],
                     region=rc["region"],
@@ -257,13 +267,13 @@ async def chat_with_agent(
 
     if rc.get("protocol") == "http":
         threading.Thread(
-            target=invoke_http_agent_streaming,
+            target=http_agent_service.invoke_http_agent_streaming,
             args=(rc["http_config"], body.message, session_id, result_queue),
             daemon=True,
         ).start()
     else:
         threading.Thread(
-            target=invoke_bedrock_agent_streaming,
+            target=sdk_agent_service.invoke_bedrock_agent_streaming,
             args=(
                 rc["bedrock_agent_id"],
                 rc["alias_id"],
@@ -403,6 +413,128 @@ def list_agents(
 
 
 @router.post(
+    "/upload-knowledge-file",
+    summary="Upload a knowledge base file for an agent and get ingestion ID",
+)
+async def upload_knowledge_file(
+    file: UploadFile = File(..., description="The knowledge file to upload"),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Upload a knowledge file for an agent without needing a chat context.
+
+    Returns the ingestion_id and file metadata for use in agent configuration.
+    The file is uploaded to MinIO and Enterprise Memory for processing.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        artifact_service = ArtifactService()
+
+        # Validate file type and count
+        content_type = file.content_type or "application/octet-stream"
+        validation_content_type = resolve_content_type_for_validation(
+            file.filename,
+            content_type,
+        )
+        validate_file_count(1)
+        validate_file_type_allowed(file.filename, content_type)
+
+        # Read and validate file content
+        file_content = await read_upload_file_bytes(file)
+        validate_file_content(file_content, validation_content_type)
+
+        # Upload to MinIO with agent knowledge base path (no chat_id)
+        filename = file.filename or "unnamed"
+        object_path = build_object_path(
+            tenant_id,
+            None,  # No project_id
+            f"agent-knowledge-base/{user_id}",  # Use agent-specific path
+            filename,
+        )
+
+        logger.info(
+            "Uploading knowledge file: bucket=%s, path=%s, size=%d",
+            artifact_service.bucket_name,
+            object_path,
+            len(file_content),
+        )
+
+        # Upload to MinIO
+        loop = asyncio.get_running_loop()
+        tmp_file = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
+        tmp_file.write(file_content)
+        tmp_file.seek(0)
+
+        try:
+            await loop.run_in_executor(
+                None,
+                partial(
+                    artifact_service.minio_client.upload_file_object,
+                    bucket_name=artifact_service.bucket_name,
+                    object_name=object_path,
+                    file_obj=tmp_file,
+                    length=len(file_content),
+                    content_type=content_type,
+                ),
+            )
+
+            # Upload to Enterprise Memory
+            tmp_file.seek(0)
+            em_response = await artifact_service._send_to_enterprise_memory(
+                access_token=credentials.credentials,
+                tenant_id=settings.em_tenant_id,
+                file_obj=tmp_file,
+                filename=filename,
+                content_type=content_type,
+            )
+
+            # Extract ingestion_id from EM response
+            ingestion_id = artifact_service._extract_ingestion_id(em_response) if em_response else None
+
+            if not ingestion_id:
+                logger.warning("No ingestion_id returned from Enterprise Memory for %s", filename)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to get ingestion ID from Enterprise Memory",
+                )
+
+            logger.info("Knowledge file uploaded successfully: %s -> ingestion_id=%s", filename, ingestion_id)
+
+            return {
+                "file_name": filename,
+                "ingestion_id": ingestion_id,
+                "object_path": object_path,
+                "bucket": artifact_service.bucket_name,
+                "size": len(file_content),
+                "content_type": content_type,
+                "em_response": em_response,
+            }
+
+        finally:
+            tmp_file.close()
+
+    except ValueError as e:
+        logger.warning("Knowledge file upload validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        ) from e
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Knowledge file upload failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Knowledge file upload failed.",
+        ) from exc
+
+
+@router.post(
     "",
     response_model=AgentResponse,
     status_code=status.HTTP_201_CREATED,
@@ -441,6 +573,7 @@ async def create_agent(
             kf_count=kf_count,
             raw_tools=tools,
             knowledge_files=knowledge_files,
+            access_token=credentials.credentials,
         )
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)

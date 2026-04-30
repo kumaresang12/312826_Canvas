@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { LuUpload, LuX, LuFileText, LuLoader } from "react-icons/lu";
-import { API_BASE_URL } from "../../api/session-api";
 import { getAccessToken } from "../../auth/authUtils";
+import { uploadKnowledgeFile } from "../../api/agent-api";
 import { validateFiles } from "../../utils/validation";
 
 export interface KnowledgeFile {
@@ -39,23 +39,7 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const uploadFile = useCallback(async (knowledgeFile: KnowledgeFile) => {
-    const token = getAccessToken();
-    const formData = new FormData();
-    formData.append("file", knowledgeFile.file);
-
-    const params = new URLSearchParams();
-    // agent knowledge upload — no chat_id required
-    const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
-
-    const res = await fetch(url.replace(/\?$/, ""), {
-      method: "POST",
-      body: formData,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-
-    if (!res.ok) {
-      throw new Error(`Upload failed: ${res.status}`);
-    }
+    await uploadKnowledgeFile(knowledgeFile.file);
   }, []);
 
   const processFiles = useCallback(

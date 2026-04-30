@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown } from "react-icons/lu";
 import type { AgentCreationState } from "./types";
+import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import starsIcon from "../../icons/stars.svg";
 import plusIcon from "../../icons/plus.svg";
 import infoCircleIcon from "../../icons/info-circle.svg";
@@ -9,6 +10,7 @@ import trashIcon from "../../icons/trash.svg";
 interface AgentIntelligenceProps {
   state: AgentCreationState;
   onStateChange: (next: AgentCreationState) => void;
+  ihModels?: ModelItemFromApi[];
 }
 
 interface ModelOption {
@@ -24,7 +26,8 @@ interface PromptExampleState {
   enabled: boolean;
 }
 
-export const MODEL_OPTIONS: ModelOption[] = [
+// SDK (Bedrock) models — used when protocol is "sdk"
+const SDK_MODEL_OPTIONS: ModelOption[] = [
   {
     value: "nova-pro",
     label: "Nova Pro 1.0",
@@ -68,6 +71,29 @@ export const MODEL_OPTIONS: ModelOption[] = [
   },
 ];
 
+// HTTP models — fetched from Integration Hub API at runtime
+const HTTP_FALLBACK_MODELS: ModelOption[] = [];
+
+// Model name mapping for friendly display labels
+const MODEL_NAME_MAPPING: Record<string, string> = {
+  'auto': 'Auto',
+  'sonnet-4-6': 'Claude Sonnet 4.6',
+  'qwen.qwen3-next-80b-a3b': 'Qwen3-Next-80B-A3B-Instruct',
+  'gpt-4o': 'GPT-4o',
+  'gemini-2.5-pro': 'Gemini 2.5 Pro',
+  'gemini-1.5-ultra': 'Gemini 1.5 Ultra',
+  'bedrock-claude-haiku-4-5': 'Claude Haiku 4.5',
+  'bedrock-claude-sonnet-4-5': 'Claude Sonnet 4.5',
+  'claude-sonnet-3.7': 'Claude Sonnet 3.7',
+  'gpt-4o-mini': 'GPT-4o Mini',
+};
+
+const getFriendlyModelName = (modelId: string): string => {
+  return MODEL_NAME_MAPPING[modelId] || modelId;
+};
+
+export const MODEL_OPTIONS: ModelOption[] = SDK_MODEL_OPTIONS;
+
 const MODEL_EXAMPLES = [
   "Summarize the key points from this document with insights.",
   "Analyze the content and identify important patterns.",
@@ -85,8 +111,12 @@ const DEFAULT_PROMPT_EXAMPLES: PromptExampleState[] = [
 const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
   state,
   onStateChange,
+  ihModels = [],
 }) => {
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const [models, setModels] = useState<ModelOption[]>(SDK_MODEL_OPTIONS);
+  const [isLoadingModels, setIsLoadingModels] = useState(false);
+  const [modelsFetchError, setModelsFetchError] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const promptExamples =
@@ -94,11 +124,113 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
 
   const selectedModel = useMemo(
     () =>
-      MODEL_OPTIONS.find((model) => model.value === state.intelligenceModel) ??
+      models.find((model) => model.value === state.intelligenceModel) ??
       null,
-    [state.intelligenceModel],
+    [state.intelligenceModel, models],
   );
 
+  // Load models based on protocol: HTTP uses cached IH models, SDK uses static list
+  useEffect(() => {
+    let mounted = true;
+
+    if (state.protocol === "http") {
+      // HTTP agents: use cached models from parent (CreateAgentPage)
+      if (ihModels && ihModels.length > 0) {
+        setIsLoadingModels(false);
+        setModelsFetchError(null);
+
+        // Convert IH models (which can be strings or objects) to ModelOption format
+        const convertedModels: ModelOption[] = ihModels
+          .map((model: typeof ihModels[number]) => {
+            if (typeof model === "string") {
+              return {
+                value: model,
+                label: getFriendlyModelName(model),
+                description: "",
+                recommended: false,
+              };
+            } else {
+              const modelId = model.id || model.value || "";
+              const modelLabel = getFriendlyModelName(modelId);
+              return {
+                value: modelId,
+                label: modelLabel,
+                description: "",
+                recommended: false,
+              };
+            }
+          })
+          .filter((model) => model.value); // Filter out empty entries
+
+        if (mounted) {
+          console.log(`Using ${convertedModels.length} cached models from IH API`);
+          setModels(convertedModels);
+        }
+      } else {
+        // Fallback: fetch if not provided (for backward compatibility)
+        const loadIhModels = async () => {
+          setIsLoadingModels(true);
+          setModelsFetchError(null);
+          try {
+            const items = await fetchIhModels();
+            if (!mounted) return;
+
+            if (items && items.length > 0) {
+              const convertedModels: ModelOption[] = items
+                .map((model: typeof items[number]) => {
+                  if (typeof model === "string") {
+                    return {
+                      value: model,
+                      label: getFriendlyModelName(model),
+                      description: "",
+                      recommended: false,
+                    };
+                  } else {
+                    const modelId = model.id || model.value || "";
+                    const modelLabel = getFriendlyModelName(modelId);
+                    return {
+                      value: modelId,
+                      label: modelLabel,
+                      description: "",
+                      recommended: false,
+                    };
+                  }
+                })
+                .filter((model) => model.value);
+
+              console.log(`Loaded ${convertedModels.length} models from IH API`);
+              setModels(convertedModels);
+          } else {
+            console.warn("No models returned from IH API, using fallback");
+            setModelsFetchError("No models available from Integration Hub");
+            setModels(HTTP_FALLBACK_MODELS);
+          }
+        } catch (error) {
+          if (!mounted) return;
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          console.error("Failed to load IH models:", errorMsg);
+          setModelsFetchError(`Failed to load IH models (${errorMsg})`);
+          setModels(HTTP_FALLBACK_MODELS);
+        } finally {
+          if (mounted) setIsLoadingModels(false);
+        }
+      };
+
+      loadIhModels();
+      }
+    } else {
+      // SDK (Bedrock) agents: use static model list
+      setModels(SDK_MODEL_OPTIONS);
+      setIsLoadingModels(false);
+      setModelsFetchError(null);
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [state.protocol, ihModels]);
+
+  // Handle click outside to close dropdown
   useEffect(() => {
     if (!isModelMenuOpen) {
       return;
@@ -185,6 +317,11 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       <div className="flex flex-col gap-[6px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
           Model Selection
+          {modelsFetchError && (
+            <span className="text-[10px] text-orange-600" title={modelsFetchError}>
+              ⚠️ {modelsFetchError.includes("No models") ? "Using fallback" : "Error loading"}
+            </span>
+          )}
         </p>
         <div className="relative w-full" ref={dropdownRef}>
           <button
@@ -233,39 +370,49 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               className="absolute left-0 right-0 top-[calc(100%+8px)] z-[4] max-h-[260px] overflow-y-auto rounded-[10px] border border-border-default bg-bg-white p-2 shadow-[0_12px_32px_rgba(16,24,40,0.12)]"
               role="listbox"
             >
-              {MODEL_OPTIONS.map((option) => {
-                const isSelected = option.value === state.intelligenceModel;
+              {isLoadingModels ? (
+                <div className="flex items-center justify-center px-4 py-8 text-[13px] text-text-secondary">
+                  Loading models...
+                </div>
+              ) : models.length === 0 ? (
+                <div className="flex items-center justify-center px-4 py-8 text-[13px] text-text-secondary">
+                  No models available
+                </div>
+              ) : (
+                models.map((option) => {
+                  const isSelected = option.value === state.intelligenceModel;
 
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    className={`w-full rounded-lg border-0 bg-transparent p-2 text-left hover:bg-bg-hover-light dark:hover:bg-bg-hover ${
-                      isSelected ? "bg-bg-hover-light dark:bg-bg-hover" : ""
-                    }`}
-                    onClick={() => handleModelSelect(option)}
-                  >
-                    <div className="flex flex-col gap-[2px]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium text-text-primary">
-                          {option.label}
-                        </span>
-                        {option.recommended && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-white px-[7px] py-[2px] text-[10px] text-text-primary">
-                            <span className="h-[5px] w-[5px] rounded-full bg-accent-teal" />
-                            Recommended
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`w-full rounded-lg border-0 bg-transparent p-2 text-left hover:bg-bg-hover-light dark:hover:bg-bg-hover ${
+                        isSelected ? "bg-bg-hover-light dark:bg-bg-hover" : ""
+                      }`}
+                      onClick={() => handleModelSelect(option)}
+                    >
+                      <div className="flex flex-col gap-[2px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium text-text-primary">
+                            {option.label}
                           </span>
-                        )}
+                          {option.recommended && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-white px-[7px] py-[2px] text-[10px] text-text-primary">
+                              <span className="h-[5px] w-[5px] rounded-full bg-accent-teal" />
+                              Recommended
+                            </span>
+                          )}
+                        </div>
+                        <span className="max-w-full text-[12px] font-normal leading-[1.33] text-text-secondary">
+                          {option.description}
+                        </span>
                       </div>
-                      <span className="max-w-full text-[12px] font-normal leading-[1.33] text-text-secondary">
-                        {option.description}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })
+              )}
             </div>
           )}
         </div>
