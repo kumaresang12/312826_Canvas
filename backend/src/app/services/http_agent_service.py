@@ -195,7 +195,7 @@ from pathlib import Path
 from typing import TypedDict, Annotated, Sequence
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import HumanMessage, SystemMessage, BaseMessage
-from langchain_community.chat_models.litellm import ChatLiteLLM
+from langchain_litellm import ChatLiteLLM
 __GRAPH_IMPORTS__
 __EM_TOOL_IMPORT__
 
@@ -311,7 +311,7 @@ langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
 langchain-community>=0.3.0
-litellm>=1.0.0
+langchain-litellm>=0.1.0
 httpx>=0.27.0
 requests>=2.31.0
 '''
@@ -437,7 +437,7 @@ agent_graph = build_graph()'''
     }
     (build_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
-    # Write .env.example template only (no actual secrets in code)
+    # Write .env.example template (reference for configuration)
     # Lambda environment variables are set during deployment via deploy_http_agent_to_lambda()
     (build_dir / ".env.example").write_text(
         "# LiteLLM Configuration\n"
@@ -447,6 +447,18 @@ agent_graph = build_graph()'''
         + em_example_lines,
         encoding="utf-8",
     )
+
+    # Write .env file for local development with default/placeholder values (NO secrets)
+    env_content = (
+        "# LiteLLM Configuration (for local testing)\n"
+        "LLM_PROXY_URL=http://localhost:4000\n"
+        "LLM_PROXY_API_KEY=\n"
+        "PORT=8001\n"
+    )
+    if em_example_lines:
+        # Add EM config placeholders if knowledge files are used
+        env_content += "# Enterprise Memory Configuration (update with actual values)\n" + em_example_lines
+    (build_dir / ".env").write_text(env_content, encoding="utf-8")
 
     logger.info("Build files generated in %s", build_dir)
     return build_dir
