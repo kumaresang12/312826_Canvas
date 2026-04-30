@@ -53,6 +53,18 @@ const PromptCard: React.FC<PromptCardProps> = ({
   }, [visibleChipCount]);
 
   const updateVisibleChipCount = React.useCallback((): void => {
+    // Debounce rapid calls to prevent excessive state updates
+    if (chipResizeRafRef.current !== null) {
+      return;
+    }
+
+    chipResizeRafRef.current = requestAnimationFrame(() => {
+      chipResizeRafRef.current = null;
+      _updateVisibleChipCountImpl();
+    });
+  }, []);
+
+  const _updateVisibleChipCountImpl = React.useCallback((): void => {
     const chipRow = chipRowRef.current;
     const chipMeasure = chipMeasureRef.current;
 
@@ -61,7 +73,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
       return;
     }
 
-    const availableWidth = chipRow.clientWidth;
+    const availableWidth = chipRow.getBoundingClientRect().width;
     if (availableWidth <= 0) {
       setVisibleChipCount(chips.length);
       return;
@@ -102,7 +114,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
       const totalWidth =
         visibleWidth + visibleGaps + countChipWidth + countChipGap;
 
-      if (totalWidth <= availableWidth) {
+      // Allow a tiny tolerance for sub-pixel rounding differences.
+      if (totalWidth <= availableWidth + 1) {
         if (visibleChipCountRef.current !== nextVisibleCount) {
           visibleChipCountRef.current = nextVisibleCount;
           setVisibleChipCount(nextVisibleCount);
@@ -158,19 +171,25 @@ const PromptCard: React.FC<PromptCardProps> = ({
       return;
     }
 
+    // Debounce ResizeObserver callbacks to batch updates
+    let resizeTimeout: NodeJS.Timeout | null = null;
     const resizeObserver = new ResizeObserver(() => {
-      if (chipResizeRafRef.current !== null) {
-        cancelAnimationFrame(chipResizeRafRef.current);
+      if (resizeTimeout) {
+        clearTimeout(resizeTimeout);
       }
-      chipResizeRafRef.current = requestAnimationFrame(() => {
-        chipResizeRafRef.current = null;
+      // Wait 50ms before recalculating to batch rapid resizes
+      resizeTimeout = setTimeout(() => {
         updateVisibleChipCount();
-      });
+        resizeTimeout = null;
+      }, 50);
     });
 
     resizeObserver.observe(chipRow);
 
     return () => {
+      if (resizeTimeout) {
+        clearTimeout(resizeTimeout);
+      }
       if (chipResizeRafRef.current !== null) {
         cancelAnimationFrame(chipResizeRafRef.current);
         chipResizeRafRef.current = null;
@@ -209,7 +228,10 @@ const PromptCard: React.FC<PromptCardProps> = ({
             ref={descriptionRef}
             className="prompt-card-description text-left text-text-secondary"
           >
-            <Typography variant="body-md" className="text-text-secondary !leading-5">
+            <Typography
+              variant="body-md"
+              className="text-text-secondary !leading-5"
+            >
               {description}
             </Typography>
           </div>

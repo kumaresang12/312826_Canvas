@@ -1,15 +1,22 @@
-import { Toast, Typography } from "@reinvention-ai/canvas-core";
+import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
-import { LuArrowLeft, LuChevronDown, LuSearch } from "react-icons/lu";
+import {
+  LuArrowLeft,
+  LuChevronDown,
+  LuChevronLeft,
+  LuChevronRight,
+  LuSearch,
+} from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 
 import {
   fetchJourneyTemplates,
   type JourneyTemplateItem,
+  type JourneyTemplatesResponse,
+  type FetchJourneyTemplatesParams,
   useCreateChatSession,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import { excelPromptData } from "../data/promptData";
 import { ROUTE_PATHS } from "../router/routes";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
@@ -277,22 +284,6 @@ const _resolveFirstString = (value: unknown): string => {
   return resolveStringValue(value[0], "");
 };
 
-const groupPromptLibraryItems = (
-  items: typeof excelPromptData,
-): PromptLibraryCardItem[] => {
-  return items.map((item) => ({
-    promptId: item.promptId,
-    promptName: item.promptName,
-    prompt: item.prompt,
-    industry: item.industry as IndustryFilter,
-    reinventionPartner: item.reinventionPartner as ReinventionPartnerFilter,
-    sellerRole: item.sellerRole as SellerRoleFilter,
-    cxoPersonas: item.cxoPersonas,
-    vpPersonas: item.vpPersonas,
-    variant: "prompt",
-  }));
-};
-
 const mapJourneyTemplateToCardItem = (
   item: JourneyTemplateItem,
 ): PromptLibraryCardItem => {
@@ -317,7 +308,7 @@ const mapJourneyTemplateToCardItem = (
       sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
     cxoPersonas: cxoPersonas,
     vpPersonas: vpPersonas,
-    variant: "journey",
+    variant: item.template_type === "prompt" ? "prompt" : "journey",
   };
 };
 
@@ -622,33 +613,169 @@ const PromptLibrary: React.FC = () => {
   >([]);
   const [selectedSellerRoles, setSelectedSellerRoles] =
     React.useState<SellerRoleFilter[]>(sellerRoles);
+  const [debouncedActiveTab, setDebouncedActiveTab] =
+    React.useState<PromptTab>("ALL");
+  const [debouncedSelectedIndustries, setDebouncedSelectedIndustries] =
+    React.useState<IndustryFilter[]>(industries);
+  const [debouncedSelectedBuyerPersonas, setDebouncedSelectedBuyerPersonas] =
+    React.useState<string[]>([]);
+  const [debouncedSelectedSellerRoles, setDebouncedSelectedSellerRoles] =
+    React.useState<SellerRoleFilter[]>(sellerRoles);
   const [searchValue, setSearchValue] = React.useState("");
+  const [debouncedSearchValue, setDebouncedSearchValue] = React.useState("");
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   const [isLibraryTypeOpen, setIsLibraryTypeOpen] = React.useState(true);
   const [errorToast, setErrorToast] = React.useState<{
     title: string;
     message: string;
   } | null>(null);
-  const [apiTemplates, setApiTemplates] = React.useState<JourneyTemplateItem[]>(
-    [],
-  );
+  const [apiResponse, setApiResponse] =
+    React.useState<JourneyTemplatesResponse | null>(null);
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [isLoading, setIsLoading] = React.useState(false);
 
   React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCurrentPage(1);
+      setDebouncedSearchValue(searchValue);
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [searchValue]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCurrentPage(1);
+      setDebouncedActiveTab(activeTab);
+      setDebouncedSelectedIndustries(selectedIndustries);
+      setDebouncedSelectedBuyerPersonas(selectedBuyerPersonas);
+      setDebouncedSelectedSellerRoles(selectedSellerRoles);
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    activeTab,
+    selectedIndustries,
+    selectedBuyerPersonas,
+    selectedSellerRoles,
+  ]);
+
+  // Memoized fetch params builder
+  const fetchParams = React.useMemo((): FetchJourneyTemplatesParams => {
+    const params: FetchJourneyTemplatesParams = {
+      page: currentPage,
+      pageSize: 50,
+    };
+
+    // Add template type filter based on active tab
+    if (debouncedActiveTab === "Journey") {
+      params.templateType = "journey";
+    } else if (debouncedActiveTab === "Prompts") {
+      params.templateType = "prompt";
+    }
+
+    // Add selected filters
+    if (
+      debouncedSelectedSellerRoles.length > 0 &&
+      debouncedSelectedSellerRoles.length !== sellerRoles.length
+    ) {
+      params.roles = debouncedSelectedSellerRoles;
+    }
+
+    if (
+      debouncedSelectedIndustries.length > 0 &&
+      debouncedSelectedIndustries.length !== industries.length
+    ) {
+      params.industries = debouncedSelectedIndustries;
+    }
+
+    // Add buyer persona filters
+    if (debouncedSelectedBuyerPersonas.length > 0) {
+      // Check if any selected values are groups
+      const selectedGroups = debouncedSelectedBuyerPersonas.filter((p) =>
+        buyerPersonaGroups.some((g) => g.partner === p),
+      );
+      const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
+        (p) => !buyerPersonaGroups.some((g) => g.partner === p),
+      );
+
+      if (selectedGroups.length > 0) {
+        params.buyerPersonaGroup = selectedGroups[0];
+      }
+
+      if (selectedPersonas.length > 0) {
+        const persona = selectedPersonas[0];
+        // Try to infer if it's CxO or VP level
+        const groupForPersona = buyerPersonaGroups.find((g) =>
+          g.levels["CxO Level"].includes(persona),
+        );
+        if (groupForPersona) {
+          params.cxoLevel = persona;
+          params.buyerPersonaGroup = groupForPersona.partner;
+        } else {
+          params.vpLevel = persona;
+          const groupForVp = buyerPersonaGroups.find((g) =>
+            g.levels["VP Level"].includes(persona),
+          );
+          if (groupForVp) {
+            params.buyerPersonaGroup = groupForVp.partner;
+          }
+        }
+      }
+    }
+
+    // Add search as description filter
+    if (debouncedSearchValue.trim().length > 0) {
+      params.description = debouncedSearchValue;
+    }
+
+    return params;
+  }, [
+    currentPage,
+    debouncedActiveTab,
+    debouncedSelectedSellerRoles,
+    debouncedSelectedIndustries,
+    debouncedSelectedBuyerPersonas,
+    debouncedSearchValue,
+  ]);
+
+  // Fetch templates whenever params change
+  React.useEffect(() => {
     let cancelled = false;
-    fetchJourneyTemplates()
-      .then((data) => {
+    setIsLoading(true);
+
+    console.log(
+      "[PromptLibrary] Fetching templates with params:",
+      JSON.stringify(fetchParams, null, 2),
+    );
+
+    fetchJourneyTemplates(fetchParams)
+      .then((response) => {
+        console.log("[PromptLibrary] API response received:", response);
         if (!cancelled) {
-          setApiTemplates(data);
+          setApiResponse(response);
+          setIsLoading(false);
         }
       })
       .catch((err) => {
-        console.error("Failed to fetch journey templates:", err);
+        console.error("[PromptLibrary] Failed to fetch templates:", err);
+        if (!cancelled) {
+          setIsLoading(false);
+          setErrorToast({
+            title: "Failed to load templates",
+            message: "Unable to fetch templates. Please try again.",
+          });
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [fetchParams]);
 
   const activeRoleFilterCount =
     selectedSellerRoles.length === sellerRoles.length
@@ -665,76 +792,49 @@ const PromptLibrary: React.FC = () => {
     activeIndustryFilterCount;
   const hasActiveSearch = searchValue.trim().length > 0;
   const hasActiveFilters = totalSelectedFilters > 0 || activeTab !== "ALL";
-  const shouldShowResultsCount = hasActiveSearch || hasActiveFilters;
+  const shouldShowResultsCount =
+    (hasActiveSearch || hasActiveFilters || apiResponse) && !isLoading;
 
   const allPrompts = React.useMemo(() => {
-    const localPrompts = groupPromptLibraryItems(excelPromptData);
+    if (!apiResponse) {
+      return [];
+    }
+    return apiResponse.items.map(mapJourneyTemplateToCardItem);
+  }, [apiResponse]);
 
-    if (apiTemplates.length === 0) {
-      return localPrompts;
+  const paginationItems = React.useMemo(() => {
+    if (!apiResponse || apiResponse.total_pages <= 1) {
+      return [] as Array<number | "ellipsis">;
     }
 
-    const journeyItems = apiTemplates.map(mapJourneyTemplateToCardItem);
-    return [...journeyItems, ...localPrompts];
-  }, [apiTemplates]);
+    const totalPages = apiResponse.total_pages;
+    const current = apiResponse.page;
+    const pages = new Set<number>([1, totalPages, current]);
 
-  const filteredPrompts = React.useMemo(() => {
-    const normalizedSearch = searchValue.trim().toLowerCase();
+    for (let page = current - 1; page <= current + 1; page += 1) {
+      if (page > 1 && page < totalPages) {
+        pages.add(page);
+      }
+    }
 
-    const matchingItems = allPrompts.filter((item) => {
-      const matchesTab =
-        activeTab === "ALL" ||
-        (activeTab === "Journey" && item.variant === "journey") ||
-        (activeTab === "Prompts" && item.variant === "prompt");
+    const sortedPages = Array.from(pages).sort((a, b) => a - b);
+    const items: Array<number | "ellipsis"> = [];
 
-      const matchesIndustry =
-        selectedIndustries.length === 0 ||
-        selectedIndustries.includes(item.industry);
+    for (let index = 0; index < sortedPages.length; index += 1) {
+      const page = sortedPages[index];
+      const prevPage = sortedPages[index - 1];
 
-      const matchesBuyerPersona =
-        selectedBuyerPersonas.length === 0 ||
-        selectedBuyerPersonas.some((selectedPersona) => {
-          // Check if it's a domain/partner name
-          if (selectedPersona === item.reinventionPartner) {
-            return true;
-          }
-          // Check if it's in cxoPersonas or vpPersonas
-          return (
-            item.cxoPersonas.includes(selectedPersona) ||
-            item.vpPersonas.includes(selectedPersona)
-          );
-        });
+      if (index > 0 && prevPage && page - prevPage > 1) {
+        items.push("ellipsis");
+      }
 
-      const matchesSellerRole =
-        selectedSellerRoles.length === 0 ||
-        selectedSellerRoles.includes(item.sellerRole);
+      items.push(page);
+    }
 
-      const matchesSearch =
-        normalizedSearch.length === 0 ||
-        item.prompt.toLowerCase().includes(normalizedSearch) ||
-        item.industry.toLowerCase().includes(normalizedSearch) ||
-        item.promptName.toLowerCase().includes(normalizedSearch) ||
-        item.sellerRole.toLowerCase().includes(normalizedSearch) ||
-        item.reinventionPartner.toLowerCase().includes(normalizedSearch);
+    return items;
+  }, [apiResponse]);
 
-      return (
-        matchesTab &&
-        matchesIndustry &&
-        matchesBuyerPersona &&
-        matchesSellerRole &&
-        matchesSearch
-      );
-    });
-
-    return matchingItems;
-  }, [
-    activeTab,
-    allPrompts,
-    searchValue,
-    selectedBuyerPersonas,
-    selectedIndustries,
-    selectedSellerRoles,
-  ]);
+  // Note: filteredPrompts is no longer needed - API now returns only the requested template type
 
   const handlePromptClick = async (
     prompt: PromptLibraryCardItem,
@@ -770,6 +870,13 @@ const PromptLibrary: React.FC = () => {
     setSelectedBuyerPersonas([]);
     setSelectedSellerRoles(sellerRoles);
     setSelectedIndustries(industries);
+    setDebouncedSelectedBuyerPersonas([]);
+    setDebouncedSelectedSellerRoles(sellerRoles);
+    setDebouncedSelectedIndustries(industries);
+    setDebouncedActiveTab(activeTab);
+    setCurrentPage(1);
+    setSearchValue("");
+    setDebouncedSearchValue("");
   };
 
   return (
@@ -934,16 +1041,41 @@ const PromptLibrary: React.FC = () => {
                   className="prompt-library-search-input"
                 />
               </label>
-              {shouldShowResultsCount && (
+              {shouldShowResultsCount && !isLoading && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
-                  Showing {filteredPrompts.length} result
-                  {filteredPrompts.length !== 1 ? "s" : ""}
+                  Showing {allPrompts.length} of {apiResponse.total} result
+                  {apiResponse.total !== 1 ? "s" : ""} (Page {apiResponse.page}{" "}
+                  of {apiResponse.total_pages})
                 </p>
               )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
-              {filteredPrompts.map((prompt) => (
+              {isLoading && (
+                <div
+                  style={{
+                    gridColumn: "1 / -1",
+                    minHeight: "45vh",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <EllipseLoader size={56} speed={2} />
+                </div>
+              )}
+              {!isLoading && allPrompts.length === 0 && apiResponse && (
+                <div
+                  style={{
+                    gridColumn: "1 / -1",
+                    textAlign: "center",
+                    padding: "2rem",
+                  }}
+                >
+                  <p>No templates found. Try adjusting your filters.</p>
+                </div>
+              )}
+              {allPrompts.map((prompt) => (
                 <PromptCard
                   key={prompt.promptId}
                   variant={prompt.variant}
@@ -954,6 +1086,65 @@ const PromptLibrary: React.FC = () => {
                 />
               ))}
             </section>
+
+            {apiResponse && apiResponse.total_pages > 1 && !isLoading && (
+              <nav
+                className="prompt-library-pagination"
+                aria-label="Pagination"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="prompt-library-pagination-btn is-nav"
+                >
+                  <LuChevronLeft aria-hidden="true" />
+                  <span>Previous</span>
+                </button>
+
+                <div className="prompt-library-pagination-pages">
+                  {paginationItems.map((item, index) => {
+                    if (item === "ellipsis") {
+                      return (
+                        <span
+                          key={`ellipsis-${index}`}
+                          className="prompt-library-pagination-ellipsis"
+                          aria-hidden="true"
+                        >
+                          ...
+                        </span>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={`page-${item}`}
+                        type="button"
+                        className={`prompt-library-pagination-btn ${item === currentPage ? "is-active" : ""}`}
+                        onClick={() => setCurrentPage(item)}
+                        aria-current={item === currentPage ? "page" : undefined}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((p) =>
+                      Math.min(apiResponse.total_pages, p + 1),
+                    )
+                  }
+                  disabled={currentPage === apiResponse.total_pages}
+                  className="prompt-library-pagination-btn is-nav"
+                >
+                  <span>Next</span>
+                  <LuChevronRight aria-hidden="true" />
+                </button>
+              </nav>
+            )}
           </div>
         </div>
 
