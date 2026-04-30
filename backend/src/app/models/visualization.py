@@ -25,6 +25,7 @@ class VisualizationListResponse(BaseModel):
 class VisualizationEditPermissionResponse(BaseModel):
     step_id: UUID
     can_edit: bool
+    reason: Optional[str] = None
 
 class VisualizationCreateRequest(BaseModel):
     message_id: UUID

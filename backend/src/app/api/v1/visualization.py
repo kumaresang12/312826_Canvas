@@ -14,7 +14,7 @@ from app.models.visualization import (
     VisualizationEditRequest,
     VisualizationEditPermissionResponse,
 )
-from app.helpers.authorization_helpers import is_step_editor
+from app.helpers.authorization_helpers import evaluate_step_edit_permission
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
 from app.db.engine import engine
@@ -49,8 +49,17 @@ async def api_can_edit_visualization(
         logger.warning("Token validation failed for can-edit: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
-    can_edit = is_step_editor(step_id=step_uuid, user_id=user_id, tenant_id=tenant_id, db_session=db)
-    return VisualizationEditPermissionResponse(step_id=step_uuid, can_edit=bool(can_edit))
+    can_edit, reason = evaluate_step_edit_permission(
+        step_id=step_uuid,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        db_session=db,
+    )
+    return VisualizationEditPermissionResponse(
+        step_id=step_uuid,
+        can_edit=bool(can_edit),
+        reason=None if can_edit else reason,
+    )
 
 @router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
@@ -157,9 +166,20 @@ async def api_save_visualization(
     if not tenant_id or not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
 
-    allowed = is_step_editor(step_id=step_uuid, user_id=user_id, tenant_id=tenant_id, db_session=db)
+    allowed, deny_reason = evaluate_step_edit_permission(
+        step_id=step_uuid,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        db_session=db,
+    )
     if not allowed:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to edit this step")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "message": "You do not have permission to edit this step",
+                "reason": deny_reason,
+            },
+        )
 
     try:
         saved = service.save_edited_visualization(

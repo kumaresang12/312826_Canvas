@@ -7,7 +7,7 @@ from sqlalchemy import desc
 from sqlmodel import Session, select
 
 from app.db.engine import engine
-from app.db.models import Journey, JourneyChatSession, JourneyDraft, Project
+from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, Project, ProjectTeamMember
 
 
 _STEP_MEMBER_KEYS = ("users", "teamMembers", "team_members", "assignees", "assignee", "members")
@@ -104,57 +104,133 @@ def _is_journey_owner(
     return False
 
 
-def is_step_editor(
+def _get_journey_for_step(
+    db: Session,
+    *,
+    step_id_text: str,
+    tenant_id: str,
+) -> Journey | None:
+    draft_stmt = (
+        select(JourneyDraft, Journey)
+        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
+        .where(Journey.tenant_id == tenant_id)
+        .order_by(desc(JourneyDraft.updated_at))
+    )
+    rows = db.exec(draft_stmt).all()
+
+    for draft, journey in rows:
+        flow_json = getattr(draft, "flow_json", None)
+        for step_obj in _iter_flow_steps(flow_json):
+            if str(step_obj.get("id") or "").strip() == step_id_text:
+                return journey
+    return None
+
+
+def _extract_project_member_ids(project: Project | None) -> set[str]:
+    if project is None:
+        return set()
+
+    ids = _extract_user_ids_from_member_payload(getattr(project, "team_members", []) or [])
+
+    owner_user_id = str(getattr(project, "user_id", "") or "").strip()
+    if owner_user_id:
+        ids.add(owner_user_id)
+
+    creator_user_id = str(getattr(project, "created_by", "") or "").strip()
+    if creator_user_id:
+        ids.add(creator_user_id)
+
+    return ids
+
+
+def evaluate_step_edit_permission(
     *,
     step_id: UUID | str,
     user_id: str,
     tenant_id: str,
     db_session: Session | None = None,
-) -> bool:
-    """Return True if user can edit a step output.
+) -> tuple[bool, str | None]:
+    """Evaluate edit permission using journey chat-session project membership rules.
 
-    Authorization rules for Day-1:
-    - User is explicitly assigned on the step (`users`/assignee style fields), OR
-    - User owns the journey context (JourneyChatSession owner or Project owner/creator).
+    Returns:
+        (can_edit, reason)
+        - When can_edit is True, reason is None.
+        - When can_edit is False, reason is a machine-friendly string.
     """
     if not user_id or not tenant_id:
-        return False
+        return False, "User identity could not be validated from the request token."
 
     step_id_text = str(step_id).strip()
     if not step_id_text:
-        return False
+        return False, "The provided step ID is invalid."
 
     owns_session = db_session is None
     db = db_session or Session(engine)
 
     try:
-        draft_stmt = (
-            select(JourneyDraft, Journey)
-            .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
-            .where(Journey.tenant_id == tenant_id)
-            .order_by(desc(JourneyDraft.updated_at))
+        journey = _get_journey_for_step(db, step_id_text=step_id_text, tenant_id=tenant_id)
+        if journey is None:
+            return False, "The requested step was not found in your tenant context."
+
+        journey_id = getattr(journey, "journey_id", None)
+        if journey_id is None:
+            return False, "No journey is associated with the requested step."
+
+        link_stmt = (
+            select(JourneyChatSession)
+            .where(
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.tenant_id == tenant_id,
+                JourneyChatSession.user_id == user_id,
+            )
+            .order_by(desc(JourneyChatSession.created_at))
         )
-        rows = db.exec(draft_stmt).all()
+        link = db.exec(link_stmt).first()
+        if link is None:
+            return False, "No chat session was found for this user in the selected journey."
 
-        for draft, journey in rows:
-            flow_json = getattr(draft, "flow_json", None)
-            for step_obj in _iter_flow_steps(flow_json):
-                if str(step_obj.get("id") or "").strip() != step_id_text:
-                    continue
-
-                assigned_users = _collect_step_member_user_ids(step_obj)
-                if user_id in assigned_users:
-                    return True
-
-                return _is_journey_owner(
-                    db,
-                    journey_id=getattr(journey, "journey_id"),
-                    project_id=getattr(journey, "project_id", None),
-                    tenant_id=tenant_id,
-                    user_id=user_id,
+        project_id = getattr(link, "project_id", None)
+        if project_id is None:
+            chat_id = getattr(link, "chat_id", None)
+            if chat_id is not None:
+                chat_stmt = select(ChatSession).where(
+                    ChatSession.chat_id == chat_id,
+                    ChatSession.tenant_id == tenant_id,
                 )
+                chat = db.exec(chat_stmt).first()
+                project_id = getattr(chat, "project_id", None) if chat else None
 
-        return False
+        if project_id is None:
+            return False, "Editing is disabled because this chat session is not linked to a project."
+
+        project_stmt = select(Project).where(
+            Project.project_id == project_id,
+            Project.tenant_id == tenant_id,
+            Project.is_deleted == False,  # noqa: E712
+        )
+        project = db.exec(project_stmt).first()
+        if project is None:
+            return False, "The linked project could not be found or is no longer active."
+
+        member_ids = _extract_project_member_ids(project)
+
+        team_member_stmt = select(ProjectTeamMember).where(
+            ProjectTeamMember.project_id == project_id,
+            ProjectTeamMember.tenant_id == tenant_id,
+        )
+        team_member_rows = db.exec(team_member_stmt).all()
+        member_ids.update(
+            str(getattr(row, "user_id", "") or "").strip()
+            for row in team_member_rows
+            if str(getattr(row, "user_id", "") or "").strip()
+        )
+
+        if user_id not in member_ids:
+            return False, "Editing is not allowed because you are not a member of this project team."
+
+        return True, None
     finally:
         if owns_session:
             db.close()
+
+
