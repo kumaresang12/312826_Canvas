@@ -206,11 +206,27 @@ const PromptCard: React.FC<PromptCardProps> = ({
     [],
   );
 
+  const handleCardKeyDown = React.useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onClick();
+      }
+    },
+    [onClick],
+  );
+
   const shouldShowSeeMore = isOverflowing;
 
   return (
     <article className={`prompt-card-shell is-${variant}`}>
-      <button type="button" className="prompt-card h-full" onClick={onClick}>
+      <div
+        role="button"
+        tabIndex={0}
+        className="prompt-card h-full"
+        onClick={onClick}
+        onKeyDown={handleCardKeyDown}
+      >
         <img
           src={iconSrc}
           alt=""
@@ -298,7 +314,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
             ),
           )}
         </div>
-      </button>
+      </div>
     </article>
   );
 };

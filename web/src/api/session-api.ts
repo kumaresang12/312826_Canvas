@@ -3807,11 +3807,6 @@ export async function fetchJourneyTemplates(
 
   const query = searchParams.toString();
 
-  console.log(
-    "[fetchJourneyTemplates] Calling URL:",
-    `${API_BASE_URL}/v1/journeys/template${query ? `?${query}` : ""}`,
-  );
-
   const response = await fetch(
     `${API_BASE_URL}/v1/journeys/template${query ? `?${query}` : ""}`,
     {

@@ -748,21 +748,14 @@ const PromptLibrary: React.FC = () => {
     let cancelled = false;
     setIsLoading(true);
 
-    console.log(
-      "[PromptLibrary] Fetching templates with params:",
-      JSON.stringify(fetchParams, null, 2),
-    );
-
     fetchJourneyTemplates(fetchParams)
       .then((response) => {
-        console.log("[PromptLibrary] API response received:", response);
         if (!cancelled) {
           setApiResponse(response);
           setIsLoading(false);
         }
       })
-      .catch((err) => {
-        console.error("[PromptLibrary] Failed to fetch templates:", err);
+      .catch(() => {
         if (!cancelled) {
           setIsLoading(false);
           setErrorToast({
@@ -856,8 +849,7 @@ const PromptLibrary: React.FC = () => {
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: navState,
       });
-    } catch (error) {
-      console.error("Failed to create session:", error);
+    } catch {
       setIsCreatingSession(false);
       setErrorToast({
         title: "Failed to start session",
@@ -1144,6 +1136,12 @@ const PromptLibrary: React.FC = () => {
                   <LuChevronRight aria-hidden="true" />
                 </button>
               </nav>
+            )}
+
+            {isLoading && (
+              <div className="prompt-library-main-overlay" aria-live="polite">
+                <EllipseLoader size={56} speed={2} />
+              </div>
             )}
           </div>
         </div>
