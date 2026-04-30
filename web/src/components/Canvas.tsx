@@ -1641,6 +1641,7 @@ const Canvas: React.FC<CanvasProps> = ({
     pendingChatBindingTabRef.current = id;
     setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
     setActiveDocTabId(id);
+    setAskModeMarkdown(null);
     onRequestNewChatTab?.();
   };
 
@@ -2119,7 +2120,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             </div>
                           </div>
                         )}
-                        {hierarchicalDocument ? (
+                        {pendingChatBindingTabRef.current ? null : hierarchicalDocument ?(
                           <HierarchicalJourneyFlowView
                             document={hierarchicalDocument}
                             journeyTitle={activeJourneyHeaderTitle}
