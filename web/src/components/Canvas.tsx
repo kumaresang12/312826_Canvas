@@ -437,7 +437,8 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (
       journeyStatus === "execution_started" ||
-      journeyStatus === "execution_completed"
+      journeyStatus === "execution_completed" ||
+      journeyStatus === "partially_executed"
     ) {
       setJourneyRunStarted(true);
     } else {

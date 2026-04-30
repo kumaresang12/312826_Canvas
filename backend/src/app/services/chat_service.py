@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 JOURNEY_STATUS_EXECUTION_STARTED = "execution_started"
 JOURNEY_STATUS_EXECUTION_COMPLETED = "execution_completed"
 JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
+JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
 _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_STARTED,
     JOURNEY_STATUS_EXECUTION_COMPLETED,
@@ -689,6 +690,20 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
                     status_val = str(step_row.get("status") or "").strip()
                     if not status_val:
                         step_row["status"] = "completed"
+
+            # If IH reported execution_failed but some steps already completed,
+            # surface a more accurate "partially_executed" status to the frontend.
+            if journey_status == JOURNEY_STATUS_EXECUTION_FAILED and step_statuses:
+                has_completed = any(
+                    str(s.get("status") or "").strip() == "completed"
+                    for s in step_statuses
+                )
+                all_terminal = all(
+                    str(s.get("status") or "").strip() in {"completed", "failed"}
+                    for s in step_statuses
+                )
+                if has_completed and not all_terminal:
+                    journey_status = JOURNEY_STATUS_PARTIALLY_EXECUTED
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
