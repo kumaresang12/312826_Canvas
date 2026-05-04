@@ -55,12 +55,25 @@ const styles = {
         ? '#22c55e'
         : status === 'connecting' || status === 'reconnecting'
           ? '#f59e0b'
-          : '#ef4444',
+          : status === 'disconnected'
+            ? '#9ca3af'
+            : '#ef4444',
   }),
   statusLabel: {
     fontSize: '11px',
     color: '#9ca3af',
     userSelect: 'none' as const,
+  },
+  presenceOverlay: {
+    position: 'absolute' as const,
+    top: 12,
+    right: 12,
+    zIndex: 10,
+    maxWidth: 'calc(100% - 24px)',
+    pointerEvents: 'none' as const,
+  },
+  presenceOverlayInner: {
+    pointerEvents: 'auto' as const,
   },
   spacer: { flex: 1 },
   saveButton: (saveStatus: CollabSaveStatus) => ({
@@ -97,7 +110,7 @@ function statusLabel(status: CollabConnectionStatus): string {
     case 'connected': return 'Ready';
     case 'connecting': return 'Loading…';
     case 'reconnecting': return 'Reconnecting…';
-    case 'disconnected': return 'Ready';
+    case 'disconnected': return 'Offline';
     case 'error': return 'Error';
   }
 }
@@ -358,13 +371,6 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
         <span style={styles.statusDot(effectiveConnectionStatus)} aria-hidden />
         <span style={statusLabelStyle}>{statusLabel(effectiveConnectionStatus)}</span>
 
-        {realtime.isRealtimeActive ? (
-          <CollaboratorCursors
-            participants={realtime.participants}
-            onParticipantSelect={handleParticipantSelect}
-          />
-        ) : null}
-
         <div style={styles.spacer} />
 
         {/* Save button */}
@@ -394,7 +400,19 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
       </div>
 
       {/* ── Monaco Editor ───────────────────────────────────────────────── */}
-      <div style={{ flex: 1, overflow: 'hidden' }}>
+      <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+        {realtime.isRealtimeActive ? (
+          <div style={styles.presenceOverlay}>
+            <div style={styles.presenceOverlayInner}>
+              <CollaboratorCursors
+                participants={realtime.participants}
+                onParticipantSelect={handleParticipantSelect}
+                compact
+                panelAlignment="right"
+              />
+            </div>
+          </div>
+        ) : null}
         <MonacoEditor
           key={`${docId}:${editorRetryKey}`}
           defaultValue={initialContent}
