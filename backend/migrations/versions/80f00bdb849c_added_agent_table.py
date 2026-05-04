@@ -1,8 +1,8 @@
 """added agent table
 
-Revision ID: d54c44715e72
-Revises: 9f3e2d1c4b6a
-Create Date: 2026-04-27 19:04:34.115855
+Revision ID: 80f00bdb849c
+Revises: 46a7c8aab4c9
+Create Date: 2026-05-04 14:49:38.042046
 
 """
 
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 import sqlmodel.sql.sqltypes
 from sqlalchemy.dialects import postgresql
 
-revision: str = "d54c44715e72"
-down_revision: Union[str, Sequence[str], None] = "9f3e2d1c4b6a"
+revision: str = "80f00bdb849c"
+down_revision: Union[str, Sequence[str], None] = "46a7c8aab4c9"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
