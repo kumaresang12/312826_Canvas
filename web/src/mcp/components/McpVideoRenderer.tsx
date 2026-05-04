@@ -106,7 +106,6 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
                 />
               ) : (
                 <>
-                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                   <video
                     src={video.url}
                     controls
