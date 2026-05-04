@@ -201,13 +201,7 @@ const ArtifactCard: React.FC<{
         downloadUrl = presigned_url;
       }
       if (!downloadUrl) return;
-      const res = await fetch(downloadUrl, { mode: "cors" });
-      if (!res.ok) {
-        window.open(downloadUrl, "_blank", "noopener,noreferrer");
-        return;
-      }
-      const blob = await res.blob();
-      await forceDownloadFromUrl(URL.createObjectURL(blob), displayName);
+      window.open(downloadUrl, "_blank", "noopener,noreferrer");
     } catch {
       if (url) window.open(url, "_blank", "noopener,noreferrer");
     } finally {
@@ -219,7 +213,6 @@ const ArtifactCard: React.FC<{
     documentPath,
     chatSessionId,
     projectId,
-    displayName,
     getPresignedArtifactUrl,
   ]);
 
@@ -296,7 +289,7 @@ const FileBubbleWithDownload: React.FC<{
         document_path: f.documentPath,
         ...(projectId ? { project_id: projectId } : {}),
       });
-      await forceDownloadFromUrl(presigned_url, f.fileName);
+      window.open(presigned_url, "_blank", "noopener,noreferrer");
     } catch (err) {
       console.warn("[FileBubbleWithDownload] Download failed:", err);
     } finally {
@@ -307,7 +300,6 @@ const FileBubbleWithDownload: React.FC<{
     projectId,
     f.minioBucketName,
     f.documentPath,
-    f.fileName,
     getPresignedArtifactUrl,
   ]);
 

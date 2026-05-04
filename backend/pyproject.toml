@@ -28,7 +28,6 @@ langgraph = ">=0.2.0"
 langchain = ">=0.3.0"
 langchain-core = ">=0.3.0"
 langchain-aws = ">=0.2.0"
-reinvention-notifications = {path = "../notification/library", develop = true}
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.6.0"

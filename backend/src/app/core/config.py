@@ -1,6 +1,5 @@
 """Application configuration with environment-based settings."""
 
-import json
 from enum import Enum
 from typing import Any
 
@@ -223,15 +222,11 @@ class Settings(BaseSettings):
     # Notification settings
     notification_enabled: bool = Field(
         default=False,
-        description="Enable project event notifications via Kafka",
+        description="Enable project event notifications",
     )
-    notification_kafka_brokers: list[str] = Field(
-        default=["localhost:29092"],
-        description="Kafka broker addresses for the notification publisher",
-    )
-    notification_kafka_security_protocol: str = Field(
-        default="PLAINTEXT",
-        description="Kafka security protocol used by the notification publisher",
+    notification_service_base_url: str = Field(
+        default="http://notification-service:8001",
+        description="Notification service base URL used by the notification publisher",
     )
 
     class Config:
@@ -261,25 +256,6 @@ class Settings(BaseSettings):
         if isinstance(v, Environment):
             return v
         return Environment(v.lower())
-
-    @field_validator("notification_kafka_brokers", mode="before")
-    @classmethod
-    def validate_notification_kafka_brokers(cls, value: object) -> list[str] | object:
-        """Accept Kafka brokers as JSON arrays or comma-separated strings."""
-        if isinstance(value, str):
-            normalized = value.strip()
-            if not normalized:
-                return []
-            try:
-                parsed_value = json.loads(normalized)
-            except json.JSONDecodeError:
-                return [item.strip() for item in normalized.split(",") if item.strip()]
-            if isinstance(parsed_value, list):
-                return [str(item).strip() for item in parsed_value if str(item).strip()]
-            return [str(parsed_value).strip()] if str(parsed_value).strip() else []
-        if isinstance(value, (list, tuple, set)):
-            return [str(item).strip() for item in value if str(item).strip()]
-        return value
 
     @property
     def is_prod(self) -> bool:

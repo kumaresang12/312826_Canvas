@@ -3,7 +3,7 @@ import logging
 import uuid
 import re
 import os
-from typing import Any, Dict, List, Tuple, cast
+from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
@@ -1372,21 +1372,26 @@ def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Di
 async def generate_ask_mode_output(
     user_question: str,
     ih_content: str,
-    model:str | None = None,
-) -> tuple[str, str]:
-    """Call LLM to generate a concise chat response and a rich canvas Markdown document.
+    model: str | None = None,
+) -> AsyncIterator[tuple[str, str]]:
+    """Stream ask-mode output using two parallel LLM calls.
 
-    Returns:
-        (chat_text, canvas_markdown)  — falls back to plain extraction if LLM fails.
+    - Chat call: small prompt, streams tokens immediately as they arrive
+    - Canvas call: full structured document, runs in parallel as a background task
+
+    Yields:
+      ("chat", chunk)        — chat tokens streamed to UI as generated (~5s)
+      ("canvas", full_md)    — canvas document once complete (~12s, runs in parallel)
     """
     from app.core.llm_client import LLMClient  # local import avoids circular deps
+    import asyncio
 
     system_prompt = (
         "You are a business intelligence assistant for Accenture's sales and advisory teams. "
         "You present Accenture capabilities clearly, professionally, and concisely."
     )
 
-    user_prompt = f"""Given the user's question and the retrieved information below, generate two outputs.
+    chat_prompt = f"""Given the user's question and the retrieved information, write a short chat response only.
 
 USER QUESTION:
 {user_question}
@@ -1396,61 +1401,70 @@ RETRIEVED INFORMATION:
 
 ---
 
-OUTPUT FORMAT — reply with EXACTLY these two sections, nothing else:
-
-CHAT_RESPONSE:
+Reply with the chat response only, no section headers:
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
-Line 3: A blank line, then the intro label: "Here are a few questions to help me assist you further:"
-Lines 4+: A numbered list of short follow-up questions (max 10 words each), one per line. Generate only genuinely relevant questions — minimum 1, maximum 4. Only ask 2-3 when the context truly warrants it. Never force extra questions.
-IMPORTANT: Do NOT mention the Canvas, Markdown panel, or any reference to where you put the details. Only answer the question and ask follow-ups.
+Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
+Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
+Do NOT mention any canvas, panel, or document."""
 
-CANVAS_MARKDOWN:
-<comprehensive structured Markdown document>
-Include: main title (#), Overview, Key Positioning, What [topic] Supports, Related Platforms/Assets, Ecosystem Context, Additional Information.
-Use ## for sections, --- as dividers, bullet points, and bold for key terms.
+    canvas_prompt = f"""Given the retrieved information below, produce a comprehensive structured Markdown document.
+
+RETRIEVED INFORMATION:
+{ih_content}
+
+---
+
+Output a rich Markdown document with:
+- Main title (#)
+- Overview, Key Positioning, What [topic] Supports, Related Platforms/Assets, Ecosystem Context, Additional Information
+- Use ## for sections, --- as dividers, bullet points, and bold for key terms.
 Extract all relevant detail from the retrieved information."""
 
+    _canvas_hint_keywords = ("canvas", "markdown panel", "i've added", "i have added", "added more details")
+
     client = LLMClient()
-    result = await client.complete(
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
-    )
 
-    # Parse LLM output — split on section headers
-    chat_text = ""
-    canvas_md = ""
-    if result:
+    # Start canvas generation immediately as a background task
+    async def _generate_canvas() -> str:
         try:
-            parts = result.split("CANVAS_MARKDOWN:", 1)
-            if len(parts) == 2:
-                chat_raw = parts[0].replace("CHAT_RESPONSE:", "").strip()
-                canvas_md = parts[1].strip()
-                chat_text = chat_raw
+            result = await client.complete(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": canvas_prompt},
+                ]
+            )
+            return (result or "").strip() or ih_content.strip()
         except Exception:
-            logger.exception("generate_ask_mode_output: failed to parse LLM response")
+            logger.exception("generate_ask_mode_output: canvas generation failed")
+            return ih_content.strip()
 
-    # Fallback: plain extraction if LLM failed or returned nothing
-    if not chat_text:
-        chat_text = condense_ask_mode_chat_response(ih_content, {})
-    if not canvas_md:
+    canvas_task = asyncio.create_task(_generate_canvas())
+
+    # Stream chat response immediately while canvas generates in parallel
+    try:
+        async for chunk in client.stream_complete(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": chat_prompt},
+            ]
+        ):
+            if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
+                yield "chat", chunk
+    except Exception:
+        logger.exception("generate_ask_mode_output: chat streaming failed, falling back")
+        yield "chat", condense_ask_mode_chat_response(ih_content, {})
+
+    # Chat done — notify UI that canvas is still being prepared
+    yield "status", "Generating Canvas"
+
+    # Await canvas — likely already done since chat finishes faster than canvas
+    try:
+        canvas_md = await canvas_task
+    except Exception:
+        logger.exception("generate_ask_mode_output: canvas task failed")
         canvas_md = ih_content.strip()
 
-    # Strip any line that references the Canvas/Markdown panel — never shown to user
-    # Normalize curly apostrophes (U+2019) to straight before matching
-    _canvas_hint_keywords = ("canvas", "markdown panel", "i've added", "i have added", "added more details")
-    filtered_lines = [
-        line for line in chat_text.splitlines()
-        if not any(kw in line.lower().replace("’", "'") for kw in _canvas_hint_keywords)
-    ]
-    chat_text = "\n".join(filtered_lines).strip()
-
-    canvas_md = _inject_icons_into_ask_mode_markdown(canvas_md)
-
-    return chat_text, canvas_md
-
-
+    yield "canvas", canvas_md
 def _extract_heading_title(md: str) -> str:
     """Return text of the first # or ## heading in the markdown, stripped of hashes."""
     for line in md.split("\n"):
@@ -1522,6 +1536,7 @@ def build_ask_mode_canvas_sse(canvas_markdown: str, state: Dict) -> str | None:
         md = canvas_markdown.strip()
         if not md:
             return None
+        md = _inject_icons_into_ask_mode_markdown(md)  # applied here so icons are added regardless of markdown source
         # Prefer the first markdown heading as the title; fall back to subject extraction
         title = _extract_heading_title(md) or _extract_canvas_subject(_extract_first_sentence(md)) or "Details"
         payload = json.dumps({

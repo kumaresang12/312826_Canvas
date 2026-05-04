@@ -1062,8 +1062,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     session.sessionId === effectiveActiveChatId &&
     status === "ready" &&
     !isLoading;
+  const isCreatingPendingNewTab =
+    isCreatingChatSession &&
+    (pendingNewChatId === null || effectiveActiveChatId === pendingNewChatId);
   const shouldShowTabSwitchLoader =
-    isCreatingChatSession ||
+    isCreatingPendingNewTab ||
     (effectiveActiveChatId
       ? !isTargetChatReady
       : isLoading || status === "loading");
