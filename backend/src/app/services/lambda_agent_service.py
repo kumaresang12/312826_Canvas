@@ -1,12 +1,14 @@
 """AWS Lambda deployment for HTTP agents."""
 
 import base64
+import io
 import logging
 import os
 import re
 import shutil
 import subprocess
 import time
+import zipfile
 from pathlib import Path
 
 import boto3
@@ -71,6 +73,12 @@ def _get_codebuild_client():
     """Return a boto3 CodeBuild client using the resolved credentials."""
     region = settings.aws_region or "us-east-1"
     return boto3.client("codebuild", region_name=region, **_aws_credential_kwargs())
+
+
+def _get_s3_client():
+    """Return a boto3 S3 client using the resolved credentials."""
+    region = settings.aws_region or "us-east-1"
+    return boto3.client("s3", region_name=region, **_aws_credential_kwargs())
 
 
 def _get_aws_account_id() -> str:
@@ -314,6 +322,29 @@ def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str
     return image_ref
 
 
+def _upload_source_to_s3(build_dir: Path, agent_id: str) -> str:
+    """
+    Zip the build directory and upload it to S3.
+
+    Returns the S3 location string in the format CodeBuild expects:
+    bucket-name/path/to/file.zip
+    """
+    bucket = "riai-dev01-builder-agent-artifacts"
+    key = f"builds_canvas_agent/build-{agent_id}.zip"
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for file_path in build_dir.iterdir():
+            if file_path.is_file():
+                zf.write(file_path, file_path.name)
+    buf.seek(0)
+
+    _get_s3_client().put_object(Bucket=bucket, Key=key, Body=buf.getvalue())
+    logger.info("Source uploaded to S3: s3://%s/%s", bucket, key)
+
+    return f"{bucket}/{key}"
+
+
 def _build_and_push_via_codebuild(
     build_dir: Path,
     repo_uri: str,
@@ -322,9 +353,11 @@ def _build_and_push_via_codebuild(
     env_vars: dict | None = None,
 ) -> str:
     """Trigger AWS CodeBuild to build and push the agent Docker image to ECR."""
-    project_name = "canvas-agent-builder"
+    project_name = "dev01-canvas-agent-builder"
     account_id = repo_uri.split(".")[0]
     region = settings.aws_region or "us-east-1"
+
+    s3_location = _upload_source_to_s3(build_dir, agent_id)
 
     codebuild_env_vars = [
         {"name": "IMAGE_TAG", "value": image_tag, "type": "PLAINTEXT"},
@@ -355,9 +388,8 @@ def _build_and_push_via_codebuild(
     try:
         response = _get_codebuild_client().start_build(
             projectName=project_name,
-            sourceTypeOverride="GITHUB",
-            sourceLocationOverride=settings.github_url,
-            sourceVersion=f"refs/heads/feat/RIAI-1111-build-{agent_id}",
+            sourceTypeOverride="S3",
+            sourceLocationOverride=s3_location,
             buildspecOverride=inline_buildspec,
             environmentVariablesOverride=codebuild_env_vars,
         )
