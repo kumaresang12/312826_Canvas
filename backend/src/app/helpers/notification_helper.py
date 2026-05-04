@@ -1,4 +1,4 @@
-"""Fire-and-forget notification helper for Canvas project events.
+"""Fire-and-forget event helper for Canvas project and worklist events.
 
 All public ``fire_*`` functions schedule async work in the background and
 return immediately so they never block an API response. If
@@ -9,106 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 from typing import Optional
-
-import httpx
 
 logger = logging.getLogger(__name__)
 
 
 # Cache user lookups within a request to avoid repeated DB queries
 _user_cache: dict[tuple[str, str], Optional[str]] = {}
-
-
-class Priority:
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
-
-
-class SourceProduct:
-    CANVAS = "canvas"
-
-
-class KeyDetail:
-    def __init__(self, *, label: str, value: str):
-        self.label = label
-        self.value = value
-
-    def to_payload(self) -> dict[str, str]:
-        return {"label": self.label, "value": self.value}
-
-
-class Notification:
-    def __init__(
-        self,
-        *,
-        title: str,
-        description: str,
-        priority: str,
-        type: str,
-        source_product: str,
-        org_id: str,
-        org_name: str,
-        recipient_user_id: str,
-        action_url: str | None = None,
-        action_label: str | None = None,
-        detail_body: str | None = None,
-        notes: str | None = None,
-        key_details: list[KeyDetail] | None = None,
-        attachments: list[dict] | None = None,
-        actor_name: str | None = None,
-        actor_id: str | None = None,
-        entity_id: str | None = None,
-        entity_type: str | None = None,
-        tags: list[str] | None = None,
-        expires_at: str | None = None,
-    ):
-        self.title = title
-        self.description = description
-        self.priority = priority
-        self.type = type
-        self.source_product = source_product
-        self.org_id = org_id
-        self.org_name = org_name
-        self.recipient_user_id = recipient_user_id
-        self.action_url = action_url
-        self.action_label = action_label
-        self.detail_body = detail_body
-        self.notes = notes
-        self.key_details = key_details or []
-        self.attachments = attachments or []
-        self.actor_name = actor_name
-        self.actor_id = actor_id
-        self.entity_id = entity_id
-        self.entity_type = entity_type
-        self.tags = tags or []
-        self.expires_at = expires_at
-
-    def to_payload(self) -> dict:
-        payload = {
-            "title": self.title,
-            "description": self.description,
-            "priority": self.priority,
-            "type": self.type,
-            "source_product": self.source_product,
-            "org_id": self.org_id,
-            "org_name": self.org_name,
-            "recipient_user_id": self.recipient_user_id,
-            "action_url": self.action_url,
-            "action_label": self.action_label,
-            "detail_body": self.detail_body,
-            "notes": self.notes,
-            "key_details": [item.to_payload() for item in self.key_details],
-            "attachments": self.attachments,
-            "actor_name": self.actor_name,
-            "actor_id": self.actor_id,
-            "entity_id": self.entity_id,
-            "entity_type": self.entity_type,
-            "tags": self.tags,
-            "expires_at": self.expires_at,
-        }
-        return {k: v for k, v in payload.items() if v is not None}
 
 
 def _get_user_name(user_id: str, tenant_id: str) -> str:
@@ -186,36 +94,11 @@ def _is_enabled() -> bool:
 
 
 async def _publish(notifications: list, access_token: str | None = None) -> None:
-    """Publish notifications via Notification Service API."""
+    """Backward-compatible shim kept for callers not migrated yet."""
     try:
-        from app.core.config import settings
-
-        publish_url = f"{settings.notification_service_base_url.rstrip('/')}/api/v1/notifications/publish"
-        headers: dict[str, str] = {}
-        if access_token:
-            headers["Authorization"] = f"Bearer {access_token}"
-
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            for notif in notifications:
-                try:
-                    response = await client.post(
-                        publish_url,
-                        json=notif.to_payload(),
-                        headers=headers,
-                    )
-                    response.raise_for_status()
-                    logger.debug(
-                        "Notification sent: type=%s recipient=%s",
-                        getattr(notif, "type", "?"),
-                        getattr(notif, "recipient_user_id", "?"),
-                    )
-                except Exception:
-                    logger.exception(
-                        "Failed to send notification type=%s",
-                        getattr(notif, "type", "?"),
-                    )
+        logger.warning("_publish() is deprecated in notification_helper and should not be used")
     except Exception:
-        logger.exception("Notification publisher error; notifications skipped")
+        logger.exception("Deprecated notification publish shim failed")
 
 
 def _fire(coro) -> None:
@@ -227,6 +110,57 @@ def _fire(coro) -> None:
         logger.debug("No running event loop; notification skipped")
     except Exception:
         logger.exception("Failed to schedule notification task")
+
+
+def _tools_region() -> str | None:
+    try:
+        from app.core.config import settings
+
+        region = str(settings.tools_region or "").strip()
+        return region or None
+    except Exception:
+        return None
+
+
+async def _dispatch_event(
+    *,
+    event_type: str,
+    tenant_id: str,
+    actor_id: str,
+    recipient_user_id: str,
+    payload: dict[str, Any],
+    access_token: str | None = None,
+    workflow_id: str | None = None,
+    step_id: str | None = None,
+) -> None:
+    try:
+        from event_library import EventContext, send_event
+
+        context_kwargs: dict[str, Any] = {
+            "tenant_id": tenant_id,
+            "user_id": actor_id,
+            "actor_type": "user",
+            "status": "success",
+            "source": "canvas.notification_helper",
+        }
+        region = _tools_region()
+        if region:
+            context_kwargs["region"] = region
+        if access_token:
+            context_kwargs["jwt_token"] = access_token
+        if workflow_id:
+            context_kwargs["workflow_id"] = workflow_id
+        if step_id:
+            context_kwargs["step_id"] = step_id
+
+        await send_event(
+            event_type=event_type,
+            context=EventContext(**context_kwargs),
+            payload={**payload, "recipient_user_id": recipient_user_id},
+        )
+        logger.debug("Event sent: type=%s recipient=%s", event_type, recipient_user_id)
+    except Exception:
+        logger.exception("Failed to dispatch event type=%s recipient=%s", event_type, recipient_user_id)
 
 
 def _build_task_key_details(
@@ -275,32 +209,21 @@ async def _notify_project_details_updated(
     access_token: str | None = None,
 ) -> None:
     try:
-        notif = Notification(
-            title="Project details updated",
-            description="Project details have been updated.",
-            priority=Priority.MEDIUM,
-            type="project_details_updated",
-            source_product=SourceProduct.CANVAS,
-            org_id=tenant_id,
-            org_name=tenant_id,
-            recipient_user_id=owner_user_id,
-            action_url=f"/canvas/playground?project_id={project_id}",
-            action_label="Open project",
-            detail_body=(
-                f'{actor_name} updated project details for "{project_name}". '
-                "Review the latest project metadata, policy, and team configuration."
-            ),
-            key_details=[
-                KeyDetail(label="Project", value=project_name),
-                KeyDetail(label="Updated by", value=actor_name),
-            ],
-            actor_name=actor_name,
+        await _dispatch_event(
+            event_type="canvas.project.details_updated",
+            tenant_id=tenant_id,
             actor_id=actor_id,
-            entity_id=project_id,
-            entity_type="project",
-            tags=["project", "update"],
+            recipient_user_id=owner_user_id,
+            access_token=access_token,
+            payload={
+                "project_id": project_id,
+                "project_name": project_name,
+                "actor_name": actor_name,
+                "updated_by_user_id": actor_id,
+                "action_url": f"/canvas/playground?project_id={project_id}",
+                "action_label": "Open project",
+            },
         )
-        await _publish([notif], access_token=access_token)
     except Exception:
         logger.exception("Error building project_details_updated notification")
 
@@ -319,35 +242,24 @@ async def _notify_team_member_added(
 ) -> None:
     try:
         recipients = list({added_user_id, owner_user_id})
-        notifications = [
-            Notification(
-                title="Team member added",
-                description="A new team member was added.",
-                priority=Priority.MEDIUM,
-                type="team_member_added",
-                source_product=SourceProduct.CANVAS,
-                org_id=tenant_id,
-                org_name=tenant_id,
-                recipient_user_id=recipient_id,
-                action_url=f"/canvas/playground?project_id={project_id}",
-                action_label="View project",
-                detail_body=(
-                    f'{actor_name} added {added_user_name} to project "{project_name}". '
-                    "Permissions and project visibility were updated for the new member."
-                ),
-                key_details=[
-                    KeyDetail(label="Project", value=project_name),
-                    KeyDetail(label="Added member", value=added_user_name),
-                ],
-                actor_name=actor_name,
+        for recipient_id in recipients:
+            await _dispatch_event(
+                event_type="canvas.project.team_member_added",
+                tenant_id=tenant_id,
                 actor_id=actor_id,
-                entity_id=project_id,
-                entity_type="project",
-                tags=["project", "member", "added"],
+                recipient_user_id=recipient_id,
+                access_token=access_token,
+                payload={
+                    "project_id": project_id,
+                    "project_name": project_name,
+                    "actor_name": actor_name,
+                    "added_user_id": added_user_id,
+                    "added_user_name": added_user_name,
+                    "owner_user_id": owner_user_id,
+                    "action_url": f"/canvas/playground?project_id={project_id}",
+                    "action_label": "View project",
+                },
             )
-            for recipient_id in recipients
-        ]
-        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building team_member_added notification")
 
@@ -366,35 +278,24 @@ async def _notify_team_member_removed(
 ) -> None:
     try:
         recipients = list({removed_user_id, owner_user_id})
-        notifications = [
-            Notification(
-                title="Team member removed",
-                description="A team member was removed.",
-                priority=Priority.MEDIUM,
-                type="team_member_removed",
-                source_product=SourceProduct.CANVAS,
-                org_id=tenant_id,
-                org_name=tenant_id,
-                recipient_user_id=recipient_id,
-                action_url=f"/canvas/playground?project_id={project_id}",
-                action_label="View project",
-                detail_body=(
-                    f'{actor_name} removed {removed_user_name} from project "{project_name}". '
-                    "Project access and assignment visibility were updated accordingly."
-                ),
-                key_details=[
-                    KeyDetail(label="Project", value=project_name),
-                    KeyDetail(label="Removed member", value=removed_user_name),
-                ],
-                actor_name=actor_name,
+        for recipient_id in recipients:
+            await _dispatch_event(
+                event_type="canvas.project.team_member_removed",
+                tenant_id=tenant_id,
                 actor_id=actor_id,
-                entity_id=project_id,
-                entity_type="project",
-                tags=["project", "member", "removed"],
+                recipient_user_id=recipient_id,
+                access_token=access_token,
+                payload={
+                    "project_id": project_id,
+                    "project_name": project_name,
+                    "actor_name": actor_name,
+                    "removed_user_id": removed_user_id,
+                    "removed_user_name": removed_user_name,
+                    "owner_user_id": owner_user_id,
+                    "action_url": f"/canvas/playground?project_id={project_id}",
+                    "action_label": "View project",
+                },
             )
-            for recipient_id in recipients
-        ]
-        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building team_member_removed notification")
 
@@ -412,35 +313,23 @@ async def _notify_project_archived(
 ) -> None:
     try:
         recipients = list({owner_user_id} | set(all_member_user_ids))
-        notifications = [
-            Notification(
-                title="Project archived",
-                description="The project has been archived.",
-                priority=Priority.HIGH,
-                type="project_archived",
-                source_product=SourceProduct.CANVAS,
-                org_id=tenant_id,
-                org_name=tenant_id,
-                recipient_user_id=recipient_id,
-                action_url="/canvas/projects",
-                action_label="View projects",
-                detail_body=(
-                    f'{actor_name} archived project "{project_name}". '
-                    "The project is now read-only in active views and moved under archived projects."
-                ),
-                key_details=[
-                    KeyDetail(label="Project", value=project_name),
-                    KeyDetail(label="Archived by", value=actor_name),
-                ],
-                actor_name=actor_name,
+        for recipient_id in recipients:
+            await _dispatch_event(
+                event_type="canvas.project.archived",
+                tenant_id=tenant_id,
                 actor_id=actor_id,
-                entity_id=project_id,
-                entity_type="project",
-                tags=["project", "archived"],
+                recipient_user_id=recipient_id,
+                access_token=access_token,
+                payload={
+                    "project_id": project_id,
+                    "project_name": project_name,
+                    "actor_name": actor_name,
+                    "owner_user_id": owner_user_id,
+                    "member_user_ids": sorted(set(all_member_user_ids)),
+                    "action_url": "/canvas/projects",
+                    "action_label": "View projects",
+                },
             )
-            for recipient_id in recipients
-        ]
-        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building project_archived notification")
 
@@ -458,35 +347,23 @@ async def _notify_project_restored(
 ) -> None:
     try:
         recipients = list({owner_user_id} | set(all_member_user_ids))
-        notifications = [
-            Notification(
-                title="Project restored",
-                description="The project has been restored.",
-                priority=Priority.HIGH,
-                type="project_restored",
-                source_product=SourceProduct.CANVAS,
-                org_id=tenant_id,
-                org_name=tenant_id,
-                recipient_user_id=recipient_id,
-                action_url=f"/canvas/playground?project_id={project_id}",
-                action_label="View project",
-                detail_body=(
-                    f'{actor_name} restored project "{project_name}". '
-                    "The project is active again and available in normal project listings."
-                ),
-                key_details=[
-                    KeyDetail(label="Project", value=project_name),
-                    KeyDetail(label="Restored by", value=actor_name),
-                ],
-                actor_name=actor_name,
+        for recipient_id in recipients:
+            await _dispatch_event(
+                event_type="canvas.project.restored",
+                tenant_id=tenant_id,
                 actor_id=actor_id,
-                entity_id=project_id,
-                entity_type="project",
-                tags=["project", "restored"],
+                recipient_user_id=recipient_id,
+                access_token=access_token,
+                payload={
+                    "project_id": project_id,
+                    "project_name": project_name,
+                    "actor_name": actor_name,
+                    "owner_user_id": owner_user_id,
+                    "member_user_ids": sorted(set(all_member_user_ids)),
+                    "action_url": f"/canvas/playground?project_id={project_id}",
+                    "action_label": "View project",
+                },
             )
-            for recipient_id in recipients
-        ]
-        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building project_restored notification")
 
@@ -686,42 +563,32 @@ async def _notify_task_assigned(
         if task_id:
             action_params.append(f"task_id={task_id}")
 
-        notif = Notification(
-            title="Task assigned",
-            description="You have been assigned a new task.",
-            priority=Priority.HIGH,
-            type="task_assigned",
-            source_product=SourceProduct.CANVAS,
-            org_id=tenant_id,
-            org_name=tenant_id,
-            recipient_user_id=assigned_user_id,
-            action_url=f"/canvas/playground?{'&'.join(action_params)}",
-            action_label="Open task",
-            detail_body=(
-                f'{actor_name} assigned you a "{task_type}" worklist task in phase "{phase_name}" '
-                f'for step "{step_name}" under project "{project_name}".'
-            ),
-            key_details=_build_task_key_details(
-                key_detail_cls=KeyDetail,
-                project_id=project_id,
-                project_name=project_name,
-                journey_id=journey_id,
-                phase_id=phase_id,
-                phase_name=phase_name,
-                step_id=step_id,
-                step_name=step_name,
-                task_id=task_id,
-                task_type=task_type,
-                task_status=task_status,
-                chat_id=chat_id,
-            ),
-            actor_name=actor_name,
+        await _dispatch_event(
+            event_type="canvas.task.assigned",
+            tenant_id=tenant_id,
             actor_id=actor_id,
-            entity_id=project_id,
-            entity_type="task",
-            tags=["task", "assigned"],
+            recipient_user_id=assigned_user_id,
+            access_token=access_token,
+            workflow_id=journey_id or None,
+            step_id=step_id or None,
+            payload={
+                "project_id": project_id,
+                "project_name": project_name,
+                "journey_id": journey_id,
+                "phase_id": phase_id,
+                "phase_name": phase_name,
+                "step_id": step_id,
+                "step_name": step_name,
+                "task_id": task_id,
+                "chat_id": chat_id,
+                "task_status": task_status,
+                "task_type": task_type,
+                "actor_name": actor_name,
+                "assigned_user_id": assigned_user_id,
+                "action_url": f"/canvas/playground?{'&'.join(action_params)}",
+                "action_label": "Open task",
+            },
         )
-        await _publish([notif], access_token=access_token)
     except Exception:
         logger.exception("Error building task_assigned notification")
 
@@ -805,42 +672,32 @@ async def _notify_task_unassigned(
         if task_id:
             action_params.append(f"task_id={task_id}")
 
-        notif = Notification(
-            title="Task unassigned",
-            description="You have been removed from a task.",
-            priority=Priority.MEDIUM,
-            type="task_unassigned",
-            source_product=SourceProduct.CANVAS,
-            org_id=tenant_id,
-            org_name=tenant_id,
-            recipient_user_id=unassigned_user_id,
-            action_url=f"/canvas/playground?{'&'.join(action_params)}",
-            action_label="Open project",
-            detail_body=(
-                f'{actor_name} removed your "{task_type}" worklist assignment in phase "{phase_name}" '
-                f'for step "{step_name}" under project "{project_name}".'
-            ),
-            key_details=_build_task_key_details(
-                key_detail_cls=KeyDetail,
-                project_id=project_id,
-                project_name=project_name,
-                journey_id=journey_id,
-                phase_id=phase_id,
-                phase_name=phase_name,
-                step_id=step_id,
-                step_name=step_name,
-                task_id=task_id,
-                task_type=task_type,
-                task_status=task_status,
-                chat_id=chat_id,
-            ),
-            actor_name=actor_name,
+        await _dispatch_event(
+            event_type="canvas.task.unassigned",
+            tenant_id=tenant_id,
             actor_id=actor_id,
-            entity_id=project_id,
-            entity_type="task",
-            tags=["task", "unassigned"],
+            recipient_user_id=unassigned_user_id,
+            access_token=access_token,
+            workflow_id=journey_id or None,
+            step_id=step_id or None,
+            payload={
+                "project_id": project_id,
+                "project_name": project_name,
+                "journey_id": journey_id,
+                "phase_id": phase_id,
+                "phase_name": phase_name,
+                "step_id": step_id,
+                "step_name": step_name,
+                "task_id": task_id,
+                "chat_id": chat_id,
+                "task_status": task_status,
+                "task_type": task_type,
+                "actor_name": actor_name,
+                "unassigned_user_id": unassigned_user_id,
+                "action_url": f"/canvas/playground?{'&'.join(action_params)}",
+                "action_label": "Open project",
+            },
         )
-        await _publish([notif], access_token=access_token)
     except Exception:
         logger.exception("Error building task_unassigned notification")
 

@@ -14,6 +14,9 @@
 # Keep notification library used by backend dependency resolution.
 !notification/library/**
 
+# Keep shared event publishing package used by backend helper.
+!event-library/**
+
 # Keep workspace files required by web Docker builds.
 !package.json
 !pnpm-workspace.yaml

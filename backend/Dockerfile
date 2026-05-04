@@ -44,11 +44,17 @@ RUN poetry lock --no-update && poetry install --without dev --no-root
 COPY backend/src ./src
 # Copy static assets used for ask-mode icons
 COPY backend/assets ./assets
+# Copy the local shared event publishing package used by notification_helper.
+# The package is nested at event-library/event-library in this workspace.
+COPY event-library/event-library /event-library
 # Copy entrypoint
 COPY backend/entrypoint.sh /entrypoint.sh
 
 # Fix line endings + permissions (run as root)
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
+
+# Install the local shared event publishing package before dropping privileges
+RUN pip install --no-cache-dir /event-library
 
 # Create user
 RUN addgroup --system --gid 1001 appgroup && \
