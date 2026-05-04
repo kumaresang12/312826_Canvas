@@ -325,26 +325,22 @@ def _find_free_port() -> int:
 
 
 def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildRequest, port: int) -> Path:
-    """Write agent.py, server.py, Dockerfile, requirements.txt, manifest.json, instructions.md."""
+    """Generate agent source files into a build directory and return the path."""
     build_dir = _BUILDS_DIR / f"build-{build_id}"
     build_dir.mkdir(parents=True, exist_ok=True)
 
-    agent_name  = payload.name
-    agent_slug  = _slugify(agent_name)
+    agent_name = payload.name
+    agent_slug = _slugify(agent_name)
     description = payload.description or f"Canvas agent: {agent_name}"
     instructions = payload.instructions or f"You are {agent_name}. {description}"
-
-    # For HTTP agents, use the model_id directly from the request (from ih-models API)
-    model_id = payload.model or "gpt-4"  # Fallback to GPT-4 if not specified
+    model_id = payload.model or "gpt-4"
 
     (build_dir / "instructions.md").write_text(instructions, encoding="utf-8")
 
-    # Determine what features to include
     em = payload.em_config
-    has_knowledge_files = em and em.ingestion_ids and len(em.ingestion_ids) > 0
-    has_tools = has_knowledge_files  # Currently only EM tool
+    has_knowledge_files = bool(em and em.ingestion_ids)
+    has_tools = has_knowledge_files
 
-    # Build template variable values
     em_tool_import = "from em_tool import search_knowledge_base, set_subject_token" if has_knowledge_files else ""
     graph_imports = "\nfrom langgraph.prebuilt import ToolNode, tools_condition" if has_tools else ""
     tools_init = "tools = [search_knowledge_base]" if has_knowledge_files else "tools = []"
@@ -352,7 +348,6 @@ def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildReque
     invoke_method = "_with_tools" if has_tools else ""
     em_token_setup = "set_subject_token(token)" if has_knowledge_files else ""
 
-    # Graph builder logic
     if has_tools:
         graph_builder = '''
 def build_graph() -> StateGraph:
@@ -376,8 +371,6 @@ def build_graph() -> StateGraph:
 
 agent_graph = build_graph()'''
 
-    # Generate agent.py with only necessary parts
-    # Note: LLM_PROXY_URL and LLM_PROXY_API_KEY are NOT replaced here - read from env at runtime
     agent_py = (
         _AGENT_PY_TEMPLATE
         .replace("__DISPLAY_NAME__", agent_name)
@@ -392,8 +385,6 @@ agent_graph = build_graph()'''
     )
     (build_dir / "agent.py").write_text(agent_py, encoding="utf-8")
 
-    # Generate environment variable templates (NEVER include actual secrets in code)
-    # All secrets are configured via Lambda environment variables at deployment time
     em_example_lines = ""
     if has_knowledge_files:
         (build_dir / "em_tool.py").write_text(_EM_TOOL_TEMPLATE, encoding="utf-8")
@@ -437,8 +428,6 @@ agent_graph = build_graph()'''
     }
     (build_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
-    # Write .env.example template (reference for configuration)
-    # Lambda environment variables are set during deployment via deploy_http_agent_to_lambda()
     (build_dir / ".env.example").write_text(
         "# LiteLLM Configuration\n"
         "LLM_PROXY_URL=http://localhost:4000\n"
@@ -448,24 +437,39 @@ agent_graph = build_graph()'''
         encoding="utf-8",
     )
 
-    # Write .env file for local development with default/placeholder values (NO secrets)
     env_content = (
-        "# LiteLLM Configuration (for local testing)\n"
-        "LLM_PROXY_URL=http://localhost:4000\n"
-        "LLM_PROXY_API_KEY=\n"
+        "# LiteLLM Configuration\n"
+        f"LLM_PROXY_URL={settings.llm_proxy_url or ''}\n"
+        f"LLM_PROXY_API_KEY={settings.llm_proxy_api_key or ''}\n"
         "PORT=8001\n"
     )
-    if em_example_lines:
-        # Add EM config placeholders if knowledge files are used
-        env_content += "# Enterprise Memory Configuration (update with actual values)\n" + em_example_lines
+    if has_knowledge_files and em:
+        ingestion_ids_str = ",".join(em.ingestion_ids or [])
+        env_content += (
+            f"EM_BASE_URL={em.base_url or settings.em_api_url or ''}\n"
+            f"EM_TENANT_ID={em.tenant_id or settings.em_tenant_id or ''}\n"
+            f"EM_CLASSIFICATION_CONTEXT={em.classification_context or ''}\n"
+            f"EM_LANGUAGE={em.language or 'en'}\n"
+            f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage or 60}\n"
+            f"EM_CHUNK_LIMIT={em.chunk_limit or 10}\n"
+            f"EM_INGESTION_IDS={ingestion_ids_str}\n"
+            f"EM_TOKEN_AUDIENCE={em.em_token_audience or settings.em_audience or 'enterprise-memory-backend-core'}\n"
+            f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
+            f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
+            f"KEYCLOAK_CLIENT_ID={settings.keycloak_client_id or ''}\n"
+            f"KEYCLOAK_CLIENT_SECRET={settings.keycloak_client_secret or ''}\n"
+            f"KEYCLOAK_VERIFY_SSL={'true' if settings.keycloak_verify_ssl else 'false'}\n"
+            "KEYCLOAK_ENABLED=true\n"
+        )
     (build_dir / ".env").write_text(env_content, encoding="utf-8")
 
-    logger.info("Build files generated in %s", build_dir)
+    (build_dir / ".gitignore").write_text(
+        ".env\n.env.*\n!.env.example\n__pycache__/\n*.pyc\n*.pyo\n.venv/\n",
+        encoding="utf-8",
+    )
+
+    logger.info("Build files generated: %s", build_dir)
     return build_dir
-
-
-# Note: Server deployment now handled by Lambda via deploy_http_agent_to_lambda()
-# The Docker image is built and deployed to AWS Lambda with automatic endpoint provisioning
 
 
 def _wait_for_server_ready(health_url: str, timeout: int = 90) -> bool:
@@ -483,43 +487,28 @@ def _wait_for_server_ready(health_url: str, timeout: int = 90) -> bool:
 
 
 async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, access_token: str | None = None) -> None:
-    """
-    HTTP build pipeline (mirrors POC builder):
-      1. Fetch available models from Integration Hub API
-      2. Generate LangGraph build files (agent.py, server.py, Dockerfile, etc.)
-      3. Mark PREPARED — deployment/startup is handled separately
-    """
+    """Build and deploy an HTTP agent: generate source files, push to GitHub, build via CodeBuild, deploy to Lambda."""
     try:
-        logger.info("\n\n🏗️  BUILDING HTTP AGENT PIPELINE STARTED")
-        logger.info("   Agent ID: %s", agent_id)
-        logger.info("   Name: %s", payload.name)
-        logger.info("   Model: %s\n\n", payload.model or "gpt-4")
+        logger.info("HTTP build pipeline starting — agent: %s, name: %s, model: %s",
+                    agent_id, payload.name, payload.model or "gpt-4")
 
         build_id = agent_id[:8]
         port = _find_free_port()
 
-        # Fetch available models from IH API to validate the selected model
         try:
             ih_response = await get_ih_models(access_token)
             selected_model = payload.model or "gpt-4"
-            # Extract model list from response (could be list or dict with models key)
             models_list = ih_response.get("models", ih_response) if isinstance(ih_response, dict) else ih_response
             model_ids = [m.get("id") or m.get("model_id") for m in models_list if m] if isinstance(models_list, list) else []
             if model_ids and selected_model not in model_ids:
-                logger.warning(
-                    "HTTP pipeline [%s]: selected model '%s' not found in IH models; proceeding anyway",
-                    agent_id, selected_model
-                )
-        except Exception as e:
-            logger.warning("HTTP pipeline [%s]: could not fetch IH models: %s; continuing", agent_id, e)
+                logger.warning("Agent %s: model '%s' not found in IH models, proceeding anyway", agent_id, selected_model)
+        except Exception as exc:
+            logger.warning("Agent %s: could not fetch IH models (%s), continuing", agent_id, exc)
 
-        # Merge ingestion_ids from the agent's uploaded knowledge files into em_config
-        # so the built agent always scopes its EM searches to those documents.
         if payload.em_config is not None:
             from app.services.agent_build_service import get_agent_by_id
             agent_record = get_agent_by_id(agent_id=agent_id, tenant_id=payload.em_config.tenant_id or "")
             if not agent_record:
-                # Fallback: fetch without tenant scoping by reading from DB directly
                 from uuid import UUID
                 with Session(engine) as _s:
                     _row = _s.get(Agent, UUID(agent_id))
@@ -535,19 +524,14 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
                 payload = payload.model_copy(
                     update={"em_config": payload.em_config.model_copy(update={"ingestion_ids": merged})}
                 )
-                logger.info(
-                    "HTTP pipeline [%s]: merged %d knowledge-file ingestion_id(s) into em_config",
-                    agent_id, len(kf_ingestion_ids),
-                )
+                logger.info("Agent %s: merged %d knowledge-file ingestion id(s) into em_config",
+                            agent_id, len(kf_ingestion_ids))
 
         build_dir = await asyncio.get_event_loop().run_in_executor(
             None, lambda: _generate_build_files(build_id, agent_id, payload, port)
         )
-        logger.info("\n\n📝 BUILD FILES GENERATED LOCALLY")
-        logger.info("   Build Directory: %s", build_dir)
-        logger.info("   Port Assigned: %d\n\n", port)
+        logger.info("Build files generated — dir: %s, port: %d", build_dir, port)
 
-        # Get tenant_id from agent record for GitHub push
         from uuid import UUID
         tenant_id = ""
         try:
@@ -555,22 +539,14 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
                 _agent = _s.get(Agent, UUID(agent_id))
                 if _agent:
                     tenant_id = _agent.tenant_id or ""
-        except Exception as e:
-            logger.warning("HTTP pipeline [%s]: could not get tenant_id: %s", agent_id, e)
+        except Exception as exc:
+            logger.warning("Agent %s: could not resolve tenant_id (%s)", agent_id, exc)
 
-        # Deploy to AWS Lambda and get Function URL (includes GitHub push)
-        # use_ecr=False by default for ZIP deployment (faster, no Docker needed)
-        # Set use_ecr=True in environment or config for ECR containerized deployment
-        use_ecr = os.getenv("AGENT_DEPLOYMENT_USE_ECR", "false").lower() == "true"
-        logger.info("\n\n🚀 DEPLOYING TO AWS LAMBDA")
-        logger.info("   Deployment Method: %s", "ECR (Containerized)" if use_ecr else "ZIP (Direct)")
-        logger.info("   Building Lambda function...\n")
+        logger.info("Deploying agent %s to Lambda", agent_id)
         function_url = await deploy_http_agent_to_lambda(
-            agent_id, build_dir, payload.name, tenant_id, use_ecr=use_ecr,
-            em_config=payload.em_config.model_dump() if payload.em_config else None
+            agent_id, build_dir, payload.name, tenant_id,
+            em_config=payload.em_config.model_dump() if payload.em_config else None,
         )
-        logger.info("\n\n✅ DEPLOYED TO AWS LAMBDA")
-        logger.info("   Function URL: %s\n\n", function_url)
 
         runtime_config = {
             "type": "http",
@@ -591,17 +567,13 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         _update_agent(agent_id, {
             "status": "PREPARED",
             "build_id": f"build-{build_id}",
+            "deploy_url": function_url,
             "runtime_config": runtime_config,
         })
-        logger.info("\n\n✨ HTTP AGENT PIPELINE COMPLETE")
-        logger.info("   Agent Status: PREPARED")
-        logger.info("   Ready for Testing & Publishing")
-        logger.info("   Endpoint: %s\n\n", function_url)
+        logger.info("HTTP build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
 
     except Exception as exc:
-        logger.error("\n\n❌ HTTP PIPELINE FAILED")
-        logger.error("   Agent ID: %s", agent_id)
-        logger.error("   Error: %s\n\n", exc, exc_info=True)
+        logger.error("HTTP build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
         _update_agent(agent_id, {"status": "FAILED", "build_error": str(exc)})
 
 

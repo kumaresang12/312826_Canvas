@@ -1,19 +1,32 @@
-import React from 'react';
+import React, { useState } from 'react';
 import IconSvg from '../../icons/Icon.svg';
+import { LuCopy, LuCheck } from 'react-icons/lu';
 
 interface AgentPublishedProps {
   onCreateAnother?: () => void;
   agentName?: string;
+  deployUrl?: string;
   testResult?: { query: string; response: string; passed: boolean };
 }
 
 export const AgentPublished: React.FC<AgentPublishedProps> = ({
   onCreateAnother,
   agentName: _agentName = 'Agent',
+  deployUrl,
   testResult,
 }) => {
+  const [copied, setCopied] = useState(false);
+
   const handleCreateAnother = () => {
     onCreateAnother?.();
+  };
+
+  const handleCopyUrl = async () => {
+    if (deployUrl) {
+      await navigator.clipboard.writeText(deployUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
@@ -35,15 +48,44 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
           </p>
         </div>
 
+        {/* Endpoint URL Card */}
+        {deployUrl && (
+          <div className="w-full rounded-lg border border-border-default dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-4 text-left">
+            <p className="mb-2 text-xs font-medium text-text-secondary dark:text-[#94A3B8]">
+              🔗 Lambda Function Endpoint
+            </p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-xs text-text-primary dark:text-[#E5E7EB] bg-gray-50 dark:bg-[#0F172A] px-3 py-2 rounded border border-border-default dark:border-[#334155] overflow-x-auto">
+                {deployUrl}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="flex-shrink-0 p-2 hover:bg-gray-100 dark:hover:bg-[#334155] rounded transition-colors"
+                title={copied ? 'Copied!' : 'Copy endpoint URL'}
+              >
+                {copied ? (
+                  <LuCheck size={16} className="text-green-500" />
+                ) : (
+                  <LuCopy size={16} className="text-text-secondary dark:text-[#94A3B8]" />
+                )}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-text-secondary dark:text-[#94A3B8]">
+              Use this URL to invoke the agent directly without Canvas authentication.
+            </p>
+          </div>
+        )}
+
         {/* Test result card */}
         {testResult?.passed && (
-          <div className="w-full rounded-lg border border-border-default bg-bg-white px-4 py-3 text-left">
+          <div className="w-full rounded-lg border border-border-default dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-3 text-left">
             <p className="mb-1 text-xs font-medium" style={{ color: "#46AFB8" }}>
               Test passed ✓
             </p>
-            <p className="text-xs text-text-secondary">"{testResult.query}"</p>
+            <p className="text-xs text-text-secondary dark:text-[#94A3B8]">"{testResult.query}"</p>
             {testResult.response && (
-              <p className="mt-1 line-clamp-2 text-xs text-text-primary">
+              <p className="mt-1 line-clamp-2 text-xs text-text-primary dark:text-[#E5E7EB]">
                 {testResult.response}
               </p>
             )}

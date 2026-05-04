@@ -168,6 +168,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           if (statusData.status === "PREPARED" || statusData.status === "PUBLISHED") {
             stopPolling();
             setPreviewBuildStatus("ready");
+            // Store the Lambda deployment URL
+            if (statusData.deploy_url) {
+              setAgentState((prev) => ({ ...prev, deployUrl: statusData.deploy_url }));
+            }
           } else if (statusData.status === "FAILED") {
             stopPolling();
             setPreviewBuildError(statusData.build_error ?? "Build failed");
@@ -254,6 +258,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     return (
       <AgentPublished
         agentName={agentState.agentName}
+        deployUrl={agentState.deployUrl}
         onCreateAnother={handleCreateAnother}
       />
     );

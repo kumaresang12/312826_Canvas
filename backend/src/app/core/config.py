@@ -210,6 +210,7 @@ class Settings(BaseSettings):
     )
     aws_access_key_id: str = Field(default="", description="AWS access key ID (leave blank to use instance role)")
     aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
+    aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")

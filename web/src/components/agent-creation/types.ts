@@ -23,6 +23,7 @@ export interface AgentCreationState {
     enabled: boolean;
   }>;
   knowledgeFiles?: import("./CreateAgentKnowledge").KnowledgeFile[];
+  deployUrl?: string; // Lambda function URL
 }
 
 export const AGENT_CREATION_STEPS: Record<
