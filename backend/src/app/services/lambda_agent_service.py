@@ -101,6 +101,22 @@ def _get_aws_account_id() -> str:
         return ""
 
 
+def _parse_environment_from_keycloak_url(keycloak_url: str) -> str:
+    """
+    Extract the environment prefix from the Keycloak URL.
+    Falls back to 'build' if the URL is missing or unparseable.
+    """
+    try:
+        from urllib.parse import urlparse
+        hostname = urlparse(keycloak_url).hostname or ""
+        subdomain = hostname.split(".")[0]
+        if subdomain:
+            return subdomain
+    except Exception:
+        pass
+    return "build"
+
+
 def _push_to_github(
     build_dir: Path,
     agent_id: str,
@@ -124,7 +140,8 @@ def _push_to_github(
     owner_repo = match.group(1).rstrip("/")
 
     build_id = agent_id[:8]
-    branch_name = f"feat/RIAI-1111-build-{build_id}"
+    env_prefix = _parse_environment_from_keycloak_url(settings.keycloak_url or "")
+    branch_name = f"feat/RIAI-1111-{env_prefix}-build-{build_id}"
     api_base = "https://api.github.com"
     headers = {
         "Authorization": f"Bearer {git_pat_token}",
