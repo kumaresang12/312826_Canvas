@@ -318,34 +318,23 @@ def evaluate_step_edit_permission(
         if journey_id is None:
             return False, "No journey is associated with the requested step."
 
-        link_stmt = (
-            select(JourneyChatSession)
-            .where(
-                JourneyChatSession.journey_id == journey_id,
-                JourneyChatSession.tenant_id == tenant_id,
-                JourneyChatSession.user_id == user_id,
-            )
-            .order_by(desc(JourneyChatSession.created_at))
+        is_owner = is_user_journey_owner(
+            db,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            journey_id=journey_id,
         )
-        link = db.exec(link_stmt).first()
-        if link is None:
-            return False, "No chat session was found for this user in the selected journey."
 
-        project_id = getattr(link, "project_id", None)
-        if project_id is None:
-            chat_id = getattr(link, "chat_id", None)
-            if chat_id is not None:
-                chat_stmt = select(ChatSession).where(
-                    ChatSession.chat_id == chat_id,
-                    ChatSession.tenant_id == tenant_id,
-                )
-                chat = db.exec(chat_stmt).first()
-                project_id = getattr(chat, "project_id", None) if chat else None
+        project_id = get_project_id_linked_to_step(
+            db,
+            step_id=step_id_text,
+            tenant_id=tenant_id,
+        )
 
         if project_id is None:
             return False, "Editing is disabled because this chat session is not linked to a project."
 
-        if not is_user_in_project_team(
+        if not is_owner and not is_user_in_project_team(
             db,
             user_id=user_id,
             tenant_id=tenant_id,
