@@ -695,6 +695,11 @@ class ChatSession(SQLModel, table=True):
     status: str = Field(max_length=50)
     created_from: Optional[str] = Field(default=None, max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
+    type: Optional[str] = Field(
+        default="standard-chat",
+        max_length=50,
+        sa_column=Column(String(50), nullable=True, server_default=text("'standard-chat'"))
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))

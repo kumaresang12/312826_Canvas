@@ -425,6 +425,7 @@ def create_project(
                         project_id=project_id,
                         title="",
                         status="Active",
+                        type="standard-chat",
                         created_at=datetime.now(timezone.utc),
                         last_activity_at=datetime.now(timezone.utc),
                     )

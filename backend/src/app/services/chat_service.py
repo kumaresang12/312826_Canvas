@@ -883,11 +883,12 @@ def create_chat_session(
     project_id: str | UUID | None = None,
     journey_ids: list[str | UUID] | None = None,
     created_from: str | None = None,
+    type: str = "standard-chat",
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
         Inserts:
-            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, type, created_at, last_activity_at
         Optionally links the chat session to journey_ids when provided.
     """
     # Ensure tenant exists, create if necessary
@@ -958,6 +959,7 @@ def create_chat_session(
                 status=status,
                 created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
+                type=type,
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
