@@ -801,18 +801,17 @@ It is aligned to:
 
 ---
 
-## Backend Producer Integration — Direct Publish Payloads
+## Backend Producer Integration — Direct API Publish Payloads
 
-Use these payloads directly with `NotificationPublisher` from `reinvention_notifications`.
+Use these payloads with Notification Service API:
 
-```python
-from reinvention_notifications import Notification, NotificationPublisher, Priority, SourceProduct, KeyDetail
+`POST /api/v1/notifications/publish`
 
-async with NotificationPublisher(source_product=SourceProduct.CANVAS) as publisher:
-    await publisher.send(notification)
-```
+Pass the caller access token in the header:
 
-All fields below map 1:1 to the `Notification` model constructor.
+`Authorization: Bearer <access_token>`
+
+All fields below map 1:1 to the API request body.
 
 ---
 
