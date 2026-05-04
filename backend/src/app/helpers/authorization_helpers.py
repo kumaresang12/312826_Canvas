@@ -143,6 +143,148 @@ def _extract_project_member_ids(project: Project | None) -> set[str]:
     return ids
 
 
+def get_project_id_linked_to_journey(
+    db: Session,
+    *,
+    journey_id: UUID,
+    tenant_id: str,
+) -> UUID | None:
+    """Return the project_id associated with a journey in tenant scope."""
+    journey_stmt = select(Journey).where(
+        Journey.journey_id == journey_id,
+        Journey.tenant_id == tenant_id,
+    )
+    journey = db.exec(journey_stmt).first()
+    if journey is None:
+        return None
+
+    journey_project_id = getattr(journey, "project_id", None)
+    if journey_project_id is not None:
+        return journey_project_id
+
+    link_stmt = (
+        select(JourneyChatSession)
+        .where(
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.tenant_id == tenant_id,
+        )
+        .order_by(desc(JourneyChatSession.created_at))
+    )
+    link = db.exec(link_stmt).first()
+    if link is not None and getattr(link, "project_id", None) is not None:
+        return getattr(link, "project_id", None)
+
+    if link is not None:
+        chat_stmt = select(ChatSession).where(
+            ChatSession.chat_id == link.chat_id,
+            ChatSession.tenant_id == tenant_id,
+        )
+        chat = db.exec(chat_stmt).first()
+        if chat is not None:
+            return getattr(chat, "project_id", None)
+
+    return None
+
+
+def get_project_id_linked_to_step(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+) -> UUID | None:
+    """Return project_id associated with a step in tenant scope."""
+    step_id_text = str(step_id).strip()
+    if not step_id_text:
+        return None
+
+    journey = _get_journey_for_step(db, step_id_text=step_id_text, tenant_id=tenant_id)
+    if journey is None:
+        return None
+
+    journey_id = getattr(journey, "journey_id", None)
+    if journey_id is None:
+        return None
+
+    return get_project_id_linked_to_journey(
+        db,
+        journey_id=journey_id,
+        tenant_id=tenant_id,
+    )
+
+
+def get_journey_id_linked_to_step(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+) -> UUID | None:
+    """Return journey_id associated with a step in tenant scope."""
+    step_id_text = str(step_id).strip()
+    if not step_id_text:
+        return None
+
+    journey = _get_journey_for_step(db, step_id_text=step_id_text, tenant_id=tenant_id)
+    if journey is None:
+        return None
+
+    return getattr(journey, "journey_id", None)
+
+
+def is_user_journey_owner(
+    db: Session,
+    *,
+    user_id: str,
+    tenant_id: str,
+    journey_id: UUID | None,
+) -> bool:
+    """Return True when the user owns the journey via JourneyChatSession."""
+    if journey_id is None:
+        return False
+
+    owner_link_stmt = select(JourneyChatSession).where(
+        JourneyChatSession.journey_id == journey_id,
+        JourneyChatSession.tenant_id == tenant_id,
+        JourneyChatSession.user_id == user_id,
+    )
+    return db.exec(owner_link_stmt).first() is not None
+
+
+def is_user_in_project_team(
+    db: Session,
+    *,
+    user_id: str,
+    tenant_id: str,
+    project_id: UUID | None,
+) -> bool:
+    """Return True if the given user belongs to the project's team."""
+    if project_id is None:
+        return False
+
+    project_stmt = select(Project).where(
+        Project.project_id == project_id,
+        Project.tenant_id == tenant_id,
+        Project.is_deleted == False,  # noqa: E712
+    )
+    project = db.exec(project_stmt).first()
+    if project is None:
+        return False
+
+    member_ids = _extract_project_member_ids(project)
+
+    team_member_stmt = select(ProjectTeamMember).where(
+        ProjectTeamMember.project_id == project_id,
+        ProjectTeamMember.tenant_id == tenant_id,
+    )
+    team_member_rows = db.exec(team_member_stmt).all()
+    member_ids.update(
+        str(getattr(row, "user_id", "") or "").strip()
+        for row in team_member_rows
+        if str(getattr(row, "user_id", "") or "").strip()
+    )
+
+    return user_id in member_ids
+
+
 def evaluate_step_edit_permission(
     *,
     step_id: UUID | str,
@@ -203,29 +345,12 @@ def evaluate_step_edit_permission(
         if project_id is None:
             return False, "Editing is disabled because this chat session is not linked to a project."
 
-        project_stmt = select(Project).where(
-            Project.project_id == project_id,
-            Project.tenant_id == tenant_id,
-            Project.is_deleted == False,  # noqa: E712
-        )
-        project = db.exec(project_stmt).first()
-        if project is None:
-            return False, "The linked project could not be found or is no longer active."
-
-        member_ids = _extract_project_member_ids(project)
-
-        team_member_stmt = select(ProjectTeamMember).where(
-            ProjectTeamMember.project_id == project_id,
-            ProjectTeamMember.tenant_id == tenant_id,
-        )
-        team_member_rows = db.exec(team_member_stmt).all()
-        member_ids.update(
-            str(getattr(row, "user_id", "") or "").strip()
-            for row in team_member_rows
-            if str(getattr(row, "user_id", "") or "").strip()
-        )
-
-        if user_id not in member_ids:
+        if not is_user_in_project_team(
+            db,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            project_id=project_id,
+        ):
             return False, "Editing is not allowed because you are not a member of this project team."
 
         return True, None

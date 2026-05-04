@@ -9,10 +9,120 @@ from sqlalchemy import desc
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.engine import engine
-from app.db.models import Journey, JourneyDraft, JourneyChatSession, ChatSession, JourneyTemplate, JourneyVersion, User
+from app.db.models import (
+    Journey,
+    JourneyDraft,
+    JourneyChatSession,
+    ChatSession,
+    JourneyTemplate,
+    JourneyVersion,
+    User,
+)
+from app.helpers.authorization_helpers import (
+    get_project_id_linked_to_journey,
+    is_user_in_project_team,
+)
 from app.helpers.journey_helpers import append_or_create_draft
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_journey_draft_access_context(
+    session: Session,
+    journey_uuid: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> tuple[UUID, UUID | None, str]:
+    """Authorize draft access and return (chat_id, project_id, chat_title)."""
+    journey_stmt = (
+        select(Journey)
+        .where(Journey.journey_id == journey_uuid)
+        .where(Journey.tenant_id == tenant_id)
+    )
+    journey = session.exec(journey_stmt).first()
+    if not journey:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    owner_link_stmt = (
+        select(JourneyChatSession)
+        .where(JourneyChatSession.journey_id == journey_uuid)
+        .where(JourneyChatSession.user_id == user_id)
+        .where(JourneyChatSession.tenant_id == tenant_id)
+        .order_by(desc(JourneyChatSession.created_at))
+    )
+    owner_link = session.exec(owner_link_stmt).first()
+    if owner_link:
+        owner_chat_stmt = (
+            select(ChatSession)
+            .where(ChatSession.chat_id == owner_link.chat_id)
+            .where(ChatSession.tenant_id == tenant_id)
+        )
+        owner_chat = session.exec(owner_chat_stmt).first()
+        if not owner_chat:
+            raise NotFoundError(
+                message=f"Draft for journey {journey_uuid} not found",
+                resource="journey_draft",
+            )
+
+        resolved_project_id = (
+            owner_link.project_id
+            or owner_chat.project_id
+            or journey.project_id
+        )
+        return owner_link.chat_id, resolved_project_id, owner_chat.title or ""
+
+    resolved_project_id = get_project_id_linked_to_journey(
+        session,
+        journey_id=journey_uuid,
+        tenant_id=tenant_id,
+    )
+    if resolved_project_id is None:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    if not is_user_in_project_team(
+        session,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        project_id=resolved_project_id,
+    ):
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    team_link_stmt = (
+        select(JourneyChatSession)
+        .where(JourneyChatSession.journey_id == journey_uuid)
+        .where(JourneyChatSession.tenant_id == tenant_id)
+        .order_by(desc(JourneyChatSession.created_at))
+    )
+    team_link = session.exec(team_link_stmt).first()
+    if not team_link:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    team_chat_stmt = (
+        select(ChatSession)
+        .where(ChatSession.chat_id == team_link.chat_id)
+        .where(ChatSession.tenant_id == tenant_id)
+    )
+    team_chat = session.exec(team_chat_stmt).first()
+    if not team_chat:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    resolved_project_id = team_link.project_id or team_chat.project_id or resolved_project_id
+    return team_link.chat_id, resolved_project_id, team_chat.title or ""
 
 
 def _get_journey_link_and_chat_session(
@@ -351,36 +461,12 @@ def get_journey_draft_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-
-            link_statement = (
-                select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)
-                .where(JourneyChatSession.user_id == user_id)
-                .where(JourneyChatSession.tenant_id == tenant_id)
+            _, _, chat_title = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
             )
-            link_result = session.exec(link_statement)
-            journey_link = link_result.first()
-
-            if not journey_link:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
-
-            chat_statement = (
-                select(ChatSession)
-                .where(ChatSession.chat_id == journey_link.chat_id)
-                .where(ChatSession.tenant_id == tenant_id)
-                .where(ChatSession.user_id == user_id)
-            )
-            chat_result = session.exec(chat_statement)
-            chat_session = chat_result.first()
-
-            if not chat_session:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
 
             statement = (
                 select(JourneyDraft)
@@ -401,7 +487,7 @@ def get_journey_draft_for_user(
                 )
 
             result = draft.model_dump(mode="json")
-            result["journey_title"] = chat_session.title
+            result["journey_title"] = chat_title
             return result
 
     except NotFoundError:
@@ -447,36 +533,12 @@ def update_journey_draft_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-
-            link_statement = (
-                select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)
-                .where(JourneyChatSession.user_id == user_id)
-                .where(JourneyChatSession.tenant_id == tenant_id)
+            _, resolved_project_id, _ = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
             )
-            link_result = session.exec(link_statement)
-            journey_link = link_result.first()
-
-            if not journey_link:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
-
-            chat_statement = (
-                select(ChatSession)
-                .where(ChatSession.chat_id == journey_link.chat_id)
-                .where(ChatSession.tenant_id == tenant_id)
-                .where(ChatSession.user_id == user_id)
-            )
-            chat_result = session.exec(chat_statement)
-            chat_session = chat_result.first()
-
-            if not chat_session:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
 
             statement = (
                 select(JourneyDraft)
@@ -497,9 +559,15 @@ def update_journey_draft_for_user(
 
             existing_flow_metadata = draft.flow_metadata or {}
 
+            if resolved_project_id is None:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
             append_or_create_draft(
                 journey_id=journey_uuid,
-                project_id=journey_link.project_id or chat_session.project_id,
+                project_id=resolved_project_id,
                 flow_json=flow_json,
                 flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
             )
@@ -559,8 +627,11 @@ def get_journey_draft_context_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            journey_link, chat_session = _get_journey_link_and_chat_session(
-                session, journey_uuid, tenant_id, user_id
+            chat_id, project_id, _ = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
             )
 
             statement = (
@@ -577,8 +648,8 @@ def get_journey_draft_context_for_user(
             current_flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
 
             return (
-                journey_link.chat_id,
-                journey_link.project_id or chat_session.project_id,
+                chat_id,
+                project_id,
                 current_flow,
             )
 
