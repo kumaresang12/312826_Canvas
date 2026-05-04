@@ -329,7 +329,7 @@ def _upload_source_to_s3(build_dir: Path, agent_id: str) -> str:
     Returns the S3 location string in the format CodeBuild expects:
     bucket-name/path/to/file.zip
     """
-    bucket = "riai-dev01-builder-agent-artifacts"
+    bucket = settings.s3_build_bucket or "riai-dev01-builder-agent-artifacts"
     key = f"builds_canvas_agent/build-{agent_id}.zip"
 
     buf = io.BytesIO()
@@ -408,6 +408,12 @@ def _build_and_push_via_codebuild(
             if status == "SUCCEEDED":
                 image_uri = f"{repo_uri}:{image_tag}"
                 logger.info("CodeBuild succeeded — image: %s", image_uri)
+                bucket, key = s3_location.split("/", 1)
+                try:
+                    _get_s3_client().delete_object(Bucket=bucket, Key=key)
+                    logger.info("S3 source zip deleted: s3://%s/%s", bucket, key)
+                except Exception as exc:
+                    logger.warning("Failed to delete S3 source zip: %s", exc)
                 return image_uri
 
             if status in ("FAILED", "FAULT", "TIMED_OUT", "STOPPED"):
