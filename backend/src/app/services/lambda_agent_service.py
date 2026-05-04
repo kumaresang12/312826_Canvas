@@ -2,7 +2,10 @@
 
 import base64
 import logging
+import os
 import re
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -53,21 +56,37 @@ def _aws_credential_kwargs() -> dict:
 
 
 def _get_ecr_client():
+    """Return a boto3 ECR client using the resolved credentials."""
     region = settings.aws_region or "us-east-1"
     return boto3.client("ecr", region_name=region, **_aws_credential_kwargs())
 
 
 def _get_lambda_client():
+    """Return a boto3 Lambda client using the resolved credentials."""
     region = settings.aws_region or "us-east-1"
     return boto3.client("lambda", region_name=region, **_aws_credential_kwargs())
 
 
 def _get_codebuild_client():
+    """Return a boto3 CodeBuild client using the resolved credentials."""
     region = settings.aws_region or "us-east-1"
     return boto3.client("codebuild", region_name=region, **_aws_credential_kwargs())
 
 
 def _get_aws_account_id() -> str:
+    """
+    Resolve the AWS account ID without an API call where possible.
+
+    On EKS pods, AWS_ROLE_ARN is injected automatically by IRSA
+    (e.g. arn:aws:iam::123456789012:role/my-role). The account ID is
+    parsed directly from that ARN. Falls back to sts:GetCallerIdentity
+    only when the env var is absent (local development).
+    """
+    role_arn = os.environ.get("AWS_ROLE_ARN", "").strip()
+    if role_arn:
+        parts = role_arn.split(":")
+        if len(parts) >= 5 and parts[4]:
+            return parts[4]
     try:
         return boto3.client("sts", **_aws_credential_kwargs()).get_caller_identity()["Account"]
     except Exception:
@@ -116,8 +135,6 @@ def _push_to_github(
 
     try:
         with httpx.Client(headers=headers, timeout=30) as gh:
-
-            # Resolve default branch tip
             repo_resp = gh.get(f"{api_base}/repos/{owner_repo}")
             repo_resp.raise_for_status()
             default_branch = repo_resp.json().get("default_branch", "main")
@@ -135,7 +152,6 @@ def _push_to_github(
                 default_branch, base_commit_sha[:7], base_tree_sha[:7],
             )
 
-            # Create a blob for each file
             tree_items: list[dict] = []
             staged: list[str] = []
 
@@ -159,7 +175,6 @@ def _push_to_github(
                 staged.append(file_name)
                 logger.debug("Blob created: %s (%s)", file_name, blob_sha[:7])
 
-            # Create tree
             tree_resp = gh.post(
                 f"{api_base}/repos/{owner_repo}/git/trees",
                 json={"base_tree": base_tree_sha, "tree": tree_items},
@@ -167,7 +182,6 @@ def _push_to_github(
             tree_resp.raise_for_status()
             new_tree_sha = tree_resp.json()["sha"]
 
-            # Create commit
             action = "Update" if is_update else "Create"
             commit_resp = gh.post(
                 f"{api_base}/repos/{owner_repo}/git/commits",
@@ -181,7 +195,6 @@ def _push_to_github(
             commit_resp.raise_for_status()
             new_commit_sha = commit_resp.json()["sha"]
 
-            # Create or force-update the branch ref
             patch_resp = gh.patch(
                 f"{api_base}/repos/{owner_repo}/git/refs/heads/{branch_name}",
                 json={"sha": new_commit_sha, "force": True},
@@ -227,20 +240,89 @@ def _get_or_create_ecr_repository(repo_name: str) -> str:
         raise
 
 
-def _build_and_push_to_ecr(
-    build_dir: Path,
-    image_name: str,
-    repo_uri: str,
-    env_vars: dict | None = None,
-) -> str:
-    """Trigger CodeBuild to build and push the agent Docker image. Returns the image URI."""
-    agent_id = build_dir.name.split("-")[-1][:8] if "-" in build_dir.name else "unknown"
-    image_tag = f"build-{agent_id}"
-    project_name = "canvas-agent-builder"
+def _get_docker_command() -> list[str] | None:
+    """
+    Return the Docker CLI command prefix, or None if Docker is unavailable.
 
+    Checks native Docker first, then WSL Docker for Windows machines
+    where Docker Desktop runs inside WSL2.
+    """
+    if shutil.which("docker"):
+        return ["docker"]
+    try:
+        result = subprocess.run(
+            ["wsl", "docker", "--version"],
+            capture_output=True,
+            timeout=5,
+        )
+        if result.returncode == 0:
+            logger.debug("WSL Docker detected")
+            return ["wsl", "docker"]
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def _docker_available() -> bool:
+    """Return True if Docker is reachable via native CLI or WSL."""
+    return _get_docker_command() is not None
+
+
+def _to_wsl_path(path: Path) -> str:
+    """Convert a Windows absolute path to a WSL /mnt/... path."""
+    drive, rest = os.path.splitdrive(str(path))
+    if drive:
+        drive_letter = drive[0].lower()
+        return f"/mnt/{drive_letter}{rest.replace(chr(92), '/')}"
+    return str(path).replace("\\", "/")
+
+
+def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str:
+    """Build a Docker image from build_dir and push it to ECR using the local Docker daemon."""
     if not (build_dir / "Dockerfile").exists():
         raise RuntimeError(f"Dockerfile not found in {build_dir}")
 
+    docker_cmd = _get_docker_command()
+    if not docker_cmd:
+        raise RuntimeError("Docker is not available (checked native CLI and WSL)")
+
+    is_wsl = docker_cmd[0] == "wsl"
+    build_context = _to_wsl_path(build_dir) if is_wsl else str(build_dir)
+
+    ecr_response = _get_ecr_client().get_authorization_token()
+    auth_data = ecr_response["authorizationData"][0]
+    username, password = base64.b64decode(auth_data["authorizationToken"]).decode().split(":", 1)
+    registry = auth_data["proxyEndpoint"]
+
+    logger.info("Authenticating with ECR: %s", registry)
+    subprocess.run(
+        docker_cmd + ["login", "--username", username, "--password-stdin", registry],
+        input=password.encode(),
+        check=True,
+        capture_output=True,
+    )
+
+    image_ref = f"{repo_uri}:{image_tag}"
+
+    logger.info("Building Docker image: %s (context: %s)", image_ref, build_context)
+    subprocess.run(docker_cmd + ["build", "-t", image_ref, build_context], check=True)
+
+    logger.info("Pushing image to ECR: %s", image_ref)
+    subprocess.run(docker_cmd + ["push", image_ref], check=True)
+
+    logger.info("Local Docker build complete: %s", image_ref)
+    return image_ref
+
+
+def _build_and_push_via_codebuild(
+    build_dir: Path,
+    repo_uri: str,
+    image_tag: str,
+    agent_id: str,
+    env_vars: dict | None = None,
+) -> str:
+    """Trigger AWS CodeBuild to build and push the agent Docker image to ECR."""
+    project_name = "canvas-agent-builder"
     account_id = repo_uri.split(".")[0]
     region = settings.aws_region or "us-east-1"
 
@@ -310,6 +392,36 @@ def _build_and_push_to_ecr(
         raise
 
 
+def _build_and_push_to_ecr(
+    build_dir: Path,
+    image_name: str,
+    repo_uri: str,
+    env_vars: dict | None = None,
+) -> tuple[str, str]:
+    """
+    Build and push the agent Docker image to ECR.
+
+    Uses local Docker (native or WSL) when available, otherwise falls back
+    to AWS CodeBuild. Returns (image_uri, build_method).
+    """
+    agent_id = build_dir.name.split("-")[-1][:8] if "-" in build_dir.name else "unknown"
+    image_tag = f"build-{agent_id}"
+
+    docker_cmd = _get_docker_command()
+    if docker_cmd:
+        method = "wsl-docker" if docker_cmd[0] == "wsl" else "local"
+        logger.info(
+            "%s detected — building image locally",
+            "WSL Docker" if method == "wsl-docker" else "Docker",
+        )
+        image_uri = _build_and_push_local(build_dir, repo_uri, image_tag)
+        return image_uri, method
+
+    logger.info("Docker not available — falling back to AWS CodeBuild")
+    image_uri = _build_and_push_via_codebuild(build_dir, repo_uri, image_tag, agent_id, env_vars)
+    return image_uri, "codebuild"
+
+
 def _is_agent_already_deployed(agent_id: str) -> bool:
     """Return True if the agent already has a deploy_url recorded in the database."""
     try:
@@ -327,7 +439,7 @@ def _is_agent_already_deployed(agent_id: str) -> bool:
 def _get_lambda_role_arn() -> str:
     """Construct the Lambda execution role ARN from the current account ID."""
     account_id = _get_aws_account_id()
-    return f"arn:aws:iam::{account_id}:role/CanvasLambdaAgentRole"
+    return f"arn:aws:iam::{account_id}:role/lambdaExecutionRole"
 
 
 async def deploy_http_agent_to_lambda(
@@ -337,17 +449,7 @@ async def deploy_http_agent_to_lambda(
     tenant_id: str = "",
     em_config: dict | None = None,
 ) -> str:
-    """
-    Deploy an HTTP agent to AWS Lambda via ECR.
-
-    Steps:
-      1. Push agent source to GitHub (CodeBuild clones from there).
-      2. Resolve the ECR repository.
-      3. Trigger CodeBuild to build the Docker image and push to ECR.
-      4. Create or update the Lambda function with the new image.
-
-    Returns the Lambda Function URL.
-    """
+    """Deploy an HTTP agent to AWS Lambda via ECR. Returns the Lambda Function URL."""
     import asyncio
 
     function_name = f"canvas-agent-{agent_id[:8]}"
@@ -383,31 +485,33 @@ async def deploy_http_agent_to_lambda(
 
     loop = asyncio.get_event_loop()
     is_update = _is_agent_already_deployed(agent_id)
-
-    logger.info(
-        "Lambda deployment starting — function: %s, env vars: %d, mode: %s",
-        function_name, len(env_variables), "update" if is_update else "create",
+    docker_cmd = _get_docker_command()
+    build_label = (
+        "wsl-docker" if (docker_cmd and docker_cmd[0] == "wsl")
+        else "local-docker" if docker_cmd
+        else "codebuild"
     )
 
-    # Step 1: Push source to GitHub before any AWS operations
+    logger.info(
+        "Lambda deployment starting — function: %s, build: %s, mode: %s",
+        function_name, build_label, "update" if is_update else "create",
+    )
+
     logger.info("[1/4] Pushing source code to GitHub")
     await loop.run_in_executor(
         None,
         lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
     )
 
-    # Step 2: Resolve ECR repository
     logger.info("[2/4] Resolving ECR repository")
     repo_uri = _get_or_create_ecr_repository("reinvention-ai/agent-source-code")
 
-    # Step 3: Build Docker image via CodeBuild
-    logger.info("[3/4] Triggering CodeBuild")
-    image_uri = await loop.run_in_executor(
+    logger.info("[3/4] Building Docker image (%s)", build_label)
+    image_uri, _ = await loop.run_in_executor(
         None,
         lambda: _build_and_push_to_ecr(build_dir, image_name, repo_uri, env_vars=env_variables),
     )
 
-    # Step 4: Deploy to Lambda
     logger.info("[4/4] Deploying to Lambda")
     role_arn = _get_lambda_role_arn()
 
