@@ -37,6 +37,10 @@ import type {
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
+import { McpVideoRenderer } from "../mcp/components/McpVideoRenderer";
+import type { VideoItem } from "../mcp/components/McpVideoRenderer";
+import { McpImageRenderer } from "../mcp/components/McpImageRenderer";
+import type { ImageItem } from "../mcp/components/McpImageRenderer";
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import AppTooltip from './AppTooltip';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
@@ -115,6 +119,11 @@ const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
 /** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
+
+const openVideoInNewTab = (url: string) => {
+  if (!url.trim()) return;
+  window.open(url, '_blank', 'noopener,noreferrer');
+};
 
 function createPanelStepFromHierarchicalStep(
   step: StrategyFlowStepV3,
@@ -245,7 +254,11 @@ const Canvas: React.FC<CanvasProps> = ({
   >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
-  const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
+  type AskModeItem =
+    | { kind: "markdown"; content: string }
+    | { kind: "videos"; items: VideoItem[] }
+    | { kind: "images"; items: ImageItem[] };
+  const [askModeItems, setAskModeItems] = useState<AskModeItem[]>([]);
   const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
   const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] = useState<
     Record<string, boolean>
@@ -1214,6 +1227,9 @@ const Canvas: React.FC<CanvasProps> = ({
         projectId?: string;
         message?: string;
         markdown?: string;
+        video_url?: string;
+        videoUrl?: string;
+        url?: string;
         replayedFromHistory?: boolean;
       }>
     ).detail;
@@ -1224,7 +1240,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Handle ask_mode_context: render entity markdown in the left canvas panel
     if (meta.event === "ask_mode_context" && meta.markdown) {
-      setAskModeMarkdown(meta.markdown);
+      setAskModeItems((prev) => [...prev, { kind: "markdown", content: meta.markdown as string }]);
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
         const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
@@ -1236,6 +1252,20 @@ const Canvas: React.FC<CanvasProps> = ({
           ),
         );
       }
+      return;
+    }
+
+    // Handle ask_mode_videos: append videos in arrival order on the canvas panel
+    if (meta.event === "ask_mode_videos") {
+      const videos = (meta as unknown as { videos?: VideoItem[] }).videos ?? [];
+      setAskModeItems((prev) => [...prev, { kind: "videos", items: videos }]);
+      return;
+    }
+
+    // Handle ask_mode_images: append images in arrival order on the canvas panel
+    if (meta.event === "ask_mode_images") {
+      const images = (meta as unknown as { images?: ImageItem[] }).images ?? [];
+      setAskModeItems((prev) => [...prev, { kind: "images", items: images }]);
       return;
     }
 
@@ -1253,6 +1283,29 @@ const Canvas: React.FC<CanvasProps> = ({
               : tab,
           ),
         );
+      }
+      return;
+    }
+
+    // Handle system-generated video events from stream metadata.
+    if (
+      meta.event === "system_generated_video" ||
+      meta.event === "show_system_generated_video" ||
+      meta.event === "video_generated"
+    ) {
+      const targetChatSessionId = meta.chatSessionId ?? meta.chat_id;
+      if (
+        targetChatSessionId != null &&
+        activeChatSessionId != null &&
+        targetChatSessionId !== activeChatSessionId
+      ) {
+        return;
+      }
+
+      const eventVideoUrl =
+        meta.video_url ?? meta.videoUrl ?? meta.url ?? meta.message;
+      if (eventVideoUrl && eventVideoUrl.trim().length > 0) {
+        openVideoInNewTab(eventVideoUrl);
       }
       return;
     }
@@ -1306,7 +1359,7 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         // Clear ask-mode markdown so the journey flow is visible (user may have switched
         // from ask mode to agent mode within the same chat session)
-        setAskModeMarkdown(null);
+        setAskModeItems([]);
       }
 
       if (
@@ -1374,9 +1427,9 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => window.removeEventListener("llm-system-event", stableHandler);
   }, []); // empty — listener is stable; latest handler logic lives in the ref above
 
-  // Clear ask-mode markdown when the user switches to a different chat tab
+  // Clear ask-mode items when the user switches to a different chat tab
   useEffect(() => {
-    setAskModeMarkdown(null);
+    setAskModeItems([]);
   }, [activeChatSessionId]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
@@ -1507,6 +1560,102 @@ const Canvas: React.FC<CanvasProps> = ({
       delete windowWithTrigger.triggerProjectConfiguration;
     };
   }, [showProjectConfiguration, setShowProjectConfigurationForActiveChat]);
+
+  // Handle system-generated-video event (for programmatic control)
+  useEffect(() => {
+    const handleSystemGeneratedVideoEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        action?: "show" | "hide" | "close";
+        videoUrl?: string;
+      }>;
+      const action = customEvent.detail?.action;
+      const videoUrl = customEvent.detail?.videoUrl;
+
+      if (
+        action !== "hide" &&
+        action !== "close" &&
+        typeof videoUrl === "string" &&
+        videoUrl.trim().length > 0
+      ) {
+        openVideoInNewTab(videoUrl);
+      }
+    };
+
+    window.addEventListener(
+      "system-generated-video",
+      handleSystemGeneratedVideoEvent,
+    );
+
+    const triggerSystemGeneratedVideo = (
+      action: "show" | "hide" | "close" = "show",
+      videoUrl?: string,
+    ) => {
+      window.dispatchEvent(
+        new CustomEvent("system-generated-video", {
+          detail: { action, videoUrl },
+        }),
+      );
+    };
+
+    const windowWithTrigger = window as Window & {
+      triggerSystemGeneratedVideo?: typeof triggerSystemGeneratedVideo;
+    };
+
+    windowWithTrigger.triggerSystemGeneratedVideo = triggerSystemGeneratedVideo;
+
+    return () => {
+      window.removeEventListener(
+        "system-generated-video",
+        handleSystemGeneratedVideoEvent,
+      );
+      delete windowWithTrigger.triggerSystemGeneratedVideo;
+    };
+  }, []);
+
+  // Handle YouTube-video event (for programmatic control)
+  useEffect(() => {
+    const handleYouTubeVideoEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        action?: "show" | "hide" | "close";
+        videoUrl?: string;
+      }>;
+      const action = customEvent.detail?.action;
+      const videoUrl = customEvent.detail?.videoUrl;
+
+      if (
+        action !== "hide" &&
+        action !== "close" &&
+        typeof videoUrl === "string" &&
+        videoUrl.trim().length > 0
+      ) {
+        openVideoInNewTab(videoUrl);
+      }
+    };
+
+    window.addEventListener("youtube-video", handleYouTubeVideoEvent);
+
+    const triggerYouTubeVideo = (
+      action: "show" | "hide" | "close" = "show",
+      videoUrl?: string,
+    ) => {
+      window.dispatchEvent(
+        new CustomEvent("youtube-video", {
+          detail: { action, videoUrl },
+        }),
+      );
+    };
+
+    const windowWithTrigger = window as Window & {
+      triggerYouTubeVideo?: typeof triggerYouTubeVideo;
+    };
+
+    windowWithTrigger.triggerYouTubeVideo = triggerYouTubeVideo;
+
+    return () => {
+      window.removeEventListener("youtube-video", handleYouTubeVideoEvent);
+      delete windowWithTrigger.triggerYouTubeVideo;
+    };
+  }, []);
 
   // Keep project selection isolated per chat tab.
   // Prefer the active tab snapshot and only use route state as a transient override.
@@ -1641,7 +1790,7 @@ const Canvas: React.FC<CanvasProps> = ({
     pendingChatBindingTabRef.current = id;
     setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
     setActiveDocTabId(id);
-    setAskModeMarkdown(null);
+    setAskModeItems([]);
     onRequestNewChatTab?.();
   };
 
@@ -2040,7 +2189,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   <ErrorState error={error} onRetry={onRetry || (() => {})} />
                 </div>
               ) : (
-                <div className="app-canvas__content-body">
+                <div className="app-canvas__content-body relative">
                   {isMonacoExplorerOpen && activeChatSessionId ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                       <MonacoExplorer
@@ -2064,7 +2213,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {askModeMarkdown && (
+                        {askModeItems.length > 0 && (
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
                               isCopied={askModeCopied}
@@ -2116,7 +2265,14 @@ const Canvas: React.FC<CanvasProps> = ({
                               ref={askModePanelBodyRef}
                               className="app-canvas__ask-mode-panel-body"
                             >
-                              <MarkdownRenderer content={askModeMarkdown} />
+                              <div className="app-canvas__ask-mode-panel-content">
+                                {askModeItems.map((item, i) => {
+                                  if (item.kind === "markdown") return <MarkdownRenderer key={i} content={item.content} />;
+                                  if (item.kind === "videos") return <McpVideoRenderer key={i} videos={item.items} />;
+                                  if (item.kind === "images") return <McpImageRenderer key={i} images={item.items} />;
+                                  return null;
+                                })}
+                              </div>
                             </div>
                           </div>
                         )}

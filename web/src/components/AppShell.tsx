@@ -1123,25 +1123,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             className="app-shell__main"
             style={isExpanded ? { display: "none" } : undefined}
           >
-            <Canvas
-              isLoading={isChatLoading}
-              error={error}
-              onRetry={retry}
-              onFullscreenToggle={handleFullscreenToggle}
-              canvasState={session?.canvasState}
-              sessionTitle={session?.title ?? undefined}
-              sessionJourneyId={session?.journeyId}
-              sessionProjectId={session?.projectId}
-              activeChatSessionId={effectiveActiveChatId}
-              onRequestNewChatTabStart={handleStartNewChatTab}
-              onRequestNewChatTab={() => {
-                void handleCreateNewChatTab();
-              }}
-              onSelectChatTab={handleSelectChatTab}
-              onCloseChatTab={handleCloseChatTab}
-              journeyStatus={session?.journeyStatus}
-              onActiveTabChange={handleActiveTabChange}
-            />
+            <div
+              className="app-canvas-wrapper"
+              style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
+            >
+              <Canvas
+                isLoading={isChatLoading}
+                error={error}
+                onRetry={retry}
+                onFullscreenToggle={handleFullscreenToggle}
+                canvasState={session?.canvasState}
+                sessionTitle={session?.title ?? undefined}
+                sessionJourneyId={session?.journeyId}
+                sessionProjectId={session?.projectId}
+                activeChatSessionId={effectiveActiveChatId}
+                onRequestNewChatTabStart={handleStartNewChatTab}
+                onRequestNewChatTab={() => {
+                  void handleCreateNewChatTab();
+                }}
+                onSelectChatTab={handleSelectChatTab}
+                onCloseChatTab={handleCloseChatTab}
+                journeyStatus={session?.journeyStatus}
+                onActiveTabChange={handleActiveTabChange}
+              />
+            </div>
             {typeof rightPanelWrapperWidth === "number" && (
               <div
                 className="app-right-panel-resize-wrapper"
