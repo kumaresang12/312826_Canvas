@@ -335,6 +335,7 @@ async def create_worklists_handler(
                     assigned_user_id=assignee.user_id,
                     actor_id=str(actor_user_id),
                     actor_name=actor_name,
+                    access_token=credentials.credentials if credentials else None,
                 )
                 _step_id_audit = persisted_meta.get("step_id") or request.step_id or ""
                 _step_name_audit = persisted_meta.get("step_name") or request.step_name or _step_id_audit
@@ -432,6 +433,7 @@ async def create_worklists_handler(
                 assigned_user_id=assignee.user_id,
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
             )
             _step_id_role = (
                 persisted_meta.get("step_id")
@@ -500,6 +502,7 @@ async def create_worklists_handler(
                 unassigned_user_id=ctx["assignee_user_id"],
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
             )
             _step_id_rm = ctx.get("step_id") or request.step_id or ""
             _step_name_rm = ctx.get("step_name") or request.step_name or _step_id_rm
