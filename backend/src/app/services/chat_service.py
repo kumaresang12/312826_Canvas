@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, CollaborationStatus
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -643,7 +643,12 @@ def _resolve_latest_journey_id_for_chat(
 
 
 def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: str | None = None) -> dict:
-    """Collect latest journey status and per-step statuses for chat hydration."""
+    """Collect latest journey status and per-step statuses for chat hydration.
+    
+    Checks both JourneyChatSession (standard chats) and CollaborationStatus (collab chats)
+    for journey linkage.
+    """
+    # First try standard chat journey links (JourneyChatSession)
     link_stmt = (
         select(JourneyChatSession.journey_id)
         .where(JourneyChatSession.chat_id == chat_id)
@@ -657,6 +662,16 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     )
     journey_rows = session.exec(link_stmt).all()
     journey_ids = [str(jid) for jid in journey_rows if jid is not None]
+    
+    # If no standard chat links found, try collab chat links (CollaborationStatus)
+    if not journey_ids:
+        collab_stmt = (
+            select(CollaborationStatus.journey_id)
+            .where(CollaborationStatus.chat_id == chat_id)
+        )
+        collab_rows = session.exec(collab_stmt).all()
+        journey_ids = [str(jid) for jid in collab_rows if jid is not None]
+    
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
@@ -883,7 +898,6 @@ def create_chat_session(
     project_id: str | UUID | None = None,
     journey_ids: list[str | UUID] | None = None,
     created_from: str | None = None,
-    type: str = "standard-chat",
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -959,7 +973,7 @@ def create_chat_session(
                 status=status,
                 created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
-                type=type,
+                type="standard-chat",
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
@@ -1004,6 +1018,93 @@ def create_chat_session(
         )
         raise DatabaseError(
             message="Failed to create chat_session", details=str(e)
+        ) from e
+
+
+def create_collab_chat_session(
+    tenant_id: str,
+    user_id: str,
+    project_id: str | UUID,
+    journey_id: str | UUID,
+    step_id: str | UUID,
+) -> dict:
+    """Create a collab-chat session and persist collaboration link in collaboration_status."""
+    if not tenant_exists(tenant_id):
+        create_tenant(tenant_id=tenant_id, name=tenant_id)
+
+    try:
+        with Session(engine) as session:
+            resolved_project_id = project_id if isinstance(project_id, UUID) else UUID(str(project_id))
+            resolved_journey_id = journey_id if isinstance(journey_id, UUID) else UUID(str(journey_id))
+            resolved_step_id = step_id if isinstance(step_id, UUID) else UUID(str(step_id))
+
+            journey = session.exec(
+                select(Journey).where(
+                    Journey.journey_id == resolved_journey_id,
+                    Journey.tenant_id == tenant_id,
+                )
+            ).first()
+            if not journey:
+                raise ValidationError(
+                    message="journey_id was not found for the tenant",
+                    details={"journey_id": str(resolved_journey_id)},
+                )
+
+            if journey.project_id != resolved_project_id:
+                raise ValidationError(
+                    message="journey_id does not belong to the provided project_id",
+                    details={
+                        "project_id": str(resolved_project_id),
+                        "journey_id": str(resolved_journey_id),
+                    },
+                )
+
+            chat_session = ChatSession(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                title="",
+                status="Active",
+                type="collab-chat",
+                project_id=resolved_project_id,
+                created_at=datetime.now(timezone.utc),
+                last_activity_at=datetime.now(timezone.utc),
+            )
+            session.add(chat_session)
+            session.flush()
+
+            collab_status = CollaborationStatus(
+                user_id=user_id,
+                project_id=resolved_project_id,
+                chat_id=chat_session.chat_id,
+                journey_id=resolved_journey_id,
+                step_id=resolved_step_id,
+            )
+            session.add(collab_status)
+            session.commit()
+            session.refresh(collab_status)
+
+            return {
+                "collab_id": collab_status.collab_id,
+                "user_id": collab_status.user_id,
+                "project_id": collab_status.project_id,
+                "chat_id": collab_status.chat_id,
+                "journey_id": collab_status.journey_id,
+                "step_id": collab_status.step_id,
+            }
+
+    except AppException:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating collab chat_session for tenant %s and user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create collab chat_session", details=str(e)
         ) from e
 
 
