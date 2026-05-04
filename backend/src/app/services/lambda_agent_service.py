@@ -329,7 +329,7 @@ def _upload_source_to_s3(build_dir: Path, agent_id: str) -> str:
     Returns the S3 location string in the format CodeBuild expects:
     bucket-name/path/to/file.zip
     """
-    bucket = settings.s3_build_bucket or "riai-dev01-builder-agent-artifacts"
+    bucket = settings.s3_build_bucket
     key = f"builds_canvas_agent/build-{agent_id}.zip"
 
     buf = io.BytesIO()

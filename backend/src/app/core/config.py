@@ -183,6 +183,8 @@ class Settings(BaseSettings):
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
     
+    s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
+    
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
     tools_service_url: str = Field(default="", description="Tools service URL")
