@@ -7,6 +7,8 @@ class GeneratePPTResponse(BaseModel):
     presigned_url: Optional[str] = None
     message: Optional[str] = None
     tools_response: Optional[Any] = None
+    trace_id: Optional[str] = None
+    run_id: Optional[str] = None
 
 
 class InvokeToolResponse(BaseModel):
@@ -14,3 +16,5 @@ class InvokeToolResponse(BaseModel):
     presigned_url: Optional[str] = None
     message: Optional[str] = None
     tools_response: Optional[Any] = None
+    trace_id: Optional[str] = None
+    run_id: Optional[str] = None

@@ -1,7 +1,7 @@
 """Pydantic schemas for API request/response."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -77,6 +77,26 @@ class NotificationListResponseSchema(BaseModel):
     """Paginated list response."""
 
     items: list[NotificationListSchema]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
+
+
+class NotificationEventEnvelopeSchema(BaseModel):
+    """Tools/canvas envelope shape returned when format=event."""
+
+    event_type: str
+    description: str
+    severity: str
+    context: dict[str, Any]
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class NotificationEventListResponseSchema(BaseModel):
+    """Paginated list response in event-envelope format."""
+
+    items: list[NotificationEventEnvelopeSchema]
     total: int
     page: int
     page_size: int

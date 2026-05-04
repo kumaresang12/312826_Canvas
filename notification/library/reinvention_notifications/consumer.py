@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator
+from typing import Any
 
 from aiokafka import AIOKafkaConsumer
 
@@ -13,6 +14,24 @@ from .models import Notification
 from .serializers import deserialize
 
 logger = logging.getLogger(__name__)
+
+
+def parse_consumer_message(data: dict[str, Any]) -> Notification | dict[str, Any] | None:
+    """Parse a Kafka payload for known schemas.
+
+    Returns either the canonical Notification model or a Tools-format envelope
+    (dict) so product-specific adapters can map it downstream.
+    """
+    try:
+        return Notification.model_validate(data)
+    except Exception:
+        if (
+            isinstance(data, dict)
+            and isinstance(data.get("event_type"), str)
+            and isinstance(data.get("context", {}), dict)
+        ):
+            return data
+        return None
 
 
 class NotificationConsumer:
@@ -59,11 +78,11 @@ class NotificationConsumer:
             await self._consumer.stop()
             logger.info("NotificationConsumer stopped")
 
-    async def listen(self) -> AsyncIterator[Notification]:
+    async def listen(self) -> AsyncIterator[Notification | dict[str, Any]]:
         """Listen for notifications from Kafka.
 
         Yields:
-            Deserialized Notification objects.
+            Deserialized Notification objects or Tools-format event envelopes.
 
         Raises:
             ConsumerError: If consumer is not started.
@@ -74,8 +93,15 @@ class NotificationConsumer:
         async for msg in self._consumer:
             try:
                 data = deserialize(msg.value)
-                notification = Notification.model_validate(data)
-                yield notification
+                parsed = parse_consumer_message(data)
+                if parsed is None:
+                    logger.warning(
+                        "Skipping unsupported message at offset %s with keys=%s",
+                        msg.offset,
+                        sorted(data.keys()) if isinstance(data, dict) else [],
+                    )
+                    continue
+                yield parsed
             except Exception:
                 logger.exception("Failed to process message at offset %s", msg.offset)
                 continue

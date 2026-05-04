@@ -1,6 +1,7 @@
 """Tests for notification API endpoints."""
 
 from datetime import UTC, datetime
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -97,6 +98,91 @@ async def test_list_notifications_supports_type_filter(client: AsyncClient, monk
     assert payload["total"] == 1
     assert payload["items"][0]["type"] == "task.assigned"
     assert captured["notification_type"] == ["task.assigned"]
+
+
+@pytest.mark.asyncio
+async def test_list_notifications_can_return_event_envelope_format(client: AsyncClient, monkeypatch):
+    """List endpoint should support format=event envelope output."""
+    notification = _build_notification(notification_type="canvas.document.updated")
+    notification.priority = "low"
+    notification.description = "Existing document saved or edited"
+    notification.org_id = "acme-corp"
+    notification.recipient_user_id = "user-abc-123"
+    notification.entity_type = "document"
+    notification.entity_id = "doc-xyz-001"
+    notification.key_details = [
+        SimpleNamespace(label="Schema version", value="1.0"),
+        SimpleNamespace(label="Region", value="us-east-1"),
+        SimpleNamespace(label="Actor type", value="user"),
+        SimpleNamespace(label="Trace ID", value="550e8400-e29b-41d4-a716-446655440001"),
+        SimpleNamespace(label="Run ID", value="6ba7b810-9dad-11d1-80b4-00c04fd430c8"),
+        SimpleNamespace(label="JWT", value="token-123"),
+        SimpleNamespace(label="Connector ID", value="conn-1"),
+        SimpleNamespace(label="Tool ID", value="tool-1"),
+        SimpleNamespace(label="Artifact ID", value="artifact-1"),
+        SimpleNamespace(label="Workflow ID", value="wf-1"),
+        SimpleNamespace(label="Step ID", value="step-1"),
+        SimpleNamespace(label="Memory ID", value="mem-1"),
+        SimpleNamespace(label="Asset ID", value="asset-1"),
+        SimpleNamespace(label="Latency (ms)", value="842"),
+        SimpleNamespace(label="Token count", value="3160"),
+        SimpleNamespace(label="Status", value="success"),
+        SimpleNamespace(label="Document ID", value="doc-xyz-001"),
+        SimpleNamespace(label="Version", value="v3"),
+        SimpleNamespace(
+            label="Payload JSON",
+            value=json.dumps(
+                {
+                    "version": "v3",
+                    "document_type": "workflow",
+                    "document_name": "Migration Plan",
+                }
+            ),
+        ),
+    ]
+
+    class FakeNotificationService:
+        def __init__(self, db):
+            self.db = db
+
+        async def list_notifications(self, **kwargs):
+            return [notification], 1
+
+    monkeypatch.setattr(notifications_api, "NotificationService", FakeNotificationService)
+
+    response = await client.get(
+        "/api/v1/notifications",
+        params={"X-User-ID": "user-abc-123", "format": "event"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    item = payload["items"][0]
+    assert item["event_type"] == "canvas.document.updated"
+    assert item["description"] == "Existing document saved or edited"
+    assert item["severity"] == "info"
+    assert item["context"]["schema_version"] == "1.0"
+    assert item["context"]["tenant_id"] == "acme-corp"
+    assert item["context"]["region"] == "us-east-1"
+    assert item["context"]["user_id"] == "user-abc-123"
+    assert item["context"]["jwt"] == "token-123"
+    assert item["context"]["actor_type"] == "user"
+    assert item["context"]["connector_id"] == "conn-1"
+    assert item["context"]["tool_id"] == "tool-1"
+    assert item["context"]["artifact_id"] == "artifact-1"
+    assert item["context"]["workflow_id"] == "wf-1"
+    assert item["context"]["step_id"] == "step-1"
+    assert item["context"]["memory_id"] == "mem-1"
+    assert item["context"]["asset_id"] == "asset-1"
+    assert item["context"]["document_id"] == "doc-xyz-001"
+    assert item["context"]["trace_id"] == "550e8400-e29b-41d4-a716-446655440001"
+    assert item["context"]["run_id"] == "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+    assert item["context"]["status"] == "success"
+    assert item["context"]["latency_ms"] == 842
+    assert item["context"]["token_count"] == 3160
+    assert item["payload"]["version"] == "v3"
+    assert item["payload"]["document_type"] == "workflow"
+    assert item["payload"]["document_name"] == "Migration Plan"
 
 
 @pytest.mark.asyncio

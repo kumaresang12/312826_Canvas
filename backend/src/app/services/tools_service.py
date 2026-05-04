@@ -24,6 +24,7 @@ from app.helpers.conversation_helpers import (
 
 logger = logging.getLogger(__name__)
 
+
 def _generate_summary_idempotency_key() -> str:
     """Generate key in format rfp-cumulative-summary-011-20260336."""
     suffix_3 = str(uuid.uuid4().int % 1000).zfill(3)
@@ -171,6 +172,8 @@ class ToolsService:
                 raise ValueError("No chat history found for the given chat ID")
             
             tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token, skills)
+            trace_id = tools_response.get("_trace_id") if isinstance(tools_response, dict) else None
+            run_id = tools_response.get("_run_id") if isinstance(tools_response, dict) else None
             
             # Extract PPT URL from tool response
             ppt_url = None
@@ -246,7 +249,20 @@ class ToolsService:
                 document_path=canvas_key,
             )
 
-            return {"presigned_url": ppt_url, "message": "PPT generation successful", "tools_response": tools_response} if ppt_url else {"message": "PPT generation initiated, but no URL returned from tools service"}
+            if ppt_url:
+                return {
+                    "presigned_url": ppt_url,
+                    "message": "PPT generation successful",
+                    "tools_response": tools_response,
+                    "trace_id": trace_id,
+                    "run_id": run_id,
+                }
+            return {
+                "message": "PPT generation initiated, but no URL returned from tools service",
+                "tools_response": tools_response,
+                "trace_id": trace_id,
+                "run_id": run_id,
+            }
 
         except HTTPException:
             raise
@@ -297,6 +313,7 @@ class ToolsService:
 
             # Generate trace/idempotency keys as required in the MCP execution context
             trace_id = f"trace-canvas-ppt-{uuid.uuid4()}"
+            run_id = str(uuid.uuid4())
             idempotency_key = f"canvas-ppt-{uuid.uuid4()}"
 
             # Build ExecutionContext
@@ -307,6 +324,7 @@ class ToolsService:
                     "classification_context": settings.tools_classification_context,
                     "idempotency_key": idempotency_key,
                     "trace_id": trace_id,
+                    "run_id": run_id,
                     "auth_claims": {},
                     "params":{
                         "tenant_id": settings.tools_tenant_id,
@@ -325,10 +343,19 @@ class ToolsService:
             # Parse result – MCP tools may return a JSON string or dict
             if isinstance(result, str):
                 try:
-                    return json.loads(result)
+                    parsed = json.loads(result)
+                    if isinstance(parsed, dict):
+                        parsed.setdefault("_trace_id", trace_id)
+                        parsed.setdefault("_run_id", run_id)
+                        return parsed
+                    return {"raw_response": result, "_trace_id": trace_id, "_run_id": run_id}
                 except json.JSONDecodeError:
-                    return {"raw_response": result}
-            return result if isinstance(result, dict) else {"raw_response": str(result)}
+                    return {"raw_response": result, "_trace_id": trace_id, "_run_id": run_id}
+            if isinstance(result, dict):
+                result.setdefault("_trace_id", trace_id)
+                result.setdefault("_run_id", run_id)
+                return result
+            return {"raw_response": str(result), "_trace_id": trace_id, "_run_id": run_id}
 
         except HTTPException:
             raise

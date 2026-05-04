@@ -12,6 +12,7 @@ from ..models.notification import (
     NotificationAttachment,
     NotificationKeyDetail,
 )
+from .tools_event_adapter import convert_tools_event_to_notification
 from ..ws.notifications import broadcast_notification
 
 logger = logging.getLogger(__name__)
@@ -72,8 +73,19 @@ class KafkaConsumerWorker:
             return
 
         try:
-            async for notification in self.consumer.listen():
+            async for incoming_message in self.consumer.listen():
                 try:
+                    notification = incoming_message
+                    if isinstance(incoming_message, dict):
+                        notification = convert_tools_event_to_notification(incoming_message)
+                        if notification is None:
+                            logger.warning(
+                                "Skipping unsupported Kafka message shape with keys=%s",
+                                sorted(incoming_message.keys()),
+                            )
+                            await self.consumer.commit()
+                            continue
+
                     await self._persist_notification(notification)
                     await self.consumer.commit()
 
@@ -84,10 +96,13 @@ class KafkaConsumerWorker:
                         except Exception:
                             logger.exception(
                                 "Failed websocket broadcast for notification %s",
-                                notification.id,
+                                getattr(notification, "id", "?"),
                             )
                 except Exception:
-                    logger.exception("Failed to persist notification %s", notification.id)
+                    logger.exception(
+                        "Failed to persist consumed message id=%s",
+                        getattr(notification, "id", "?"),
+                    )
         except Exception:
             logger.exception("Kafka consumer loop failed")
             if self.running:

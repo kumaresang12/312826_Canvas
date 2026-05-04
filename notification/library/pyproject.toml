@@ -9,6 +9,7 @@ description = "Unified notification publisher/consumer for REINVENTION.AI platfo
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.0,<3.0",
+    "pydantic-settings>=2.0,<3.0",
     "aiokafka>=0.10,<1.0",
 ]
 

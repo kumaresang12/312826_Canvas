@@ -49,6 +49,41 @@ NOTIF_KAFKA_BROKERS=["kafka:9092"]
 
 This matches the platform's KRaft/PLAINTEXT Kafka setup. See your team's Compose file for details.
 
+### Tools/Control Tower Consumer Integration
+
+The Kafka worker supports two message shapes on the same topic:
+
+- Canonical `reinvention_notifications.Notification`
+- Tools envelope format (`event_type`, `description`, `severity`, `context`, `payload`)
+
+Example Tools envelope:
+
+```json
+{
+    "event_type": "tools.control_tower_task.task_assigned",
+    "description": "Task assigned event",
+    "severity": "info",
+    "context": {
+        "tenant_id": "acme-corp",
+        "region": "us-east-1",
+        "user_id": "user-abc-123",
+        "trace_id": "550e8400-e29b-41d4-a716-446655440000",
+        "run_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+        "status": "success"
+    },
+    "payload": {
+        "recipient_user_id": "user-target-1",
+        "actor_name": "Anita",
+        "project_name": "Bluewave",
+        "task_type": "Review",
+        "phase_name": "Discovery",
+        "step_name": "Scope"
+    }
+}
+```
+
+For Tools envelopes, the consumer maps the event into a persisted notification and carries `trace_id` and `run_id` into `key_details` so downstream APIs/UI can trace execution across Control Tower and Tools.
+
 ---
 
 ### 1. Start Services
