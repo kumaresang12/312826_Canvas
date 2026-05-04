@@ -1,6 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
 import { LuUpload, LuX, LuFileText, LuLoader } from "react-icons/lu";
-import { getAccessToken } from "../../auth/authUtils";
 import { uploadKnowledgeFile } from "../../api/agent-api";
 import { validateFiles } from "../../utils/validation";
 
