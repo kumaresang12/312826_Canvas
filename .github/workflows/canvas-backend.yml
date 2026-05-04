@@ -233,5 +233,5 @@ jobs:
     # but this allows more flexibility if additional secrets are needed in the future (e.g. for non-AWS deployments)
     secrets:
       secret-parameters: |
-        GITHUB_URL: ${{ secrets.RIAI_AGENT_SOURCE_CODE_REPO }}
-        GIT_PAT_TOKEN: ${{ secrets.RIAI_CICD_CROSS_REPO_TOKEN_INLINE }}
+        GITHUB_URL=${{ secrets.RIAI_AGENT_SOURCE_CODE_REPO }}
+        GIT_PAT_TOKEN=${{ secrets.RIAI_CICD_CROSS_REPO_TOKEN_INLINE }}
