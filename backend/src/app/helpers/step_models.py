@@ -21,6 +21,7 @@ class StepModel(BaseModel):
     stepIndex: Optional[int] = None
     phaseTitle: Optional[str] = None
     phaseDescription: Optional[str] = None
+    subPhaseDescription: Optional[str] = None
     stepNo: Optional[str] = None
     step_id: Optional[str] = None
     stepName: Optional[str] = None
