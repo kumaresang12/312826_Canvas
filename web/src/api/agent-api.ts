@@ -31,6 +31,15 @@ export interface EnterpriseMemoryConfig {
   em_token_audience: string;
 }
 
+export interface AgentKnowledgeFileMetadata {
+  ingestion_id: string;
+  filename?: string;
+  content_type?: string;
+  size_bytes?: number;
+  object_path?: string;
+  bucket?: string;
+}
+
 export interface AgentBuildPayload {
   name: string;
   description?: string;
@@ -42,6 +51,7 @@ export interface AgentBuildPayload {
   tools: AgentTool[];
   test_query: string;
   em_config?: EnterpriseMemoryConfig;
+  knowledge_files_metadata?: AgentKnowledgeFileMetadata[];
 }
 
 export interface AgentBuildResponse {
@@ -63,6 +73,7 @@ export interface AgentStatusResponse {
   build_id?: string;
   deploy_url?: string;
   runtime_config?: Record<string, unknown>;
+  knowledge_files?: { ingestion_id?: string; filename?: string; content_type?: string; size_bytes?: number }[];
   test_result?: { query: string; response: string; passed: boolean };
   build_error?: string;
   created_at: string;

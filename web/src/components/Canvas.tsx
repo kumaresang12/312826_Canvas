@@ -17,6 +17,7 @@ import type { RightPanelContentProps } from "../contexts/RightPanelContext";
 import { CreateAgentPage } from "../components/agent-creation";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
+import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
@@ -107,6 +108,7 @@ type DocTab = {
   isFavorites?: boolean;
   isDashboard?: boolean;
   isAgentCreation?: boolean;
+  isAgents?: boolean;
 };
 type ViewTab = "journey-canvas" | "preview";
 
@@ -1987,12 +1989,25 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenAgents = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+      const existingTab = docTabsRef.current.find((tab) => tab.isAgents);
+      if (existingTab) {
+        setActiveDocTabId(existingTab.id);
+        return;
+      }
+      setDocTabs((prev) => [...prev, { id: tabId, title: "Agents", isAgents: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener("open-marketplace", handleOpenMarketplace);
     window.addEventListener("open-collections", handleOpenCollections);
     window.addEventListener("open-projects", handleOpenProjects);
     window.addEventListener("open-worklist", handleWorklist);
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
+    window.addEventListener("open-agents", handleOpenAgents);
     return () => {
       window.removeEventListener("open-marketplace", handleOpenMarketplace);
       window.removeEventListener("open-collections", handleOpenCollections);
@@ -2000,6 +2015,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-worklist", handleWorklist);
       window.removeEventListener("open-favorites", handleOpenFavorites);
       window.removeEventListener("open-dashboard", handleOpenDashboard);
+      window.removeEventListener("open-agents", handleOpenAgents);
     };
   }, []);
 
@@ -2027,6 +2043,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
+  const isAgentsActive = activeTab?.isAgents === true;
 
   return (
     <>
@@ -2185,6 +2202,16 @@ const Canvas: React.FC<CanvasProps> = ({
               }}
             >
               <MarketplaceDashboard />
+            </div>
+          ) : isAgentsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <AgentsPage />
             </div>
           ) : isAgentCreationActive ? (
             <div

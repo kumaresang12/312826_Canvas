@@ -9,6 +9,7 @@ export interface KnowledgeFile {
   status: "pending" | "uploading" | "success" | "error";
   errorMessage?: string;
   ingestion_id?: string;
+  displaySize?: number;
 }
 
 interface CreateAgentKnowledgeProps {
@@ -216,9 +217,9 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
                   >
                     {kf.status === "uploading" && "Uploading…"}
                     {kf.status === "success" &&
-                      `${getFileExtLabel(kf.file.name)} · ${formatBytes(kf.file.size)}`}
+                      `${getFileExtLabel(kf.file.name)} · ${formatBytes(kf.displaySize ?? kf.file.size)}`}
                     {kf.status === "pending" &&
-                      `${getFileExtLabel(kf.file.name)} · ${formatBytes(kf.file.size)}`}
+                      `${getFileExtLabel(kf.file.name)} · ${formatBytes(kf.displaySize ?? kf.file.size)}`}
                     {kf.status === "error" &&
                       (kf.errorMessage ?? "Upload failed")}
                   </span>

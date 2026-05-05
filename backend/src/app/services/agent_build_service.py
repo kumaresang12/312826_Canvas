@@ -29,6 +29,12 @@ def create_agent_building(
         from app.api.exceptions import ValidationError
         raise ValidationError("name is required")
 
+    knowledge_files = None
+    if payload.knowledge_files_metadata:
+        knowledge_files = [kf.model_dump() for kf in payload.knowledge_files_metadata]
+    elif payload.em_config and payload.em_config.ingestion_ids:
+        knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
+
     with Session(engine) as session:
         agent = Agent(
             tenant_id=tenant_id,
@@ -41,6 +47,7 @@ def create_agent_building(
             protocol=payload.protocol,
             model=payload.model,
             tools=[t.model_dump() for t in payload.tools],
+            knowledge_files=knowledge_files,
             status="CREATING",
         )
         session.add(agent)

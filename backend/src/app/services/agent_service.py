@@ -318,16 +318,18 @@ def create_agent_for_user(
         raise DatabaseError(message="Failed to create agent", details=str(e)) from e
 
 
-def list_agents_for_tenant(tenant_id: str) -> list[dict]:
-    """Return all non-deleted agents for a given tenant, ordered by created_at desc."""
+def list_agents_for_tenant(tenant_id: str, user_id: str | None = None) -> list[dict]:
+    """Return all non-deleted agents for a given tenant and user, ordered by created_at desc."""
     try:
         with Session(engine) as session:
             stmt = (
                 select(Agent)
                 .where(Agent.tenant_id == tenant_id)
                 .where(Agent.is_deleted == False)  # noqa: E712
-                .order_by(desc(Agent.created_at))
             )
+            if user_id:
+                stmt = stmt.where(Agent.user_id == user_id)
+            stmt = stmt.order_by(desc(Agent.created_at))
             agents = session.exec(stmt).all()
             return [agent.model_dump(mode="json") for agent in agents]
     except Exception as e:

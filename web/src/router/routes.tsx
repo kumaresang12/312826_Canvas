@@ -21,6 +21,9 @@ import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import AgentDetailPage from '../pages/AgentDetailPage';
+import AgentsPage from '../pages/AgentsPage';
+import AgentNewPage from '../pages/AgentNewPage';
 import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
@@ -49,6 +52,7 @@ export const ROUTE_PATHS = {
   COLLECTIONS: '/collections',
   ARCHIVE: '/archive',
   PROJECTS: '/projects',
+  AGENTS: '/agents',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
   SUPPORT: '/support',
@@ -91,6 +95,9 @@ export const routes: RouteObject[] = [
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
+      { path: 'agents', element: <AgentsPage /> },
+      { path: 'agents/new', element: <AgentNewPage /> },
+      { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },

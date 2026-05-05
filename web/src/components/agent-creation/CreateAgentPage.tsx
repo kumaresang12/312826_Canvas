@@ -10,13 +10,14 @@ import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
 import AgentIntelligence, { MODEL_OPTIONS } from "./AgentIntelligence";
-import { buildAgent, getAgentStatus, publishAgent, getEmConfig, type EnterpriseMemoryConfig } from "../../api/agent-api";
+import { buildAgent, getAgentStatus, publishAgent, getEmConfig, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
   onClose?: () => void;
   onPublish?: (agent: AgentCreationState) => void;
+  initialAgent?: AgentStatusResponse;
 }
 
 const STEP_ORDER: AgentCreationStep[] = [
@@ -33,22 +34,97 @@ const POLL_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes max
 
 export type PreviewBuildStatus = "idle" | "building" | "ready" | "failed";
 
+function extractIngestionIds(agent: AgentStatusResponse): string[] {
+  // Prefer knowledge_files (populated by build pipeline after agent/knowledge fix)
+  const kfIds = (agent.knowledge_files ?? [])
+    .map((kf) => kf.ingestion_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (kfIds.length > 0) return kfIds;
+
+  // Fallback: read from runtime_config.em_config.ingestion_ids
+  try {
+    const rc = agent.runtime_config;
+    const emConfig = rc?.em_config as Record<string, unknown> | undefined;
+    const ids = emConfig?.ingestion_ids;
+    if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === "string");
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
+  const kfLookup = new Map(
+    (agent.knowledge_files ?? [])
+      .filter((kf) => kf.ingestion_id)
+      .map((kf) => [kf.ingestion_id!, kf]),
+  );
+  const ingestionIds = extractIngestionIds(agent);
+  const knowledgeFiles: KnowledgeFile[] = ingestionIds.map((id) => {
+    const meta = kfLookup.get(id);
+    const filename = meta?.filename ?? `Knowledge file (${id.slice(0, 8)}…)`;
+    const size = meta?.size_bytes ?? 0;
+    const type = meta?.content_type ?? "";
+    return {
+      id,
+      file: new File([], filename, { type }),
+      status: "success" as const,
+      ingestion_id: id,
+      displaySize: size > 0 ? size : undefined,
+    } satisfies KnowledgeFile;
+  });
+
+  return {
+    agentName: agent.name,
+    agentIcon: agent.icon ?? "😊",
+    agentDescription: agent.description ?? "",
+    protocol: "http",
+    instructions: agent.instructions,
+    instruction_template: agent.instruction_template,
+    intelligenceModel: agent.model,
+    deployUrl: agent.deploy_url,
+    knowledgeFiles: knowledgeFiles.length > 0 ? knowledgeFiles : undefined,
+  };
+}
+
+function buildStatusFromAgent(agent: AgentStatusResponse): PreviewBuildStatus {
+  if (agent.status === "PREPARED" || agent.status === "PUBLISHED") return "ready";
+  if (agent.status === "FAILED") return "failed";
+  if (agent.status === "CREATING" || agent.status === "PREPARING") return "building";
+  return "idle";
+}
+
 const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   onClose: _onClose,
   onPublish,
+  initialAgent,
 }) => {
-  const [currentStep, setCurrentStep] = useState<AgentCreationStep>("identity");
-  const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(new Set());
-  const [agentState, setAgentState] = useState<AgentCreationState>({
-    agentName: "",
-    agentIcon: "😊",
-    agentDescription: "",
-    protocol: "http",
-  });
+  const isHydrated = Boolean(initialAgent);
+
+  const [currentStep, setCurrentStep] = useState<AgentCreationStep>(
+    isHydrated ? "preview" : "identity",
+  );
+  const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(
+    isHydrated
+      ? new Set(["identity", "instructions", "intelligence", "knowledge"] as AgentCreationStep[])
+      : new Set(),
+  );
+  const [agentState, setAgentState] = useState<AgentCreationState>(
+    initialAgent ? initialStateFromAgent(initialAgent) : {
+      agentName: "",
+      agentIcon: "😊",
+      agentDescription: "",
+      protocol: "http",
+    },
+  );
 
   // Build pipeline state (triggered when entering preview step)
-  const [previewAgentId, setPreviewAgentId] = useState<string | null>(null);
-  const [previewBuildStatus, setPreviewBuildStatus] = useState<PreviewBuildStatus>("idle");
+  const [previewAgentId, setPreviewAgentId] = useState<string | null>(
+    initialAgent?.agent_id ?? null,
+  );
+  const [previewBuildStatus, setPreviewBuildStatus] = useState<PreviewBuildStatus>(
+    initialAgent ? buildStatusFromAgent(initialAgent) : "idle",
+  );
   const [previewBuildError, setPreviewBuildError] = useState<string | null>(null);
   const buildPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollStartedRef = useRef(false);       // guard against double-invoke (StrictMode)
@@ -127,7 +203,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       // Build em_config if knowledge files were uploaded
       let em_config: EnterpriseMemoryConfig | undefined;
       const knowledgeFiles = agentState.knowledgeFiles || [];
-      const ingestionIds = knowledgeFiles
+      const successfulFiles = knowledgeFiles.filter(
+        (kf) => kf.status === "success" && kf.ingestion_id,
+      );
+      const ingestionIds = successfulFiles
         .map((kf) => kf.ingestion_id)
         .filter((id): id is string => Boolean(id));
 
@@ -137,6 +216,13 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           ingestion_ids: ingestionIds,
         };
       }
+
+      const knowledge_files_metadata = successfulFiles.map((kf) => ({
+        ingestion_id: kf.ingestion_id as string,
+        filename: kf.file.name,
+        content_type: kf.file.type || undefined,
+        size_bytes: kf.file.size || undefined,
+      }));
 
       const { agent_id } = await buildAgent({
         name: agentState.agentName,
@@ -149,6 +235,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         tools: [],
         test_query: "Hello, what can you help me with?",
         em_config,
+        knowledge_files_metadata: knowledge_files_metadata.length > 0 ? knowledge_files_metadata : undefined,
       });
 
       setPreviewAgentId(agent_id);
@@ -317,6 +404,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                   description:
                     agentState.agentDescription ||
                     "A Research Assistant agent that gathers, analyzes, and synthesizes information ...",
+                  icon: agentState.agentIcon,
                 }}
                 instructions={{
                   templateName: agentState.instruction_template ?? "Custom Template",
@@ -325,11 +413,11 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                     "Act as a reliable research partner that gathers, analyzes, and synthesizes information to deliver clear, ...",
                 }}
                 intelligenceModel={
-                  selectedModel
+                  agentState.intelligenceModel
                     ? {
-                        modelName: selectedModel.label,
-                        modelDescription: selectedModel.description,
-                        isRecommended: selectedModel.recommended,
+                        modelName: selectedModel?.label ?? agentState.intelligenceModel,
+                        modelDescription: selectedModel?.description ?? "",
+                        isRecommended: selectedModel?.recommended ?? false,
                       }
                     : undefined
                 }

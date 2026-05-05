@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import IconSvg from '../../icons/Icon.svg';
-import { LuCopy, LuCheck } from 'react-icons/lu';
+import { ROUTE_PATHS } from '../../router/routes';
 
 interface AgentPublishedProps {
   onCreateAnother?: () => void;
@@ -12,22 +13,9 @@ interface AgentPublishedProps {
 export const AgentPublished: React.FC<AgentPublishedProps> = ({
   onCreateAnother,
   agentName: _agentName = 'Agent',
-  deployUrl,
   testResult,
 }) => {
-  const [copied, setCopied] = useState(false);
-
-  const handleCreateAnother = () => {
-    onCreateAnother?.();
-  };
-
-  const handleCopyUrl = async () => {
-    if (deployUrl) {
-      await navigator.clipboard.writeText(deployUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
+  const navigate = useNavigate();
 
   return (
     <div className="w-full min-h-screen flex items-center justify-center bg-bg-canvas dark:bg-[#111827] px-4 py-8 md:py-12">
@@ -48,35 +36,6 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
           </p>
         </div>
 
-        {/* Endpoint URL Card */}
-        {deployUrl && (
-          <div className="w-full rounded-lg border border-border-default dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-4 text-left">
-            <p className="mb-2 text-xs font-medium text-text-secondary dark:text-[#94A3B8]">
-              🔗 Lambda Function Endpoint
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 text-xs text-text-primary dark:text-[#E5E7EB] bg-gray-50 dark:bg-[#0F172A] px-3 py-2 rounded border border-border-default dark:border-[#334155] overflow-x-auto">
-                {deployUrl}
-              </code>
-              <button
-                type="button"
-                onClick={handleCopyUrl}
-                className="flex-shrink-0 p-2 hover:bg-gray-100 dark:hover:bg-[#334155] rounded transition-colors"
-                title={copied ? 'Copied!' : 'Copy endpoint URL'}
-              >
-                {copied ? (
-                  <LuCheck size={16} className="text-green-500" />
-                ) : (
-                  <LuCopy size={16} className="text-text-secondary dark:text-[#94A3B8]" />
-                )}
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-text-secondary dark:text-[#94A3B8]">
-              Use this URL to invoke the agent directly without Canvas authentication.
-            </p>
-          </div>
-        )}
-
         {/* Test result card */}
         {testResult?.passed && (
           <div className="w-full rounded-lg border border-border-default dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-3 text-left">
@@ -96,13 +55,14 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
         <div className="flex flex-col gap-3 w-full">
           <button
             type="button"
+            onClick={() => navigate(`${ROUTE_PATHS.HOME}/agents`)}
             className="w-full h-12 rounded-[10px] flex items-center justify-center text-center text-white text-base font-medium font-['Inter'] leading-6 transition-all duration-200 hover:opacity-90"
             style={{ background: 'linear-gradient(135deg, #46AFB8, #D9A439)' }}
           >
             Open Agent
           </button>
           <button
-            onClick={handleCreateAnother}
+            onClick={onCreateAnother}
             className="w-full h-12 relative rounded-[10px] outline outline-1 outline-offset-[-1px] outline-accent-teal flex items-center justify-center text-center text-text-primary dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-6 hover:bg-accent-teal/10 dark:hover:bg-white/5 transition-all duration-200 active:scale-95"
           >
             Create Another Agent

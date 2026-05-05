@@ -590,12 +590,19 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             },
             "em_config": payload.em_config.model_dump() if payload.em_config else None,
         }
-        _update_agent(agent_id, {
+        update_payload: dict = {
             "status": "PREPARED",
             "build_id": f"build-{build_id}",
             "deploy_url": function_url,
             "runtime_config": runtime_config,
-        })
+        }
+        if payload.knowledge_files_metadata:
+            update_payload["knowledge_files"] = [kf.model_dump() for kf in payload.knowledge_files_metadata]
+        elif payload.em_config and payload.em_config.ingestion_ids:
+            update_payload["knowledge_files"] = [
+                {"ingestion_id": iid} for iid in payload.em_config.ingestion_ids
+            ]
+        _update_agent(agent_id, update_payload)
         logger.info("HTTP build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
 
     except Exception as exc:

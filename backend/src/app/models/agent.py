@@ -21,11 +21,11 @@ class AgentToolInput(BaseModel):
 
 
 class AgentKnowledgeFileMetadata(BaseModel):
-    filename: str
-    content_type: str
-    size_bytes: int
-    minio_bucket_name: str
-    minio_object_path: str
+    filename: str | None = None
+    content_type: str | None = None
+    size_bytes: int | None = None
+    minio_bucket_name: str | None = None
+    minio_object_path: str | None = None
     ingestion_id: str | None = None
 
 
@@ -67,6 +67,7 @@ class AgentBuildRequest(BaseModel):
     bedrock_agent_role_arn: str | None = None
     aws_region: str | None = None
     em_config: EnterpriseMemoryConfig | None = None
+    knowledge_files_metadata: list[AgentKnowledgeFileMetadata] = Field(default_factory=list)
 
 
 class AgentHttpAuth(BaseModel):
