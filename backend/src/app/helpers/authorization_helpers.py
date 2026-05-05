@@ -7,7 +7,7 @@ from sqlalchemy import desc
 from sqlmodel import Session, select
 
 from app.db.engine import engine
-from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, Project, ProjectTeamMember
+from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, JourneyCollaborator, Project, ProjectTeamMember, User
 
 
 _STEP_MEMBER_KEYS = ("users", "teamMembers", "team_members", "assignees", "assignee", "members")
@@ -283,6 +283,59 @@ def is_user_in_project_team(
     )
 
     return user_id in member_ids
+
+
+def get_step_collaborators(
+    db: Session,
+    *,
+    step_id: UUID | str,
+) -> list[dict]:
+    """Return all JourneyCollaborator rows for a step with user names resolved.
+
+    Each entry: {user_id, user_name, collab_status}
+    """
+    step_id_str = str(step_id).strip()
+    if not step_id_str:
+        return []
+
+    try:
+        step_uuid = UUID(step_id_str)
+    except ValueError:
+        return []
+
+    rows = db.exec(
+        select(JourneyCollaborator).where(JourneyCollaborator.step_id == step_uuid)
+    ).all()
+
+    if not rows:
+        return []
+
+    # Bulk-resolve display names from the User table.
+    user_ids = list({r.user_id for r in rows})
+    user_name_map: dict[str, str] = {}
+    if user_ids:
+        user_rows = db.exec(
+            select(User).where(User.user_id.in_(user_ids))  # type: ignore[attr-defined]
+        ).all()
+        for u in user_rows:
+            uid = str(u.user_id)
+            name = (
+                u.display_name
+                or u.name
+                or u.preferred_username
+                or u.email
+                or uid
+            )
+            user_name_map[uid] = name
+
+    return [
+        {
+            "user_id": str(r.user_id),
+            "user_name": user_name_map.get(str(r.user_id), str(r.user_id)),
+            "collab_status": r.collab_status,
+        }
+        for r in rows
+    ]
 
 
 def evaluate_step_edit_permission(

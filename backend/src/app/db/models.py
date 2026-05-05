@@ -916,6 +916,48 @@ class EarlyAccessRequest(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
+class JourneyCollaborator(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_collaborator"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
+    )
+    user_id: str = Field(max_length=255, sa_column=Column(String(255), nullable=False))
+    step_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"), nullable=True),
+    )
+    collab_role: str = Field(
+        default="viewer",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'viewer'")),
+    )
+    collab_status: str = Field(
+        default="pending",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'pending'")),
+    )
+    invited_by: Optional[str] = Field(
+        default=None,
+        max_length=255,
+        sa_column=Column(String(255), nullable=True),
+    )
+    invited_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+
+    journey: Optional["Journey"] = Relationship()
+    project: Optional["Project"] = Relationship()
+
+
 class JourneyTemplate(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:

@@ -22,10 +22,17 @@ class VisualizationListResponse(BaseModel):
     visualizations: List[VisualizationResponse]
 
 
+class CollaboratorInfo(BaseModel):
+    user_id: str
+    user_name: str
+    collab_status: str
+
+
 class VisualizationEditPermissionResponse(BaseModel):
     step_id: UUID
     can_edit: bool
     reason: Optional[str] = None
+    collaborators: Optional[List[CollaboratorInfo]] = None
 
 class VisualizationCreateRequest(BaseModel):
     message_id: UUID

@@ -13,8 +13,9 @@ from app.models.visualization import (
     VisualizationListResponse,
     VisualizationEditRequest,
     VisualizationEditPermissionResponse,
+    CollaboratorInfo,
 )
-from app.helpers.authorization_helpers import evaluate_step_edit_permission
+from app.helpers.authorization_helpers import evaluate_step_edit_permission, get_step_collaborators
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
 from app.db.engine import engine
@@ -49,16 +50,42 @@ async def api_can_edit_visualization(
         logger.warning("Token validation failed for can-edit: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
-    can_edit, reason = evaluate_step_edit_permission(
-        step_id=step_uuid,
-        user_id=user_id,
-        tenant_id=tenant_id,
-        db_session=db,
+    # --- fetch collaborators for this step -----------------------------------
+    raw_collabs = get_step_collaborators(db, step_id=step_uuid)
+    collaborators = (
+        [CollaboratorInfo(**c) for c in raw_collabs] if raw_collabs else None
     )
+    collab_user_ids = {c["user_id"] for c in raw_collabs}
+
+    # --- determine can_edit ---------------------------------------------------
+    # 1. journey owner → always allowed
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        is_user_journey_owner,
+    )
+    journey_id = get_journey_id_linked_to_step(
+        db, step_id=step_uuid, tenant_id=tenant_id
+    )
+    is_owner = is_user_journey_owner(
+        db, user_id=user_id, tenant_id=tenant_id, journey_id=journey_id
+    )
+
+    if is_owner:
+        can_edit = True
+        reason = None
+    elif user_id in collab_user_ids:
+        # 2. non-owner but listed in journey_collaborator for this step
+        can_edit = True
+        reason = None
+    else:
+        can_edit = False
+        reason = "You are not the journey owner and are not listed as a collaborator for this step."
+
     return VisualizationEditPermissionResponse(
         step_id=step_uuid,
-        can_edit=bool(can_edit),
-        reason=None if can_edit else reason,
+        can_edit=can_edit,
+        reason=reason,
+        collaborators=collaborators,
     )
 
 @router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
