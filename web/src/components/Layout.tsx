@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 import { useNotificationStore } from '../stores/notificationStore';
 
 import { BackgroundGradient } from './BackgroundGradient';

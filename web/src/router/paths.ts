@@ -1,0 +1,27 @@
+export const ROUTE_PATHS = {
+  HOME: '/home',
+  CANVAS: '/canvas',
+  STRATEGY: '/strategy',
+  EXAMPLE: '/example',
+  EARLY_PREVIEW: '/early-preview',
+  PLAYGROUND: '/playground',
+  TYPOGRAPHY_DEMO: '/typography-demo',
+  ICON_SHOWCASE: '/icon-showcase',
+  SUCCESS_TOAST: '/success-toast',
+  DROPDOWN_DEMO: '/dropdown-demo',
+  LOGIN: '/',
+  AUTH_CALLBACK: '/auth/callback',
+  LOGOUT: '/auth/logout',
+  UNAUTHORIZED: '/unauthorized',
+  MARKETPLACE: '/marketplace',
+  PROMPT_LIBRARY: '/prompt-library',
+  DASHBOARD: '/dashboard',
+  COLLECTIONS: '/collections',
+  ARCHIVE: '/archive',
+  PROJECTS: '/projects',
+  WORKLIST: '/worklist',
+  FAVORITES: '/favorites',
+  SUPPORT: '/support',
+} as const;
+
+export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
