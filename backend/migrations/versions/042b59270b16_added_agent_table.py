@@ -1,8 +1,8 @@
 """added agent table
 
-Revision ID: 49418be8a8a9
+Revision ID: 042b59270b16
 Revises: 46a7c8aab4c9
-Create Date: 2026-05-05 19:31:10.123363
+Create Date: 2026-05-05 20:26:31.627086
 
 """
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 import sqlmodel.sql.sqltypes
 from sqlalchemy.dialects import postgresql
 
-revision: str = "49418be8a8a9"
+revision: str = "042b59270b16"
 down_revision: Union[str, Sequence[str], None] = "46a7c8aab4c9"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -68,6 +68,9 @@ def upgrade() -> None:
         sa.Column("build_id", sa.String(length=255), nullable=True),
         sa.Column(
             "catalog_config", postgresql.JSONB(astext_type=sa.Text()), nullable=True
+        ),
+        sa.Column(
+            "source_config", postgresql.JSONB(astext_type=sa.Text()), nullable=True
         ),
         sa.Column(
             "runtime_config", postgresql.JSONB(astext_type=sa.Text()), nullable=True

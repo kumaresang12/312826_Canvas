@@ -135,10 +135,11 @@ def _push_to_github(
     agent_name: str,
     tenant_id: str,
     is_update: bool = False,
-) -> dict:
+) -> dict | None:
     """Push build files to the agent branch on GitHub using the REST API.
 
-    Returns source metadata dict: {repo, branch, commit_sha, github_url, pushed_at}.
+    Returns source metadata dict: {repo, branch, commit_sha, github_url, pushed_at},
+    or None if GitHub is not configured.
     """
     import httpx
 
@@ -581,8 +582,6 @@ async def deploy_http_agent_to_lambda(
         None,
         lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
     )
-    if not source_meta:
-        source_meta = {}
 
     logger.info("[2/4] Resolving ECR repository")
     repo_uri = _get_or_create_ecr_repository("reinvention-ai/agent-source-code")

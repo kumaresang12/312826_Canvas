@@ -514,6 +514,7 @@ def _wait_for_server_ready(health_url: str, timeout: int = 90) -> bool:
 
 async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, access_token: str | None = None) -> None:
     """Build and deploy an HTTP agent: generate source files, push to GitHub, build via CodeBuild, deploy to Lambda."""
+    source_meta: dict | None = None
     try:
         logger.info("HTTP build pipeline starting — agent: %s, name: %s, model: %s",
                     agent_id, payload.name, payload.model or "gpt-4")
@@ -611,7 +612,10 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
 
     except Exception as exc:
         logger.error("HTTP build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
-        _update_agent(agent_id, {"status": "FAILED", "build_error": str(exc)})
+        failed_payload: dict = {"status": "FAILED", "build_error": str(exc)}
+        if source_meta:
+            failed_payload["source_config"] = source_meta
+        _update_agent(agent_id, failed_payload)
 
 
 def create_agent_http(
