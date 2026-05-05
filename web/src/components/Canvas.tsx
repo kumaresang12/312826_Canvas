@@ -36,6 +36,10 @@ import type {
 } from '../utils/journeyFlowTypesV3';
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+import {
+  McpDocumentRenderer,
+  type DocumentItem,
+} from "../mcp/components/McpDocumentRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import AppTooltip from './AppTooltip';
@@ -245,7 +249,10 @@ const Canvas: React.FC<CanvasProps> = ({
   >({});
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
-  const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
+  type AskModeItem =
+    | { kind: "markdown"; content: string }
+    | { kind: "documents"; items: DocumentItem[] };
+  const [askModeItems, setAskModeItems] = useState<AskModeItem[]>([]);
   const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
   const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] = useState<
     Record<string, boolean>
@@ -1224,7 +1231,10 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Handle ask_mode_context: render entity markdown in the left canvas panel
     if (meta.event === "ask_mode_context" && meta.markdown) {
-      setAskModeMarkdown(meta.markdown);
+      setAskModeItems((prev) => [
+        ...prev,
+        { kind: "markdown", content: meta.markdown as string },
+      ]);
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
         const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
@@ -1236,6 +1246,16 @@ const Canvas: React.FC<CanvasProps> = ({
           ),
         );
       }
+      return;
+    }
+
+    if (meta.event === "ask_mode_documents") {
+      const documents =
+        (meta as unknown as { documents?: DocumentItem[] }).documents ?? [];
+      setAskModeItems((prev) => [
+        ...prev,
+        { kind: "documents", items: documents },
+      ]);
       return;
     }
 
@@ -1306,7 +1326,7 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         // Clear ask-mode markdown so the journey flow is visible (user may have switched
         // from ask mode to agent mode within the same chat session)
-        setAskModeMarkdown(null);
+        setAskModeItems([]);
       }
 
       if (
@@ -1376,7 +1396,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // Clear ask-mode markdown when the user switches to a different chat tab
   useEffect(() => {
-    setAskModeMarkdown(null);
+    setAskModeItems([]);
   }, [activeChatSessionId]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
@@ -1641,7 +1661,7 @@ const Canvas: React.FC<CanvasProps> = ({
     pendingChatBindingTabRef.current = id;
     setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
     setActiveDocTabId(id);
-    setAskModeMarkdown(null);
+    setAskModeItems([]);
     onRequestNewChatTab?.();
   };
 
@@ -2064,7 +2084,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {askModeMarkdown && (
+                        {askModeItems.length > 0 && (
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
                               isCopied={askModeCopied}
@@ -2116,7 +2136,27 @@ const Canvas: React.FC<CanvasProps> = ({
                               ref={askModePanelBodyRef}
                               className="app-canvas__ask-mode-panel-body"
                             >
-                              <MarkdownRenderer content={askModeMarkdown} />
+                              <div className="app-canvas__ask-mode-panel-content">
+                                {askModeItems.map((item, index) => {
+                                  if (item.kind === "markdown") {
+                                    return (
+                                      <MarkdownRenderer
+                                        key={`markdown-${index}`}
+                                        content={item.content}
+                                      />
+                                    );
+                                  }
+                                  if (item.kind === "documents") {
+                                    return (
+                                      <McpDocumentRenderer
+                                        key={`documents-${index}`}
+                                        documents={item.items}
+                                      />
+                                    );
+                                  }
+                                  return null;
+                                })}
+                              </div>
                             </div>
                           </div>
                         )}

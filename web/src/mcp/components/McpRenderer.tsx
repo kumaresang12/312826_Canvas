@@ -10,6 +10,7 @@ import {
 } from "../../events/chatEvents";
 import { useMcpParser } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
+import { McpDocumentRenderer } from "./McpDocumentRenderer";
 import { McpForm } from "./McpForm";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
@@ -196,12 +197,33 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const isInputForm = uiKind === "inputForm";
   const isButtonOnly = uiKind === "button";
   const isMarkdownForm = uiKind === "mdRenderer";
+  const isDocumentRenderer = uiKind === "documentRenderer";
 
   if (isMarkdownForm) {
     const markdown = (parsed as { markdown?: string }).markdown ?? "";
     return (
       <div className="mcp-markdown-form">
         <MarkdownRenderer content={markdown} />
+      </div>
+    );
+  }
+
+  if (isDocumentRenderer) {
+    const documents =
+      (parsed as {
+        documents?: Array<{
+          heading?: string;
+          url: string;
+          fileName?: string;
+          mimeType?: string;
+        }>;
+      }).documents ?? [];
+    return (
+      <div className="mcp-document-form">
+        <McpDocumentRenderer
+          title={parsed.title as string | undefined}
+          documents={documents}
+        />
       </div>
     );
   }

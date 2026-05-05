@@ -7,7 +7,10 @@ export const APP_UI_SCHEMA = {
   // At least one valid discriminator
   required: ["uiKind"],
   properties: {
-    uiKind: { type: "string", enum: ["inputForm", "button", "mdRenderer"] },
+    uiKind: {
+      type: "string",
+      enum: ["inputForm", "button", "mdRenderer", "documentRenderer"],
+    },
     responseType: { type: "string" },
     title: { type: "string" },
 
@@ -92,6 +95,32 @@ export const APP_UI_SCHEMA = {
         },
       ],
     },
+
+    // 🔹 Document item
+    documentItem: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        heading: { type: "string" },
+        url: { type: "string", minLength: 1 },
+        fileName: { type: "string" },
+        mimeType: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+
+    // 🔹 Document data
+    documentData: {
+      type: "object",
+      required: ["documents"],
+      properties: {
+        documents: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/documentItem" },
+        },
+      },
+    },
   },
 
   allOf: [
@@ -125,6 +154,15 @@ export const APP_UI_SCHEMA = {
             properties: { markdown: { type: "string" } },
           },
         },
+      },
+    },
+
+    // document renderer
+    {
+      if: { properties: { uiKind: { const: "documentRenderer" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/documentData" } },
       },
     },
 

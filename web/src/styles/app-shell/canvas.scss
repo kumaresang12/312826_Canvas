@@ -481,6 +481,13 @@
   justify-content: center;
   align-items: flex-start;
 
+  .app-canvas__ask-mode-panel-content {
+    width: min(100%, 960px);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
   .markdown-content {
     width: min(100%, 960px);
     min-height: calc(100% - 8px);

@@ -1873,6 +1873,32 @@ export const useSession = (
               }
               return;
             }
+            if (parsed.uiKind === "documentRenderer") {
+              const documents =
+                (
+                  parsed as unknown as {
+                    data?: {
+                      documents?: Array<{
+                        heading?: string;
+                        url: string;
+                        fileName?: string;
+                        mimeType?: string;
+                      }>;
+                    };
+                  }
+                ).data?.documents ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_documents",
+                    documents,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
+              return;
+            }
           } catch {
             // fall through to default MCP_UI handling
           }
