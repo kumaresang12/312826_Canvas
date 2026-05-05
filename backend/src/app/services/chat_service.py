@@ -1805,6 +1805,7 @@ async def stream_and_log_chat_completion(
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
+        "workflow_id_from_stream": None,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1867,6 +1868,26 @@ async def stream_and_log_chat_completion(
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
                             resolved_event_name = _resolve_stream_event_name(event_type, event_data)
+
+                            # Capture workflow_id from content chunks: <!-- workflow_id: `wf-xxx` -->
+                            if not _stream_state.get("workflow_id_from_stream"):
+                                _raw_content_for_wfid: str | None = None
+                                if event_data.get("object") == "chat.completion.chunk":
+                                    try:
+                                        _raw_content_for_wfid = (event_data.get("choices") or [{}])[0].get("delta", {}).get("content")
+                                    except Exception:
+                                        pass
+                                elif str(event_data.get("type") or "").lower() == "content":
+                                    _raw_content_for_wfid = event_data.get("content")
+                                if isinstance(_raw_content_for_wfid, str) and "workflow_id" in _raw_content_for_wfid.lower():
+                                    _wf_blocks = _extract_workflow_id(_raw_content_for_wfid)
+                                    if _wf_blocks:
+                                        _wf_raw = _wf_blocks[0][2].strip("`").strip()
+                                        if _wf_raw:
+                                            _stream_state["workflow_id_from_stream"] = _wf_raw
+                                            logger.info("Captured workflow_id from content chunk: %s", _wf_raw)
+
+
                             bypass_queue_for_event = _should_bypass_post_format_buffer(
                                 resolved_event_name
                             )
@@ -2036,6 +2057,7 @@ async def stream_and_log_chat_completion(
                                                 ask_mode=ask_mode,
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
+                                                ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                                             )
 
                                             if journey_id:
@@ -2219,6 +2241,7 @@ async def stream_and_log_chat_completion(
                         ask_mode=ask_mode,
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
+                        ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2372,6 +2395,30 @@ def _extract_execution_payload_blocks(raw: str | None) -> list[tuple[int, int, s
 
     return out
 
+def _extract_workflow_id(raw: str | None) -> list[tuple[int, int, str]]:
+    """Extract workflow_id from raw content if present."""
+    out: list[tuple[int, int, str]] = []
+    if not raw or not isinstance(raw, str):
+        return out
+    
+    # Extract from - [IH STREAM EVENT]: {'type': 'content', 'content': '\n<!-- workflow_id: `j-c0eb9684e4da` -->'}
+    lower = raw.lower()
+    pos = 0
+    while True:
+        idx = lower.find("<!-- workflow_id:", pos)
+        if idx == -1:
+            break
+
+        end_idx = lower.find("-->", idx)
+        if end_idx == -1:
+            break
+
+        inner = raw[idx + len("<!-- workflow_id:"):end_idx].strip()
+        out.append((idx, end_idx + 3, inner))
+        pos = end_idx + 3
+
+    logger.info("Extracted workflow_id blocks from raw content: %s", out)
+    return out
 
 def _parse_ih_execution_payload_from_raw(raw: str | None) -> dict[str, Any] | None:
     """Parse the first EXECUTION_PAYLOAD block's JSON safely using string scanning."""
@@ -2498,6 +2545,7 @@ async def handleIHResponse(
     ask_mode: bool = False,
     journey_description: str | None = None,
     journey_title: str | None = None,
+    ih_workflow_id: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2757,6 +2805,7 @@ async def handleIHResponse(
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,
+                    ih_workflow_id=ih_workflow_id,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]

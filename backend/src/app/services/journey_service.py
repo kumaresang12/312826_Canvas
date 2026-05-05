@@ -64,6 +64,7 @@ def create_journey(
     tenant_id: str | None = None,
     source_type: str | None = None,
     repo_config: dict | None = None,
+    ih_workflow_id: str | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -133,6 +134,7 @@ def create_journey(
                 status="ACTIVE",
                 is_auto_save=True,
                 updated_at=datetime.now(timezone.utc),
+                ih_workflow_id=ih_workflow_id,
             )
             
             session.add(journey_draft)
@@ -422,6 +424,64 @@ def get_journey_draft_for_user(
             message="Failed to fetch journey draft", details=str(e)
         ) from e
 
+def get_workflowid_for_journey(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> str | None:
+    """Retrieve the ih_workflow_id for a journey if it exists."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)       
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+            )
+
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            # Fetch latest draft with workflow_id available.
+            draft_statement = (
+                select(JourneyDraft.ih_workflow_id)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .where(JourneyDraft.ih_workflow_id.isnot(None))
+                .order_by(desc(JourneyDraft.updated_at))
+                .limit(1)
+            )
+            draft = session.exec(draft_statement).first()
+            ih_workflow_id = draft if draft else None
+
+            if not ih_workflow_id:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} does not have an associated IH workflow. "
+                            "The journey must be executed via the AI assistant first.",
+                    resource="journey_draft",
+                )
+            return ih_workflow_id
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error fetching workflow ID for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch workflow ID for journey", details=str(e)
+        ) from e
 
 def update_journey_draft_for_user(
     journey_id: str,
