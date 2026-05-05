@@ -50,7 +50,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
-  const hasExportAction = notification.type === 'document_ready_for_download' && Boolean(notification.exportContext);
+  const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
@@ -127,6 +127,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
       setIsDownloading(false);
     }
   };
+
+  return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Header block: icon + title row (Figma / list alignment) */}
       <div className="flex w-full min-w-0 shrink-0 items-start gap-3 border-b border-[var(--color-border-default)] px-6 py-5">

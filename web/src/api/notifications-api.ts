@@ -142,7 +142,7 @@ function buildExportContext(
   keyDetails: NotificationKeyDetail[],
   notificationType: NotificationType
 ): NotificationExportContext | undefined {
-  if (notificationType !== 'document_ready_for_download') {
+  if (notificationType !== 'tool_completed') {
     return undefined;
   }
 

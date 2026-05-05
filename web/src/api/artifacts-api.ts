@@ -5,6 +5,7 @@
 
 import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
+import { downloadFile } from '../utils/downloadFile';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -117,20 +118,7 @@ export async function exportArtifact(
  */
 export async function downloadFromSignedUrl(signedUrl: string, fileName?: string): Promise<void> {
   try {
-    const response = await fetch(signedUrl);
-    if (!response.ok) {
-      throw new Error(`Download failed: ${response.status}`);
-    }
-
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName || 'download';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    await downloadFile(signedUrl, fileName);
   } catch (error) {
     console.error('Download error:', error);
     throw error;

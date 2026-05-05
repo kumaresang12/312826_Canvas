@@ -53,7 +53,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
 
   const isUnread = notification.status === 'unread';
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
-  const hasExportAction = notification.type === 'document_ready_for_download' && Boolean(notification.exportContext);
+  const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
 
   const handleClick = () => {

@@ -20,7 +20,7 @@ export type NotificationType =
   | 'resource_conflict'
   | 'delivery_blocker'
   | 'mention_or_collaboration'
-  | 'document_ready_for_download';
+  | 'tool_completed';
 
 /** Priority for display and sorting */
 export type NotificationPriority = 'High' | 'Medium' | 'Low';

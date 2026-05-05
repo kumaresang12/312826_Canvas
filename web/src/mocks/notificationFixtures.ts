@@ -172,7 +172,7 @@ export const MOCK_NOTIFICATIONS: Notification[] = [
   },
   {
     id: 'n8',
-    type: 'document_ready_for_download',
+    type: 'tool_completed',
     title: 'Document Ready for Download',
     description: 'Your Q1 GTM Strategy executive briefing PPT is ready for download.',
     createdAt: twoMinsAgo,
