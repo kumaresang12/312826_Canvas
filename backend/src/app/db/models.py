@@ -985,6 +985,10 @@ class JourneyTemplate(SQLModel, table=True):
     role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    template_type: str = Field(
+        default="journey",
+        sa_column=Column(String(20), nullable=True, server_default=text("'journey'")),
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))

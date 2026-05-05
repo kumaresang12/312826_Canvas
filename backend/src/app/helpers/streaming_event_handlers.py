@@ -1233,6 +1233,20 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
 
         subphase_id = f"subphase-{phase_num}-{subphase_num}"
 
+        # Extract phase and subphase descriptions from match
+        phase_description = (
+            match.get("phase_description")
+            or match.get("phaseDescription")
+            or match.get("PhaseDescription")
+            or ""
+        )
+        sub_phase_description = (
+            match.get("sub_phase_description")
+            or match.get("subPhaseDescription")
+            or match.get("SubPhaseDescription")
+            or ""
+        )
+
         phase_entry = phases_map.get(phase_id)
         if phase_entry is None:
             phase_entry = {
@@ -1240,11 +1254,15 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
                 "order": phase_num,
                 "title": phase_title,
                 "phaseIndex": phase_num,
-                "description": "",
+                "description": phase_description,
                 "subPhases": [],
                 "_subphase_map": {},
             }
             phases_map[phase_id] = phase_entry
+        else:
+            # Update description if not yet set and current match provides one
+            if not phase_entry.get("description") and phase_description:
+                phase_entry["description"] = phase_description
 
         subphase_map = phase_entry["_subphase_map"]
         subphase_entry = subphase_map.get(subphase_id)
@@ -1254,11 +1272,15 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
                 "parentPhaseId": phase_id,
                 "title": subphase_title,
                 "order": subphase_num,
-                "description": "",
+                "description": sub_phase_description,
                 "steps": [],
             }
             subphase_map[subphase_id] = subphase_entry
             phase_entry["subPhases"].append(subphase_entry)
+        else:
+            # Update description if not yet set and current match provides one
+            if not subphase_entry.get("description") and sub_phase_description:
+                subphase_entry["description"] = sub_phase_description
 
         step_title = (
             match.get("step_name")
