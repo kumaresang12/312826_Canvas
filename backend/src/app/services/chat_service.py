@@ -598,9 +598,12 @@ def _extract_step_statuses_from_flow(flow: dict | str | None) -> list[dict]:
             continue
         step_uuid = str(step.get("id")) if step.get("id") is not None else None
         step_index = step.get("stepIndex") if step.get("stepIndex") is not None else step.get("order")
-        status = str(step.get("status") or "")
-        if not status:
-            status = _status_from_step_states(step_uuid, step_index)
+        status = str(step.get("status") or "").strip()
+        # Treat "pending" as effectively empty so authoritative stepStates can override it.
+        if not status or status.lower() == "pending":
+            status_from_states = str(_status_from_step_states(step_uuid, step_index) or "").strip()
+            if status_from_states:
+                status = status_from_states
         out.append(
             {
                 "step_uuid": step_uuid,
@@ -703,7 +706,7 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             if journey_status == JOURNEY_STATUS_EXECUTION_COMPLETED:
                 for step_row in step_statuses:
                     status_val = str(step_row.get("status") or "").strip()
-                    if not status_val:
+                    if not status_val or status_val.lower() == "pending":
                         step_row["status"] = "completed"
 
             # If IH reported execution_failed but some steps already completed,
