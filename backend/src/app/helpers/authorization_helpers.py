@@ -285,6 +285,39 @@ def is_user_in_project_team(
     return user_id in member_ids
 
 
+def get_step_name_from_draft(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+) -> str | None:
+    """Return the display name of a step from its journey draft flow_json, or None."""
+    step_id_text = str(step_id).strip()
+    if not step_id_text:
+        return None
+
+    draft_stmt = (
+        select(JourneyDraft, Journey)
+        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
+        .where(Journey.tenant_id == tenant_id)
+        .order_by(desc(JourneyDraft.updated_at))
+    )
+    rows = db.exec(draft_stmt).all()
+
+    for draft, _journey in rows:
+        flow_json = getattr(draft, "flow_json", None)
+        for step_obj in _iter_flow_steps(flow_json):
+            if str(step_obj.get("id") or "").strip() == step_id_text:
+                name = (
+                    step_obj.get("stepName")
+                    or step_obj.get("step_name")
+                    or step_obj.get("title")
+                    or step_obj.get("name")
+                )
+                return str(name).strip() if name else None
+    return None
+
+
 def get_step_collaborators(
     db: Session,
     *,

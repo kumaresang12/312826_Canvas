@@ -15,7 +15,12 @@ from app.models.visualization import (
     VisualizationEditPermissionResponse,
     CollaboratorInfo,
 )
-from app.helpers.authorization_helpers import evaluate_step_edit_permission, get_step_collaborators
+from app.helpers.authorization_helpers import (
+    evaluate_step_edit_permission,
+    get_step_collaborators,
+    get_step_name_from_draft,
+)
+from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
 from app.db.engine import engine
@@ -223,7 +228,29 @@ async def api_save_visualization(
         response_data = saved.model_dump()
         response_data["step_id"] = saved.step_id
         response_data["journey_id"] = saved.journey_id
-        return VisualizationResponse.model_validate(response_data)
+        result = VisualizationResponse.model_validate(response_data)
+
+        # Resolve activity name for audit message (best-effort, never blocks response)
+        activity_name = get_step_name_from_draft(db, step_id=step_uuid, tenant_id=tenant_id)
+        activity_label = f'"{activity_name}" activity' if activity_name else "an activity"
+        emit_audit_event(
+            event_type="visualization.updated",
+            resource_type="visualization",
+            resource_id=str(saved.visualization_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            journey_id=saved.journey_id,
+            step_id=step_uuid,
+            event_data={
+                "message": f"Updated deliverables for {activity_label}.",
+                "changed_fields": ["content"],
+                "visualization_type": saved.visualization_type,
+                "version": saved.version,
+                "activity_name": activity_name,
+            },
+        )
+
+        return result
     except HTTPException:
         raise
     except Exception as e:
