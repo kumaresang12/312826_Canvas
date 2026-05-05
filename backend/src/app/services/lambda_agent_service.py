@@ -625,20 +625,24 @@ async def deploy_http_agent_to_lambda(
         else:
             raise
 
-    try:
-        _get_lambda_client().add_permission(
-            FunctionName=function_name,
-            StatementId="FunctionURLAllowPublicAccess",
-            Action="lambda:InvokeFunctionUrl",
-            Principal="*",
-            FunctionUrlAuthType="NONE",
-        )
-        logger.info("Public invoke permission added for function URL: %s", function_name)
-    except ClientError as perm_exc:
-        if perm_exc.response["Error"]["Code"] == "ResourceConflictException":
-            logger.debug("Public invoke permission already exists for: %s", function_name)
-        else:
-            raise
+    for statement_id, action, kwargs in [
+        ("FunctionURLAllowPublicAccess", "lambda:InvokeFunctionUrl", {"FunctionUrlAuthType": "NONE"}),
+        ("FunctionAllowPublicInvoke", "lambda:InvokeFunction", {}),
+    ]:
+        try:
+            _get_lambda_client().add_permission(
+                FunctionName=function_name,
+                StatementId=statement_id,
+                Action=action,
+                Principal="*",
+                **kwargs,
+            )
+            logger.info("Permission '%s' added for: %s", statement_id, function_name)
+        except ClientError as perm_exc:
+            if perm_exc.response["Error"]["Code"] == "ResourceConflictException":
+                logger.debug("Permission '%s' already exists for: %s", statement_id, function_name)
+            else:
+                raise
 
     logger.info(
         "Lambda deployment complete — agent: %s, function: %s, url: %s",
