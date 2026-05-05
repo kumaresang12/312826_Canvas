@@ -35,7 +35,7 @@ import recentChatIcon from "../icons/message-circle-01.svg";
 import startNewChatIcon from "../icons/message-plus.svg";
 import projectsIcon from "../icons/projectsIcon.svg";
 import bookmarkIcon from "../icons/bookmarkIcon.svg";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";

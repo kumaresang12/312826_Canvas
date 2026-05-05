@@ -10,7 +10,7 @@ import {
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
 import { excelPromptData } from "../data/promptData";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/routes';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 

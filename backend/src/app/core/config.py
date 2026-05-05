@@ -67,12 +67,71 @@ class Settings(BaseSettings):
     keycloak_admin_client_id: str = Field(default="", description="Keycloak admin client ID used for admin API calls")
     keycloak_admin_client_secret: str = Field(default="", description="Keycloak admin client secret used for admin API calls")
     keycloak_client_secret: str = Field(default="", description="Keycloak client secret")
+    keycloak_bff_client_id: str = Field(
+        default="",
+        description="Keycloak client ID used only for browser login/code exchange in the BFF",
+    )
+    keycloak_bff_client_secret: str = Field(
+        default="",
+        description="Optional Keycloak client secret used only for BFF login/code exchange",
+    )
+    keycloak_identity_provider: str = Field(
+        default="",
+        description="Optional Keycloak broker IdP alias passed as kc_idp_hint",
+    )
     keycloak_verify_ssl: bool = Field(
         default=True, description="Verify SSL when fetching Keycloak JWKS"
     )
     redirect_uri: str = Field(default="", description="OAuth redirect URI")
     post_logout_redirect_uri: str = Field(
         default="", description="Post-logout redirect URI"
+    )
+    frontend_app_url: str = Field(
+        default="http://localhost:3000",
+        description="Frontend base URL used after successful login/logout redirects",
+    )
+    redis_url: str = Field(
+        default="",
+        description="Optional Redis URL for server-side auth session storage",
+    )
+    auth_session_store_backend: str = Field(
+        default="memory",
+        description="Auth session store backend: memory or redis",
+    )
+    auth_session_cookie_name: str = Field(
+        default="canvas_bff_session",
+        description="HttpOnly cookie name for the BFF session",
+    )
+    auth_session_cookie_secure: bool = Field(
+        default=False,
+        description="Set true for HTTPS deployments so the session cookie is Secure",
+    )
+    auth_session_cookie_samesite: str = Field(
+        default="lax",
+        description="SameSite policy for the BFF session cookie",
+    )
+    auth_session_cookie_domain: str | None = Field(
+        default=None,
+        description="Optional cookie domain override",
+    )
+    auth_session_cookie_path: str = Field(
+        default="/",
+        description="Cookie path for the BFF session cookie (must match root_path in deployment)",
+    )
+    auth_pre_auth_ttl_seconds: int = Field(
+        default=600,
+        description="TTL for pre-auth PKCE/state transactions",
+    )
+    auth_session_ttl_seconds: int = Field(
+        default=28800,
+        description="Fallback authenticated session TTL when refresh expiry is unavailable",
+    )
+    auth_refresh_token_ttl_seconds: int | None = Field(
+        default=None,
+        description=(
+            "Optional cap for refresh token TTL in seconds (useful for local testing). "
+            "When set, backend session refresh expiry will not exceed this value."
+        ),
     )
 
     # Integration Hub settings
