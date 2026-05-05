@@ -52,7 +52,7 @@ export interface NotificationExportContext {
   artifactId: string;
   fileName?: string;
   fileSize?: number;
-  exportFormat?: 'json' | 'ppt' | 'pdf' | 'docx';
+  exportFormat?: 'pdf' | 'markdown' | 'json' | 'yaml' | 'csv' | 'zip' | 'ppt' | 'pptx' | 'doc' | 'docx';
 }
 
 export interface NotificationKeyDetail {

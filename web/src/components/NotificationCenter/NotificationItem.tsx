@@ -135,7 +135,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
         artifactId,
         downloadFileName,
         {
-          format: format as 'json' | 'ppt' | 'pdf' | 'docx',
+          format,
           options: {
             watermark: true,
             include_metadata: true,

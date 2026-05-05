@@ -110,7 +110,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
         artifactId,
         downloadFileName,
         {
-          format: format as 'json' | 'ppt' | 'pdf' | 'docx',
+          format,
           options: {
             watermark: true,
             include_metadata: true,
