@@ -1290,6 +1290,11 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             or ""
         )
 
+        # Extract phase/subphase info from match
+        phase_name = match.get("phase") or match.get("phase_name") or match.get("phaseName")
+        phase_desc = match.get("phase_description") or match.get("phaseDescription") or match.get("PhaseDescription")
+        sub_phase_desc = match.get("sub_phase_description") or match.get("subPhaseDescription") or match.get("SubPhaseDescription")
+
         # Build step object in target format
         step = {
             "id": str(uuid.uuid4()),
@@ -1298,15 +1303,16 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             "order": step_num,
             "phase":{
                 "phaseNum": None,
-                "phaseName": None,
+                "phaseName": phase_name,
             },
             "stepIndex": step_num,
-            "phaseTitle": None,
-            "phaseDescription": None,
+            "phaseTitle": phase_name,
+            "phaseDescription": phase_desc,
+            "subPhaseDescription": sub_phase_desc,
             "stepNo": f"{step_num}",
             "step_id": f"{step_number_str}",
-            "stepName": match.get("stepName", ""),
-            "stepDescription": match.get("stepDescription", ""),
+            "stepName": match.get("stepName") or match.get("step_name") or "",
+            "stepDescription": match.get("stepDescription") or match.get("step_description") or "",
             "stepPre-Requisite": None,
             "count": None,
             "status": "",
