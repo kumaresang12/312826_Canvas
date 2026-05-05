@@ -616,7 +616,7 @@ async def deploy_http_agent_to_lambda(
                 AuthType="NONE",
                 Cors={
                     "AllowOrigins": ["*"],
-                    "AllowMethods": ["GET", "POST", "*"],
+                    "AllowMethods": ["*"],
                     "AllowHeaders": ["*"],
                 },
             )
