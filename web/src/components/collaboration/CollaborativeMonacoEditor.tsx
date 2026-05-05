@@ -306,15 +306,42 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
 
   const handleSave = useCallback(async () => {
     const currentContent = editorRef.current?.getValue() ?? collab.content;
+
+    if (isRealtimeConnected) {
+      const latestPersisted = await collab.peekLatestPersistedState();
+      if (
+        latestPersisted &&
+        latestPersisted.content === currentContent
+      ) {
+        collab.applyPersistedSnapshot(currentContent, latestPersisted.version);
+        onSaved?.(currentContent);
+        return;
+      }
+    }
+
     const success = await collab.save(currentContent, realtime.getSerializedState());
     if (success) {
       onSaved?.(currentContent);
     }
-  }, [collab, onSaved, realtime]);
+  }, [collab, isRealtimeConnected, onSaved, realtime]);
 
-  const handleDiscard = useCallback(() => {
-    const discardTarget = collab.lastSavedContent;
-    collab.discardChanges();
+  const handleDiscard = useCallback(async () => {
+    let discardTarget = collab.lastSavedContent;
+
+    if (isRealtimeConnected && realtime.participants.length > 0) {
+      const sharedContent = editorRef.current?.getValue() ?? collab.content;
+      collab.discardChanges(sharedContent);
+      return;
+    }
+
+    if (isRealtimeConnected) {
+      const refreshedContent = await collab.refreshFromBackend();
+      if (typeof refreshedContent === 'string') {
+        discardTarget = refreshedContent;
+      }
+    }
+
+    collab.discardChanges(discardTarget);
 
     if (isRealtimeConnected && realtime.yText) {
       const yText = realtime.yText;
@@ -334,7 +361,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     if (editor && model && model.getValue() !== discardTarget) {
       editor.setValue(discardTarget);
     }
-  }, [collab, isRealtimeConnected, realtime.yText]);
+  }, [collab, isRealtimeConnected, realtime.participants.length, realtime.yText]);
 
   const handleParticipantSelect = useCallback((participant: CollabParticipant) => {
     const editor = editorRef.current;
@@ -380,7 +407,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
               <button
                 type="button"
                 style={styles.discardButton}
-                onClick={handleDiscard}
+                onClick={() => { void handleDiscard(); }}
                 aria-label="Discard changes"
               >
                 Discard

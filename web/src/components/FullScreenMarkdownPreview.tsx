@@ -1233,47 +1233,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       <header className="fmp-header">
         <span className="fmp-header-title">{workflowTitle}</span>
         <div className="fmp-header-actions">
-          {/* Edit / View toggle — visible when a step is selected and preview is available */}
-          {shouldShowEditButton && (
-            <>
-              <button
-                ref={inviteButtonRef}
-                type="button"
-                className="fmp-edit-toggle"
-                onClick={() => {
-                  if (!canEditSelectedStep) return;
-                  setIsInviteDropdownOpen((v) => !v);
-                }}
-                title={
-                  canEditSelectedStep
-                    ? 'Invite collaborators'
-                    : 'Invite is enabled only after the step is completed'
-                }
-                disabled={!canEditSelectedStep}
-              >
-                Invite
-              </button>
-              <button
-                type="button"
-                className="fmp-edit-toggle"
-                onClick={() => {
-                  if (!canEditSelectedStep) return;
-                  setIsEditMode((v) => !v);
-                }}
-                aria-pressed={isEditMode}
-                title={
-                  canEditSelectedStep
-                    ? isEditMode
-                      ? 'Switch to read-only preview'
-                      : 'Edit collaboratively'
-                    : 'Edit is enabled only after the step is completed'
-                }
-                disabled={!canEditSelectedStep}
-              >
-                {isEditMode ? 'View' : 'Edit'}
-              </button>
-            </>
-          )}
           <span className={`fmp-status-badge fmp-status-badge--${selectedStepStatus}`}>
             {badgeLabel}
             <svg
@@ -1454,33 +1413,75 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           })}
         </aside>
 
-        {/* ── Main content: collaborative Monaco editor or read-only markdown ── */}
-        {isEditMode && selectedStepUuid ? (
-          <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
-            <CollaborativeMonacoEditor
-              docId={selectedStepUuid}
-              initialContent={markdownContent}
-              journeyId={
-                typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined
-              }
-              messageId={
-                typeof apiMarkdown?.message_id === 'string' ? apiMarkdown.message_id : undefined
-              }
-              language="markdown"
-              onDirtyChange={setHasUnsavedEdits}
-              onSaved={handleEditorSaved}
-              style={{ height: '100%' }}
-            />
-          </div>
-        ) : null}
+        <section className="fmp-main-pane" aria-label="Step preview panel">
+          {shouldShowEditButton ? (
+            <div className="fmp-main-actions">
+              <button
+                ref={inviteButtonRef}
+                type="button"
+                className="fmp-edit-toggle"
+                onClick={() => {
+                  if (!canEditSelectedStep) return;
+                  setIsInviteDropdownOpen((v) => !v);
+                }}
+                title={
+                  canEditSelectedStep
+                    ? 'Invite collaborators'
+                    : 'Invite is enabled only after the step is completed'
+                }
+                disabled={!canEditSelectedStep}
+              >
+                Invite
+              </button>
+              <button
+                type="button"
+                className="fmp-edit-toggle"
+                onClick={() => {
+                  if (!canEditSelectedStep) return;
+                  setIsEditMode((v) => !v);
+                }}
+                aria-pressed={isEditMode}
+                title={
+                  canEditSelectedStep
+                    ? isEditMode
+                      ? 'Switch to read-only preview'
+                      : 'Edit collaboratively'
+                    : 'Edit is enabled only after the step is completed'
+                }
+                disabled={!canEditSelectedStep}
+              >
+                {isEditMode ? 'View' : 'Edit'}
+              </button>
+            </div>
+          ) : null}
 
-        {/* ── Main markdown content ────────────────────────────────────── */}
-        <main
-          ref={contentRef}
-          className="fmp-content markdown-body md-preview-markdown"
-          aria-label="Step markdown preview"
-          style={isEditMode && selectedStepUuid ? { display: 'none' } : undefined}
-        >
+          {/* ── Main content: collaborative Monaco editor or read-only markdown ── */}
+          {isEditMode && selectedStepUuid ? (
+            <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+              <CollaborativeMonacoEditor
+                docId={selectedStepUuid}
+                initialContent={markdownContent}
+                journeyId={
+                  typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined
+                }
+                messageId={
+                  typeof apiMarkdown?.message_id === 'string' ? apiMarkdown.message_id : undefined
+                }
+                language="markdown"
+                onDirtyChange={setHasUnsavedEdits}
+                onSaved={handleEditorSaved}
+                style={{ height: '100%' }}
+              />
+            </div>
+          ) : null}
+
+          {/* ── Main markdown content ────────────────────────────────────── */}
+          <main
+            ref={contentRef}
+            className="fmp-content markdown-body md-preview-markdown"
+            aria-label="Step markdown preview"
+            style={isEditMode && selectedStepUuid ? { display: 'none' } : undefined}
+          >
           {isAllPhasesCollapsed ? (
             <div className="fmp-state-container">
               <div className="fmp-state-card">
@@ -1604,7 +1605,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
               </ReactMarkdown>
             </>
           )}
-        </main>
+          </main>
+        </section>
       </div>
     </div>
   );

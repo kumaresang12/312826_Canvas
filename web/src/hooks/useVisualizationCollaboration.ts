@@ -146,6 +146,7 @@ export function useVisualizationCollaboration(
         setConnectionStatus('disconnected');
       }
     };
+    console.log('@@@@@Webssocket provider', provider);
 
     const awareness = provider.awareness;
     const localUserId = currentUser?.id || 'anonymous';
@@ -214,26 +215,39 @@ export function useVisualizationCollaboration(
   content: '${safeInitials}';
   position: absolute;
   left: 0;
-  top: -1.35em;
+  top: -1.5em;
   transform: translateY(-100%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9999px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
   background: ${userColor};
   color: #fff;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1;
   white-space: nowrap;
-  pointer-events: none;
-  z-index: 6;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  pointer-events: auto;
+  z-index: 8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   animation: collabPulse 1.8s ease-in-out infinite;
-  border: 2px solid rgba(255, 255, 255, 0.9);
+  border: none;
+  cursor: default;
+}
+
+.yRemoteSelectionHead-${clientId}:hover::after {
+  content: '${safeUserName}';
+  min-width: auto;
+  max-width: 280px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  animation: none;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
 }
 `;
       });

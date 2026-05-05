@@ -246,45 +246,50 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
       >
         {compact ? (
           <>
-            <span style={statusPillStyle}>
-              <span aria-hidden style={liveDotStyle} />
-              <span>Editing</span>
-            </span>
-            <span
-              style={locationPillStyle}
-              title={isSyncingLocation ? 'Cursor position syncing' : `Cursor at ${formatPosition(primaryActiveParticipant)}`}
-            >
-              {isSyncingLocation ? 'syncing' : formatPosition(primaryActiveParticipant)}
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
-            {chipsToShow.map((participant) => (
-              <span
-                key={participant.userId}
-                style={presenceChipStyle}
-                title={participant.userName}
-                aria-label={participant.userName}
-              >
-                <span
-                  aria-hidden
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', padding: '6px 10px', borderRadius: '6px', background: 'var(--color-bg-card)', border: '1px solid var(--color-border-default)' }}>
+              {chipsToShow.map((participant) => (
+                <div
+                  key={participant.userId}
                   style={{
-                    ...presenceChipInitialsStyle,
-                    backgroundColor: participant.color,
-                    boxShadow: `0 0 0 2px color-mix(in srgb, ${participant.color} 18%, transparent)`,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 8px',
+                    borderRadius: '4px',
+                    background: 'color-mix(in srgb, ' + participant.color + ' 12%, transparent)',
                   }}
+                  title={`${participant.userName} - ${formatPosition(participant)}`}
                 >
-                  {initials(participant.userName)}
+                  <span
+                    aria-hidden
+                    style={{
+                      ...presenceChipInitialsStyle,
+                      backgroundColor: participant.color,
+                      width: 22,
+                      height: 22,
+                      fontSize: 9,
+                    }}
+                  >
+                    {initials(participant.userName)}
+                  </span>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap' }}>
+                    {formatPosition(participant)}
+                  </span>
+                </div>
+              ))}
+              {activeCount > 3 ? (
+                <span
+                  style={overflowBadgeStyle}
+                  title={`${activeCount - 3} more collaborators actively editing`}
+                  aria-label={`${activeCount - 3} more collaborators actively editing`}
+                >
+                  +{activeCount - 3}
                 </span>
+              ) : null}
+              <span style={statusPillStyle}>
+                <span aria-hidden style={liveDotStyle} />
+                <span>Editing</span>
               </span>
-            ))}
-            {activeCount > 3 ? (
-              <span
-                style={overflowBadgeStyle}
-                title={`${activeCount - 3} more collaborators actively editing`}
-                aria-label={`${activeCount - 3} more collaborators actively editing`}
-              >
-                +{activeCount - 3}
-              </span>
-            ) : null}
             </span>
           </>
         ) : (
