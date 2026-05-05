@@ -53,7 +53,7 @@ const DocumentFrame: React.FC<{ item: DocumentItem; index: number }> = ({
   index,
 }) => {
   const initialMode: ViewerMode = useMemo(() => {
-    if (isPdfDocument(item)) return "direct";
+    if (isPdfDocument(item)) return "google";
     if (isWordDocument(item)) return "office";
     return "direct";
   }, [item]);

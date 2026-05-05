@@ -104,6 +104,8 @@ type DocTab = {
   isProjects?: boolean;
   isFavorites?: boolean;
   isDashboard?: boolean;
+  isDocument?: boolean;
+  documents?: DocumentItem[];
 };
 type ViewTab = "journey-canvas" | "preview";
 
@@ -1252,10 +1254,16 @@ const Canvas: React.FC<CanvasProps> = ({
     if (meta.event === "ask_mode_documents") {
       const documents =
         (meta as unknown as { documents?: DocumentItem[] }).documents ?? [];
-      setAskModeItems((prev) => [
-        ...prev,
-        { kind: "documents", items: documents },
-      ]);
+      if (documents.length > 0) {
+        const docTabId = `doc-${Date.now()}`;
+        const docTitle =
+          documents[0].heading ?? documents[0].fileName ?? "Document";
+        setDocTabs((prev) => [
+          ...prev,
+          { id: docTabId, title: docTitle, isDocument: true, documents },
+        ]);
+        setActiveDocTabId(docTabId);
+      }
       return;
     }
 
@@ -1894,6 +1902,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isDocumentActive = activeTab?.isDocument === true;
 
   return (
     <>
@@ -2052,6 +2061,26 @@ const Canvas: React.FC<CanvasProps> = ({
               }}
             >
               <MarketplaceDashboard />
+            </div>
+          ) : isDocumentActive ? (
+            <div
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+                background: "var(--color-bg-default, #fff)",
+                overflowY: "auto",
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "flex-start",
+                padding: "32px 28px 40px",
+              }}
+            >
+              <div style={{ width: "min(100%, 960px)" }}>
+                <McpDocumentRenderer
+                  title={activeTab?.title}
+                  documents={activeTab?.documents ?? []}
+                />
+              </div>
             </div>
           ) : (
             <>
