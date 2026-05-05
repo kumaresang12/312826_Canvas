@@ -52,6 +52,7 @@ export interface AgentBuildPayload {
   test_query: string;
   em_config?: EnterpriseMemoryConfig;
   knowledge_files_metadata?: AgentKnowledgeFileMetadata[];
+  catalog_config?: Record<string, unknown>;
 }
 
 export interface AgentBuildResponse {
@@ -76,6 +77,7 @@ export interface AgentStatusResponse {
   knowledge_files?: { ingestion_id?: string; filename?: string; content_type?: string; size_bytes?: number }[];
   test_result?: { query: string; response: string; passed: boolean };
   build_error?: string;
+  catalog_config?: Record<string, unknown>;
   created_at: string;
   updated_at?: string;
 }

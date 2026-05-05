@@ -979,6 +979,9 @@ class Agent(SQLModel, table=True):
     # External build reference
     build_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
 
+    # Catalog & ROI metadata supplied by the user at creation time
+    catalog_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+
     # Build pipeline output
     runtime_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
     deploy_url: Optional[str] = Field(default=None, sa_column=Column(String(500), nullable=True))

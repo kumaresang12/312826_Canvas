@@ -10,6 +10,8 @@ import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
 import AgentIntelligence, { MODEL_OPTIONS } from "./AgentIntelligence";
+import CreateAgentCatalog from "./CreateAgentCatalog";
+import CreateAgentROI from "./CreateAgentROI";
 import { buildAgent, getAgentStatus, publishAgent, getEmConfig, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import "./agent-creation.scss";
@@ -25,6 +27,8 @@ const STEP_ORDER: AgentCreationStep[] = [
   "instructions",
   "intelligence",
   "knowledge",
+  "catalog",
+  "roi",
   "preview",
   "publish",
 ];
@@ -74,6 +78,8 @@ function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
     } satisfies KnowledgeFile;
   });
 
+  const cc = agent.catalog_config as Record<string, unknown> | undefined;
+
   return {
     agentName: agent.name,
     agentIcon: agent.icon ?? "😊",
@@ -84,6 +90,28 @@ function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
     intelligenceModel: agent.model,
     deployUrl: agent.deploy_url,
     knowledgeFiles: knowledgeFiles.length > 0 ? knowledgeFiles : undefined,
+
+    // Catalog & ROI hydration
+    version: cc?.version as string | undefined,
+    license: cc?.license as string | undefined,
+    publisher: cc?.publisher as string | undefined,
+    domain: cc?.domain as string[] | undefined,
+    department: cc?.department as string | undefined,
+    capabilities: cc?.capabilities as string[] | undefined,
+    integration: cc?.integration as string[] | undefined,
+    category: cc?.category as { name: string; values: string[] }[] | undefined,
+    usecases: cc?.usecases as { title: string; description: string }[] | undefined,
+    audience: cc?.audience as string[] | undefined,
+    catalogMedia: cc?.catalogMedia as AgentCreationState["catalogMedia"],
+    catalogDocumentation: cc?.catalogDocumentation as AgentCreationState["catalogDocumentation"],
+    catalogMetaData: cc?.catalogMetaData as AgentCreationState["catalogMetaData"],
+    roiBusinessOutcomes: cc?.roiBusinessOutcomes as AgentCreationState["roiBusinessOutcomes"],
+    roiCurrentBaseline: cc?.roiCurrentBaseline as AgentCreationState["roiCurrentBaseline"],
+    roiPricing: cc?.roiPricing as AgentCreationState["roiPricing"],
+    roiImpactSummary: cc?.roiImpactSummary as string | undefined,
+    roiErrorReduction: cc?.roiErrorReduction as string | undefined,
+    roiPaybackPeriod: cc?.roiPaybackPeriod as string | undefined,
+    performanceStats: cc?.performanceStats as { label: string; value: string }[] | undefined,
   };
 }
 
@@ -106,7 +134,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   );
   const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(
     isHydrated
-      ? new Set(["identity", "instructions", "intelligence", "knowledge"] as AgentCreationStep[])
+      ? new Set(["identity", "instructions", "intelligence", "knowledge", "catalog", "roi"] as AgentCreationStep[])
       : new Set(),
   );
   const [agentState, setAgentState] = useState<AgentCreationState>(
@@ -129,6 +157,11 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const buildPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollStartedRef = useRef(false);       // guard against double-invoke (StrictMode)
   const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Latest agent status response (populated when preview build completes)
+  const [latestAgentResponse, setLatestAgentResponse] = useState<AgentStatusResponse | null>(
+    initialAgent ?? null,
+  );
 
   // Publish action state
   const [publishStatus, setPublishStatus] = useState<"idle" | "publishing" | "published">("idle");
@@ -236,6 +269,28 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         test_query: "Hello, what can you help me with?",
         em_config,
         knowledge_files_metadata: knowledge_files_metadata.length > 0 ? knowledge_files_metadata : undefined,
+        catalog_config: {
+          version: agentState.version,
+          license: agentState.license,
+          publisher: agentState.publisher,
+          domain: agentState.domain,
+          department: agentState.department,
+          capabilities: agentState.capabilities,
+          integration: agentState.integration,
+          category: agentState.category,
+          usecases: agentState.usecases,
+          audience: agentState.audience,
+          catalogMedia: agentState.catalogMedia,
+          catalogDocumentation: agentState.catalogDocumentation,
+          catalogMetaData: agentState.catalogMetaData,
+          roiBusinessOutcomes: agentState.roiBusinessOutcomes,
+          roiCurrentBaseline: agentState.roiCurrentBaseline,
+          roiPricing: agentState.roiPricing,
+          roiImpactSummary: agentState.roiImpactSummary,
+          roiErrorReduction: agentState.roiErrorReduction,
+          roiPaybackPeriod: agentState.roiPaybackPeriod,
+          performanceStats: agentState.performanceStats,
+        },
       });
 
       setPreviewAgentId(agent_id);
@@ -255,6 +310,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           if (statusData.status === "PREPARED" || statusData.status === "PUBLISHED") {
             stopPolling();
             setPreviewBuildStatus("ready");
+            setLatestAgentResponse(statusData);
             // Store the Lambda deployment URL
             if (statusData.deploy_url) {
               setAgentState((prev) => ({ ...prev, deployUrl: statusData.deploy_url }));
@@ -387,6 +443,14 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
               />
             )}
 
+            {currentStep === "catalog" && (
+              <CreateAgentCatalog state={agentState} onStateChange={setAgentState} />
+            )}
+
+            {currentStep === "roi" && (
+              <CreateAgentROI state={agentState} onStateChange={setAgentState} />
+            )}
+
             {currentStep === "preview" && (
               <CreateAgentPreview
                 agentState={agentState}
@@ -399,6 +463,9 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
             {currentStep === "publish" && (
               <ReviewAndPublish
+                agentState={agentState}
+                agentId={previewAgentId ?? undefined}
+                agentResponse={latestAgentResponse ?? undefined}
                 identity={{
                   name: agentState.agentName || "Research Assistant",
                   description:

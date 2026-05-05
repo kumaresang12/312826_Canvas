@@ -1,6 +1,10 @@
 import React from 'react';
+import { LuDownload } from 'react-icons/lu';
 import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
+import type { AgentCreationState } from './types';
+import type { AgentStatusResponse } from '../../api/agent-api';
+import { downloadManifest } from './generateManifest';
 
 interface ReviewSection {
   onEdit?: () => void;
@@ -29,6 +33,9 @@ interface ReviewAndPublishProps {
   instructions?: InstructionsProps;
   intelligenceModel?: IntelligenceModelProps;
   onPublish?: () => void;
+  agentState?: AgentCreationState;
+  agentId?: string;
+  agentResponse?: AgentStatusResponse;
 }
 
 const SectionCard: React.FC<{
@@ -67,18 +74,33 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   instructions,
   intelligenceModel,
   onPublish: _onPublish,
+  agentState,
+  agentId,
+  agentResponse,
 }) => {
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-6 md:px-1 md:py-1 bg-[#F6F9F8] dark:bg-[#0F172A]">
       <div className="w-full px-2 flex flex-col gap-2 md:gap-4">
         {/* Header */}
-        <div className="flex flex-col gap-1">
-          <h1 className="text-text-primary dark:text-[#F8FAFC] text-base md:text-lg font-medium font-['Inter']">
-            Review & Publish
-          </h1>
-          <p className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter']">
-            Everything looks good? Hit publish to deploy your agent to the workspace.
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-text-primary dark:text-[#F8FAFC] text-base md:text-lg font-medium font-['Inter']">
+              Review & Publish
+            </h1>
+            <p className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter']">
+              Everything looks good? Hit publish to deploy your agent to the workspace.
+            </p>
+          </div>
+          {agentState && (
+            <button
+              type="button"
+              onClick={() => downloadManifest(agentState, agentId, agentResponse)}
+              className="flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-lg border border-border-default bg-white dark:bg-[#1E293B] text-text-primary dark:text-[#E5E7EB] text-xs font-medium hover:bg-bg-muted transition-colors"
+            >
+              <LuDownload size={14} />
+              Download Manifest
+            </button>
+          )}
         </div>
 
         {/* Identity Section */}

@@ -48,6 +48,7 @@ def create_agent_building(
             model=payload.model,
             tools=[t.model_dump() for t in payload.tools],
             knowledge_files=knowledge_files,
+            catalog_config=payload.catalog_config,
             status="CREATING",
         )
         session.add(agent)

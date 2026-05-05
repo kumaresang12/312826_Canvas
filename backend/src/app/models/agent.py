@@ -68,6 +68,7 @@ class AgentBuildRequest(BaseModel):
     aws_region: str | None = None
     em_config: EnterpriseMemoryConfig | None = None
     knowledge_files_metadata: list[AgentKnowledgeFileMetadata] = Field(default_factory=list)
+    catalog_config: dict | None = None
 
 
 class AgentHttpAuth(BaseModel):
@@ -151,6 +152,7 @@ class AgentResponse(BaseModel):
     runtime_config: dict | None = None
     test_result: dict | None = None
     build_error: str | None = None
+    catalog_config: dict | None = None
     status: str
     created_at: datetime
     updated_at: datetime | None = None
