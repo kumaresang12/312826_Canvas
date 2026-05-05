@@ -103,6 +103,33 @@ export async function getEmConfig(): Promise<Omit<EnterpriseMemoryConfig, "inges
 }
 
 
+export interface AgentUpdatePayload {
+  name?: string;
+  description?: string;
+  icon?: string;
+  instructions?: string;
+  instruction_template?: string;
+  model?: string;
+  catalog_config?: Record<string, unknown>;
+}
+
+export async function updateAgent(
+  agentId: string,
+  payload: AgentUpdatePayload,
+): Promise<AgentStatusResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentStatusResponse>;
+}
+
+
 export async function buildAgent(
   payload: AgentBuildPayload,
 ): Promise<AgentBuildResponse> {

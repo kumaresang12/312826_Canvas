@@ -134,6 +134,16 @@ class AgentExecuteResponse(BaseModel):
     error: str | None = None
 
 
+class AgentUpdateRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    icon: str | None = None
+    instructions: str | None = None
+    instruction_template: str | None = None
+    model: str | None = None
+    catalog_config: dict | None = None
+
+
 class AgentResponse(BaseModel):
     agent_id: UUID
     tenant_id: str

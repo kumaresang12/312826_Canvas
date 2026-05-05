@@ -25,6 +25,7 @@ from app.models.agent import (
     AgentPreviewRequest,
     AgentRegisterHttpRequest,
     AgentResponse,
+    AgentUpdateRequest,
 )
 from app.services.agent_build_service import (
     create_agent_building,
@@ -34,6 +35,7 @@ from app.services.agent_build_service import (
     get_agent_runtime_config,
     mark_agent_published,
     run_build_deploy_test_pipeline,
+    update_agent_fields,
 )
 from app.services import sdk_agent_service, http_agent_service
 from app.services.agent_service import (
@@ -391,6 +393,27 @@ def delete_agent_endpoint(
     if not found:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
 
+
+
+@router.patch(
+    "/{agent_id}",
+    response_model=AgentResponse,
+    summary="Update editable fields on an existing agent",
+)
+def patch_agent(
+    agent_id: str,
+    body: AgentUpdateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = update_agent_fields(agent_id=agent_id, tenant_id=tenant_id, payload=body)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    return agent
 
 
 @router.get(

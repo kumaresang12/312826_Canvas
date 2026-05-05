@@ -15,6 +15,8 @@ const STEP_ORDER: AgentCreationStep[] = [
   "instructions",
   "intelligence",
   "knowledge",
+  "catalog",
+  "roi",
   "preview",
   "publish",
 ];

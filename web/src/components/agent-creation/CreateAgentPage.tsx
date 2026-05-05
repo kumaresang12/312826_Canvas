@@ -9,10 +9,10 @@ import type { KnowledgeFile } from "./CreateAgentKnowledge";
 import { AgentPublished } from "./AgentPublished";
 import { ReviewAndPublish } from "./ReviewAndPublish";
 import CreateAgentInstructions from "./CreateAgentInstructions";
-import AgentIntelligence, { MODEL_OPTIONS } from "./AgentIntelligence";
+import AgentIntelligence from "./AgentIntelligence";
 import CreateAgentCatalog from "./CreateAgentCatalog";
 import CreateAgentROI from "./CreateAgentROI";
-import { buildAgent, getAgentStatus, publishAgent, getEmConfig, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
+import { buildAgent, getAgentStatus, publishAgent, getEmConfig, updateAgent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import "./agent-creation.scss";
 
@@ -158,6 +158,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const pollStartedRef = useRef(false);       // guard against double-invoke (StrictMode)
   const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Save state
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Latest agent status response (populated when preview build completes)
   const [latestAgentResponse, setLatestAgentResponse] = useState<AgentStatusResponse | null>(
     initialAgent ?? null,
@@ -202,11 +206,12 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     };
   }, []);
 
-  // Clean up polling on unmount
+  // Clean up polling + save timeout on unmount
   useEffect(() => {
     return () => {
       if (buildPollingRef.current) clearInterval(buildPollingRef.current);
       if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
   }, []);
 
@@ -221,6 +226,48 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (pollTimeoutRef.current) {
       clearTimeout(pollTimeoutRef.current);
       pollTimeoutRef.current = null;
+    }
+  };
+
+  const handleSave = async () => {
+    if (!previewAgentId || saveStatus === "saving") return;
+    setSaveStatus("saving");
+    try {
+      await updateAgent(previewAgentId, {
+        name: agentState.agentName,
+        description: agentState.agentDescription,
+        icon: agentState.agentIcon,
+        instructions: agentState.instructions,
+        instruction_template: agentState.instruction_template,
+        model: agentState.intelligenceModel,
+        catalog_config: {
+          version: agentState.version,
+          license: agentState.license,
+          publisher: agentState.publisher,
+          domain: agentState.domain,
+          department: agentState.department,
+          capabilities: agentState.capabilities,
+          integration: agentState.integration,
+          category: agentState.category,
+          usecases: agentState.usecases,
+          audience: agentState.audience,
+          catalogMedia: agentState.catalogMedia,
+          catalogDocumentation: agentState.catalogDocumentation,
+          catalogMetaData: agentState.catalogMetaData,
+          roiBusinessOutcomes: agentState.roiBusinessOutcomes,
+          roiCurrentBaseline: agentState.roiCurrentBaseline,
+          roiPricing: agentState.roiPricing,
+          roiImpactSummary: agentState.roiImpactSummary,
+          roiErrorReduction: agentState.roiErrorReduction,
+          roiPaybackPeriod: agentState.roiPaybackPeriod,
+          performanceStats: agentState.performanceStats,
+        },
+      });
+      setSaveStatus("saved");
+      saveTimeoutRef.current = setTimeout(() => setSaveStatus("idle"), 2500);
+    } catch (err) {
+      console.error("Save failed:", err);
+      setSaveStatus("idle");
     }
   };
 
@@ -358,6 +405,11 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const handleNext = () => {
     setCompletedSteps((prev) => new Set([...prev, currentStep]));
 
+    // Persist any edits to DB if agent already exists
+    if (previewAgentId) {
+      void handleSave();
+    }
+
     const nextStep = STEP_ORDER[currentStepIndex + 1];
 
     if (isLastStep) {
@@ -407,9 +459,6 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     );
   }
 
-  const selectedModel = MODEL_OPTIONS.find(
-    (m) => m.value === agentState.intelligenceModel,
-  );
 
   return (
     <div className="agent-creation-page">
@@ -466,28 +515,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                 agentState={agentState}
                 agentId={previewAgentId ?? undefined}
                 agentResponse={latestAgentResponse ?? undefined}
-                identity={{
-                  name: agentState.agentName || "Research Assistant",
-                  description:
-                    agentState.agentDescription ||
-                    "A Research Assistant agent that gathers, analyzes, and synthesizes information ...",
-                  icon: agentState.agentIcon,
-                }}
-                instructions={{
-                  templateName: agentState.instruction_template ?? "Custom Template",
-                  instructionText:
-                    agentState.instructions ||
-                    "Act as a reliable research partner that gathers, analyzes, and synthesizes information to deliver clear, ...",
-                }}
-                intelligenceModel={
-                  agentState.intelligenceModel
-                    ? {
-                        modelName: selectedModel?.label ?? agentState.intelligenceModel,
-                        modelDescription: selectedModel?.description ?? "",
-                        isRecommended: selectedModel?.recommended ?? false,
-                      }
-                    : undefined
-                }
+                onNavigateTo={handleStepClick}
               />
             )}
           </div>

@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import Agent
-from app.models.agent import AgentBuildRequest
+from app.models.agent import AgentBuildRequest, AgentUpdateRequest
 from app.services import sdk_agent_service, http_agent_service
 
 logger = logging.getLogger(__name__)
@@ -174,6 +174,41 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
     region = sdk.get("region") or settings.aws_region
     sdk_agent_service.delete_bedrock_agent(agent_id, bedrock_agent_id, region)
     return True
+
+
+def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateRequest) -> dict | None:
+    """Patch editable agent fields and return the updated record."""
+    with Session(engine) as session:
+        agent = session.exec(
+            select(Agent).where(
+                Agent.agent_id == agent_id,
+                Agent.tenant_id == tenant_id,
+                Agent.is_deleted == False,  # noqa: E712
+            )
+        ).first()
+        if agent is None:
+            return None
+
+        if payload.name is not None:
+            agent.name = payload.name
+        if payload.description is not None:
+            agent.description = payload.description
+        if payload.icon is not None:
+            agent.icon = payload.icon
+        if payload.instructions is not None:
+            agent.instructions = payload.instructions
+        if payload.instruction_template is not None:
+            agent.instruction_template = payload.instruction_template
+        if payload.model is not None:
+            agent.model = payload.model
+        if payload.catalog_config is not None:
+            agent.catalog_config = payload.catalog_config
+
+        agent.updated_at = datetime.now(timezone.utc)
+        session.add(agent)
+        session.commit()
+        session.refresh(agent)
+        return agent.model_dump(mode="json")
 
 
 def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
