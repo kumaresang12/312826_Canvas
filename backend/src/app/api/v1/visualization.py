@@ -17,6 +17,7 @@ from app.models.visualization import (
 )
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
+    get_project_id_linked_to_step,
     get_step_collaborators,
     get_step_name_from_draft,
 )
@@ -233,12 +234,14 @@ async def api_save_visualization(
         # Resolve activity name for audit message (best-effort, never blocks response)
         activity_name = get_step_name_from_draft(db, step_id=step_uuid, tenant_id=tenant_id)
         activity_label = f'"{activity_name}" activity' if activity_name else "an activity"
+        project_id_for_audit = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
         emit_audit_event(
             event_type="visualization.updated",
             resource_type="visualization",
             resource_id=str(saved.visualization_id),
             tenant_id=tenant_id,
             user_id=user_id,
+            project_id=project_id_for_audit,
             journey_id=saved.journey_id,
             step_id=step_uuid,
             event_data={
