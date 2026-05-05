@@ -203,6 +203,8 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
             agent.model = payload.model
         if payload.catalog_config is not None:
             agent.catalog_config = payload.catalog_config
+        if payload.knowledge_files is not None:
+            agent.knowledge_files = [kf.model_dump() for kf in payload.knowledge_files]
 
         agent.updated_at = datetime.now(timezone.utc)
         session.add(agent)

@@ -7,6 +7,7 @@ interface CreateAgentSidebarProps {
   currentStep: AgentCreationStep;
   completedSteps: Set<AgentCreationStep>;
   onStepClick: (step: AgentCreationStep) => void;
+  isEditing?: boolean;
 }
 
 const STEP_ORDER: AgentCreationStep[] = [
@@ -24,6 +25,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
   currentStep,
   completedSteps,
   onStepClick,
+  isEditing = false,
 }) => {
   const totalSteps = STEP_ORDER.length;
   const completedCount = completedSteps.size;
@@ -32,7 +34,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
   return (
     <aside className="agent-creation-sidebar">
       <div className="agent-creation-sidebar__header">
-        <h3 className="agent-creation-sidebar__title">Create Agent</h3>
+        <h3 className="agent-creation-sidebar__title">{isEditing ? "Update Agent" : "Create Agent"}</h3>
         <div className="agent-creation-sidebar__progress-bar-track">
           <div
             className="agent-creation-sidebar__progress-bar-fill"

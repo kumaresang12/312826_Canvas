@@ -558,6 +558,9 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         )
         logger.info("Build files generated — dir: %s, port: %d", build_dir, port)
 
+        _update_agent(agent_id, {"build_id": f"build-{build_id}", "status": "PREPARING"})
+        logger.info("Agent %s: build_id saved, status -> PREPARING", agent_id)
+
         from uuid import UUID
         tenant_id = ""
         try:
@@ -569,7 +572,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             logger.warning("Agent %s: could not resolve tenant_id (%s)", agent_id, exc)
 
         logger.info("Deploying agent %s to Lambda", agent_id)
-        function_url = await deploy_http_agent_to_lambda(
+        function_url, source_meta = await deploy_http_agent_to_lambda(
             agent_id, build_dir, payload.name, tenant_id,
             em_config=payload.em_config.model_dump() if payload.em_config else None,
         )
@@ -595,6 +598,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             "build_id": f"build-{build_id}",
             "deploy_url": function_url,
             "runtime_config": runtime_config,
+            "source_config": source_meta or None,
         }
         if payload.knowledge_files_metadata:
             update_payload["knowledge_files"] = [kf.model_dump() for kf in payload.knowledge_files_metadata]

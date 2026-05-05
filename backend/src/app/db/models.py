@@ -981,6 +981,7 @@ class Agent(SQLModel, table=True):
 
     # Catalog & ROI metadata supplied by the user at creation time
     catalog_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    source_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
 
     # Build pipeline output
     runtime_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))

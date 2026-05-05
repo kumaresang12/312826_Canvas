@@ -142,6 +142,7 @@ class AgentUpdateRequest(BaseModel):
     instruction_template: str | None = None
     model: str | None = None
     catalog_config: dict | None = None
+    knowledge_files: list[AgentKnowledgeFileMetadata] | None = None
 
 
 class AgentResponse(BaseModel):
@@ -160,6 +161,7 @@ class AgentResponse(BaseModel):
     build_id: str | None = None
     deploy_url: str | None = None
     runtime_config: dict | None = None
+    source_config: dict | None = None
     test_result: dict | None = None
     build_error: str | None = None
     catalog_config: dict | None = None

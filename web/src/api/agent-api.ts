@@ -74,6 +74,13 @@ export interface AgentStatusResponse {
   build_id?: string;
   deploy_url?: string;
   runtime_config?: Record<string, unknown>;
+  source_config?: {
+    repo?: string;
+    branch?: string;
+    commit_sha?: string;
+    github_url?: string;
+    pushed_at?: string;
+  };
   knowledge_files?: { ingestion_id?: string; filename?: string; content_type?: string; size_bytes?: number }[];
   test_result?: { query: string; response: string; passed: boolean };
   build_error?: string;
@@ -111,6 +118,7 @@ export interface AgentUpdatePayload {
   instruction_template?: string;
   model?: string;
   catalog_config?: Record<string, unknown>;
+  knowledge_files?: AgentKnowledgeFileMetadata[];
 }
 
 export async function updateAgent(

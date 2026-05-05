@@ -233,6 +233,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (!previewAgentId || saveStatus === "saving") return;
     setSaveStatus("saving");
     try {
+      const successfulFiles = (agentState.knowledgeFiles ?? []).filter(
+        (kf) => kf.status === "success" && kf.ingestion_id,
+      );
+
       await updateAgent(previewAgentId, {
         name: agentState.agentName,
         description: agentState.agentDescription,
@@ -240,6 +244,12 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         instructions: agentState.instructions,
         instruction_template: agentState.instruction_template,
         model: agentState.intelligenceModel,
+        knowledge_files: successfulFiles.map((kf) => ({
+          ingestion_id: kf.ingestion_id as string,
+          filename: kf.file.name,
+          content_type: kf.file.type || undefined,
+          size_bytes: (kf.displaySize ?? kf.file.size) || undefined,
+        })),
         catalog_config: {
           version: agentState.version,
           license: agentState.license,
@@ -467,6 +477,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           currentStep={currentStep}
           completedSteps={completedSteps}
           onStepClick={handleStepClick}
+          isEditing={isHydrated}
         />
 
         <div className="agent-creation-content">

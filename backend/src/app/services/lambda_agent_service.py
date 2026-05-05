@@ -135,8 +135,11 @@ def _push_to_github(
     agent_name: str,
     tenant_id: str,
     is_update: bool = False,
-) -> None:
-    """Push build files to the agent branch on GitHub using the REST API."""
+) -> dict:
+    """Push build files to the agent branch on GitHub using the REST API.
+
+    Returns source metadata dict: {repo, branch, commit_sha, github_url, pushed_at}.
+    """
     import httpx
 
     git_repo_url = (settings.github_url or "").strip()
@@ -249,6 +252,15 @@ def _push_to_github(
             "GitHub push complete — repo: %s, branch: %s, commit: %s, files: [%s]",
             owner_repo, branch_name, new_commit_sha[:7], ", ".join(staged),
         )
+
+        from datetime import datetime, timezone
+        return {
+            "repo": owner_repo,
+            "branch": branch_name,
+            "commit_sha": new_commit_sha,
+            "github_url": f"https://github.com/{owner_repo}/tree/{branch_name}",
+            "pushed_at": datetime.now(timezone.utc).isoformat(),
+        }
 
     except httpx.HTTPStatusError as exc:
         logger.error(
@@ -515,8 +527,8 @@ async def deploy_http_agent_to_lambda(
     agent_name: str,
     tenant_id: str = "",
     em_config: dict | None = None,
-) -> str:
-    """Deploy an HTTP agent to AWS Lambda via ECR. Returns the Lambda Function URL."""
+) -> tuple[str, dict]:
+    """Deploy an HTTP agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
     import asyncio
 
     function_name = f"canvas-agent-{agent_id[:8]}"
@@ -565,10 +577,12 @@ async def deploy_http_agent_to_lambda(
     )
 
     logger.info("[1/4] Pushing source code to GitHub")
-    await loop.run_in_executor(
+    source_meta = await loop.run_in_executor(
         None,
         lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
     )
+    if not source_meta:
+        source_meta = {}
 
     logger.info("[2/4] Resolving ECR repository")
     repo_uri = _get_or_create_ecr_repository("reinvention-ai/agent-source-code")
@@ -648,7 +662,7 @@ async def deploy_http_agent_to_lambda(
         "Lambda deployment complete — agent: %s, function: %s, url: %s",
         agent_id, function_name, function_url,
     )
-    return function_url
+    return function_url, source_meta
 
 
 def delete_lambda_function(agent_id: str) -> None:
