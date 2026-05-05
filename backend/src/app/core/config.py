@@ -191,7 +191,7 @@ class Settings(BaseSettings):
     tools_audience: str = Field(default="", description="Audience for tools access tokens")
     tools_name: str = Field(default="tools.rfp.generatePresentationClaudeSkills", description="Tools name to invoke in MCP")
     tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
-    tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")
+    tools_classification_context: str = Field(default="sop", description="Classification context to pass in MCP execution context for tools")
     tool_temperature: str = Field(default="1", description="Temperature setting for tools")
     tool_max_tokens: str = Field(default="20000", description="Max tokens setting for tools")
     tool_synthesis_model: str = Field(default="gpt-5.1-chat", description="Model to use for synthesis in tools")

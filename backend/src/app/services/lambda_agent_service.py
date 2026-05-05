@@ -101,6 +101,18 @@ def _get_aws_account_id() -> str:
         return ""
 
 
+_VALID_EM_CLASSIFICATION_CONTEXTS = frozenset({
+    "sop", "rfp", "policy", "contract", "manual",
+    "procedure", "guidelines", "report", "method1", "arc",
+})
+
+
+def _sanitize_classification_context(value: str | None) -> str:
+    """Return value if it is a valid EM classification context, otherwise 'sop'."""
+    v = (value or "").strip().lower()
+    return v if v in _VALID_EM_CLASSIFICATION_CONTEXTS else "sop"
+
+
 def _parse_environment_from_keycloak_url(keycloak_url: str) -> str:
     """
     Extract the environment prefix from the Keycloak URL.
@@ -524,7 +536,7 @@ async def deploy_http_agent_to_lambda(
         env_variables.update({
             "EM_BASE_URL": em_config.get("base_url", ""),
             "EM_TENANT_ID": em_config.get("tenant_id", ""),
-            "EM_CLASSIFICATION_CONTEXT": em_config.get("classification_context", "sop"),
+            "EM_CLASSIFICATION_CONTEXT": _sanitize_classification_context(em_config.get("classification_context")),
             "EM_LANGUAGE": em_config.get("language", "en"),
             "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
             "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),

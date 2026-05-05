@@ -234,6 +234,7 @@ async def execute_agent(
                     http_config=rc["http_config"],
                     message=body.message,
                     session_id=session_id,
+                    access_token=credentials.credentials,
                 ),
             )
         else:
@@ -293,6 +294,7 @@ async def chat_with_agent(
         threading.Thread(
             target=http_agent_service.invoke_http_agent_streaming,
             args=(rc["http_config"], body.message, session_id, result_queue),
+            kwargs={"access_token": credentials.credentials},
             daemon=True,
         ).start()
     else:
