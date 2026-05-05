@@ -1,8 +1,7 @@
 """Fire-and-forget notification helper for Canvas project events.
 
 All public ``fire_*`` functions schedule async work in the background and
-return immediately so they never block an API response.  If the
-``reinvention_notifications`` library is not installed, or if
+return immediately so they never block an API response. If
 ``NOTIFICATION_ENABLED`` is false, every call is a silent no-op.
 """
 
@@ -12,11 +11,104 @@ import asyncio
 import logging
 from typing import Optional
 
+import httpx
+
 logger = logging.getLogger(__name__)
 
 
 # Cache user lookups within a request to avoid repeated DB queries
 _user_cache: dict[tuple[str, str], Optional[str]] = {}
+
+
+class Priority:
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class SourceProduct:
+    CANVAS = "canvas"
+
+
+class KeyDetail:
+    def __init__(self, *, label: str, value: str):
+        self.label = label
+        self.value = value
+
+    def to_payload(self) -> dict[str, str]:
+        return {"label": self.label, "value": self.value}
+
+
+class Notification:
+    def __init__(
+        self,
+        *,
+        title: str,
+        description: str,
+        priority: str,
+        type: str,
+        source_product: str,
+        org_id: str,
+        org_name: str,
+        recipient_user_id: str,
+        action_url: str | None = None,
+        action_label: str | None = None,
+        detail_body: str | None = None,
+        notes: str | None = None,
+        key_details: list[KeyDetail] | None = None,
+        attachments: list[dict] | None = None,
+        actor_name: str | None = None,
+        actor_id: str | None = None,
+        entity_id: str | None = None,
+        entity_type: str | None = None,
+        tags: list[str] | None = None,
+        expires_at: str | None = None,
+    ):
+        self.title = title
+        self.description = description
+        self.priority = priority
+        self.type = type
+        self.source_product = source_product
+        self.org_id = org_id
+        self.org_name = org_name
+        self.recipient_user_id = recipient_user_id
+        self.action_url = action_url
+        self.action_label = action_label
+        self.detail_body = detail_body
+        self.notes = notes
+        self.key_details = key_details or []
+        self.attachments = attachments or []
+        self.actor_name = actor_name
+        self.actor_id = actor_id
+        self.entity_id = entity_id
+        self.entity_type = entity_type
+        self.tags = tags or []
+        self.expires_at = expires_at
+
+    def to_payload(self) -> dict:
+        payload = {
+            "title": self.title,
+            "description": self.description,
+            "priority": self.priority,
+            "type": self.type,
+            "source_product": self.source_product,
+            "org_id": self.org_id,
+            "org_name": self.org_name,
+            "recipient_user_id": self.recipient_user_id,
+            "action_url": self.action_url,
+            "action_label": self.action_label,
+            "detail_body": self.detail_body,
+            "notes": self.notes,
+            "key_details": [item.to_payload() for item in self.key_details],
+            "attachments": self.attachments,
+            "actor_name": self.actor_name,
+            "actor_id": self.actor_id,
+            "entity_id": self.entity_id,
+            "entity_type": self.entity_type,
+            "tags": self.tags,
+            "expires_at": self.expires_at,
+        }
+        return {k: v for k, v in payload.items() if v is not None}
 
 
 def _get_user_name(user_id: str, tenant_id: str) -> str:
@@ -93,25 +185,25 @@ def _is_enabled() -> bool:
         return False
 
 
-async def _publish(notifications: list) -> None:
-    """Start a publisher, send *notifications*, then close it."""
+async def _publish(notifications: list, access_token: str | None = None) -> None:
+    """Publish notifications via Notification Service API."""
     try:
-        from reinvention_notifications import NotificationPublisher, SourceProduct
-        from reinvention_notifications.config import NotificationConfig
-
         from app.core.config import settings
 
-        config = NotificationConfig(
-            kafka_brokers=settings.notification_kafka_brokers,
-            kafka_security_protocol=settings.notification_kafka_security_protocol,
-        )
-        async with NotificationPublisher(
-            source_product=SourceProduct.CANVAS,
-            config=config,
-        ) as publisher:
+        publish_url = f"{settings.notification_service_base_url.rstrip('/')}/api/v1/notifications/publish"
+        headers: dict[str, str] = {}
+        if access_token:
+            headers["Authorization"] = f"Bearer {access_token}"
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
             for notif in notifications:
                 try:
-                    await publisher.send(notif)
+                    response = await client.post(
+                        publish_url,
+                        json=notif.to_payload(),
+                        headers=headers,
+                    )
+                    response.raise_for_status()
                     logger.debug(
                         "Notification sent: type=%s recipient=%s",
                         getattr(notif, "type", "?"),
@@ -122,8 +214,6 @@ async def _publish(notifications: list) -> None:
                         "Failed to send notification type=%s",
                         getattr(notif, "type", "?"),
                     )
-    except ImportError:
-        logger.debug("reinvention_notifications not installed; notification skipped")
     except Exception:
         logger.exception("Notification publisher error; notifications skipped")
 
@@ -182,10 +272,9 @@ async def _notify_project_details_updated(
     actor_id: str,
     actor_name: str,
     owner_user_id: str,
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         notif = Notification(
             title="Project details updated",
             description="Project details have been updated.",
@@ -211,7 +300,7 @@ async def _notify_project_details_updated(
             entity_type="project",
             tags=["project", "update"],
         )
-        await _publish([notif])
+        await _publish([notif], access_token=access_token)
     except Exception:
         logger.exception("Error building project_details_updated notification")
 
@@ -226,10 +315,9 @@ async def _notify_team_member_added(
     added_user_id: str,
     added_user_name: str,
     owner_user_id: str,
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         recipients = list({added_user_id, owner_user_id})
         notifications = [
             Notification(
@@ -259,7 +347,7 @@ async def _notify_team_member_added(
             )
             for recipient_id in recipients
         ]
-        await _publish(notifications)
+        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building team_member_added notification")
 
@@ -274,10 +362,9 @@ async def _notify_team_member_removed(
     removed_user_id: str,
     removed_user_name: str,
     owner_user_id: str,
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         recipients = list({removed_user_id, owner_user_id})
         notifications = [
             Notification(
@@ -307,7 +394,7 @@ async def _notify_team_member_removed(
             )
             for recipient_id in recipients
         ]
-        await _publish(notifications)
+        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building team_member_removed notification")
 
@@ -321,10 +408,9 @@ async def _notify_project_archived(
     actor_name: str,
     owner_user_id: str,
     all_member_user_ids: list[str],
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         recipients = list({owner_user_id} | set(all_member_user_ids))
         notifications = [
             Notification(
@@ -354,7 +440,7 @@ async def _notify_project_archived(
             )
             for recipient_id in recipients
         ]
-        await _publish(notifications)
+        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building project_archived notification")
 
@@ -368,10 +454,9 @@ async def _notify_project_restored(
     actor_name: str,
     owner_user_id: str,
     all_member_user_ids: list[str],
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         recipients = list({owner_user_id} | set(all_member_user_ids))
         notifications = [
             Notification(
@@ -401,7 +486,7 @@ async def _notify_project_restored(
             )
             for recipient_id in recipients
         ]
-        await _publish(notifications)
+        await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building project_restored notification")
 
@@ -418,6 +503,7 @@ def fire_project_details_updated(
     actor_id: str,
     actor_name: str,
     owner_user_id: str,
+    access_token: str | None = None,
 ) -> None:
     """Schedule a project_details_updated notification to the project owner."""
     if not _is_enabled():
@@ -433,6 +519,7 @@ def fire_project_details_updated(
             actor_id=actor_id,
             actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
+            access_token=access_token,
         )
     )
 
@@ -447,6 +534,7 @@ def fire_team_member_added(
     added_user_id: str,
     added_user_name: str,
     owner_user_id: str,
+    access_token: str | None = None,
 ) -> None:
     """Schedule team_member_added notifications to the added user and the project owner."""
     if not _is_enabled():
@@ -465,6 +553,7 @@ def fire_team_member_added(
             added_user_id=added_user_id,
             added_user_name=resolved_added_user_name,
             owner_user_id=owner_user_id,
+            access_token=access_token,
         )
     )
 
@@ -479,6 +568,7 @@ def fire_team_member_removed(
     removed_user_id: str,
     removed_user_name: str,
     owner_user_id: str,
+    access_token: str | None = None,
 ) -> None:
     """Schedule team_member_removed notifications to the removed user and the project owner."""
     if not _is_enabled():
@@ -497,6 +587,7 @@ def fire_team_member_removed(
             removed_user_id=removed_user_id,
             removed_user_name=resolved_removed_user_name,
             owner_user_id=owner_user_id,
+            access_token=access_token,
         )
     )
 
@@ -510,6 +601,7 @@ def fire_project_archived(
     actor_name: str,
     owner_user_id: str,
     all_member_user_ids: list[str],
+    access_token: str | None = None,
 ) -> None:
     """Schedule project_archived notifications to the owner and all team members."""
     if not _is_enabled():
@@ -526,6 +618,7 @@ def fire_project_archived(
             actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
             all_member_user_ids=all_member_user_ids,
+            access_token=access_token,
         )
     )
 
@@ -539,6 +632,7 @@ def fire_project_restored(
     actor_name: str,
     owner_user_id: str,
     all_member_user_ids: list[str],
+    access_token: str | None = None,
 ) -> None:
     """Schedule project_restored notifications to the owner and all team members."""
     if not _is_enabled():
@@ -555,6 +649,7 @@ def fire_project_restored(
             actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
             all_member_user_ids=all_member_user_ids,
+            access_token=access_token,
         )
     )
 
@@ -576,10 +671,9 @@ async def _notify_task_assigned(
     assigned_user_id: str,
     actor_id: str,
     actor_name: str,
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         action_params = [f"project_id={project_id}"]
         if chat_id:
             action_params.append(f"chat_id={chat_id}")
@@ -627,7 +721,7 @@ async def _notify_task_assigned(
             entity_type="task",
             tags=["task", "assigned"],
         )
-        await _publish([notif])
+        await _publish([notif], access_token=access_token)
     except Exception:
         logger.exception("Error building task_assigned notification")
 
@@ -649,6 +743,7 @@ def fire_task_assigned(
     assigned_user_id: str,
     actor_id: str,
     actor_name: str,
+    access_token: str | None = None,
 ) -> None:
     """Schedule a task_assigned notification to the assigned user."""
     if not _is_enabled():
@@ -673,6 +768,7 @@ def fire_task_assigned(
             assigned_user_id=assigned_user_id,
             actor_id=actor_id,
             actor_name=resolved_actor_name,
+            access_token=access_token,
         )
     )
 
@@ -694,10 +790,9 @@ async def _notify_task_unassigned(
     unassigned_user_id: str,
     actor_id: str,
     actor_name: str,
+    access_token: str | None = None,
 ) -> None:
     try:
-        from reinvention_notifications import KeyDetail, Notification, Priority, SourceProduct
-
         action_params = [f"project_id={project_id}"]
         if chat_id:
             action_params.append(f"chat_id={chat_id}")
@@ -745,7 +840,7 @@ async def _notify_task_unassigned(
             entity_type="task",
             tags=["task", "unassigned"],
         )
-        await _publish([notif])
+        await _publish([notif], access_token=access_token)
     except Exception:
         logger.exception("Error building task_unassigned notification")
 
@@ -767,6 +862,7 @@ def fire_task_unassigned(
     unassigned_user_id: str,
     actor_id: str,
     actor_name: str,
+    access_token: str | None = None,
 ) -> None:
     """Schedule a task_unassigned notification to the user who was removed from the task."""
     if not _is_enabled():
@@ -791,5 +887,6 @@ def fire_task_unassigned(
             unassigned_user_id=unassigned_user_id,
             actor_id=actor_id,
             actor_name=resolved_actor_name,
+            access_token=access_token,
         )
     )

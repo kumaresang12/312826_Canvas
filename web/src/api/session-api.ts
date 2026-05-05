@@ -32,8 +32,14 @@ import {
 export const API_BASE_URL = getConfig("VITE_API_BASE_URL");
 const SSO_REDIRECT_GUARD_KEY = "sso_redirect_in_progress";
 
-const publishedCodeTreeResponseCache = new Map<string, ReturnType<typeof buildPublishedCodeTree>>();
-const publishedCodeTreeRequestCache = new Map<string, Promise<ReturnType<typeof buildPublishedCodeTree>>>();
+const publishedCodeTreeResponseCache = new Map<
+  string,
+  ReturnType<typeof buildPublishedCodeTree>
+>();
+const publishedCodeTreeRequestCache = new Map<
+  string,
+  Promise<ReturnType<typeof buildPublishedCodeTree>>
+>();
 
 async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers ?? undefined);
@@ -121,8 +127,12 @@ export function stringifyApiErrorDetail(detail: unknown): string {
 // PUBLISHED CODE API
 // ============================================================================
 
-export async function fetchPublishedCodeTree(folderPath: string): Promise<ReturnType<typeof buildPublishedCodeTree>>;
-export async function fetchPublishedCodeTree(request: PublishedCodeTreeRequest): Promise<ReturnType<typeof buildPublishedCodeTree>>;
+export async function fetchPublishedCodeTree(
+  folderPath: string,
+): Promise<ReturnType<typeof buildPublishedCodeTree>>;
+export async function fetchPublishedCodeTree(
+  request: PublishedCodeTreeRequest,
+): Promise<ReturnType<typeof buildPublishedCodeTree>>;
 export async function fetchPublishedCodeTree(
   folderPathOrRequest: string | PublishedCodeTreeRequest,
 ) {
@@ -185,7 +195,7 @@ export async function fetchPublishedCodeTree(
           Accept: "application/json",
           Authorization: `Bearer ${token}`,
         },
-      });
+    });
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -198,16 +208,21 @@ export async function fetchPublishedCodeTree(
         throw new Error(errorMessage);
       }
 
-      const data = (await response.json()) as PublishedCodeTreeResponse | PublishedCodeTreeFileRecord[];
+      const data = (await response.json()) as
+        | PublishedCodeTreeResponse
+        | PublishedCodeTreeFileRecord[];
       const files = Array.isArray(data)
         ? data
         : Array.isArray((data as PublishedCodeTreeResponse).files)
           ? (data as PublishedCodeTreeResponse).files
           : [];
-      const builtTree = buildPublishedCodeTree(files as PublishedCodeTreeFileRecord[]);
-      const tree = normalizedSource === "gitlab"
-        ? wrapPublishedCodeTreeUnderTopLevelDirectory(builtTree)
-        : builtTree;
+      const builtTree = buildPublishedCodeTree(
+        files as PublishedCodeTreeFileRecord[],
+      );
+      const tree =
+        normalizedSource === "gitlab"
+          ? wrapPublishedCodeTreeUnderTopLevelDirectory(builtTree)
+          : builtTree;
       publishedCodeTreeResponseCache.set(cacheKey, tree);
       return tree;
     } finally {
@@ -219,8 +234,12 @@ export async function fetchPublishedCodeTree(
   return request;
 }
 
-export async function fetchPublishedCodeFileContent(filePath: string): Promise<PublishedCodeFileContentResponse>;
-export async function fetchPublishedCodeFileContent(request: PublishedCodeFileContentRequest): Promise<PublishedCodeFileContentResponse>;
+export async function fetchPublishedCodeFileContent(
+  filePath: string,
+): Promise<PublishedCodeFileContentResponse>;
+export async function fetchPublishedCodeFileContent(
+  request: PublishedCodeFileContentRequest,
+): Promise<PublishedCodeFileContentResponse>;
 export async function fetchPublishedCodeFileContent(
   filePathOrRequest: string | PublishedCodeFileContentRequest,
 ): Promise<PublishedCodeFileContentResponse> {
@@ -254,7 +273,7 @@ export async function fetchPublishedCodeFileContent(
       Accept: "application/json",
       Authorization: `Bearer ${token}`,
     },
-  });
+});
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -279,16 +298,25 @@ export async function fetchPublishedCodeFileContent(
       content?: unknown;
       language?: unknown;
     };
-    const contentValue = typeof responseObject.content === "string" ? responseObject.content : rawText;
+    const contentValue =
+      typeof responseObject.content === "string"
+        ? responseObject.content
+        : rawText;
     const normalizedContent =
       String(responseObject.encoding ?? "").toLowerCase() === "base64"
         ? decodeBase64ToText(contentValue)
         : contentValue;
 
     return {
-      path: typeof responseObject.file_path === "string" ? responseObject.file_path : normalizePublishedCodePath(requestConfig.filePath),
+      path:
+        typeof responseObject.file_path === "string"
+          ? responseObject.file_path
+          : normalizePublishedCodePath(requestConfig.filePath),
       content: normalizedContent,
-      language: typeof responseObject.language === "string" ? responseObject.language : null,
+      language:
+        typeof responseObject.language === "string"
+          ? responseObject.language
+          : null,
     };
   }
 
@@ -1281,7 +1309,6 @@ export function useEditProjectContext() {
         document_list: Array<{ filename: string; document_id?: string }>;
         files: File[];
       },
-      
     ): Promise<Record<string, unknown>> => {
       const token = getAccessToken();
       if (!token || !user) {
@@ -3046,7 +3073,10 @@ function applyDefaultStepStatusesForDraft(
   const updatedSteps = steps.map((step) => {
     const currentStatus =
       typeof step.status === "string" ? step.status.trim() : "";
-    const resolvedStatus = currentStatus.length > 0 || currentStatus === 'pending' ? currentStatus : "ready";
+    const resolvedStatus =
+      currentStatus.length > 0 || currentStatus === "pending"
+        ? currentStatus
+        : "ready";
     const isReviewStatus = resolvedStatus.toLowerCase() === "review";
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
@@ -3086,19 +3116,20 @@ const journeyDraftRequestInFlight = new Map<
 export function useGetJourneyDraft() {
   const { user } = useAuth();
 
-  return useCallback(async (journeyId: string): Promise<StrategyFlowDocument> => {
-    const existingRequest = journeyDraftRequestInFlight.get(journeyId);
-    if (existingRequest) {
-      return existingRequest;
-    }
+  return useCallback(
+    async (journeyId: string): Promise<StrategyFlowDocument> => {
+      const existingRequest = journeyDraftRequestInFlight.get(journeyId);
+      if (existingRequest) {
+        return existingRequest;
+      }
 
     const token = getAccessToken();
     if (!token || !user) {
       // BFF auth: backend validates cookie-backed session.
     }
 
-    const request = (async () => {
-      const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
+      const request = (async () => {
+        const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
 
       const response = await authFetch(endpoint, {
         method: "GET",
@@ -3108,41 +3139,52 @@ export function useGetJourneyDraft() {
         },
       });
 
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
+        if (!response.ok) {
+          let errorMessage = `HTTP error ${response.status}`;
+          try {
+            const errorData = await response.json();
+            errorMessage =
+              errorData.detail || errorData.message || errorMessage;
+          } catch {
+            errorMessage = response.statusText || errorMessage;
+          }
+          throw new Error(errorMessage);
         }
-        throw new Error(errorMessage);
-      }
 
-      const data = (await response.json()) as JourneyDraftApiResponse;
-      if (data?.draft_id) {
-        useCanvasSessionStore.getState().setDraftId(data.draft_id);
-      }
-      const raw = data?.flow_json ?? data;
-      // Skip list-response flattening when flow_json already has hierarchical phases with subPhases
-      const rawObj = raw != null && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      const hasHierarchicalPhases = Array.isArray(rawObj?.phases) &&
-        (rawObj!.phases as Array<Record<string, unknown>>).some(p => Array.isArray(p?.subPhases));
-      const doc: StrategyFlowDocument = !hasHierarchicalPhases && isJourneyDetailsListResponse(raw)
-        ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
-        : (raw as unknown as StrategyFlowDocument);
-      const normalized = normalizeStrategyFlowDocument(doc);
-      const withDefaultStatuses = applyDefaultStepStatusesForDraft(normalized);
-      return withDefaultStatuses;
-    })();
+        const data = (await response.json()) as JourneyDraftApiResponse;
+        if (data?.draft_id) {
+          useCanvasSessionStore.getState().setDraftId(data.draft_id);
+        }
+        const raw = data?.flow_json ?? data;
+        // Skip list-response flattening when flow_json already has hierarchical phases with subPhases
+        const rawObj =
+          raw != null && typeof raw === "object"
+            ? (raw as Record<string, unknown>)
+            : null;
+        const hasHierarchicalPhases =
+          Array.isArray(rawObj?.phases) &&
+          (rawObj!.phases as Array<Record<string, unknown>>).some((p) =>
+            Array.isArray(p?.subPhases),
+          );
+        const doc: StrategyFlowDocument =
+          !hasHierarchicalPhases && isJourneyDetailsListResponse(raw)
+            ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
+            : (raw as unknown as StrategyFlowDocument);
+        const normalized = normalizeStrategyFlowDocument(doc);
+        const withDefaultStatuses =
+          applyDefaultStepStatusesForDraft(normalized);
+        return withDefaultStatuses;
+      })();
 
-    journeyDraftRequestInFlight.set(journeyId, request);
-    try {
-      return await request;
-    } finally {
-      journeyDraftRequestInFlight.delete(journeyId);
-    }
-  }, [user]);
+      journeyDraftRequestInFlight.set(journeyId, request);
+      try {
+        return await request;
+      } finally {
+        journeyDraftRequestInFlight.delete(journeyId);
+      }
+    },
+    [user],
+  );
 }
 
 /**
@@ -3523,24 +3565,29 @@ function selectVisualizationFromResponse(
   data: VisualizationApiResponse | VisualizationListApiResponse,
   preferredType: string,
 ): VisualizationApiResponse {
-  const normalizedPreferredType = preferredType.trim().toLowerCase().replace(/_/g, '-');
+  const normalizedPreferredType = preferredType
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, "-");
   if ("visualizations" in data && Array.isArray(data.visualizations)) {
     const preferred = data.visualizations.find(
       (item) =>
-        item?.visualization_type?.trim().toLowerCase().replace(/_/g, '-') === normalizedPreferredType,
+        item?.visualization_type?.trim().toLowerCase().replace(/_/g, "-") ===
+        normalizedPreferredType,
     );
 
     if (preferred) {
       return preferred;
     }
 
-    if (normalizedPreferredType === 'source-code') {
-      const fallback = data.visualizations.find(
-        (item) => {
-          const type = item?.visualization_type?.trim().toLowerCase().replace(/_/g, '-');
-          return type === 'app-url' || type === 'markdown' || type === 'html';
-        },
-      );
+    if (normalizedPreferredType === "source-code") {
+      const fallback = data.visualizations.find((item) => {
+        const type = item?.visualization_type
+          ?.trim()
+          .toLowerCase()
+          .replace(/_/g, "-");
+        return type === "app-url" || type === "markdown" || type === "html";
+      });
 
       if (fallback) {
         return fallback;
@@ -3581,15 +3628,17 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
-      throw new Error(errorMessage);
-    }
+        throw new Error(errorMessage);
+      }
 
-    const data = (await response.json()) as
-      | VisualizationApiResponse
-      | VisualizationListApiResponse;
+      const data = (await response.json()) as
+        | VisualizationApiResponse
+        | VisualizationListApiResponse;
 
-    return selectVisualizationFromResponse(data, preferredType);
-  }, [preferredType, user]);
+      return selectVisualizationFromResponse(data, preferredType);
+    },
+    [preferredType, user],
+  );
 }
 
 /**
@@ -3634,30 +3683,32 @@ export function useGetMarkdownVisualizationByStepId() {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
-      throw new Error(errorMessage);
-    }
-
-    const data = (await response.json()) as
-      | VisualizationApiResponse
-      | VisualizationListApiResponse;
-
-    // Backend returns a wrapper with list of visualizations (one per type).
-    // Extract and return only the Markdown visualization.
-    if ("visualizations" in data && Array.isArray(data.visualizations)) {
-      const markdownVisualization = data.visualizations.find(
-        (item) => item?.visualization_type === "markdown",
-      );
-
-      if (!markdownVisualization) {
-        throw new Error("No markdown visualization found in response");
+        throw new Error(errorMessage);
       }
 
-      return markdownVisualization;
-    }
+      const data = (await response.json()) as
+        | VisualizationApiResponse
+        | VisualizationListApiResponse;
 
-    // Fallback for legacy single-object response (backward compatibility)
-    return data as VisualizationApiResponse;
-  }, [user]);
+      // Backend returns a wrapper with list of visualizations (one per type).
+      // Extract and return only the Markdown visualization.
+      if ("visualizations" in data && Array.isArray(data.visualizations)) {
+        const markdownVisualization = data.visualizations.find(
+          (item) => item?.visualization_type === "markdown",
+        );
+
+        if (!markdownVisualization) {
+          throw new Error("No markdown visualization found in response");
+        }
+
+        return markdownVisualization;
+      }
+
+      // Fallback for legacy single-object response (backward compatibility)
+      return data as VisualizationApiResponse;
+    },
+    [user],
+  );
 }
 
 // ============================================================================
@@ -3668,6 +3719,7 @@ export interface JourneyTemplateItem {
   template_id: string;
   title: string;
   template_prompt: string;
+  template_type?: "journey" | "prompt";
   role: string[];
   buyer_persona: Array<{
     group: string;
@@ -3677,19 +3729,79 @@ export interface JourneyTemplateItem {
   industry: string[];
 }
 
-export async function fetchJourneyTemplates(): Promise<JourneyTemplateItem[]> {
+export interface JourneyTemplatesResponse {
+  items: JourneyTemplateItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  applied_filters?: Record<string, unknown>;
+}
+
+export interface FetchJourneyTemplatesParams {
+  templateType?: "journey" | "prompt";
+  page?: number;
+  pageSize?: number;
+  roles?: string[];
+  industries?: string[];
+  buyerPersonaGroup?: string;
+  cxoLevel?: string;
+  vpLevel?: string;
+  description?: string;
+}
+
+export async function fetchJourneyTemplates(
+  params?: FetchJourneyTemplatesParams,
+): Promise<JourneyTemplatesResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
     // BFF auth: backend validates cookie-backed session.
   }
 
-  const response = await authFetch(`${API_BASE_URL}/v1/journeys/template`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
+  const searchParams = new URLSearchParams();
+
+  if (params?.page) {
+    searchParams.set("page", params.page.toString());
+  }
+  if (params?.pageSize) {
+    searchParams.set("page_size", params.pageSize.toString());
+  }
+  if (params?.templateType) {
+    searchParams.set("template_type", params.templateType);
+  }
+  if (params?.roles && params.roles.length > 0) {
+    params.roles.forEach((role) => searchParams.append("role", role));
+  }
+  if (params?.industries && params.industries.length > 0) {
+    params.industries.forEach((industry) =>
+      searchParams.append("industry", industry),
+    );
+  }
+  if (params?.buyerPersonaGroup) {
+    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
+  }
+  if (params?.cxoLevel) {
+    searchParams.set("cxo_level", params.cxoLevel);
+  }
+  if (params?.vpLevel) {
+    searchParams.set("vp_level", params.vpLevel);
+  }
+  if (params?.description) {
+    searchParams.set("description", params.description);
+  }
+
+  const query = searchParams.toString();
+
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template${query ? `?${query}` : ""}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -3702,8 +3814,32 @@ export async function fetchJourneyTemplates(): Promise<JourneyTemplateItem[]> {
     throw new Error(errorMessage);
   }
 
-  const data: JourneyTemplateItem[] = await response.json();
-  return data;
+  const data = (await response.json()) as
+    | JourneyTemplatesResponse
+    | JourneyTemplateItem[];
+
+  // Handle both paginated response { items: [...], page, page_size, total, total_pages }
+  // and legacy array response
+  if (Array.isArray(data)) {
+    return {
+      items: data,
+      page: 1,
+      page_size: data.length,
+      total: data.length,
+      total_pages: 1,
+    };
+  }
+
+  // Normalize template_type based on filter if not present in response
+  const items = (data.items ?? []).map((item) => ({
+    ...item,
+    template_type: item.template_type ?? params?.templateType,
+  }));
+
+  return {
+    ...data,
+    items,
+  };
 }
 
 // ============================================================================
@@ -4236,7 +4372,7 @@ export function useGetStepAuditLog() {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
 
       if (!response.ok) {
