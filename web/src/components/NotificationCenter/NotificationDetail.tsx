@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { exportAndDownloadArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -36,6 +38,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const patchWorklistTask = useUpdateWorklistTask();
+  const [isDownloading, setIsDownloading] = useState(false);
 
   if (!notification) {
     return (
@@ -47,6 +50,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
+  const hasExportAction = notification.type === 'document_ready_for_download' && Boolean(notification.exportContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
@@ -93,7 +97,36 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     }
   };
 
-  return (
+  const handleDownload = async () => {
+    if (!notification.exportContext) return;
+    const { artifactId, fileName, exportFormat } = notification.exportContext;
+
+    try {
+      setIsDownloading(true);
+      const format = exportFormat ?? 'json';
+      const downloadFileName = fileName || `document.${format}`;
+
+      await exportAndDownloadArtifact(
+        artifactId,
+        downloadFileName,
+        {
+          format: format as 'json' | 'ppt' | 'pdf' | 'docx',
+          options: {
+            watermark: true,
+            include_metadata: true,
+          },
+        }
+      );
+
+      if (notification.status === 'unread') {
+        markAsRead(notification.id);
+      }
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Header block: icon + title row (Figma / list alignment) */}
       <div className="flex w-full min-w-0 shrink-0 items-start gap-3 border-b border-[var(--color-border-default)] px-6 py-5">
@@ -142,6 +175,18 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               className="notification-view-task-btn px-2 py-1 text-notification-caption font-medium hover:underline"
             >
               View <span className="notification-view-task-arrow" aria-hidden>→</span>
+            </button>
+          </div>
+        )}
+        {hasExportAction && (
+          <div className="mt-2 flex w-full justify-end">
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isDownloading}
+              className="notification-download-btn px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isDownloading ? 'Downloading…' : 'Download Now'} <span className="notification-download-arrow" aria-hidden>↓</span>
             </button>
           </div>
         )}

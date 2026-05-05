@@ -80,6 +80,19 @@
   color: var(--color-accent-teal);
 }
 
+/* Download Now button: same design as View Task, with download arrow */
+.notification-download-btn {
+  border-radius: var(--radius-notification-tag);
+  font-size: var(--font-notification-caption);
+  line-height: var(--font-notification-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+  color: var(--color-text-primary);
+}
+
+.notification-download-btn .notification-download-arrow {
+  color: var(--color-accent-teal);
+}
+
 /* Options menu (Mark as Read, Hide, Delete): consistent size, line-height 100%, letter-spacing -1% */
 .notification-options-menuitem {
   min-height: 36px;

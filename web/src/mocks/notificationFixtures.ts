@@ -170,6 +170,25 @@ export const MOCK_NOTIFICATIONS: Notification[] = [
     projectId: ENTERPRISE_REINVENTION_CHAT.chatId,
     icon: 'task',
   },
+  {
+    id: 'n8',
+    type: 'document_ready_for_download',
+    title: 'Document Ready for Download',
+    description: 'Your Q1 GTM Strategy executive briefing PPT is ready for download.',
+    createdAt: twoMinsAgo,
+    priority: 'High',
+    status: 'unread',
+    relatedObject: { kind: 'project', id: GTM_STRATEGY_CHAT.chatId, name: 'Q1 GTM Strategy', projectName: 'Q1 GTM Strategy' },
+    exportContext: {
+      artifactId: 'artifact://acme/structured_json/angular-to-react-migration-executive-briefing-04052026-134454-1795a1dbe857',
+      fileName: 'Q1-GTM-Strategy-Executive-Briefing.ppt',
+      fileSize: 443018,
+      exportFormat: 'ppt',
+    },
+    detailBody: 'The document includes watermarking and metadata as per policy requirements. The download link expires in 24 hours.',
+    projectId: GTM_STRATEGY_CHAT.chatId,
+    icon: 'task',
+  },
 ];
 
 /** Project options for filter dropdown; id = chat_id so it matches notification.projectId for filtering */
