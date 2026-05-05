@@ -3514,6 +3514,12 @@ export interface VisualizationEditPermissionResponse {
   step_id: string;
   can_edit: boolean;
   reason?: string | null;
+  collaborators?: Array<{
+    user_id?: string;
+    name?: string;
+    collab_status?: string;
+    [key: string]: unknown;
+  }> | null;
 }
 
 /** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */

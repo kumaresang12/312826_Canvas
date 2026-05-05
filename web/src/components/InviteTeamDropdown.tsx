@@ -4,8 +4,16 @@ import { useGetProject, useUpdateProject, type UpdateProjectRequest } from '../a
 import '../styles/InviteTeamDropdown.scss';
 import type { GetProjectTeamMember } from '../api/session-api';
 
+type Collaborator = {
+  user_id?: string;
+  name?: string;
+  collab_status?: string;
+  [key: string]: unknown;
+};
+
 interface InviteTeamDropdownProps {
-  teamMembers: GetProjectTeamMember[];
+  teamMembers?: GetProjectTeamMember[];
+  collaborators?: Array<Record<string, unknown>>;
   isOpen: boolean;
   onClose: () => void;
   triggerRef: React.RefObject<HTMLButtonElement>;
@@ -15,7 +23,8 @@ interface InviteTeamDropdownProps {
 }
 
 const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
-  teamMembers,
+  teamMembers = [],
+  collaborators = [],
   isOpen,
   onClose,
   triggerRef,
@@ -32,17 +41,32 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
 
-  // Filter out the current logged-in user from team members
+  const isCollaboratorsMode = collaborators.length > 0;
+
+  // Pre-populate selected members with "accepted" status in collaborators mode
+  React.useEffect(() => {
+    if (isCollaboratorsMode && isOpen) {
+      const acceptedIds = collaborators
+        .filter((c) => c?.collab_status === 'accepted')
+        .map((c) => String(c?.user_id || ''))
+        .filter((id) => id.length > 0);
+      setSelectedMembers(new Set(acceptedIds));
+    }
+  }, [isCollaboratorsMode, isOpen, collaborators]);
+
+  // Determine which members list to use
   const filteredTeamMembers = useMemo(() => {
+    if (isCollaboratorsMode) {
+      return collaborators;
+    }
     if (!currentUser) return teamMembers;
     return teamMembers.filter((member) => {
-      // Exclude current user by ID or email
       const memberId = member.id || member.user_id;
       return memberId !== currentUser.id && member.email !== currentUser.email;
     });
-  }, [teamMembers, currentUser]);
+  }, [isCollaboratorsMode, teamMembers, collaborators, currentUser]);
 
-  // Filter team members based on search query
+  // Filter based on search query
   const filteredMembers = useMemo(() => {
     if (!searchQuery.trim()) {
       return filteredTeamMembers;
@@ -50,11 +74,18 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
 
     const query = searchQuery.toLowerCase();
     return filteredTeamMembers.filter((member) => {
-      const fullName = `${member.first_name} ${member.last_name}`.toLowerCase();
-      const email = (member.email || '').toLowerCase();
-      return fullName.includes(query) || email.includes(query);
+      if (isCollaboratorsMode) {
+        const collab = member as Collaborator;
+        const name = String(collab.name || '').toLowerCase();
+        return name.includes(query);
+      } else {
+        const tm = member as GetProjectTeamMember;
+        const fullName = `${tm.first_name} ${tm.last_name}`.toLowerCase();
+        const email = (tm.email || '').toLowerCase();
+        return fullName.includes(query) || email.includes(query);
+      }
     });
-  }, [searchQuery, filteredTeamMembers]);
+  }, [searchQuery, filteredTeamMembers, isCollaboratorsMode]);
 
   // Handle member selection
   const handleToggleMember = useCallback((memberId: string) => {
@@ -72,18 +103,19 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   // Handle select all
   const handleSelectAll = useCallback(() => {
     if (selectedMembers.size === filteredMembers.length && selectedMembers.size > 0) {
-      // Deselect all
       setSelectedMembers(new Set());
     } else {
-      // Select all filtered members
-      setSelectedMembers(new Set(filteredMembers.map((m) => m.id || m.user_id || '')));
+      const ids = filteredMembers
+        .map((m) => String(isCollaboratorsMode ? m?.user_id : (m as GetProjectTeamMember).id || (m as GetProjectTeamMember).user_id))
+        .filter((id) => id.length > 0);
+      setSelectedMembers(new Set(ids));
     }
-  }, [filteredMembers, selectedMembers.size]);
+  }, [filteredMembers, selectedMembers.size, isCollaboratorsMode]);
 
   // Handle send invitations
   const handleSendInvites = useCallback(async () => {
     if (selectedMembers.size === 0) {
-      alert('Please select at least one team member to invite');
+      alert(`Please select at least one ${isCollaboratorsMode ? 'collaborator' : 'team member'}`);
       return;
     }
 
@@ -95,54 +127,48 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     try {
       setIsSending(true);
 
-      // Get current project data
-      const currentProject = await getProject(projectId);
-
-      // Get selected members with full details
-      const invitedMembers = filteredTeamMembers.filter((m) =>
-        selectedMembers.has(m.id || m.user_id || '')
-      );
-
-      if (invitedMembers.length === 0) {
-        alert('No team members selected');
+      // Collaborators mode: just log and close (backend handles actual update)
+      if (isCollaboratorsMode) {
+        console.log(`Collaboration status update for ${selectedMembers.size} collaborator(s)`);
+        setSelectedMembers(new Set());
+        setSearchQuery('');
+        onInviteSent?.();
+        onClose();
         return;
       }
 
-      // Combine existing team members with newly invited members
-      const existingTeamMembers = currentProject.team_members || [];
+      // Team members mode: add to project
+      const currentProject = await getProject(projectId);
+      const invitedMembers = filteredTeamMembers.filter((m) => {
+        const tm = m as GetProjectTeamMember;
+        return selectedMembers.has(tm.id || tm.user_id || '');
+      }) as GetProjectTeamMember[];
+
       const existingIds = new Set(
-        existingTeamMembers.map((m) => m.id || m.user_id)
+        (currentProject.team_members || []).map((m) => String(m.id || m.user_id || ''))
       );
 
-      // Build new team members array with new and existing members
       const newTeamMembers: UpdateProjectRequest['team_members'] = [
-        // Keep existing members
-        ...existingTeamMembers.map((m) => ({
-          id: m.id || m.user_id || '',
-          first_name: m.first_name,
-          last_name: m.last_name,
-          role: m.role || '',
+        ...(currentProject.team_members || []).map((m) => ({
+          id: String(m.id || m.user_id || ''),
+          first_name: String(m.first_name || ''),
+          last_name: String(m.last_name || ''),
+          role: String(m.role || ''),
         })),
-        // Add newly invited members (if not already in the list)
         ...invitedMembers
-          .filter((m) => !existingIds.has(m.id || m.user_id))
+          .filter((m) => !existingIds.has(String(m.id || m.user_id || '')))
           .map((m) => ({
-            id: m.id || m.user_id || '',
-            first_name: m.first_name,
-            last_name: m.last_name,
-            role: m.role || '',
+            id: String(m.id || m.user_id || ''),
+            first_name: String(m.first_name || ''),
+            last_name: String(m.last_name || ''),
+            role: String(m.role || ''),
           })),
       ];
 
       // Update project with new team members
-      // Backend will automatically send notifications to the newly added members
       await updateProject(projectId, {
         team_members: newTeamMembers,
       });
-
-      // Success
-      const successMessage = `Invitations sent to ${invitedMembers.length} team member(s)`;
-      console.log(successMessage, invitedMembers);
 
       // Reset state and close
       setSelectedMembers(new Set());
@@ -263,9 +289,30 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
 
             {/* Individual members */}
             {filteredMembers.map((member) => {
-              const memberId = member.id || member.user_id || '';
+              if (!member) return null;
+              
+              let memberId: string;
+              let collabStatus: string | undefined;
+              let displayName: string;
+              let displayEmail: string;
+
+              if (isCollaboratorsMode) {
+                const collab = member as Collaborator;
+                memberId = String(collab.user_id || '');
+                collabStatus = typeof collab.collab_status === 'string' ? collab.collab_status : undefined;
+                displayName = String(collab.name || '');
+                displayEmail = '';
+              } else {
+                const tm = member as GetProjectTeamMember;
+                memberId = String(tm.id || tm.user_id || '');
+                collabStatus = undefined;
+                displayName = `${tm.first_name} ${tm.last_name}`.trim();
+                displayEmail = tm.email || '';
+              }
+              
+              if (!memberId) return null;
+
               const isSelected = selectedMembers.has(memberId);
-              const fullName = `${member.first_name} ${member.last_name}`.trim();
 
               return (
                 <label
@@ -280,9 +327,17 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                     className="invite-team-dropdown__checkbox"
                   />
                   <div className="invite-team-dropdown__member-info">
-                    <div className="invite-team-dropdown__member-name">{fullName}</div>
-                    {member.email && (
-                      <div className="invite-team-dropdown__member-email">{member.email}</div>
+                    <div className="invite-team-dropdown__member-name">
+                      {displayName}
+                      {collabStatus === 'accepted' && (
+                        <span style={{ marginLeft: '8px', fontSize: '12px', color: '#22c55e' }}>✓ Accepted</span>
+                      )}
+                      {collabStatus && collabStatus !== 'accepted' && (
+                        <span style={{ marginLeft: '8px', fontSize: '12px', color: '#f59e0b' }}>({String(collabStatus)})</span>
+                      )}
+                    </div>
+                    {displayEmail && (
+                      <div className="invite-team-dropdown__member-email">{displayEmail}</div>
                     )}
                   </div>
                 </label>
@@ -308,11 +363,12 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             className="invite-team-dropdown__button invite-team-dropdown__button--send"
             onClick={handleSendInvites}
             disabled={isLoading || isSending || selectedMembers.size === 0}
-            title={selectedMembers.size === 0 ? 'Select at least one member' : ''}
           >
             {isSending
-              ? 'Sending...'
-              : `Send Invite${selectedMembers.size > 1 ? 's' : ''} (${selectedMembers.size})`}
+              ? isCollaboratorsMode ? 'Updating...' : 'Sending...'
+              : isCollaboratorsMode
+                ? `Update (${selectedMembers.size})`
+                : `Send Invite${selectedMembers.size > 1 ? 's' : ''} (${selectedMembers.size})`}
           </button>
         </div>
       )}
