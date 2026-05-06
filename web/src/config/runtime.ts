@@ -23,6 +23,7 @@ export interface RuntimeConfig {
   VITE_API_BASE_URL?: string;
   VITE_NOTIFICATION_API_URL?: string;
   VITE_NOTIFICATION_WS_URL?: string;
+  VITE_TOOLS_URL?: string;
   VITE_X_API_KEY?: string;
   VITE_TENANT_ID?: string;
   VITE_IH_TENANT_ID?: string;

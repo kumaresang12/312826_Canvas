@@ -47,7 +47,7 @@ from app.helpers.response_formatter import (
 )
 from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
-from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
+from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
@@ -1290,6 +1290,11 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             or ""
         )
 
+        # Extract phase/subphase info from match
+        phase_name = match.get("phase") or match.get("phase_name") or match.get("phaseName")
+        phase_desc = match.get("phase_description") or match.get("phaseDescription") or match.get("PhaseDescription")
+        sub_phase_desc = match.get("sub_phase_description") or match.get("subPhaseDescription") or match.get("SubPhaseDescription")
+
         # Build step object in target format
         step = {
             "id": str(uuid.uuid4()),
@@ -1298,15 +1303,16 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             "order": step_num,
             "phase":{
                 "phaseNum": None,
-                "phaseName": None,
+                "phaseName": phase_name,
             },
             "stepIndex": step_num,
-            "phaseTitle": None,
-            "phaseDescription": None,
+            "phaseTitle": phase_name,
+            "phaseDescription": phase_desc,
+            "subPhaseDescription": sub_phase_desc,
             "stepNo": f"{step_num}",
             "step_id": f"{step_number_str}",
-            "stepName": match.get("stepName", ""),
-            "stepDescription": match.get("stepDescription", ""),
+            "stepName": match.get("stepName") or match.get("step_name") or "",
+            "stepDescription": match.get("stepDescription") or match.get("step_description") or "",
             "stepPre-Requisite": None,
             "count": None,
             "status": "",
@@ -1862,7 +1868,6 @@ async def stream_and_log_chat_completion(
                             continue
 
                         _ih_debug.record_ih_event(event_data)
-                        print(f"\n[IH STREAM EVENT] type={event_data.get('type')} eventName={event_data.get('eventName')} eventStatus={event_data.get('eventStatus')}\n{event_data}\n", flush=True)
 
                         try:
                             event_data = json.loads(data_str)
@@ -1880,48 +1885,6 @@ async def stream_and_log_chat_completion(
                             _stream_context["model_used"] = model_used
                             # Give handlers first chance to handle the event
                             try:
-                                # Special-case: generate subject + persist chain_of_thought for reasoning_content events
-                                try:
-                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "reasoning_content":
-                                        # extract likely content from payload
-                                        content_val = None
-                                        if isinstance(event_data, dict):
-                                            content_val = (
-                                                event_data.get("content")
-                                                or event_data.get("message")
-                                                or event_data.get("output")
-                                                or event_data.get("step_output")
-                                            )
-                                        content_val = content_val or ""
-
-                                        try:
-                                            subject = await generate_reasoning_subject(content_val or "")
-                                        except Exception:
-                                            subject = None
-
-                                        # emit subject event immediately
-                                        try:
-                                            subj_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content_subject", "content": subject or ""}}
-                                            yield "data: " + json.dumps(subj_evt) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Failed to yield reasoning_content_subject SSE")
-
-                                        # also emit a system_generated reasoning_content event with the full content
-                                        try:
-                                            content_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content", "content": content_val or ""}}
-                                            yield "data: " + json.dumps(content_evt) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Failed to yield reasoning_content SSE")
-
-                                        # persist into conversation_history.chain_of_thought
-                                        try:
-                                            append_chain_of_thought(chat_id, tenant_id, user_id, subject, content_val or "")
-                                        except Exception:
-                                            logger.exception("Failed to append chain_of_thought")
-
-                                except Exception:
-                                    logger.exception("Pre-handler reasoning_content processing failed")
-
                                 # Special-case: handle journey_source events — stash for ordering and emit SSE
                                 try:
                                     if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "journey_source":
@@ -1989,26 +1952,40 @@ async def stream_and_log_chat_completion(
                                                 dedupe_adjacent=True,
                                             )
 
-                                            # For ask_mode only: LLM generates rich canvas MD + concise chat response
-                                            if ask_mode:
-                                                chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
-                                                    message, chat_response_for_formatting , model=model_for_payload
-                                                )
-                                                canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
-                                                if canvas_sse:
-                                                    yield canvas_sse
-
                                             formatted_chat_response = ""
                                             _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
-                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                                                formatted_chat_response += chunk
-                                                yield (
-                                                    "data: "
-                                                    + json.dumps({"type": "content", "content": chunk})
-                                                    + "\n\n"
-                                                )
+                                            if ask_mode:
+                                                # Stream chat tokens to UI as they arrive; canvas emitted at end
+                                                async for kind, value in generate_ask_mode_output(
+                                                    message, chat_response_for_formatting, model=model_for_payload
+                                                ):
+                                                    if kind == "chat":
+                                                        formatted_chat_response += value
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "content", "content": value})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "status":
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "canvas":
+                                                        canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                                        if canvas_sse:
+                                                            yield canvas_sse
+                                            else:
+                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                    formatted_chat_response += chunk
+                                                    yield (
+                                                        "data: "
+                                                        + json.dumps({"type": "content", "content": chunk})
+                                                        + "\n\n"
+                                                    )
                                             if _mcp_src:
                                                 (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                                                     transform_json_to_mcp_ui(_mcp_src),
@@ -2162,26 +2139,40 @@ async def stream_and_log_chat_completion(
                         dedupe_adjacent=True,
                     )
 
-                    # For ask_mode only: LLM generates rich canvas MD + concise chat response
-                    if ask_mode:
-                        chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
-                            message, chat_response_for_formatting
-                        )
-                        canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
-                        if canvas_sse:
-                            yield canvas_sse
-
                     formatted_chat_response = ""
                     _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
-                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                        formatted_chat_response += chunk
-                        yield (
-                            "data: "
-                            + json.dumps({"type": "content", "content": chunk})
-                            + "\n\n"
-                        )
+                    if ask_mode:
+                        # Stream chat tokens to UI as they arrive; canvas emitted at end
+                        async for kind, value in generate_ask_mode_output(
+                            message, chat_response_for_formatting
+                        ):
+                            if kind == "chat":
+                                formatted_chat_response += value
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "content", "content": value})
+                                    + "\n\n"
+                                )
+                            elif kind == "status":
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                    + "\n\n"
+                                )
+                            elif kind == "canvas":
+                                canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                if canvas_sse:
+                                    yield canvas_sse
+                    else:
+                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                            formatted_chat_response += chunk
+                            yield (
+                                "data: "
+                                + json.dumps({"type": "content", "content": chunk})
+                                + "\n\n"
+                            )
                     if _mcp_src and not _stream_state.get("ask_mode_context_data"):
                         (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                             transform_json_to_mcp_ui(_mcp_src),
