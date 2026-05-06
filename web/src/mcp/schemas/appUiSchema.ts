@@ -27,23 +27,63 @@ export const APP_UI_SCHEMA = {
       type: "object",
       required: ["type"],
       properties: {
-        type: { type: "string", enum: ["text", "multiselect"] },
+        type: {
+          type: "string",
+          enum: ["text", "multiselect", "documentViewer", "document"],
+        },
         label: { type: "string", minLength: 1, pattern: "\\S" },
         name: { type: "string", minLength: 1, pattern: "\\S" },
         placeholder: { type: "string" },
         required: { type: "boolean" },
-
-        data: {
+        url: { type: "string", minLength: 1 },
+        src: { type: "string", minLength: 1 },
+        fileName: { type: "string" },
+        fileType: { type: "string" },
+        viewer: { type: "string", enum: ["auto", "office", "google"] },
+        height: { type: "number", minimum: 240 },
+        downloadUrl: { type: "string", minLength: 1 },
+        documents: {
           type: "array",
+          minItems: 1,
           items: {
             type: "object",
-            required: ["label"],
             properties: {
-              label: { type: "string", minLength: 1 },
-              value: { type: "string" },
+              label: { type: "string" },
+              url: { type: "string", minLength: 1 },
+              src: { type: "string", minLength: 1 },
+              fileName: { type: "string" },
+              fileType: { type: "string" },
+              viewer: {
+                type: "string",
+                enum: ["auto", "office", "google"],
+              },
+              height: { type: "number", minimum: 240 },
+              downloadUrl: { type: "string", minLength: 1 },
             },
-            additionalProperties: false,
+            anyOf: [{ required: ["url"] }, { required: ["src"] }],
+            additionalProperties: true,
           },
+        },
+
+        data: {
+          anyOf: [
+            {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["label"],
+                properties: {
+                  label: { type: "string", minLength: 1 },
+                  value: { type: "string" },
+                },
+                additionalProperties: false,
+              },
+            },
+            {
+              type: "object",
+              additionalProperties: true,
+            },
+          ],
         },
       },
 

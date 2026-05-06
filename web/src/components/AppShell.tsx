@@ -217,12 +217,12 @@ function useEmitStrategyFlowFromChat(
         lastEmittedJourneyEventIdRef.current = msg.id;
         // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
-        
+
         // Update the session object with journeyId so Canvas receives it via sessionJourneyId prop
         if (setSessionJourneyId) {
           setSessionJourneyId(journeyEvent.journeyId);
         }
-        
+
         if (chatSessionId) {
           useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
             journeyId: journeyEvent.journeyId,
@@ -410,7 +410,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const setSessionProjectName = useCanvasSessionStore(
     (state) => state.setProjectName,
   );
-  const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
+  const lastProjectUpdate = useEntitySyncStore(
+    (state) => state.lastProjectUpdate,
+  );
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
   const initialModel = (
     location.state as {
@@ -422,11 +424,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       askMode?: boolean | null;
     } | null
   )?.askMode;
-  const isReadOnly = (
-    location.state as {
-      isReadOnly?: boolean;
-    } | null
-  )?.isReadOnly === true;
+  const isReadOnly =
+    (
+      location.state as {
+        isReadOnly?: boolean;
+      } | null
+    )?.isReadOnly === true;
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -451,18 +454,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
   }, [activeChatIDs, currentChatIDState]);
 
-    useEffect(() => {
-      if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
-      if (!sessionProjectId || lastProjectUpdate.projectId !== sessionProjectId) return;
-      setSessionProjectName(lastProjectUpdate.project_name);
-    }, [lastProjectUpdate, sessionProjectId, setSessionProjectName]);
+  useEffect(() => {
+    if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
+    if (!sessionProjectId || lastProjectUpdate.projectId !== sessionProjectId)
+      return;
+    setSessionProjectName(lastProjectUpdate.project_name);
+  }, [lastProjectUpdate, sessionProjectId, setSessionProjectName]);
 
-    useEffect(() => {
-      if (!lastChatUpdate || lastChatUpdate.kind !== "renamed") return;
-      useConversationTitleByChatStore
-        .getState()
-        .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
-    }, [lastChatUpdate]);
+  useEffect(() => {
+    if (!lastChatUpdate || lastChatUpdate.kind !== "renamed") return;
+    useConversationTitleByChatStore
+      .getState()
+      .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
+  }, [lastChatUpdate]);
 
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
@@ -833,9 +837,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       try {
         useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
         if (effectiveActiveChatId) {
-          useTabContentStore.getState().setSessionSnapshot(effectiveActiveChatId, {
-            journeyId: normalized.journeyId,
-          });
+          useTabContentStore
+            .getState()
+            .setSessionSnapshot(effectiveActiveChatId, {
+              journeyId: normalized.journeyId,
+            });
         }
         const doc = await getJourneyDetails(
           normalized.journeyId,
@@ -985,6 +991,47 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     window.addEventListener(CUSTOM_MESSAGE_EVENT_NAME, handler);
     return () => window.removeEventListener(CUSTOM_MESSAGE_EVENT_NAME, handler);
   }, [postCustomMessageImpl]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          payload?: unknown;
+          chatSessionId?: string;
+        }>
+      ).detail;
+
+      const payload = detail?.payload;
+      if (payload == null || typeof payload !== "object") {
+        console.warn(
+          "[AppShell] inject-mcp-ui ignored: payload must be an object",
+        );
+        return;
+      }
+
+      if (
+        detail?.chatSessionId != null &&
+        currentChatIDState != null &&
+        detail.chatSessionId !== currentChatIDState
+      ) {
+        return;
+      }
+
+      const process = activeWorkerActions?.processSSEMessage;
+      if (!process) {
+        console.warn("[AppShell] inject-mcp-ui ignored: no active chat worker");
+        return;
+      }
+
+      process({
+        type: "mcp-ui",
+        content: JSON.stringify(payload),
+      });
+    };
+
+    window.addEventListener("inject-mcp-ui", handler);
+    return () => window.removeEventListener("inject-mcp-ui", handler);
+  }, [activeWorkerActions, currentChatIDState]);
 
   // Resume/hydrate is handled only by useSession's effect (when sessionId in URL/state and not new-chat-from-home).
   // Do not call resumeSession here — it caused duplicate GET /chat-sessions and /history calls.

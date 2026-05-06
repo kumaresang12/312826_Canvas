@@ -41,6 +41,8 @@ import {
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
 } from "./sessionHelpers";
+import { handleCanvasPayload } from "../mcp/utils/canvasOrchestrator";
+import { classifyMcpUiKind } from "../mcp/utils/mcpUiKindClassifier";
 import {
   runInitializeSession,
   runResumeSession,
@@ -1825,7 +1827,10 @@ export const useSession = (
             const parsed = JSON.parse(mcpContent) as {
               uiKind?: string;
               title?: string;
-              data?: { markdown?: string };
+              data?: {
+                markdown?: string;
+                fields?: Array<Record<string, unknown>>;
+              };
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
@@ -1871,6 +1876,17 @@ export const useSession = (
                   }),
                 );
               }
+              return;
+            }
+
+            const renderTarget = classifyMcpUiKind(parsed.uiKind);
+            if (renderTarget === "canvas") {
+              handleCanvasPayload(activeSession.sessionId, {
+                uiKind: parsed.uiKind ?? "",
+                id: `mcp-${Date.now()}`,
+                title: parsed.title,
+                data: parsed.data ?? {},
+              });
               return;
             }
           } catch {
