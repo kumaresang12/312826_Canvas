@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint
+from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint, Integer
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
@@ -695,6 +695,11 @@ class ChatSession(SQLModel, table=True):
     status: str = Field(max_length=50)
     created_from: Optional[str] = Field(default=None, max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
+    type: Optional[str] = Field(
+        default="standard-chat",
+        max_length=50,
+        sa_column=Column(String(50), nullable=True, server_default=text("'standard-chat'"))
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
@@ -712,6 +717,23 @@ class ChatSession(SQLModel, table=True):
     tenant: Optional["Tenant"] = Relationship(back_populates="chat_sessions")
     messages: List["ConversationHistory"] = Relationship(back_populates="chat")
     journey_link: Optional["JourneyChatSession"] = Relationship(back_populates="chat_session")
+
+
+class CollaborationStatus(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "collaboration_status"
+
+    collab_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    user_id: str = Field(max_length=255)
+    project_id: uuid.UUID = Field(foreign_key="project.project_id")
+    chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
+    journey_id: uuid.UUID = Field(foreign_key="journey.journey_id")
+    step_id: uuid.UUID = Field()
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
 
 
 class ConversationHistory(SQLModel, table=True):
@@ -779,7 +801,16 @@ class Visualization(SQLModel, table=True):
     message_id: Optional[uuid.UUID] = Field(foreign_key="conversation_history.message_id")
     journey_id: Optional[uuid.UUID] = Field(foreign_key="journey.journey_id", default=None)
     step_id: Optional[uuid.UUID] = Field(default=None)
+    doc_id: Optional[str] = Field(default=None, max_length=255)
     visualization_type: str = Field(max_length=50)
+    version: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default=text("0")),
+    )
+    edited_by: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
     data: dict = Field(sa_column=Column(JSONB, nullable=False))
     raw_output: dict = Field(sa_column=Column(JSONB, nullable=False))
     created_at: datetime = Field(
@@ -884,6 +915,48 @@ class EarlyAccessRequest(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+
+class JourneyCollaborator(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_collaborator"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
+    )
+    user_id: str = Field(max_length=255, sa_column=Column(String(255), nullable=False))
+    step_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"), nullable=True),
+    )
+    collab_role: str = Field(
+        default="viewer",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'viewer'")),
+    )
+    collab_status: str = Field(
+        default="pending",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'pending'")),
+    )
+    invited_by: Optional[str] = Field(
+        default=None,
+        max_length=255,
+        sa_column=Column(String(255), nullable=True),
+    )
+    invited_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+
+    journey: Optional["Journey"] = Relationship()
+    project: Optional["Project"] = Relationship()
+
 
 class JourneyTemplate(SQLModel, table=True):
     @declared_attr.directive

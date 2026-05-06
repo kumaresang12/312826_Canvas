@@ -506,7 +506,8 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (
       journeyStatus === "execution_started" ||
-      journeyStatus === "execution_completed"
+      journeyStatus === "execution_completed" ||
+      journeyStatus === "partially_executed"
     ) {
       setJourneyRunStarted(true);
     } else {
@@ -1381,9 +1382,9 @@ const Canvas: React.FC<CanvasProps> = ({
     // Handle ask_mode_context: render entity markdown in the left canvas panel
     if (meta.event === "ask_mode_context" && meta.markdown) {
       setAskModeMarkdown(meta.markdown);
+      const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
-        const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
         setDocTabs((prev) =>
           prev.map((tab) =>
             tab.chatSessionId === targetSessionId
@@ -2341,6 +2342,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
+                            projectId={sessionProjectId}
                           />
                         ) : (
                           <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">
@@ -2602,6 +2604,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     >
                       <FullScreenMarkdownPreview
                         chatSessionId={activeChatSessionId}
+                        projectId={sessionProjectId}
                         onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                         onClose={() => setPreviewPanelForActiveChat(false)}
                       />
