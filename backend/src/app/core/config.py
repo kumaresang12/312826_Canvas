@@ -205,16 +205,6 @@ class Settings(BaseSettings):
         description="Notification service base URL used by the notification publisher",
     )
 
-    # Visualization snapshot compaction settings
-    canvas_visualization_compaction_interval: int = Field(
-        default=25,
-        description="Run doc_state compaction every N saved markdown snapshots",
-    )
-    canvas_visualization_doc_state_keep_recent: int = Field(
-        default=5,
-        description="Number of newest snapshots that retain doc_state metadata",
-    )
-
     class Config:
         env_file = ".env"
         case_sensitive = False
