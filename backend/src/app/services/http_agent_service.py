@@ -325,7 +325,7 @@ if __name__ == "__main__":
 _DOCKERFILE_TEMPLATE = '''\
 FROM public.ecr.aws/lambda/python:3.11
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
 COPY . ${LAMBDA_TASK_ROOT}/
 CMD ["server.handler"]
 '''
@@ -336,6 +336,7 @@ fastapi>=0.115.0
 uvicorn>=0.34.0
 mangum>=0.17.0
 pydantic>=2.0.0
+numpy>=1.26.2,<2.0.0
 langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
