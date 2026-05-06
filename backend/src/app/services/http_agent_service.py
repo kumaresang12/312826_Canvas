@@ -323,9 +323,13 @@ if __name__ == "__main__":
 '''
 
 _DOCKERFILE_TEMPLATE = '''\
+FROM public.ecr.aws/lambda/python:3.11 AS builder
+RUN dnf install -y gcc gcc-c++ rust cargo && dnf clean all
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --upgrade pip && pip install --no-cache-dir -r /tmp/requirements.txt -t /packages
+
 FROM public.ecr.aws/lambda/python:3.11
-COPY requirements.txt ${LAMBDA_TASK_ROOT}/
-RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
+COPY --from=builder /packages ${LAMBDA_TASK_ROOT}/
 COPY . ${LAMBDA_TASK_ROOT}/
 CMD ["server.handler"]
 '''
