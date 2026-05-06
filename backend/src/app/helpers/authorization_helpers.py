@@ -417,7 +417,7 @@ def evaluate_step_edit_permission(
             tenant_id=tenant_id,
         )
 
-        if project_id is None:
+        if project_id is None and not is_owner:
             return False, "Editing is disabled because this chat session is not linked to a project."
 
         if not is_owner and not is_user_in_project_team(
