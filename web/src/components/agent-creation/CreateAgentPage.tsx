@@ -1,0 +1,548 @@
+import React, { useEffect, useRef, useState } from "react";
+import type { AgentCreationStep, AgentCreationState } from "./types";
+import CreateAgentSidebar from "./CreateAgentSidebar";
+import CreateAgentBottomNav from "./CreateAgentBottomNav";
+import CreateAgentIdentity from "./CreateAgentIdentity";
+import CreateAgentKnowledge from "./CreateAgentKnowledge";
+import CreateAgentPreview from "./CreateAgentPreview";
+import type { KnowledgeFile } from "./CreateAgentKnowledge";
+import { AgentPublished } from "./AgentPublished";
+import { ReviewAndPublish } from "./ReviewAndPublish";
+import CreateAgentInstructions from "./CreateAgentInstructions";
+import AgentIntelligence from "./AgentIntelligence";
+import CreateAgentCatalog from "./CreateAgentCatalog";
+import CreateAgentROI from "./CreateAgentROI";
+import { buildAgent, getAgentStatus, publishAgent, getEmConfig, updateAgent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
+import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
+import "./agent-creation.scss";
+
+interface CreateAgentPageProps {
+  onClose?: () => void;
+  onPublish?: (agent: AgentCreationState) => void;
+  initialAgent?: AgentStatusResponse;
+}
+
+const STEP_ORDER: AgentCreationStep[] = [
+  "identity",
+  "instructions",
+  "intelligence",
+  "knowledge",
+  // "catalog",
+  // "roi",
+  "preview",
+  "publish",
+];
+
+const POLL_INTERVAL_MS = 3000;
+const POLL_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes max
+
+export type PreviewBuildStatus = "idle" | "building" | "ready" | "failed";
+
+function extractIngestionIds(agent: AgentStatusResponse): string[] {
+  // Prefer knowledge_files (populated by build pipeline after agent/knowledge fix)
+  const kfIds = (agent.knowledge_files ?? [])
+    .map((kf) => kf.ingestion_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (kfIds.length > 0) return kfIds;
+
+  // Fallback: read from runtime_config.em_config.ingestion_ids
+  try {
+    const rc = agent.runtime_config;
+    const emConfig = rc?.em_config as Record<string, unknown> | undefined;
+    const ids = emConfig?.ingestion_ids;
+    if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === "string");
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
+  const kfLookup = new Map(
+    (agent.knowledge_files ?? [])
+      .filter((kf) => kf.ingestion_id)
+      .map((kf) => [kf.ingestion_id!, kf]),
+  );
+  const ingestionIds = extractIngestionIds(agent);
+  const knowledgeFiles: KnowledgeFile[] = ingestionIds.map((id) => {
+    const meta = kfLookup.get(id);
+    const filename = meta?.filename ?? `Knowledge file (${id.slice(0, 8)}…)`;
+    const size = meta?.size_bytes ?? 0;
+    const type = meta?.content_type ?? "";
+    return {
+      id,
+      file: new File([], filename, { type }),
+      status: "success" as const,
+      ingestion_id: id,
+      displaySize: size > 0 ? size : undefined,
+    } satisfies KnowledgeFile;
+  });
+
+  const cc = agent.catalog_config as Record<string, unknown> | undefined;
+
+  return {
+    agentName: agent.name,
+    agentIcon: agent.icon ?? "😊",
+    agentDescription: agent.description ?? "",
+    protocol: "http",
+    instructions: agent.instructions,
+    instruction_template: agent.instruction_template,
+    intelligenceModel: agent.model,
+    deployUrl: agent.deploy_url,
+    knowledgeFiles: knowledgeFiles.length > 0 ? knowledgeFiles : undefined,
+
+    // Catalog & ROI hydration
+    version: cc?.version as string | undefined,
+    license: cc?.license as string | undefined,
+    publisher: cc?.publisher as string | undefined,
+    domain: cc?.domain as string[] | undefined,
+    department: cc?.department as string | undefined,
+    capabilities: cc?.capabilities as string[] | undefined,
+    integration: cc?.integration as string[] | undefined,
+    category: cc?.category as { name: string; values: string[] }[] | undefined,
+    usecases: cc?.usecases as { title: string; description: string }[] | undefined,
+    audience: cc?.audience as string[] | undefined,
+    catalogMedia: cc?.catalogMedia as AgentCreationState["catalogMedia"],
+    catalogDocumentation: cc?.catalogDocumentation as AgentCreationState["catalogDocumentation"],
+    catalogMetaData: cc?.catalogMetaData as AgentCreationState["catalogMetaData"],
+    roiBusinessOutcomes: cc?.roiBusinessOutcomes as AgentCreationState["roiBusinessOutcomes"],
+    roiCurrentBaseline: cc?.roiCurrentBaseline as AgentCreationState["roiCurrentBaseline"],
+    roiPricing: cc?.roiPricing as AgentCreationState["roiPricing"],
+    roiImpactSummary: cc?.roiImpactSummary as string | undefined,
+    roiErrorReduction: cc?.roiErrorReduction as string | undefined,
+    roiPaybackPeriod: cc?.roiPaybackPeriod as string | undefined,
+    performanceStats: cc?.performanceStats as { label: string; value: string }[] | undefined,
+  };
+}
+
+function buildStatusFromAgent(agent: AgentStatusResponse): PreviewBuildStatus {
+  if (agent.status === "PREPARED" || agent.status === "PUBLISHED") return "ready";
+  if (agent.status === "FAILED") return "failed";
+  if (agent.status === "CREATING" || agent.status === "PREPARING") return "building";
+  return "idle";
+}
+
+const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
+  onClose: _onClose,
+  onPublish,
+  initialAgent,
+}) => {
+  const isHydrated = Boolean(initialAgent);
+
+  const [currentStep, setCurrentStep] = useState<AgentCreationStep>(
+    isHydrated ? "preview" : "identity",
+  );
+  const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(
+    isHydrated
+      ? new Set(["identity", "instructions", "intelligence", "knowledge"] as AgentCreationStep[])
+      : new Set(),
+  );
+  const [agentState, setAgentState] = useState<AgentCreationState>(
+    initialAgent ? initialStateFromAgent(initialAgent) : {
+      agentName: "",
+      agentIcon: "😊",
+      agentDescription: "",
+      protocol: "http",
+    },
+  );
+
+  // Build pipeline state (triggered when entering preview step)
+  const [previewAgentId, setPreviewAgentId] = useState<string | null>(
+    initialAgent?.agent_id ?? null,
+  );
+  const [previewBuildStatus, setPreviewBuildStatus] = useState<PreviewBuildStatus>(
+    initialAgent ? buildStatusFromAgent(initialAgent) : "idle",
+  );
+  const [previewBuildError, setPreviewBuildError] = useState<string | null>(null);
+  const buildPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollStartedRef = useRef(false);       // guard against double-invoke (StrictMode)
+  const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Save state
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Latest agent status response (populated when preview build completes)
+  const [latestAgentResponse, setLatestAgentResponse] = useState<AgentStatusResponse | null>(
+    initialAgent ?? null,
+  );
+
+  // Publish action state
+  const [publishStatus, setPublishStatus] = useState<"idle" | "publishing" | "published">("idle");
+
+  // IH models cache (fetch once on mount, reuse throughout)
+  const [ihModels, setIhModels] = useState<ModelItemFromApi[]>([]);
+
+  // EM config cache (fetch once on mount for building agents with knowledge files)
+  const [emConfig, setEmConfig] = useState<Omit<EnterpriseMemoryConfig, "ingestion_ids"> | null>(null);
+
+  // Fetch IH models and EM config once on component mount
+  useEffect(() => {
+    let mounted = true;
+
+    const loadInitialData = async () => {
+      try {
+        const [models, emCfg] = await Promise.all([
+          fetchIhModels(),
+          getEmConfig(),
+        ]);
+        if (mounted) {
+          setIhModels(models || []);
+          setEmConfig(emCfg || null);
+        }
+      } catch (error) {
+        console.error("Failed to load initial data:", error);
+        if (mounted) {
+          setIhModels([]);
+          setEmConfig(null);
+        }
+      }
+    };
+
+    void loadInitialData();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Clean up polling + save timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (buildPollingRef.current) clearInterval(buildPollingRef.current);
+      if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
+  }, []);
+
+  const currentStepIndex = STEP_ORDER.indexOf(currentStep);
+  const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
+
+  const stopPolling = () => {
+    if (buildPollingRef.current) {
+      clearInterval(buildPollingRef.current);
+      buildPollingRef.current = null;
+    }
+    if (pollTimeoutRef.current) {
+      clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
+    }
+  };
+
+  const handleSave = async () => {
+    if (!previewAgentId || saveStatus === "saving") return;
+    setSaveStatus("saving");
+    try {
+      const successfulFiles = (agentState.knowledgeFiles ?? []).filter(
+        (kf) => kf.status === "success" && kf.ingestion_id,
+      );
+
+      await updateAgent(previewAgentId, {
+        name: agentState.agentName,
+        description: agentState.agentDescription,
+        icon: agentState.agentIcon,
+        instructions: agentState.instructions,
+        instruction_template: agentState.instruction_template,
+        model: agentState.intelligenceModel,
+        knowledge_files: successfulFiles.map((kf) => ({
+          ingestion_id: kf.ingestion_id as string,
+          filename: kf.file.name,
+          content_type: kf.file.type || undefined,
+          size_bytes: (kf.displaySize ?? kf.file.size) || undefined,
+        })),
+        catalog_config: {
+          version: agentState.version,
+          license: agentState.license,
+          publisher: agentState.publisher,
+          domain: agentState.domain,
+          department: agentState.department,
+          capabilities: agentState.capabilities,
+          integration: agentState.integration,
+          category: agentState.category,
+          usecases: agentState.usecases,
+          audience: agentState.audience,
+          catalogMedia: agentState.catalogMedia,
+          catalogDocumentation: agentState.catalogDocumentation,
+          catalogMetaData: agentState.catalogMetaData,
+          roiBusinessOutcomes: agentState.roiBusinessOutcomes,
+          roiCurrentBaseline: agentState.roiCurrentBaseline,
+          roiPricing: agentState.roiPricing,
+          roiImpactSummary: agentState.roiImpactSummary,
+          roiErrorReduction: agentState.roiErrorReduction,
+          roiPaybackPeriod: agentState.roiPaybackPeriod,
+          performanceStats: agentState.performanceStats,
+        },
+      });
+      setSaveStatus("saved");
+      saveTimeoutRef.current = setTimeout(() => setSaveStatus("idle"), 2500);
+    } catch (err) {
+      console.error("Save failed:", err);
+      setSaveStatus("idle");
+    }
+  };
+
+  const startBuild = async () => {
+    // Guard: don't start a second build if one is already running
+    if (pollStartedRef.current) return;
+    pollStartedRef.current = true;
+
+    setPreviewBuildStatus("building");
+    setPreviewBuildError(null);
+
+    try {
+      // Build em_config if knowledge files were uploaded
+      let em_config: EnterpriseMemoryConfig | undefined;
+      const knowledgeFiles = agentState.knowledgeFiles || [];
+      const successfulFiles = knowledgeFiles.filter(
+        (kf) => kf.status === "success" && kf.ingestion_id,
+      );
+      const ingestionIds = successfulFiles
+        .map((kf) => kf.ingestion_id)
+        .filter((id): id is string => Boolean(id));
+
+      if (ingestionIds.length > 0 && emConfig) {
+        em_config = {
+          ...emConfig,
+          ingestion_ids: ingestionIds,
+        };
+      }
+
+      const knowledge_files_metadata = successfulFiles.map((kf) => ({
+        ingestion_id: kf.ingestion_id as string,
+        filename: kf.file.name,
+        content_type: kf.file.type || undefined,
+        size_bytes: kf.file.size || undefined,
+      }));
+
+      const { agent_id } = await buildAgent({
+        name: agentState.agentName,
+        description: agentState.agentDescription,
+        icon: agentState.agentIcon,
+        instructions: agentState.instructions,
+        instruction_template: agentState.instruction_template,
+        model: agentState.intelligenceModel ?? "nova-pro",
+        protocol: agentState.protocol,
+        tools: [],
+        test_query: "Hello, what can you help me with?",
+        em_config,
+        knowledge_files_metadata: knowledge_files_metadata.length > 0 ? knowledge_files_metadata : undefined,
+        catalog_config: {
+          version: agentState.version,
+          license: agentState.license,
+          publisher: agentState.publisher,
+          domain: agentState.domain,
+          department: agentState.department,
+          capabilities: agentState.capabilities,
+          integration: agentState.integration,
+          category: agentState.category,
+          usecases: agentState.usecases,
+          audience: agentState.audience,
+          catalogMedia: agentState.catalogMedia,
+          catalogDocumentation: agentState.catalogDocumentation,
+          catalogMetaData: agentState.catalogMetaData,
+          roiBusinessOutcomes: agentState.roiBusinessOutcomes,
+          roiCurrentBaseline: agentState.roiCurrentBaseline,
+          roiPricing: agentState.roiPricing,
+          roiImpactSummary: agentState.roiImpactSummary,
+          roiErrorReduction: agentState.roiErrorReduction,
+          roiPaybackPeriod: agentState.roiPaybackPeriod,
+          performanceStats: agentState.performanceStats,
+        },
+      });
+
+      setPreviewAgentId(agent_id);
+
+      // Hard timeout — stop polling after 10 minutes regardless
+      pollTimeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setPreviewBuildError("Build timed out after 10 minutes. Please retry.");
+        setPreviewBuildStatus("failed");
+        pollStartedRef.current = false;
+      }, POLL_TIMEOUT_MS);
+
+      // Poll every 3s — stop on ready, published (legacy), or failed
+      buildPollingRef.current = setInterval(async () => {
+        try {
+          const statusData = await getAgentStatus(agent_id);
+          if (statusData.status === "PREPARED" || statusData.status === "PUBLISHED") {
+            stopPolling();
+            setPreviewBuildStatus("ready");
+            setLatestAgentResponse(statusData);
+            // Store the Lambda deployment URL
+            if (statusData.deploy_url) {
+              setAgentState((prev) => ({ ...prev, deployUrl: statusData.deploy_url }));
+            }
+          } else if (statusData.status === "FAILED") {
+            stopPolling();
+            setPreviewBuildError(statusData.build_error ?? "Build failed");
+            setPreviewBuildStatus("failed");
+            pollStartedRef.current = false;
+          }
+        } catch {
+          // ignore transient network errors — keep polling
+        }
+      }, POLL_INTERVAL_MS);
+    } catch (err) {
+      stopPolling();
+      setPreviewBuildError(err instanceof Error ? err.message : String(err));
+      setPreviewBuildStatus("failed");
+      pollStartedRef.current = false;
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!previewAgentId) return;
+    setPublishStatus("publishing");
+    try {
+      await publishAgent(previewAgentId);
+      onPublish?.(agentState);
+      setPublishStatus("published");
+    } catch (err) {
+      // Revert on failure so user can retry
+      setPublishStatus("idle");
+      console.error("Publish failed:", err);
+    }
+  };
+
+  const handleStepClick = (step: AgentCreationStep) => setCurrentStep(step);
+
+  const handlePrevious = () => {
+    if (currentStepIndex > 0) {
+      setCurrentStep(STEP_ORDER[currentStepIndex - 1]);
+    }
+  };
+
+  const handleNext = () => {
+    setCompletedSteps((prev) => new Set([...prev, currentStep]));
+
+    // Persist any edits to DB if agent already exists
+    if (previewAgentId) {
+      void handleSave();
+    }
+
+    const nextStep = STEP_ORDER[currentStepIndex + 1];
+
+    if (isLastStep) {
+      void handlePublish();
+    } else {
+      setCurrentStep(nextStep);
+      // Entering preview step → kick off Build → Prepare → Alias
+      if (nextStep === "preview" && previewBuildStatus === "idle") {
+        void startBuild();
+      }
+    }
+  };
+
+  const handleRetryBuild = () => {
+    stopPolling();
+    pollStartedRef.current = false;
+    setPreviewBuildStatus("idle");
+    setPreviewBuildError(null);
+    void startBuild();
+  };
+
+  const handleCreateAnother = () => {
+    stopPolling();
+    pollStartedRef.current = false;
+    setPreviewAgentId(null);
+    setPreviewBuildStatus("idle");
+    setPreviewBuildError(null);
+    setPublishStatus("idle");
+    setCurrentStep("identity");
+    setCompletedSteps(new Set());
+    setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "", protocol: "http" });
+  };
+
+  const canProceedFromIdentity =
+    currentStep === "identity" ? agentState.agentName.trim().length > 0 : true;
+
+  // Publish button is disabled while publishing or if agent isn't ready yet
+  const canPublish = previewBuildStatus === "ready" && publishStatus === "idle";
+
+  if (publishStatus === "published") {
+    return (
+      <AgentPublished
+        agentName={agentState.agentName}
+        deployUrl={agentState.deployUrl}
+        onCreateAnother={handleCreateAnother}
+      />
+    );
+  }
+
+
+  return (
+    <div className="agent-creation-page">
+      <div className="agent-creation-page__body">
+        <CreateAgentSidebar
+          currentStep={currentStep}
+          completedSteps={completedSteps}
+          onStepClick={handleStepClick}
+          isEditing={isHydrated}
+        />
+
+        <div className="agent-creation-content">
+          <div className="agent-creation-main">
+            {currentStep === "identity" && (
+              <CreateAgentIdentity state={agentState} onStateChange={setAgentState} />
+            )}
+
+            {currentStep === "instructions" && (
+              <CreateAgentInstructions state={agentState} onStateChange={setAgentState} />
+            )}
+
+            {currentStep === "intelligence" && (
+              <AgentIntelligence state={agentState} onStateChange={setAgentState} ihModels={ihModels} />
+            )}
+
+            {currentStep === "knowledge" && (
+              <CreateAgentKnowledge
+                files={agentState.knowledgeFiles ?? []}
+                onFilesChange={(files: KnowledgeFile[]) =>
+                  setAgentState((prev) => ({ ...prev, knowledgeFiles: files }))
+                }
+              />
+            )}
+
+            {currentStep === "catalog" && (
+              <CreateAgentCatalog state={agentState} onStateChange={setAgentState} />
+            )}
+
+            {currentStep === "roi" && (
+              <CreateAgentROI state={agentState} onStateChange={setAgentState} />
+            )}
+
+            {currentStep === "preview" && (
+              <CreateAgentPreview
+                agentState={agentState}
+                agentId={previewAgentId}
+                buildStatus={previewBuildStatus}
+                buildError={previewBuildError}
+                onRebuild={handleRetryBuild}
+              />
+            )}
+
+            {currentStep === "publish" && (
+              <ReviewAndPublish
+                agentState={agentState}
+                agentId={previewAgentId ?? undefined}
+                agentResponse={latestAgentResponse ?? undefined}
+                onNavigateTo={handleStepClick}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      <CreateAgentBottomNav
+        currentStep={currentStep}
+        onPrevious={handlePrevious}
+        onNext={handleNext}
+        isLastStep={isLastStep}
+        canProceed={isLastStep ? canPublish : canProceedFromIdentity}
+        isPublishing={publishStatus === "publishing"}
+      />
+    </div>
+  );
+};
+
+export default CreateAgentPage;
