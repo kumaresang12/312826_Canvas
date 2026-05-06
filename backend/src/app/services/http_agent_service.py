@@ -260,12 +260,12 @@ import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
 
 import os
-import uvicorn
 from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from mangum import Mangum
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
 
@@ -277,6 +277,9 @@ app = FastAPI(title="__AGENT_NAME__", description="Canvas agent: __DESCRIPTION__
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 _bearer = HTTPBearer(auto_error=False)
+
+# Lambda handler — Mangum translates API GW / Function URL events into ASGI
+handler = Mangum(app, lifespan="off")
 
 
 class AgentRequest(BaseModel):
@@ -314,24 +317,24 @@ async def health():
 
 
 if __name__ == "__main__":
+    import uvicorn
     port = int(os.environ.get("PORT", 8001))
     uvicorn.run(app, host="0.0.0.0", port=port)
 '''
 
 _DOCKERFILE_TEMPLATE = '''\
-FROM public.ecr.aws/docker/library/python:3.11-slim
-WORKDIR /app
-COPY requirements.txt .
+FROM public.ecr.aws/lambda/python:3.11
+COPY requirements.txt ${LAMBDA_TASK_ROOT}/
 RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-EXPOSE 8001
-CMD ["python", "server.py"]
+COPY . ${LAMBDA_TASK_ROOT}/
+CMD ["server.handler"]
 '''
 
 _REQUIREMENTS_TEMPLATE = '''\
 python-dotenv>=1.0.0
 fastapi>=0.115.0
 uvicorn>=0.34.0
+mangum>=0.17.0
 pydantic>=2.0.0
 langgraph>=0.2.0
 langchain>=0.3.0
