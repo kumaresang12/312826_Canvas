@@ -11,6 +11,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.exceptions import AppException, DatabaseError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
+    CollabChatCreateRequest,
+    CollabChatCreateResponse,
     ChatSessionRequest,
     ChatSessionResponse,
     ChatSessionTitleUpdateRequest,
@@ -20,6 +22,7 @@ from app.models.chat import (
     ConversationMessage,
 )
 from app.services.chat_service import (
+    create_collab_chat_session,
     delete_chat_session,
     get_chat_session_by_id,
     get_archived_chat_session_by_id,
@@ -43,6 +46,61 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+
+
+@router.post(
+    "/collab",
+    response_model=CollabChatCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_collab_chat_session_handler(
+    payload: CollabChatCreateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Create a collab chat session and persist linkage in collaboration_status."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        row = create_collab_chat_session(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=str(payload.project_id),
+            journey_id=str(payload.journey_id),
+            step_id=str(payload.step_id),
+        )
+
+        return CollabChatCreateResponse(
+            collab_id=row["collab_id"],
+            user_id=row["user_id"],
+            project_id=row["project_id"],
+            chat_id=row["chat_id"],
+            journey_id=row["journey_id"],
+            step_id=row["step_id"],
+        )
+
+    except HTTPException:
+        raise
+
+    except AppException as exc:
+        logger.warning("Failed to create collab chat session: %s", exc.message)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to create collab chat session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Collab chat session creation failed: {exc!s}",
+        ) from exc
 
 
 def _require_tenant_and_user(
@@ -174,6 +232,7 @@ async def create_chat_session_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
@@ -299,6 +358,7 @@ async def update_chat_session_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             journey_ids=row.get("journey_ids", []),
             journey_status=row.get("journey_status"),
@@ -348,6 +408,7 @@ async def list_chat_sessions_handler(
                 user_id=row["user_id"],
                 title=row.get("title"),
                 status=row["status"],
+                type=row["type"],
                 created_from=row.get("created_from"),
                 memory_id=row["memory_id"],
                 journey_ids=row.get("journey_ids", []),
@@ -393,6 +454,7 @@ async def list_archived_chat_sessions_handler(
                 user_id=row["user_id"],
                 title=row.get("title"),
                 status=row["status"],
+                type=row["type"],
                 created_from=row.get("created_from"),
                 memory_id=row["memory_id"],
                 journey_ids=row.get("journey_ids", []),
@@ -451,6 +513,7 @@ async def get_archived_chat_session_by_id_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
@@ -618,6 +681,7 @@ async def get_chat_session_by_id_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
@@ -995,6 +1059,7 @@ async def rename_chat_session_title_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),

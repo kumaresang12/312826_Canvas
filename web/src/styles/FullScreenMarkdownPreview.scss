@@ -152,6 +152,24 @@
   overflow: hidden;
 }
 
+.fmp-main-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fmp-main-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px 8px;
+  border-bottom: 1px solid var(--color-border-default);
+  flex-shrink: 0;
+}
+
 /* ─── Sidebar ─────────────────────────────────────────────── */
 
 .fmp-sidebar {

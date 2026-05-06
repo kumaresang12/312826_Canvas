@@ -3,8 +3,14 @@ from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
 from sqlalchemy import desc, text
-from app.db.models import Visualization, ConversationHistory
+from app.db.models import Visualization, ConversationHistory, Journey
 from app.core.config import settings
+from app.helpers.authorization_helpers import (
+    get_journey_id_linked_to_step,
+    get_project_id_linked_to_step,
+    is_user_journey_owner,
+    is_user_in_project_team,
+)
 
 
 class VisualizationService:
@@ -229,19 +235,45 @@ class VisualizationService:
         # Select all visualizations for the step, newest rows first so dedup keeps the latest per type.
         statement = select(Visualization).where(Visualization.step_id == step_id)
         
-        # If tenant_id and user_id are provided, enforce authorization by joining
-        # Visualization → ConversationHistory and checking tenant/user match
+        # If tenant_id and user_id are provided, enforce authorization:
+        # - journey owners can read directly
+        # - non-owners must be project team members for the step's project
         if tenant_id is not None and user_id is not None:
+            journey_id = get_journey_id_linked_to_step(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+            is_owner = is_user_journey_owner(
+                self.db,
+                user_id=user_id,
+                tenant_id=tenant_id,
+                journey_id=journey_id,
+            )
+
+            if not is_owner:
+                project_id = get_project_id_linked_to_step(
+                    self.db,
+                    step_id=step_id,
+                    tenant_id=tenant_id,
+                )
+                if not is_user_in_project_team(
+                    self.db,
+                    user_id=user_id,
+                    tenant_id=tenant_id,
+                    project_id=project_id,
+                ):
+                    return []
+
+            # Tenant boundary enforcement for returned rows.
             statement = (
                 statement
-                .outerjoin(ConversationHistory)
+                .outerjoin(ConversationHistory, Visualization.message_id == ConversationHistory.message_id)
+                .outerjoin(Journey, Visualization.journey_id == Journey.journey_id)
                 .where(
                     or_(
-                        Visualization.message_id == None,
-                        (
-                            (ConversationHistory.tenant_id == tenant_id) &
-                            (ConversationHistory.user_id == user_id)
-                        )
+                        ConversationHistory.tenant_id == tenant_id,
+                        Journey.tenant_id == tenant_id,
                     )
                 )
             )

@@ -66,7 +66,13 @@ export interface UseCollaborativeDocumentReturn extends CollaborativeDocumentSta
   /** True when local content differs from the last loaded/saved content */
   hasUnsavedChanges: boolean;
   /** Revert editor content back to last loaded/saved value */
-  discardChanges: () => void;
+  discardChanges: (contentOverride?: string) => void;
+  /** Refresh current document state from backend and return the resolved content */
+  refreshFromBackend: () => Promise<string | null>;
+  /** Fetch latest persisted content/version without mutating local editor state */
+  peekLatestPersistedState: () => Promise<{ content: string; version: number } | null>;
+  /** Apply a persisted snapshot to local baseline (content + version) */
+  applyPersistedSnapshot: (content: string, version?: number) => void;
   /** Last persisted content from backend/save */
   lastSavedContent: string;
 }
@@ -176,9 +182,48 @@ export function useCollaborativeDocument(
     setContent(newContent);
   }, []);
 
-  const discardChanges = useCallback(() => {
-    setContent(lastSavedContent);
+  const discardChanges = useCallback((contentOverride?: string) => {
+    const targetContent =
+      typeof contentOverride === 'string' ? contentOverride : lastSavedContent;
+    setContent(targetContent);
+    if (typeof contentOverride === 'string') {
+      setLastSavedContent(targetContent);
+    }
   }, [lastSavedContent]);
+
+  const applyPersistedSnapshot = useCallback((snapshotContent: string, version?: number) => {
+    setContent(snapshotContent);
+    setLastSavedContent(snapshotContent);
+    if (typeof version === 'number') {
+      setCurrentVersion(version);
+    }
+    setConnectionStatus('connected');
+  }, []);
+
+  const peekLatestPersistedState = useCallback(async (): Promise<{ content: string; version: number } | null> => {
+    try {
+      const doc = await getMarkdownVisualizationByStepId(docId);
+      const resolvedDoc = extractDocumentState(doc);
+      return {
+        content: resolvedDoc?.content ?? initialContent,
+        version: resolvedDoc?.version ?? 0,
+      };
+    } catch (error) {
+      console.error('Failed to read latest persisted document:', error);
+      return null;
+    }
+  }, [docId, getMarkdownVisualizationByStepId, initialContent]);
+
+  const refreshFromBackend = useCallback(async (): Promise<string | null> => {
+    const latest = await peekLatestPersistedState();
+    if (!latest) {
+      console.error('Failed to refresh document: latest persisted state unavailable');
+      return null;
+    }
+
+    applyPersistedSnapshot(latest.content, latest.version);
+    return latest.content;
+  }, [applyPersistedSnapshot, peekLatestPersistedState]);
 
   const hasUnsavedChanges = content !== lastSavedContent;
 
@@ -195,6 +240,9 @@ export function useCollaborativeDocument(
     currentVersion,
     hasUnsavedChanges,
     discardChanges,
+    refreshFromBackend,
+    peekLatestPersistedState,
+    applyPersistedSnapshot,
     lastSavedContent,
   };
 }

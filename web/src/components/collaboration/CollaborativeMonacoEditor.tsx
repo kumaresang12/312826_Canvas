@@ -55,12 +55,25 @@ const styles = {
         ? '#22c55e'
         : status === 'connecting' || status === 'reconnecting'
           ? '#f59e0b'
-          : '#ef4444',
+          : status === 'disconnected'
+            ? '#9ca3af'
+            : '#ef4444',
   }),
   statusLabel: {
     fontSize: '11px',
     color: '#9ca3af',
     userSelect: 'none' as const,
+  },
+  presenceOverlay: {
+    position: 'absolute' as const,
+    top: 12,
+    right: 12,
+    zIndex: 10,
+    maxWidth: 'calc(100% - 24px)',
+    pointerEvents: 'none' as const,
+  },
+  presenceOverlayInner: {
+    pointerEvents: 'auto' as const,
   },
   spacer: { flex: 1 },
   saveButton: (saveStatus: CollabSaveStatus) => ({
@@ -97,7 +110,7 @@ function statusLabel(status: CollabConnectionStatus): string {
     case 'connected': return 'Ready';
     case 'connecting': return 'Loading…';
     case 'reconnecting': return 'Reconnecting…';
-    case 'disconnected': return 'Ready';
+    case 'disconnected': return 'Offline';
     case 'error': return 'Error';
   }
 }
@@ -134,6 +147,8 @@ export interface CollaborativeMonacoEditorProps {
   onSaved?: (content: string) => void;
   className?: string;
   style?: React.CSSProperties;
+  /** Enable WebSocket/Yjs realtime sync only when collaborators are present */
+  enableRealtime?: boolean;
 }
 
 const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
@@ -148,9 +163,10 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   onSaved,
   className,
   style,
+  enableRealtime = false,
 }) => {
   const { mode } = useTheme();
-  const realtimeEnabled = !readOnly && isCollabRealtimeEnabled();
+  const realtimeEnabled = !readOnly && enableRealtime && isCollabRealtimeEnabled();
   const realtime = useVisualizationCollaboration({
     stepId: docId,
     enabled: realtimeEnabled,
@@ -211,6 +227,11 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     : collab.connectionStatus;
   const isRealtimeConnected =
     realtime.isRealtimeActive && realtime.connectionStatus === 'connected';
+
+  // For solo editors (realtimeEnabled=false), show "Ready" instead of "Offline"
+  const displayStatus = !realtimeEnabled && effectiveConnectionStatus === 'disconnected'
+    ? 'connected'
+    : effectiveConnectionStatus;
 
   const bindMonacoToYjs = useCallback(() => {
     const editor = editorRef.current;
@@ -293,15 +314,42 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
 
   const handleSave = useCallback(async () => {
     const currentContent = editorRef.current?.getValue() ?? collab.content;
+
+    if (isRealtimeConnected) {
+      const latestPersisted = await collab.peekLatestPersistedState();
+      if (
+        latestPersisted &&
+        latestPersisted.content === currentContent
+      ) {
+        collab.applyPersistedSnapshot(currentContent, latestPersisted.version);
+        onSaved?.(currentContent);
+        return;
+      }
+    }
+
     const success = await collab.save(currentContent, realtime.getSerializedState());
     if (success) {
       onSaved?.(currentContent);
     }
-  }, [collab, onSaved, realtime]);
+  }, [collab, isRealtimeConnected, onSaved, realtime]);
 
-  const handleDiscard = useCallback(() => {
-    const discardTarget = collab.lastSavedContent;
-    collab.discardChanges();
+  const handleDiscard = useCallback(async () => {
+    let discardTarget = collab.lastSavedContent;
+
+    if (isRealtimeConnected && realtime.participants.length > 0) {
+      const sharedContent = editorRef.current?.getValue() ?? collab.content;
+      collab.discardChanges(sharedContent);
+      return;
+    }
+
+    if (isRealtimeConnected) {
+      const refreshedContent = await collab.refreshFromBackend();
+      if (typeof refreshedContent === 'string') {
+        discardTarget = refreshedContent;
+      }
+    }
+
+    collab.discardChanges(discardTarget);
 
     if (isRealtimeConnected && realtime.yText) {
       const yText = realtime.yText;
@@ -321,7 +369,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     if (editor && model && model.getValue() !== discardTarget) {
       editor.setValue(discardTarget);
     }
-  }, [collab, isRealtimeConnected, realtime.yText]);
+  }, [collab, isRealtimeConnected, realtime.participants.length, realtime.yText]);
 
   const handleParticipantSelect = useCallback((participant: CollabParticipant) => {
     const editor = editorRef.current;
@@ -354,16 +402,13 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     <div style={{ ...rootStyle, ...style }} className={className}>
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
       <div style={toolbarStyle}>
-        {/* Connection/Status indicator */}
-        <span style={styles.statusDot(effectiveConnectionStatus)} aria-hidden />
-        <span style={statusLabelStyle}>{statusLabel(effectiveConnectionStatus)}</span>
-
-        {realtime.isRealtimeActive ? (
-          <CollaboratorCursors
-            participants={realtime.participants}
-            onParticipantSelect={handleParticipantSelect}
-          />
-        ) : null}
+        {/* Connection/Status indicator - only show in collaborative mode */}
+        {realtimeEnabled && (
+          <>
+            <span style={styles.statusDot(displayStatus)} aria-hidden />
+            <span style={statusLabelStyle}>{statusLabel(displayStatus)}</span>
+          </>
+        )}
 
         <div style={styles.spacer} />
 
@@ -374,7 +419,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
               <button
                 type="button"
                 style={styles.discardButton}
-                onClick={handleDiscard}
+                onClick={() => { void handleDiscard(); }}
                 aria-label="Discard changes"
               >
                 Discard
@@ -394,7 +439,19 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
       </div>
 
       {/* ── Monaco Editor ───────────────────────────────────────────────── */}
-      <div style={{ flex: 1, overflow: 'hidden' }}>
+      <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+        {realtime.isRealtimeActive ? (
+          <div style={styles.presenceOverlay}>
+            <div style={styles.presenceOverlayInner}>
+              <CollaboratorCursors
+                participants={realtime.participants}
+                onParticipantSelect={handleParticipantSelect}
+                compact
+                panelAlignment="right"
+              />
+            </div>
+          </div>
+        ) : null}
         <MonacoEditor
           key={`${docId}:${editorRetryKey}`}
           defaultValue={initialContent}

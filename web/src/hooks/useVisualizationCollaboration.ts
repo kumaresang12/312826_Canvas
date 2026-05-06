@@ -59,6 +59,17 @@ function escapeCssText(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, ' ');
 }
 
+function initialsFromName(value: string): string {
+  const parts = value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (parts.length === 0) return 'U';
+  return parts.map((part) => part[0]?.toUpperCase() ?? '').join('');
+}
+
 export interface UseVisualizationCollaborationOptions {
   stepId: string;
   enabled: boolean;
@@ -112,14 +123,6 @@ export function useVisualizationCollaboration(
     const yDoc = new Y.Doc();
     const yText = yDoc.getText('content');
 
-    console.log('@@@@Initializing collaboration', {
-      roomName,
-      userName: currentUser?.name || 'anonymous',
-      yDoc,
-      yText,
-      yTextValue: yText.toString(),
-      yTextLength: yText.length,
-    });
     const indexedDb = new IndexeddbPersistence(roomName, yDoc);
     const provider = new WebsocketProvider(wsBaseUrl, roomName, yDoc, {
       connect: true,
@@ -143,6 +146,7 @@ export function useVisualizationCollaboration(
         setConnectionStatus('disconnected');
       }
     };
+    console.log('@@@@@Webssocket provider', provider);
 
     const awareness = provider.awareness;
     const localUserId = currentUser?.id || 'anonymous';
@@ -163,8 +167,20 @@ export function useVisualizationCollaboration(
       if (!styleNode) return;
 
       let css = `
+@keyframes collabPulse {
+  0%, 100% {
+    transform: translateY(-100%) scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-100%) scale(1.03);
+    opacity: 0.92;
+  }
+}
+
 .yRemoteSelection {
-  border-radius: 2px;
+  border-radius: 4px;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 .yRemoteSelectionHead {
   position: relative;
@@ -172,6 +188,8 @@ export function useVisualizationCollaboration(
 `;
 
       awareness.getStates().forEach((state: unknown, clientId: number) => {
+        if (clientId === awareness.clientID) return;
+
         const typedState = state as { user?: Record<string, unknown> };
         const userName =
           typeof typedState.user?.userName === 'string'
@@ -182,30 +200,54 @@ export function useVisualizationCollaboration(
             ? typedState.user.color
             : colorFromId(String(clientId));
         const safeUserName = escapeCssText(userName);
+        const safeInitials = escapeCssText(initialsFromName(userName));
 
         css += `
 .yRemoteSelection-${clientId} {
-  background-color: color-mix(in srgb, ${userColor} 24%, transparent);
+  background-color: color-mix(in srgb, ${userColor} 22%, transparent);
 }
 .yRemoteSelectionHead-${clientId} {
   border-left: 2px solid ${userColor};
   margin-left: -1px;
+  padding-left: 2px;
 }
 .yRemoteSelectionHead-${clientId}::after {
-  content: '${safeUserName}';
+  content: '${safeInitials}';
   position: absolute;
   left: 0;
-  top: -1.35em;
+  top: -1.5em;
   transform: translateY(-100%);
-  padding: 1px 6px;
-  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
   background: ${userColor};
   color: #fff;
-  font-size: 10px;
-  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
   white-space: nowrap;
-  pointer-events: none;
-  z-index: 6;
+  pointer-events: auto;
+  z-index: 8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  animation: collabPulse 1.8s ease-in-out infinite;
+  border: none;
+  cursor: default;
+}
+
+.yRemoteSelectionHead-${clientId}:hover::after {
+  content: '${safeUserName}';
+  min-width: auto;
+  max-width: 280px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  animation: none;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
 }
 `;
       });
@@ -214,10 +256,12 @@ export function useVisualizationCollaboration(
     };
 
     const updateParticipants = () => {
-      const nextParticipants: CollabParticipant[] = [];
+      const participantsByUserId = new Map<string, CollabParticipant>();
       const content = yText.toString();
 
-      awareness.getStates().forEach((state: unknown) => {
+      awareness.getStates().forEach((state: unknown, clientId: number) => {
+        if (clientId === awareness.clientID) return;
+
         const typedState = state as {
           user?: Record<string, unknown>;
           selection?: {
@@ -263,7 +307,7 @@ export function useVisualizationCollaboration(
 
         if (!userId && !userName) return;
 
-        nextParticipants.push({
+        const participant: CollabParticipant = {
           userId: userId || userName,
           userName,
           color,
@@ -271,9 +315,31 @@ export function useVisualizationCollaboration(
           cursorLine: cursorLocation?.line,
           cursorColumn: cursorLocation?.column,
           hasSelection,
-        });
+        };
+
+        const participantKey = participant.userId;
+        const existing = participantsByUserId.get(participantKey);
+        if (!existing) {
+          participantsByUserId.set(participantKey, participant);
+          return;
+        }
+
+        const existingHasCursor =
+          typeof existing.cursorLine === 'number' && typeof existing.cursorColumn === 'number';
+        const nextHasCursor =
+          typeof participant.cursorLine === 'number' && typeof participant.cursorColumn === 'number';
+
+        if (!existingHasCursor && nextHasCursor) {
+          participantsByUserId.set(participantKey, participant);
+          return;
+        }
+
+        if (nextHasCursor && participant.hasSelection && !existing.hasSelection) {
+          participantsByUserId.set(participantKey, participant);
+        }
       });
-      setParticipants(nextParticipants);
+
+      setParticipants(Array.from(participantsByUserId.values()));
       updateRemoteSelectionStyles();
     };
 
