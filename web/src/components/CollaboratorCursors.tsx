@@ -1,144 +1,140 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from "react";
 
-import type { CollabParticipant } from '../collaboration/types';
+import type { CollabParticipant } from "../collaboration/types";
 
 export interface CollaboratorCursorsProps {
   participants: CollabParticipant[];
   maxVisible?: number;
   onParticipantSelect?: (participant: CollabParticipant) => void;
   compact?: boolean;
-  panelAlignment?: 'left' | 'right';
+  panelAlignment?: "left" | "right";
   containerStyle?: React.CSSProperties;
 }
 
 function initials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2);
+  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
 
-  if (parts.length === 0) return 'U';
-  return parts.map((part) => part[0]?.toUpperCase() ?? '').join('');
+  if (parts.length === 0) return "U";
+  return parts.map((part) => part[0]?.toUpperCase() ?? "").join("");
 }
 
 const avatarStyle: React.CSSProperties = {
   width: 22,
   height: 22,
-  borderRadius: '9999px',
-  border: '2px solid var(--color-bg-card)',
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
+  borderRadius: "9999px",
+  border: "2px solid var(--color-bg-card)",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
   fontSize: 10,
   fontWeight: 600,
-  color: '#fff',
-  boxSizing: 'border-box',
+  color: "#fff",
+  boxSizing: "border-box",
   marginLeft: -8,
 };
 
 const liveDotStyle: React.CSSProperties = {
   width: 7,
   height: 7,
-  borderRadius: '50%',
-  background: '#22c55e',
-  boxShadow: '0 0 0 4px rgba(34, 197, 94, 0.12)',
+  borderRadius: "50%",
+  background: "#22c55e",
+  boxShadow: "0 0 0 4px rgba(34, 197, 94, 0.12)",
 };
 
 const compactPresenceBarStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  flexDirection: 'row',
-  alignItems: 'center',
+  display: "inline-flex",
+  flexDirection: "row",
+  alignItems: "center",
   gap: 8,
-  padding: '7px 10px',
+  padding: "7px 10px",
   borderRadius: 9999,
-  border: '1px solid var(--color-border-default)',
-  background: 'var(--color-bg-card)',
-  boxShadow: '0 10px 28px rgba(0, 0, 0, 0.12)',
-  maxWidth: 'min(100%, 520px)',
-  whiteSpace: 'nowrap',
+  border: "1px solid var(--color-border-default)",
+  background: "var(--color-bg-card)",
+  boxShadow: "0 10px 28px rgba(0, 0, 0, 0.12)",
+  maxWidth: "min(100%, 520px)",
+  whiteSpace: "nowrap",
 };
 
 const statusPillStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
+  display: "inline-flex",
+  alignItems: "center",
   gap: 6,
-  padding: '3px 8px',
+  padding: "3px 8px",
   borderRadius: 9999,
-  background: 'color-mix(in srgb, var(--color-bg-muted) 85%, transparent)',
-  color: 'var(--color-text-primary)',
+  background: "color-mix(in srgb, var(--color-bg-muted) 85%, transparent)",
+  color: "var(--color-text-primary)",
   fontSize: 11,
   fontWeight: 700,
-  whiteSpace: 'nowrap',
+  whiteSpace: "nowrap",
 };
 
 const presenceChipInitialsStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
   width: 20,
   height: 20,
-  borderRadius: '50%',
-  color: '#fff',
+  borderRadius: "50%",
+  color: "#fff",
   fontSize: 9,
   fontWeight: 700,
   flexShrink: 0,
 };
 
 const overflowBadgeStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
   minWidth: 24,
   height: 24,
-  borderRadius: '50%',
-  padding: '0 6px',
-  background: 'var(--color-bg-muted)',
-  color: 'var(--color-text-primary)',
+  borderRadius: "50%",
+  padding: "0 6px",
+  background: "var(--color-bg-muted)",
+  color: "var(--color-text-primary)",
   fontSize: 10,
   fontWeight: 700,
   flexShrink: 0,
 };
 
 const panelHeaderStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
   gap: 8,
-  padding: '4px 4px 8px',
+  padding: "4px 4px 8px",
   marginBottom: 4,
-  borderBottom: '1px solid var(--color-border-default)',
+  borderBottom: "1px solid var(--color-border-default)",
 };
 
 const panelTitleStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 700,
-  color: 'var(--color-text-primary)',
+  color: "var(--color-text-primary)",
 };
 
 const panelMetaStyle: React.CSSProperties = {
   fontSize: 11,
-  color: 'var(--color-text-secondary)',
+  color: "var(--color-text-secondary)",
 };
 
 const participantBadgeStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
+  display: "inline-flex",
+  alignItems: "center",
   gap: 6,
-  padding: '2px 8px',
+  padding: "2px 8px",
   borderRadius: 9999,
-  background: 'var(--color-bg-muted)',
-  color: 'var(--color-text-secondary)',
+  background: "var(--color-bg-muted)",
+  color: "var(--color-text-secondary)",
   fontSize: 10,
   fontWeight: 700,
 };
 
 function formatPosition(participant: CollabParticipant): string {
   if (
-    typeof participant.cursorLine !== 'number' ||
-    typeof participant.cursorColumn !== 'number'
+    typeof participant.cursorLine !== "number" ||
+    typeof participant.cursorColumn !== "number"
   ) {
-    return 'Position syncing...';
+    return "Position syncing...";
   }
 
   const base = `L${participant.cursorLine}:C${participant.cursorColumn}`;
@@ -150,7 +146,7 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
   maxVisible = 4,
   onParticipantSelect,
   compact = false,
-  panelAlignment = 'left',
+  panelAlignment = "left",
   containerStyle,
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
@@ -159,14 +155,17 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       if (!containerRef.current) return;
-      if (event.target instanceof Node && !containerRef.current.contains(event.target)) {
+      if (
+        event.target instanceof Node &&
+        !containerRef.current.contains(event.target)
+      ) {
         setIsPanelOpen(false);
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener("mousedown", handleOutsideClick);
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener("mousedown", handleOutsideClick);
     };
   }, []);
 
@@ -175,10 +174,15 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
   const visible = participants.slice(0, maxVisible);
   const overflow = participants.length - visible.length;
   const positionSummary = participants
-    .map((participant) => `${participant.userName}: ${formatPosition(participant)}`)
-    .join(' • ');
+    .map(
+      (participant) =>
+        `${participant.userName}: ${formatPosition(participant)}`,
+    )
+    .join(" • ");
   const activeParticipants = participants.filter(
-    (participant) => typeof participant.cursorLine === 'number' && typeof participant.cursorColumn === 'number'
+    (participant) =>
+      typeof participant.cursorLine === "number" &&
+      typeof participant.cursorColumn === "number",
   );
   const activeCount = activeParticipants.length;
   const chipsToShow = activeParticipants.slice(0, 3);
@@ -186,11 +190,11 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
     <div
       ref={containerRef}
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
+        display: "inline-flex",
+        alignItems: "center",
         gap: compact ? 10 : 8,
         minWidth: 0,
-        position: 'relative',
+        position: "relative",
         ...containerStyle,
       }}
     >
@@ -200,32 +204,52 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
         aria-haspopup="dialog"
         aria-expanded={isPanelOpen}
         aria-label="Show collaborator positions"
-        title={compact ? participants.map((participant) => participant.userName).join(', ') : positionSummary}
+        title={
+          compact
+            ? participants.map((participant) => participant.userName).join(", ")
+            : positionSummary
+        }
         style={compact ? compactPresenceBarStyle : undefined}
         onMouseEnter={(event) => {
           if (!compact) return;
-          event.currentTarget.style.transform = 'translateY(-1px)';
-          event.currentTarget.style.boxShadow = '0 10px 28px rgba(0, 0, 0, 0.16)';
+          event.currentTarget.style.transform = "translateY(-1px)";
+          event.currentTarget.style.boxShadow =
+            "0 10px 28px rgba(0, 0, 0, 0.16)";
         }}
         onMouseLeave={(event) => {
           if (!compact) return;
-          event.currentTarget.style.transform = 'translateY(0)';
-          event.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.12)';
+          event.currentTarget.style.transform = "translateY(0)";
+          event.currentTarget.style.boxShadow =
+            "0 8px 24px rgba(0, 0, 0, 0.12)";
         }}
       >
         {compact ? (
           <>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', padding: '6px 10px', borderRadius: '6px', background: 'var(--color-bg-card)', border: '1px solid var(--color-border-default)' }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "nowrap",
+                padding: "6px 10px",
+                borderRadius: "6px",
+                background: "var(--color-bg-card)",
+                border: "1px solid var(--color-border-default)",
+              }}
+            >
               {chipsToShow.map((participant) => (
                 <div
                   key={participant.userId}
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
+                    display: "inline-flex",
+                    alignItems: "center",
                     gap: 6,
-                    padding: '4px 8px',
-                    borderRadius: '4px',
-                    background: 'color-mix(in srgb, ' + participant.color + ' 12%, transparent)',
+                    padding: "4px 8px",
+                    borderRadius: "4px",
+                    background:
+                      "color-mix(in srgb, " +
+                      participant.color +
+                      " 12%, transparent)",
                   }}
                   title={`${participant.userName} - ${formatPosition(participant)}`}
                 >
@@ -241,7 +265,14 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                   >
                     {initials(participant.userName)}
                   </span>
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap' }}>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: 600,
+                      color: "var(--color-text-primary)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {formatPosition(participant)}
                   </span>
                 </div>
@@ -262,7 +293,13 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
             </span>
           </>
         ) : (
-          <span style={{ display: 'inline-flex', alignItems: 'center', marginLeft: 0 }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              marginLeft: 0,
+            }}
+          >
             {visible.map((participant, index) => (
               <span
                 key={`${participant.userId}:${index}`}
@@ -270,7 +307,7 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                   ...avatarStyle,
                   backgroundColor: participant.color,
                   marginLeft: index === 0 ? 0 : -8,
-                  boxShadow: '0 0 0 1px rgba(255,255,255,0.18)',
+                  boxShadow: "0 0 0 1px rgba(255,255,255,0.18)",
                 }}
                 title={`${participant.userName} • ${formatPosition(participant)}`}
                 aria-label={`${participant.userName} • ${formatPosition(participant)}`}
@@ -282,8 +319,8 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
               <span
                 style={{
                   ...avatarStyle,
-                  backgroundColor: 'var(--color-bg-muted)',
-                  color: 'var(--color-text-primary)',
+                  backgroundColor: "var(--color-bg-muted)",
+                  color: "var(--color-text-primary)",
                   marginLeft: -8,
                   fontSize: 9,
                   fontWeight: 700,
@@ -301,10 +338,10 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
         <span
           style={{
             fontSize: 11,
-            color: 'var(--color-text-secondary)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            color: "var(--color-text-secondary)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
             maxWidth: 420,
           }}
           title={positionSummary}
@@ -317,19 +354,19 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
           role="dialog"
           aria-label="Collaborator positions"
           style={{
-            position: 'absolute',
+            position: "absolute",
             top: 34,
-            left: panelAlignment === 'left' ? 0 : 'auto',
-            right: panelAlignment === 'right' ? 0 : 'auto',
+            left: panelAlignment === "left" ? 0 : "auto",
+            right: panelAlignment === "right" ? 0 : "auto",
             zIndex: 20,
             minWidth: 320,
             maxWidth: 420,
             maxHeight: 300,
-            overflowY: 'auto',
-            border: '1px solid var(--color-border-default)',
-            background: 'var(--color-bg-card)',
+            overflowY: "auto",
+            border: "1px solid var(--color-border-default)",
+            background: "var(--color-bg-card)",
             borderRadius: 12,
-            boxShadow: '0 18px 48px rgba(0, 0, 0, 0.20)',
+            boxShadow: "0 18px 48px rgba(0, 0, 0, 0.20)",
             padding: 10,
           }}
         >
@@ -337,7 +374,8 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
             <div>
               <div style={panelTitleStyle}>People editing this step</div>
               <div style={panelMetaStyle}>
-                {participants.length} active collaborator{participants.length === 1 ? '' : 's'}
+                {participants.length} active collaborator
+                {participants.length === 1 ? "" : "s"}
               </div>
             </div>
             <span style={participantBadgeStyle}>
@@ -353,45 +391,52 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                 setIsPanelOpen(false);
               }}
               disabled={
-                typeof participant.cursorLine !== 'number' ||
-                typeof participant.cursorColumn !== 'number'
+                typeof participant.cursorLine !== "number" ||
+                typeof participant.cursorColumn !== "number"
               }
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
                 gap: 8,
-                padding: '8px 10px',
+                padding: "8px 10px",
                 borderRadius: 10,
-                border: 'none',
-                background: 'transparent',
-                width: '100%',
+                border: "none",
+                background: "transparent",
+                width: "100%",
                 cursor:
-                  typeof participant.cursorLine === 'number' &&
-                  typeof participant.cursorColumn === 'number'
-                    ? 'pointer'
-                    : 'default',
+                  typeof participant.cursorLine === "number" &&
+                  typeof participant.cursorColumn === "number"
+                    ? "pointer"
+                    : "default",
                 opacity:
-                  typeof participant.cursorLine === 'number' &&
-                  typeof participant.cursorColumn === 'number'
+                  typeof participant.cursorLine === "number" &&
+                  typeof participant.cursorColumn === "number"
                     ? 1
                     : 0.8,
               }}
               title={`Jump to ${participant.userName}`}
               onMouseEnter={(event) => {
-                event.currentTarget.style.background = 'var(--color-bg-muted)';
+                event.currentTarget.style.background = "var(--color-bg-muted)";
               }}
               onMouseLeave={(event) => {
-                event.currentTarget.style.background = 'transparent';
+                event.currentTarget.style.background = "transparent";
               }}
             >
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  minWidth: 0,
+                }}
+              >
                 <span
                   aria-hidden
                   style={{
                     width: 8,
                     height: 8,
-                    borderRadius: '50%',
+                    borderRadius: "50%",
                     backgroundColor: participant.color,
                     flexShrink: 0,
                     boxShadow: `0 0 0 3px color-mix(in srgb, ${participant.color} 16%, transparent)`,
@@ -401,10 +446,10 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                   style={{
                     fontSize: 12,
                     fontWeight: 600,
-                    color: 'var(--color-text-primary)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
+                    color: "var(--color-text-primary)",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
                   }}
                   title={participant.userName}
                 >
@@ -414,8 +459,8 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
               <span
                 style={{
                   fontSize: 12,
-                  color: 'var(--color-text-secondary)',
-                  whiteSpace: 'nowrap',
+                  color: "var(--color-text-secondary)",
+                  whiteSpace: "nowrap",
                 }}
               >
                 {formatPosition(participant)}

@@ -1,31 +1,40 @@
-import 'github-markdown-css/github-markdown.css';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import rehypeSanitize from 'rehype-sanitize';
-import rehypeSlug from 'rehype-slug';
-import remarkGfm from 'remark-gfm';
+import "github-markdown-css/github-markdown.css";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import ReactMarkdown from "react-markdown";
+import rehypeSanitize from "rehype-sanitize";
+import rehypeSlug from "rehype-slug";
+import remarkGfm from "remark-gfm";
 
-import type { VisualizationApiResponse } from '../api/session-api';
+import type { VisualizationApiResponse } from "../api/session-api";
 import {
   useCanEditVisualization,
   useGetVisualizationByStepId,
   useGetMarkdownVisualizationByStepId,
   useGetProject,
   type PublishedCodeSource,
-} from '../api/session-api';
+} from "../api/session-api";
 import {
   useRightPanel,
   useStepProgress,
   useStepProgressStore,
   useStrategyFlowStore,
   useTabContentStore,
-} from '../stores';
-import AppTooltip from './AppTooltip';
-import CollaborativeMonacoEditor from './collaboration/CollaborativeMonacoEditor';
-import InviteTeamDropdown from './InviteTeamDropdown';
-import '../styles/FullScreenMarkdownPreview.scss';
-import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
-import { isUuid } from '../utils/journeyFlowTypes';
+} from "../stores";
+import AppTooltip from "./AppTooltip";
+import CollaborativeMonacoEditor from "./collaboration/CollaborativeMonacoEditor";
+import InviteTeamDropdown from "./InviteTeamDropdown";
+import "../styles/FullScreenMarkdownPreview.scss";
+import type {
+  StrategyFlowPhase,
+  StrategyFlowStep,
+} from "../utils/journeyFlowTypes";
+import { isUuid } from "../utils/journeyFlowTypes";
 
 interface Heading {
   id: string;
@@ -33,7 +42,7 @@ interface Heading {
   level: number;
 }
 
-type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
+type StepStatus = "completed" | "in_progress" | "error" | "default";
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -66,9 +75,9 @@ const canEditPermissionCache = new Map<string, boolean>();
 const canEditPermissionRequests = new Map<string, Promise<boolean>>();
 
 function getMarkdownFromPreviewResponse(
-  response: VisualizationApiResponse | null | undefined
+  response: VisualizationApiResponse | null | undefined,
 ): string {
-  if (!response || typeof response !== 'object') return '';
+  if (!response || typeof response !== "object") return "";
 
   const data = response.data as Record<string, unknown> | undefined;
   const raw = response.raw_output as Record<string, unknown> | undefined;
@@ -78,7 +87,7 @@ function getMarkdownFromPreviewResponse(
     (data?.markdown as string) ??
     (data?.content as string) ??
     (data?.output as string);
-  if (typeof fromData === 'string' && fromData.length > 0) return fromData;
+  if (typeof fromData === "string" && fromData.length > 0) return fromData;
 
   const result = raw?.result as Record<string, unknown> | undefined;
   const fromRaw =
@@ -88,23 +97,23 @@ function getMarkdownFromPreviewResponse(
     (raw?.output as string) ??
     (raw?.step_output as string) ??
     (result?.output as string);
-  if (typeof fromRaw === 'string' && fromRaw.length > 0) return fromRaw;
+  if (typeof fromRaw === "string" && fromRaw.length > 0) return fromRaw;
 
   const fromRoot =
     (response as Record<string, unknown>)?.visualization_output ??
     (response as Record<string, unknown>)?.markdown ??
     (response as Record<string, unknown>)?.content;
-  if (typeof fromRoot === 'string' && fromRoot.length > 0) return fromRoot;
+  if (typeof fromRoot === "string" && fromRoot.length > 0) return fromRoot;
 
-  return '';
+  return "";
 }
 
 function buildPublishedCodeLaunchRequest(
   response: VisualizationApiResponse | null | undefined,
   phaseTitle: string,
-  stepTitle: string
+  stepTitle: string,
 ): PublishedCodeLaunchRequest | null {
-  if (!response || response.visualization_type !== 'source-code') return null;
+  if (!response || response.visualization_type !== "source-code") return null;
 
   const data = response.data as Record<string, unknown> | undefined;
   const raw = response.raw_output as Record<string, unknown> | undefined;
@@ -112,16 +121,17 @@ function buildPublishedCodeLaunchRequest(
   const gitlabProjectId = data?.gitlab_project_id ?? raw?.gitlab_project_id;
   const gitlabBranch = data?.gitlab_branch ?? raw?.gitlab_branch;
   const journeyId =
-    typeof response.journey_id === 'string' && response.journey_id.trim().length > 0
+    typeof response.journey_id === "string" &&
+    response.journey_id.trim().length > 0
       ? response.journey_id.trim()
-      : '';
+      : "";
 
   const normalizedRepoId =
     gitlabProjectId == null || String(gitlabProjectId).trim().length === 0
       ? undefined
       : String(gitlabProjectId).trim();
   const normalizedRef =
-    typeof gitlabBranch === 'string' && gitlabBranch.trim().length > 0
+    typeof gitlabBranch === "string" && gitlabBranch.trim().length > 0
       ? gitlabBranch.trim()
       : undefined;
   const normalizedFolderPath = gitlabEnabled
@@ -139,69 +149,84 @@ function buildPublishedCodeLaunchRequest(
   }
 
   return {
-    source: gitlabEnabled ? 'gitlab' : 'minio',
+    source: gitlabEnabled ? "gitlab" : "minio",
     folderPath: normalizedFolderPath,
     repoId: normalizedRepoId,
     ref: normalizedRef,
-    phaseTitle: phaseTitle.trim() || 'Phase',
-    stepTitle: stepTitle.trim() || 'Step',
+    phaseTitle: phaseTitle.trim() || "Phase",
+    stepTitle: stepTitle.trim() || "Step",
   };
 }
 
 function normalizeVisualizationType(value: unknown): string {
-  return typeof value === 'string' ? value.trim().toLowerCase().replace(/_/g, '-') : '';
+  return typeof value === "string"
+    ? value.trim().toLowerCase().replace(/_/g, "-")
+    : "";
 }
 
 function buildAppUrlLaunchRequest(
-  response: VisualizationApiResponse | null | undefined
+  response: VisualizationApiResponse | null | undefined,
 ): AppUrlLaunchRequest | null {
-  if (!response || normalizeVisualizationType(response.visualization_type) !== 'app-url') return null;
+  if (
+    !response ||
+    normalizeVisualizationType(response.visualization_type) !== "app-url"
+  )
+    return null;
 
   const data = response.data as Record<string, unknown> | undefined;
-  const healthCheck = String(data?.health_check ?? '').trim().toLowerCase();
-  const appUrl = typeof data?.app_url === 'string' ? data.app_url.trim() : '';
+  const healthCheck = String(data?.health_check ?? "")
+    .trim()
+    .toLowerCase();
+  const appUrl = typeof data?.app_url === "string" ? data.app_url.trim() : "";
 
-  if (healthCheck !== 'passed' || appUrl.length === 0) return null;
+  if (healthCheck !== "passed" || appUrl.length === 0) return null;
 
   return { appUrl };
 }
 
 function extractImageUrlFromJsonBlob(blob: unknown): string {
-  if (typeof blob !== 'string' || blob.trim().length === 0) return '';
+  if (typeof blob !== "string" || blob.trim().length === 0) return "";
 
   try {
     const parsed = JSON.parse(blob) as Record<string, unknown>;
     const parsedImageUrl = parsed?.image_url;
-    if (typeof parsedImageUrl === 'string' && parsedImageUrl.trim().length > 0) {
+    if (
+      typeof parsedImageUrl === "string" &&
+      parsedImageUrl.trim().length > 0
+    ) {
       return parsedImageUrl.trim();
     }
   } catch {
     // Ignore JSON parse errors in output blobs.
   }
 
-  return '';
+  return "";
 }
 
 function getImageUrlCandidatesFromPreviewResponse(
-  response: VisualizationApiResponse | null | undefined
+  response: VisualizationApiResponse | null | undefined,
 ): string[] {
-  if (!response || typeof response !== 'object') return [];
+  if (!response || typeof response !== "object") return [];
 
   const data = response.data as Record<string, unknown> | undefined;
   const raw = response.raw_output as Record<string, unknown> | undefined;
   const result = raw?.result as Record<string, unknown> | undefined;
-  const resultMetadata = result?.metadata as Record<string, unknown> | undefined;
+  const resultMetadata = result?.metadata as
+    | Record<string, unknown>
+    | undefined;
   const metadata = raw?.metadata as Record<string, unknown> | undefined;
 
   const candidates = [
     extractImageUrlFromJsonBlob(raw?.output),
     extractImageUrlFromJsonBlob(raw?.step_output),
     extractImageUrlFromJsonBlob(result?.output),
-    typeof data?.image_url === 'string' ? data.image_url : '',
-    typeof raw?.image_url === 'string' ? raw.image_url : '',
-    typeof result?.image_url === 'string' ? result.image_url : '',
-    typeof resultMetadata?.image_url === 'string' ? resultMetadata.image_url : '',
-    typeof metadata?.image_url === 'string' ? metadata.image_url : '',
+    typeof data?.image_url === "string" ? data.image_url : "",
+    typeof raw?.image_url === "string" ? raw.image_url : "",
+    typeof result?.image_url === "string" ? result.image_url : "",
+    typeof resultMetadata?.image_url === "string"
+      ? resultMetadata.image_url
+      : "",
+    typeof metadata?.image_url === "string" ? metadata.image_url : "",
   ];
 
   const normalized = candidates
@@ -214,12 +239,14 @@ function getImageUrlCandidatesFromPreviewResponse(
 function normalizeImageUrl(url: string): string {
   const trimmed = url.trim();
   const unwrapped =
-    trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1).trim() : trimmed;
+    trimmed.startsWith("<") && trimmed.endsWith(">")
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
 
-  if (!unwrapped) return '';
+  if (!unwrapped) return "";
 
   // Repair malformed percent sequences before URI normalization.
-  const percentSanitized = unwrapped.replace(/%(?![0-9a-fA-F]{2})/g, '%25');
+  const percentSanitized = unwrapped.replace(/%(?![0-9a-fA-F]{2})/g, "%25");
 
   let normalized = percentSanitized;
   try {
@@ -231,7 +258,7 @@ function normalizeImageUrl(url: string): string {
   // RFC3986-safe normalization to avoid markdown/browser-unsafe chars.
   return normalized.replace(
     /[!'()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 }
 
@@ -241,7 +268,7 @@ function stripLeadingMarkdownImage(markdown: string): string {
   const leadingImagePattern =
     /^\s*(?:!\[[^\]]*\]\(<[^>\n]+>\)|!\[[^\]]*\]\([^)\n]+\)|<img[^>]*>)\s*(?:\r?\n){0,2}/i;
 
-  return markdown.replace(leadingImagePattern, '');
+  return markdown.replace(leadingImagePattern, "");
 }
 
 function canLoadImage(url: string, timeoutMs = 5000): Promise<boolean> {
@@ -286,24 +313,26 @@ function buildPollinationsDirectUrl(url: string): string {
   const isPromptUrl = isPollinationsPromptUrl(url);
   const isDirectUrl = isPollinationsDirectUrl(url);
 
-  if (!isPromptUrl && !isDirectUrl) return '';
+  if (!isPromptUrl && !isDirectUrl) return "";
 
   const rewritten = isPromptUrl
     ? url.replace(
         /^https?:\/\/image\.pollinations\.ai\/prompt\//i,
-        'https://gen.pollinations.ai/image/'
+        "https://gen.pollinations.ai/image/",
       )
     : url;
 
   try {
     const parsed = new URL(rewritten);
-    parsed.searchParams.set('model', 'flux');
-    parsed.searchParams.set('nologo', 'true');
-    parsed.searchParams.set('key', 'pk_XpQUSke7ViVshrLo');
+    parsed.searchParams.set("model", "flux");
+    parsed.searchParams.set("nologo", "true");
+    parsed.searchParams.set("key", "pk_XpQUSke7ViVshrLo");
     return normalizeImageUrl(parsed.toString());
   } catch {
-    const sep = rewritten.includes('?') ? '&' : '?';
-    return normalizeImageUrl(`${rewritten}${sep}model=flux&nologo=true&key=pk_XpQUSke7ViVshrLo`);
+    const sep = rewritten.includes("?") ? "&" : "?";
+    return normalizeImageUrl(
+      `${rewritten}${sep}model=flux&nologo=true&key=pk_XpQUSke7ViVshrLo`,
+    );
   }
 }
 
@@ -338,7 +367,10 @@ interface ImageRetryConfig {
   appendRetryToken: boolean;
 }
 
-function getRetryConfigForUrl(url: string, maxRetriesOverride?: number): ImageRetryConfig {
+function getRetryConfigForUrl(
+  url: string,
+  maxRetriesOverride?: number,
+): ImageRetryConfig {
   if (isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)) {
     return {
       maxRetries: maxRetriesOverride ?? POLLINATIONS_MAX_RETRIES,
@@ -357,26 +389,28 @@ function getRetryConfigForUrl(url: string, maxRetriesOverride?: number): ImageRe
 }
 
 function appendRetryToken(url: string, attempt: number): string {
-  const sep = url.includes('?') ? '&' : '?';
+  const sep = url.includes("?") ? "&" : "?";
   return `${url}${sep}poll_retry=${attempt}_${Date.now()}`;
 }
 
 async function canLoadImageWithRetry(
   url: string,
   retryConfig: ImageRetryConfig,
-  shouldCancel: () => boolean
+  shouldCancel: () => boolean,
 ): Promise<string> {
-  if (shouldCancel()) return '';
+  if (shouldCancel()) return "";
   // Small initial debounce before first URL hit after image_url is resolved.
   await sleep(IMAGE_FETCH_START_DELAY_MS);
 
   for (let attempt = 1; attempt <= retryConfig.maxRetries; attempt += 1) {
-    if (shouldCancel()) return '';
+    if (shouldCancel()) return "";
 
-    const urlToLoad = retryConfig.appendRetryToken ? appendRetryToken(url, attempt) : url;
+    const urlToLoad = retryConfig.appendRetryToken
+      ? appendRetryToken(url, attempt)
+      : url;
     const isLoadable = await canLoadImage(urlToLoad, retryConfig.timeoutMs);
 
-    if (shouldCancel()) return '';
+    if (shouldCancel()) return "";
     if (isLoadable) {
       return urlToLoad;
     }
@@ -386,18 +420,20 @@ async function canLoadImageWithRetry(
     }
   }
 
-  return '';
+  return "";
 }
 
 function resolveStepUuid(
   step: StrategyFlowStep,
-  stepUuidByStepKey: Record<string, string>
+  stepUuidByStepKey: Record<string, string>,
 ): string | null {
   if (step.stepUuid) return step.stepUuid;
   const rawStepUuid = (step as unknown as { step_uuid?: unknown }).step_uuid;
-  if (typeof rawStepUuid === 'string' && rawStepUuid.trim().length > 0) return rawStepUuid.trim();
+  if (typeof rawStepUuid === "string" && rawStepUuid.trim().length > 0)
+    return rawStepUuid.trim();
   if (isUuid(step.id)) return step.id;
-  const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
+  const index =
+    (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
   if (index != null) {
     const key = `step-${index}`;
     return stepUuidByStepKey[key] ?? null;
@@ -411,41 +447,50 @@ function getStepStatus(
   startedSteps: string[],
   currentStepId: string | null,
   stepUuidByStepKey: Record<string, string>,
-  stepKeyByStepId?: Map<string, string>
+  stepKeyByStepId?: Map<string, string>,
 ): StepStatus {
   // Check live execution state first — this reflects actual runtime progress
   // and must take precedence over the static step.status from the document
   // (which is set at journey-generation time and does not update during execution).
-  const explicitStepIndex = (step as unknown as { stepIndex?: number }).stepIndex;
-  const key = stepKeyByStepId?.get(step.id) ??
+  const explicitStepIndex = (step as unknown as { stepIndex?: number })
+    .stepIndex;
+  const key =
+    stepKeyByStepId?.get(step.id) ??
     (explicitStepIndex != null ? `step-${explicitStepIndex}` : null);
   if (key) {
-    if (completedSteps.includes(key) || completedSteps.includes(step.id)) return 'completed';
-    if (startedSteps.includes(key) || startedSteps.includes(step.id)) return 'in_progress';
+    if (completedSteps.includes(key) || completedSteps.includes(step.id))
+      return "completed";
+    if (startedSteps.includes(key) || startedSteps.includes(step.id))
+      return "in_progress";
   }
 
   const uuid = resolveStepUuid(step, stepUuidByStepKey);
   if (uuid) {
-    if (completedSteps.includes(uuid)) return 'completed';
-    if (startedSteps.includes(uuid) || uuid === currentStepId) return 'in_progress';
+    if (completedSteps.includes(uuid)) return "completed";
+    if (startedSteps.includes(uuid) || uuid === currentStepId)
+      return "in_progress";
   }
 
-  if (step.id === currentStepId) return 'in_progress';
+  if (step.id === currentStepId) return "in_progress";
 
-  return 'default';
+  return "default";
 }
 
 function findStepByIdentifier(
   steps: StrategyFlowStep[],
-  identifier: string | null | undefined
+  identifier: string | null | undefined,
 ): StrategyFlowStep | null {
   if (!identifier) return null;
-  return steps.find((step) => step.id === identifier || step.stepUuid === identifier) ?? null;
+  return (
+    steps.find(
+      (step) => step.id === identifier || step.stepUuid === identifier,
+    ) ?? null
+  );
 }
 
 function getPhaseStepsInHierarchyOrder(
   phase: StrategyFlowPhase,
-  fallbackSteps: StrategyFlowStep[]
+  fallbackSteps: StrategyFlowStep[],
 ): StrategyFlowStep[] {
   const hierarchicalSubPhases = (
     phase as StrategyFlowPhase & {
@@ -456,7 +501,10 @@ function getPhaseStepsInHierarchyOrder(
     }
   ).subPhases;
 
-  if (!Array.isArray(hierarchicalSubPhases) || hierarchicalSubPhases.length === 0) {
+  if (
+    !Array.isArray(hierarchicalSubPhases) ||
+    hierarchicalSubPhases.length === 0
+  ) {
     return [...fallbackSteps].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
 
@@ -464,7 +512,9 @@ function getPhaseStepsInHierarchyOrder(
     .slice()
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .flatMap((subPhase) =>
-      (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      (subPhase.steps ?? [])
+        .slice()
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     );
 
   // Some payloads expose subPhases but keep steps only in the flat fallback list.
@@ -478,7 +528,7 @@ function getPhaseStepsInHierarchyOrder(
 
 function getAllStepsInHierarchyOrder(
   phases: StrategyFlowPhase[],
-  fallbackSteps: StrategyFlowStep[]
+  fallbackSteps: StrategyFlowStep[],
 ): StrategyFlowStep[] {
   const stepsByPhaseId = new Map<string, StrategyFlowStep[]>();
 
@@ -491,7 +541,9 @@ function getAllStepsInHierarchyOrder(
   return phases
     .slice()
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-    .flatMap((phase) => getPhaseStepsInHierarchyOrder(phase, stepsByPhaseId.get(phase.id) ?? []));
+    .flatMap((phase) =>
+      getPhaseStepsInHierarchyOrder(phase, stepsByPhaseId.get(phase.id) ?? []),
+    );
 }
 
 const WarningIcon = () => (
@@ -514,7 +566,12 @@ const WarningIcon = () => (
     </g>
     <defs>
       <clipPath id="clip0_fmp_warn">
-        <rect width="18" height="18" fill="white" transform="translate(18 18) rotate(-180)" />
+        <rect
+          width="18"
+          height="18"
+          fill="white"
+          transform="translate(18 18) rotate(-180)"
+        />
       </clipPath>
     </defs>
   </svg>
@@ -540,25 +597,31 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const progressSessionId = useStepProgressStore((s) => s.currentSessionId);
   // Only use progress belonging to the current chat session — stale data from a previous
   // session would match the new journey's step indices and incorrectly show green dots.
-  const sessionProgressMatch = !!progressSessionId && (!chatSessionId || progressSessionId === chatSessionId);
+  const sessionProgressMatch =
+    !!progressSessionId &&
+    (!chatSessionId || progressSessionId === chatSessionId);
   const completedSteps = sessionProgressMatch ? rawProgress.completedSteps : [];
   const startedSteps = sessionProgressMatch ? rawProgress.startedSteps : [];
-  const stepUuidByStepKey = sessionProgressMatch ? rawProgress.stepUuidByStepKey : {};
+  const stepUuidByStepKey = sessionProgressMatch
+    ? rawProgress.stepUuidByStepKey
+    : {};
   const currentStepId = sessionProgressMatch ? rawProgress.currentStepId : null;
   const { activeStepId } = useRightPanel();
 
   // ── Invite dropdown state ────────────────────────────────────────────────
   const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
   const [projectTeamMembers, setProjectTeamMembers] = useState<
-    import('../api/session-api').GetProjectTeamMember[]
+    import("../api/session-api").GetProjectTeamMember[]
   >([]);
   const [isLoadingTeamMembers, setIsLoadingTeamMembers] = useState(false);
-  const [stepCollaborators, setStepCollaborators] = useState<Array<{
-    user_id?: string;
-    name?: string;
-    collab_status?: string;
-    [key: string]: unknown;
-  }>>([]);
+  const [stepCollaborators, setStepCollaborators] = useState<
+    Array<{
+      user_id?: string;
+      name?: string;
+      collab_status?: string;
+      [key: string]: unknown;
+    }>
+  >([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
   const getProject = useGetProject();
 
@@ -581,7 +644,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         const project = await getProject(projectId);
         setProjectTeamMembers(project.team_members ?? []);
       } catch (error) {
-        console.error('Failed to load project team members:', error);
+        console.error("Failed to load project team members:", error);
         setProjectTeamMembers([]);
       } finally {
         setIsLoadingTeamMembers(false);
@@ -594,9 +657,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const orderedJourneySteps = useMemo(
     () =>
       journeyDocument
-        ? getAllStepsInHierarchyOrder(journeyDocument.phases ?? [], journeyDocument.steps ?? [])
+        ? getAllStepsInHierarchyOrder(
+            journeyDocument.phases ?? [],
+            journeyDocument.steps ?? [],
+          )
         : [],
-    [journeyDocument]
+    [journeyDocument],
   );
 
   const stepKeyByStepId = useMemo(() => {
@@ -610,18 +676,26 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Initial step: prefer the step that was active on the canvas ────────────
   const initialStepId = useMemo(() => {
     if (!journeyDocument) return null;
-    const activeStep = findStepByIdentifier(journeyDocument.steps, activeStepId);
+    const activeStep = findStepByIdentifier(
+      journeyDocument.steps,
+      activeStepId,
+    );
     if (activeStep) {
       return activeStep.id;
     }
-    const currentStep = findStepByIdentifier(journeyDocument.steps, currentStepId);
+    const currentStep = findStepByIdentifier(
+      journeyDocument.steps,
+      currentStepId,
+    );
     if (currentStep) {
       return currentStep.id;
     }
     return orderedJourneySteps[0]?.id ?? null;
   }, [journeyDocument, activeStepId, currentStepId, orderedJourneySteps]);
 
-  const [selectedStepId, setSelectedStepId] = useState<string | null>(initialStepId);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(
+    initialStepId,
+  );
 
   useEffect(() => {
     if (!journeyDocument) return;
@@ -648,7 +722,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Collaborative edit mode ──────────────────────────────────────────────
   const [isEditMode, setIsEditMode] = useState(false);
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
-  const [canEditSelectedStep, setCanEditSelectedStep] = useState<boolean | null>(null);
+  const [canEditSelectedStep, setCanEditSelectedStep] = useState<
+    boolean | null
+  >(null);
 
   // Reset edit mode when step changes
   useEffect(() => {
@@ -658,7 +734,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
-  const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
+  const [apiMarkdown, _setApiMarkdown] =
+    useState<VisualizationApiResponse | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
@@ -667,16 +744,25 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
   const [headings, setHeadings] = useState<Heading[]>([]);
-  const [activeHeadingId, setActiveHeadingId] = useState<string>('');
+  const [activeHeadingId, setActiveHeadingId] = useState<string>("");
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const getVisualizationByStepId = useGetVisualizationByStepId('source-code');
-  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
+  const getVisualizationByStepId = useGetVisualizationByStepId("source-code");
+  const getMarkdownVisualizationByStepId =
+    useGetMarkdownVisualizationByStepId();
   const canEditVisualization = useCanEditVisualization();
-  const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
-  const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
-  const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
-  const setNoMarkdownPreviewForStep = useTabContentStore((s) => s.setNoMarkdownPreviewForStep);
+  const getMarkdownPreviewForStep = useTabContentStore(
+    (s) => s.getMarkdownPreviewForStep,
+  );
+  const setMarkdownPreviewForStep = useTabContentStore(
+    (s) => s.setMarkdownPreviewForStep,
+  );
+  const getNoMarkdownPreviewForStep = useTabContentStore(
+    (s) => s.getNoMarkdownPreviewForStep,
+  );
+  const setNoMarkdownPreviewForStep = useTabContentStore(
+    (s) => s.setNoMarkdownPreviewForStep,
+  );
 
   // ── Resolve UUID for the selected step (used for API call) ─────────────────
   const selectedStepUuid = useMemo(() => {
@@ -686,25 +772,28 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return resolveStepUuid(step, stepUuidByStepKey);
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
 
-  const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+  const markdownContent = useMemo(
+    () => getMarkdownFromPreviewResponse(apiMarkdown),
+    [apiMarkdown],
+  );
   const selectedVisualizationType = useMemo(() => {
     return normalizeVisualizationType(apiMarkdown?.visualization_type);
   }, [apiMarkdown?.visualization_type]);
 
   const imageUrlCandidates = useMemo(
     () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
-    [apiMarkdown]
+    [apiMarkdown],
   );
-  const [resolvedImageUrl, setResolvedImageUrl] = useState('');
+  const [resolvedImageUrl, setResolvedImageUrl] = useState("");
   const [isResolvingTopImage, setIsResolvingTopImage] = useState(false);
   const [imageResolveRetryKey, setImageResolveRetryKey] = useState(0);
   const imageRenderRetryRef = useRef(0);
   const hasPollinationsCandidate = useMemo(
     () =>
       imageUrlCandidates.some(
-        (url) => isPollinationsPromptUrl(url) || isPollinationsDirectUrl(url)
+        (url) => isPollinationsPromptUrl(url) || isPollinationsDirectUrl(url),
       ),
-    [imageUrlCandidates]
+    [imageUrlCandidates],
   );
 
   useEffect(() => {
@@ -715,7 +804,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     let cancelled = false;
     const shouldCancel = () => cancelled;
 
-    setResolvedImageUrl('');
+    setResolvedImageUrl("");
 
     if (imageUrlCandidates.length === 0) {
       setIsResolvingTopImage(false);
@@ -731,7 +820,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         const precheckUrls = getPrecheckUrlsForImageCandidate(candidate);
 
         const hasPollinationsUrl = precheckUrls.some(
-          (url) => isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)
+          (url) => isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url),
         );
 
         if (hasPollinationsUrl && precheckUrls.length > 1) {
@@ -741,12 +830,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           // Keep Pollinations total attempts bounded at 3: 2 on rewritten URL, 1 on original fallback.
           const preferredConfig = getRetryConfigForUrl(
             preferredUrl,
-            Math.max(POLLINATIONS_MAX_RETRIES - 1, 1)
+            Math.max(POLLINATIONS_MAX_RETRIES - 1, 1),
           );
           const preferredLoadableUrl = await canLoadImageWithRetry(
             preferredUrl,
             preferredConfig,
-            shouldCancel
+            shouldCancel,
           );
           if (shouldCancel()) return;
           if (preferredLoadableUrl) {
@@ -762,7 +851,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           const fallbackLoadableUrl = await canLoadImageWithRetry(
             fallbackUrl,
             fallbackConfig,
-            shouldCancel
+            shouldCancel,
           );
           if (shouldCancel()) return;
           if (fallbackLoadableUrl) {
@@ -776,7 +865,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
         for (const precheckUrl of precheckUrls) {
           const retryConfig = getRetryConfigForUrl(precheckUrl);
-          const loadableUrl = await canLoadImageWithRetry(precheckUrl, retryConfig, shouldCancel);
+          const loadableUrl = await canLoadImageWithRetry(
+            precheckUrl,
+            retryConfig,
+            shouldCancel,
+          );
           if (shouldCancel()) return;
           if (loadableUrl) {
             setResolvedImageUrl(loadableUrl);
@@ -800,28 +893,34 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const handleResolvedImageError = useCallback(() => {
     if (imageRenderRetryRef.current >= MAX_RENDER_RECHECKS) {
-      setResolvedImageUrl('');
+      setResolvedImageUrl("");
       setIsResolvingTopImage(false);
       return;
     }
 
     imageRenderRetryRef.current += 1;
-    setResolvedImageUrl('');
+    setResolvedImageUrl("");
     setIsResolvingTopImage(true);
     setImageResolveRetryKey((prev) => prev + 1);
   }, []);
 
   const hasImageCandidate = imageUrlCandidates.length > 0;
   const renderedMarkdownContent = useMemo(
-    () => (hasImageCandidate ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
-    [hasImageCandidate, markdownContent]
+    () =>
+      hasImageCandidate
+        ? stripLeadingMarkdownImage(markdownContent)
+        : markdownContent,
+    [hasImageCandidate, markdownContent],
   );
-  const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
+  const shouldRenderTopImage = useMemo(
+    () => Boolean(resolvedImageUrl),
+    [resolvedImageUrl],
+  );
 
   useEffect(() => {
     _setApiMarkdown(null);
     setHeadings([]);
-    setActiveHeadingId('');
+    setActiveHeadingId("");
     setNoPreview(false);
     setFetchError(null);
     lastFetchedUuidRef.current = null;
@@ -833,7 +932,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
     if (!chatSessionId) return;
 
-    const cachedMarkdown = getMarkdownPreviewForStep(chatSessionId, selectedStepUuid);
+    const cachedMarkdown = getMarkdownPreviewForStep(
+      chatSessionId,
+      selectedStepUuid,
+    );
     if (cachedMarkdown) {
       _setApiMarkdown(cachedMarkdown);
       setNoPreview(false);
@@ -842,7 +944,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       return;
     }
 
-    const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid);
+    const cachedNoPreview = getNoMarkdownPreviewForStep(
+      chatSessionId,
+      selectedStepUuid,
+    );
     if (cachedNoPreview) {
       setNoPreview(true);
     }
@@ -872,16 +977,22 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setFetchError(null);
         setNoPreview(false);
         try {
-          const sourceCodeVisualization = await getVisualizationByStepId(selectedStepUuid);
+          const sourceCodeVisualization =
+            await getVisualizationByStepId(selectedStepUuid);
           _setApiMarkdown(sourceCodeVisualization);
-          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, sourceCodeVisualization);
+          setMarkdownPreviewForStep(
+            chatSessionId,
+            selectedStepUuid,
+            sourceCodeVisualization,
+          );
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
           return;
         } catch {
           // fall through to markdown
         }
 
-        const markdown = await getMarkdownVisualizationByStepId(selectedStepUuid);
+        const markdown =
+          await getMarkdownVisualizationByStepId(selectedStepUuid);
         _setApiMarkdown(markdown);
         setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, markdown);
         setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
@@ -891,8 +1002,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unable to load markdown';
-        if (message.toLowerCase().includes('no markdown visualization')) {
+        const message =
+          err instanceof Error ? err.message : "Unable to load markdown";
+        if (message.toLowerCase().includes("no markdown visualization")) {
           setNoPreview(true);
           setFetchError(null);
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
@@ -916,7 +1028,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   ]);
 
   useEffect(() => {
-    if (selectedVisualizationType !== 'html' && selectedVisualizationType !== 'markdown') {
+    if (
+      selectedVisualizationType !== "html" &&
+      selectedVisualizationType !== "markdown"
+    ) {
       return;
     }
     if (!selectedStepUuid) {
@@ -924,7 +1039,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
 
     const cached = canEditPermissionCache.get(selectedStepUuid);
-    if (typeof cached === 'boolean') {
+    if (typeof cached === "boolean") {
       setCanEditSelectedStep(cached);
       return;
     }
@@ -935,12 +1050,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       try {
         const response = await canEditVisualization(selectedStepUuid);
         if (cancelled) return false;
-        
+
         const canEdit = Boolean(response.can_edit);
         canEditPermissionCache.set(selectedStepUuid, canEdit);
         setCanEditSelectedStep(canEdit);
-        setStepCollaborators(Array.isArray(response.collaborators) ? response.collaborators : []);
-        
+        setStepCollaborators(
+          Array.isArray(response.collaborators) ? response.collaborators : [],
+        );
+
         return canEdit;
       } catch (_error) {
         if (cancelled) return false;
@@ -962,23 +1079,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [
-    canEditVisualization,
-    selectedVisualizationType,
-    selectedStepUuid,
-  ]);
+  }, [canEditVisualization, selectedVisualizationType, selectedStepUuid]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   const collectHeadings = useCallback(() => {
     if (!contentRef.current) return;
-    const elements =
-      contentRef.current.querySelectorAll<HTMLHeadingElement>('h1[id], h2[id], h3[id]');
+    const elements = contentRef.current.querySelectorAll<HTMLHeadingElement>(
+      "h1[id], h2[id], h3[id]",
+    );
 
     const newHeadings: Heading[] = [];
     elements.forEach((elem) => {
       newHeadings.push({
         id: elem.id,
-        text: elem.textContent || '',
+        text: elem.textContent || "",
         level: Number(elem.tagName.substring(1)),
       });
     });
@@ -997,7 +1111,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       const containerRect = container.getBoundingClientRect();
       const triggerOffset = containerRect.top + 150;
       const isNearBottom =
-        container.scrollTop + container.clientHeight >= container.scrollHeight - 20;
+        container.scrollTop + container.clientHeight >=
+        container.scrollHeight - 20;
 
       let currentId = headings[0].id;
       for (const heading of headings) {
@@ -1018,8 +1133,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     // Initialize the active heading right away
     handleScroll();
 
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    return () => container.removeEventListener('scroll', handleScroll);
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    return () => container.removeEventListener("scroll", handleScroll);
   }, [headings]);
 
   const scrollToHeading = (id: string) => {
@@ -1030,62 +1145,76 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         elem.getBoundingClientRect().top -
         container.getBoundingClientRect().top +
         container.scrollTop;
-      container.scrollTo({ top: relativeTop - 20, behavior: 'smooth' });
+      container.scrollTo({ top: relativeTop - 20, behavior: "smooth" });
       setActiveHeadingId(id);
     }
   };
 
   // ── Phase accordion: phases expand/collapse independently ─
-  const togglePhase = useCallback((phaseId: string) => {
-    if (isEditMode && hasUnsavedEdits) {
-      window.alert('You have unsaved changes. Please Save or Discard the changes before proceeding.');
-      return;
-    }
+  const togglePhase = useCallback(
+    (phaseId: string) => {
+      if (isEditMode && hasUnsavedEdits) {
+        window.alert(
+          "You have unsaved changes. Please Save or Discard the changes before proceeding.",
+        );
+        return;
+      }
 
-    setExpandedPhaseIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(phaseId)) {
-        next.delete(phaseId);
-      } else {
+      setExpandedPhaseIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(phaseId)) {
+          next.delete(phaseId);
+        } else {
+          next.add(phaseId);
+        }
+        return next;
+      });
+
+      if (journeyDocument && !expandedPhaseIds.has(phaseId)) {
+        const phaseSteps = journeyDocument.steps
+          .filter((s) => s.phaseId === phaseId)
+          .sort((a, b) => a.order - b.order);
+        if (phaseSteps.length > 0) {
+          setSelectedStepId(phaseSteps[0].id);
+        }
+      }
+    },
+    [journeyDocument, expandedPhaseIds, isEditMode, hasUnsavedEdits],
+  );
+
+  const handleStepSelect = useCallback(
+    (stepId: string, phaseId: string) => {
+      if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
+        window.alert(
+          "You have unsaved changes. Please Save or Discard the changes before proceeding.",
+        );
+        return;
+      }
+
+      setSelectedStepId(stepId);
+      setExpandedPhaseIds((prev) => {
+        if (prev.has(phaseId)) {
+          return prev;
+        }
+        const next = new Set(prev);
         next.add(phaseId);
-      }
-      return next;
-    });
-
-    if (journeyDocument && !expandedPhaseIds.has(phaseId)) {
-      const phaseSteps = journeyDocument.steps
-        .filter((s) => s.phaseId === phaseId)
-        .sort((a, b) => a.order - b.order);
-      if (phaseSteps.length > 0) {
-        setSelectedStepId(phaseSteps[0].id);
-      }
-    }
-  }, [journeyDocument, expandedPhaseIds, isEditMode, hasUnsavedEdits]);
-
-  const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
-    if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
-      window.alert('You have unsaved changes. Please Save or Discard the changes before proceeding.');
-      return;
-    }
-
-    setSelectedStepId(stepId);
-    setExpandedPhaseIds((prev) => {
-      if (prev.has(phaseId)) {
-        return prev;
-      }
-      const next = new Set(prev);
-      next.add(phaseId);
-      return next;
-    });
-  }, [isEditMode, hasUnsavedEdits, selectedStepId]);
+        return next;
+      });
+    },
+    [isEditMode, hasUnsavedEdits, selectedStepId],
+  );
 
   // ── Derived data ───────────────────────────────────────────────────────────
   const phases: StrategyFlowPhase[] = useMemo(
-    () => [...(journeyDocument?.phases ?? [])].sort((a, b) => a.order - b.order),
-    [journeyDocument]
+    () =>
+      [...(journeyDocument?.phases ?? [])].sort((a, b) => a.order - b.order),
+    [journeyDocument],
   );
 
-  const phaseIdSet = useMemo(() => new Set(phases.map((phase) => phase.id)), [phases]);
+  const phaseIdSet = useMemo(
+    () => new Set(phases.map((phase) => phase.id)),
+    [phases],
+  );
 
   const stepsByPhaseId = useMemo(() => {
     const map: Record<string, StrategyFlowStep[]> = {};
@@ -1120,20 +1249,31 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const selectedStep = useMemo(() => {
     if (!journeyDocument || !selectedStepId) return null;
-    return journeyDocument.steps.find((step) => step.id === selectedStepId) ?? null;
+    return (
+      journeyDocument.steps.find((step) => step.id === selectedStepId) ?? null
+    );
   }, [journeyDocument, selectedStepId]);
 
   const selectedPhase = useMemo(() => {
     if (!journeyDocument || !selectedStep) return null;
-    return journeyDocument.phases.find((phase) => phase.id === selectedStep.phaseId) ?? null;
+    return (
+      journeyDocument.phases.find(
+        (phase) => phase.id === selectedStep.phaseId,
+      ) ?? null
+    );
   }, [journeyDocument, selectedStep]);
 
   const expandedVisiblePhaseCount = useMemo(
-    () => phases.reduce((count, phase) => (expandedPhaseIds.has(phase.id) ? count + 1 : count), 0),
-    [phases, expandedPhaseIds]
+    () =>
+      phases.reduce(
+        (count, phase) => (expandedPhaseIds.has(phase.id) ? count + 1 : count),
+        0,
+      ),
+    [phases, expandedPhaseIds],
   );
 
-  const isAllPhasesCollapsed = phases.length > 0 && expandedVisiblePhaseCount === 0;
+  const isAllPhasesCollapsed =
+    phases.length > 0 && expandedVisiblePhaseCount === 0;
 
   useEffect(() => {
     if (!journeyDocument || phases.length === 0) {
@@ -1141,13 +1281,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
 
     if (selectedStepId) {
-      const selectedStep = findStepByIdentifier(journeyDocument.steps, selectedStepId);
+      const selectedStep = findStepByIdentifier(
+        journeyDocument.steps,
+        selectedStepId,
+      );
       if (selectedStep && expandedPhaseIds.has(selectedStep.phaseId)) {
         return;
       }
     }
 
-    const firstExpandedPhase = phases.find((phase) => expandedPhaseIds.has(phase.id));
+    const firstExpandedPhase = phases.find((phase) =>
+      expandedPhaseIds.has(phase.id),
+    );
     if (!firstExpandedPhase) {
       return;
     }
@@ -1157,37 +1302,48 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (nextStepId && nextStepId !== selectedStepId) {
       setSelectedStepId(nextStepId);
     }
-  }, [journeyDocument, phases, expandedPhaseIds, stepsByPhaseId, selectedStepId]);
+  }, [
+    journeyDocument,
+    phases,
+    expandedPhaseIds,
+    stepsByPhaseId,
+    selectedStepId,
+  ]);
 
   const sourceCodeLaunchRequest = useMemo(
     () =>
       buildPublishedCodeLaunchRequest(
         apiMarkdown,
-        selectedPhase?.title ?? '',
-        selectedStep?.title ?? ''
+        selectedPhase?.title ?? "",
+        selectedStep?.title ?? "",
       ),
-    [apiMarkdown, selectedPhase?.title, selectedStep?.title]
+    [apiMarkdown, selectedPhase?.title, selectedStep?.title],
   );
 
-  const appUrlLaunchRequest = useMemo(() => buildAppUrlLaunchRequest(apiMarkdown), [apiMarkdown]);
+  const appUrlLaunchRequest = useMemo(
+    () => buildAppUrlLaunchRequest(apiMarkdown),
+    [apiMarkdown],
+  );
 
-  const isSourceCodeVisualization = apiMarkdown?.visualization_type === 'source-code';
-  const isAppUrlVisualization = selectedVisualizationType === 'app-url';
+  const isSourceCodeVisualization =
+    apiMarkdown?.visualization_type === "source-code";
+  const isAppUrlVisualization = selectedVisualizationType === "app-url";
   const isEditableVisualization =
-    selectedVisualizationType === 'html' || selectedVisualizationType === 'markdown';
+    selectedVisualizationType === "html" ||
+    selectedVisualizationType === "markdown";
 
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
-    if (!journeyDocument || !selectedStepId) return 'default';
+    if (!journeyDocument || !selectedStepId) return "default";
     const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
-    if (!step) return 'default';
+    if (!step) return "default";
     return getStepStatus(
       step,
       completedSteps,
       startedSteps,
       currentStepId,
       stepUuidByStepKey,
-      stepKeyByStepId
+      stepKeyByStepId,
     );
   }, [
     journeyDocument,
@@ -1199,27 +1355,28 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepKeyByStepId,
   ]);
 
-  const workflowTitle = 'Preview';
+  const workflowTitle = "Preview";
 
   const badgeLabel =
-    selectedStepStatus === 'completed'
-      ? 'Completed'
-      : selectedStepStatus === 'in_progress'
-        ? 'In Progress'
-        : selectedStepStatus === 'error'
-          ? 'Error'
-          : 'Not Started';
+    selectedStepStatus === "completed"
+      ? "Completed"
+      : selectedStepStatus === "in_progress"
+        ? "In Progress"
+        : selectedStepStatus === "error"
+          ? "Error"
+          : "Not Started";
 
   const shouldShowLoadingState =
-    isFetching || (selectedStepStatus === 'in_progress' && !apiMarkdown && !noPreview);
+    isFetching ||
+    (selectedStepStatus === "in_progress" && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
   const shouldShowSourceCodeBanner =
     Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
-  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
+  const shouldShowAppUrlBanner =
+    Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
   const shouldShowEditButton =
-    isEditableVisualization &&
-    canEditSelectedStep === true;
+    isEditableVisualization && canEditSelectedStep === true;
   const shouldUseCollaborativeRealtime = stepCollaborators.length > 0;
 
   const handleEditorSaved = useCallback(
@@ -1245,7 +1402,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       setHasUnsavedEdits(false);
       setIsEditMode(false);
     },
-    [chatSessionId, selectedStepUuid, setMarkdownPreviewForStep]
+    [chatSessionId, selectedStepUuid, setMarkdownPreviewForStep],
   );
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -1255,7 +1412,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       <header className="fmp-header">
         <span className="fmp-header-title">{workflowTitle}</span>
         <div className="fmp-header-actions">
-          <span className={`fmp-status-badge fmp-status-badge--${selectedStepStatus}`}>
+          <span
+            className={`fmp-status-badge fmp-status-badge--${selectedStepStatus}`}
+          >
             {badgeLabel}
             <svg
               width="12"
@@ -1309,11 +1468,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   onClick={() => togglePhase(phase.id)}
                   aria-expanded={isExpanded}
                 >
-                  <AppTooltip content={phase.title} wrapperClassName="flex-1 min-w-0">
+                  <AppTooltip
+                    content={phase.title}
+                    wrapperClassName="flex-1 min-w-0"
+                  >
                     <span className="fmp-phase-title">{phase.title}</span>
                   </AppTooltip>
                   <svg
-                    className={`fmp-phase-chevron${isExpanded ? ' fmp-phase-chevron--open' : ''}`}
+                    className={`fmp-phase-chevron${isExpanded ? " fmp-phase-chevron--open" : ""}`}
                     viewBox="0 0 16 16"
                     fill="none"
                     xmlns="http://www.w3.org/2000/svg"
@@ -1341,24 +1503,31 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                             startedSteps,
                             currentStepId,
                             stepUuidByStepKey,
-                            stepKeyByStepId
+                            stepKeyByStepId,
                           );
 
                       return (
-                        <li key={step.id} className={`fmp-step-row fmp-step-row--${status}`}>
+                        <li
+                          key={step.id}
+                          className={`fmp-step-row fmp-step-row--${status}`}
+                        >
                           {/* Connector line — spans only alongside the TOC items when active */}
                           {isActive && headings.length > 0 && (
-                            <div className={`fmp-step-connector fmp-step-connector--${status}`} />
+                            <div
+                              className={`fmp-step-connector fmp-step-connector--${status}`}
+                            />
                           )}
 
                           <button
                             type="button"
-                            className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
-                            onClick={() => handleStepSelect(step.id, step.phaseId)}
-                            aria-current={isActive ? 'true' : undefined}
+                            className={`fmp-step-item${isActive ? " fmp-step-item--active" : ""}`}
+                            onClick={() =>
+                              handleStepSelect(step.id, step.phaseId)
+                            }
+                            aria-current={isActive ? "true" : undefined}
                           >
                             <div className="fmp-step-icon-wrapper">
-                              {status === 'completed' ? (
+                              {status === "completed" ? (
                                 <svg
                                   className="fmp-status-icon"
                                   viewBox="0 0 16 16"
@@ -1374,18 +1543,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                                   viewBox="0 0 16 16"
                                   fill="none"
                                   xmlns="http://www.w3.org/2000/svg"
-                                  aria-label={status.replace('_', ' ')}
+                                  aria-label={status.replace("_", " ")}
                                 >
                                   <circle
                                     cx="8"
                                     cy="8"
                                     r="7"
                                     fill={
-                                      status === 'in_progress'
-                                        ? '#F59E0B'
-                                        : status === 'error'
-                                          ? '#EF4444'
-                                          : '#9CA3AF'
+                                      status === "in_progress"
+                                        ? "#F59E0B"
+                                        : status === "error"
+                                          ? "#EF4444"
+                                          : "#9CA3AF"
                                     }
                                   />
                                   <rect
@@ -1415,10 +1584,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                                   >
                                     <button
                                       type="button"
-                                      className={`fmp-toc-sub-item${isActiveHeading ? ' fmp-toc-sub-item--active' : ''}`}
+                                      className={`fmp-toc-sub-item${isActiveHeading ? " fmp-toc-sub-item--active" : ""}`}
                                       onClick={() => scrollToHeading(id)}
                                     >
-                                      <span className="fmp-toc-sub-item__text">{text}</span>
+                                      <span className="fmp-toc-sub-item__text">
+                                        {text}
+                                      </span>
                                     </button>
                                   </li>
                                 );
@@ -1449,8 +1620,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   }}
                   title={
                     canEditSelectedStep
-                      ? 'Manage collaborators'
-                      : 'Manage is enabled only after the step is completed'
+                      ? "Manage collaborators"
+                      : "Manage is enabled only after the step is completed"
                   }
                   disabled={!canEditSelectedStep}
                 >
@@ -1468,36 +1639,40 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 title={
                   canEditSelectedStep
                     ? isEditMode
-                      ? 'Switch to read-only preview'
+                      ? "Switch to read-only preview"
                       : shouldUseCollaborativeRealtime
-                        ? 'Edit collaboratively'
-                        : 'Edit'
-                    : 'Edit is enabled only after the step is completed'
+                        ? "Edit collaboratively"
+                        : "Edit"
+                    : "Edit is enabled only after the step is completed"
                 }
                 disabled={!canEditSelectedStep}
               >
-                {isEditMode ? 'View' : 'Edit'}
+                {isEditMode ? "View" : "Edit"}
               </button>
             </div>
           ) : null}
 
           {/* ── Main content: collaborative Monaco editor or read-only markdown ── */}
           {isEditMode && selectedStepUuid ? (
-            <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+            <div style={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
               <CollaborativeMonacoEditor
                 docId={selectedStepUuid}
                 initialContent={markdownContent}
                 journeyId={
-                  typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined
+                  typeof apiMarkdown?.journey_id === "string"
+                    ? apiMarkdown.journey_id
+                    : undefined
                 }
                 messageId={
-                  typeof apiMarkdown?.message_id === 'string' ? apiMarkdown.message_id : undefined
+                  typeof apiMarkdown?.message_id === "string"
+                    ? apiMarkdown.message_id
+                    : undefined
                 }
                 language="markdown"
                 enableRealtime={shouldUseCollaborativeRealtime}
                 onDirtyChange={setHasUnsavedEdits}
                 onSaved={handleEditorSaved}
-                style={{ height: '100%' }}
+                style={{ height: "100%" }}
               />
             </div>
           ) : null}
@@ -1507,131 +1682,152 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             ref={contentRef}
             className="fmp-content markdown-body md-preview-markdown"
             aria-label="Step markdown preview"
-            style={isEditMode && selectedStepUuid ? { display: 'none' } : undefined}
+            style={
+              isEditMode && selectedStepUuid ? { display: "none" } : undefined
+            }
           >
-          {isAllPhasesCollapsed ? (
-            <div className="fmp-state-container">
-              <div className="fmp-state-card">
-                <span aria-hidden>
-                  <WarningIcon />
-                </span>
-                <span>Expand a phase to view execution output.</span>
-              </div>
-            </div>
-          ) : shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
-            <div className="fmp-content-banner">
-              <div className="fmp-content-banner__body">
-                <p className="fmp-content-banner__text">
-                  Your code has been successfully generated and is ready for review.
-                </p>
-                <div className="fmp-content-banner__line">
-                  <span className="fmp-content-banner__text">
-                    You can explore it in the code editor view.
+            {isAllPhasesCollapsed ? (
+              <div className="fmp-state-container">
+                <div className="fmp-state-card">
+                  <span aria-hidden>
+                    <WarningIcon />
                   </span>
-                  {onOpenPublishedCode ? (
-                    <button
-                      type="button"
-                      className="fmp-content-banner__button"
-                      onClick={() => onOpenPublishedCode(sourceCodeLaunchRequest)}
-                    >
-                      Go to editor
-                    </button>
-                  ) : null}
+                  <span>Expand a phase to view execution output.</span>
                 </div>
               </div>
-            </div>
-          ) : shouldShowAppUrlBanner && appUrlLaunchRequest ? (
-            <div className="fmp-content-banner">
-              <div className="fmp-content-banner__body">
-                <p className="fmp-content-banner__text">
-                  Your application has been successfully deployed.
-                </p>
-                <p className="fmp-content-banner__text">
-                  You can access your generated application here:{' '}
-                  <a
-                    href={appUrlLaunchRequest.appUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="fmp-content-banner__link"
-                  >
-                    {appUrlLaunchRequest.appUrl}
-                  </a>
-                </p>
+            ) : shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
+              <div className="fmp-content-banner">
+                <div className="fmp-content-banner__body">
+                  <p className="fmp-content-banner__text">
+                    Your code has been successfully generated and is ready for
+                    review.
+                  </p>
+                  <div className="fmp-content-banner__line">
+                    <span className="fmp-content-banner__text">
+                      You can explore it in the code editor view.
+                    </span>
+                    {onOpenPublishedCode ? (
+                      <button
+                        type="button"
+                        className="fmp-content-banner__button"
+                        onClick={() =>
+                          onOpenPublishedCode(sourceCodeLaunchRequest)
+                        }
+                      >
+                        Go to editor
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : shouldShowAppUrlBanner && appUrlLaunchRequest ? (
+              <div className="fmp-content-banner">
+                <div className="fmp-content-banner__body">
+                  <p className="fmp-content-banner__text">
+                    Your application has been successfully deployed.
+                  </p>
+                  <p className="fmp-content-banner__text">
+                    You can access your generated application here:{" "}
+                    <a
+                      href={appUrlLaunchRequest.appUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="fmp-content-banner__link"
+                    >
+                      {appUrlLaunchRequest.appUrl}
+                    </a>
+                  </p>
+                </div>
+              </div>
+            ) : null}
 
-          {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
-            selectedStepStatus === 'in_progress' ? (
-              <div className="fmp-state-error" aria-live="polite">
-                <h4>Execution in progress</h4>
-                <p>Please wait while this step is being executed. The output will be displayed here shortly.</p>
+            {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
+              selectedStepStatus === "in_progress" ? (
+                <div className="fmp-state-error" aria-live="polite">
+                  <h4>Execution in progress</h4>
+                  <p>
+                    Please wait while this step is being executed. The output
+                    will be displayed here shortly.
+                  </p>
+                </div>
+              ) : (
+                <div className="fmp-loading" aria-live="polite">
+                  Loading content, please wait...
+                </div>
+              )
+            ) : shouldShowErrorState ? (
+              <div className="fmp-state-error">
+                {fetchError
+                  ?.toLowerCase()
+                  .includes("visualizations not found") ||
+                fetchError
+                  ?.toLowerCase()
+                  .includes("not found for the given step_id") ? (
+                  <>
+                    <h4>Execution is not started</h4>
+                    <p>
+                      Please wait while this step is picked up for execution
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h4>Failed to load content.</h4>
+                    <p>{fetchError}</p>
+                    <small>
+                      Please select another step or try again later.
+                    </small>
+                  </>
+                )}
+              </div>
+            ) : isSourceCodeVisualization || isAppUrlVisualization ? (
+              <></>
+            ) : noPreview || !apiMarkdown ? (
+              <div className="fmp-state-container">
+                <div className="fmp-state-card">
+                  <span aria-hidden>
+                    <WarningIcon />
+                  </span>
+                  <span>
+                    {selectedStepId
+                      ? "No preview found for this step"
+                      : "Select a step to view its preview"}
+                  </span>
+                </div>
               </div>
             ) : (
-              <div className="fmp-loading" aria-live="polite">
-                Loading content, please wait...
-              </div>
-            )
-          ) : shouldShowErrorState ? (
-            <div className="fmp-state-error">
-              {fetchError?.toLowerCase().includes('visualizations not found') || fetchError?.toLowerCase().includes('not found for the given step_id') ? (
-                <>
-                  <h4>Execution is not started</h4>
-                  <p>Please wait while this step is picked up for execution</p>
-                </>
-              ) : (
-                <>
-                  <h4>Failed to load content.</h4>
-                  <p>{fetchError}</p>
-                  <small>Please select another step or try again later.</small>
-                </>
-              )}
-            </div>
-          ) : isSourceCodeVisualization || isAppUrlVisualization ? (
-            <></>
-          ) : noPreview || !apiMarkdown ? (
-            <div className="fmp-state-container">
-              <div className="fmp-state-card">
-                <span aria-hidden>
-                  <WarningIcon />
-                </span>
-                <span>
-                  {selectedStepId
-                    ? 'No preview found for this step'
-                    : 'Select a step to view its preview'}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <>
-              {isResolvingTopImage && hasPollinationsCandidate && (
-                <div
-                  style={{
-                    marginBottom: '12px',
-                    color: 'var(--color-text-secondary)',
-                    fontSize: '12px',
-                  }}
-                ></div>
-              )}
-              {shouldRenderTopImage && (
-                <div className="mb-4">
-                  <img
-                    src={resolvedImageUrl}
-                    alt="Visualization Image"
-                    loading="eager"
-                    onError={handleResolvedImageError}
-                    style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
-                  />
-                </div>
-              )}
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeSanitize, rehypeSlug]}
-              >
-                {renderedMarkdownContent}
-              </ReactMarkdown>
-            </>
-          )}
+              <>
+                {isResolvingTopImage && hasPollinationsCandidate && (
+                  <div
+                    style={{
+                      marginBottom: "12px",
+                      color: "var(--color-text-secondary)",
+                      fontSize: "12px",
+                    }}
+                  ></div>
+                )}
+                {shouldRenderTopImage && (
+                  <div className="mb-4">
+                    <img
+                      src={resolvedImageUrl}
+                      alt="Visualization Image"
+                      loading="eager"
+                      onError={handleResolvedImageError}
+                      style={{
+                        maxWidth: "25%",
+                        height: "25%",
+                        borderRadius: "8px",
+                      }}
+                    />
+                  </div>
+                )}
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  rehypePlugins={[rehypeSanitize, rehypeSlug]}
+                >
+                  {renderedMarkdownContent}
+                </ReactMarkdown>
+              </>
+            )}
           </main>
         </section>
       </div>

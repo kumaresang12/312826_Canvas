@@ -14,10 +14,10 @@
  * up to MAX_RECONNECT_ATTEMPTS. Pass reconnect=false to disable.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getCollabWsBaseUrl } from '../config/runtime';
-import type { CollabConnectionStatus, CollabJsonMessage } from './types';
+import { getCollabWsBaseUrl } from "../config/runtime";
+import type { CollabConnectionStatus, CollabJsonMessage } from "./types";
 
 const MAX_RECONNECT_ATTEMPTS = 6;
 const BASE_RECONNECT_DELAY_MS = 1_000;
@@ -25,7 +25,7 @@ const MAX_RECONNECT_DELAY_MS = 30_000;
 const PING_INTERVAL_MS = 25_000;
 
 function normalizeSocketToken(value: string): string {
-  return value.replace(/^Bearer\s+/i, '').trim();
+  return value.replace(/^Bearer\s+/i, "").trim();
 }
 
 export interface UseDocumentCollabSocketOptions {
@@ -52,12 +52,19 @@ export interface UseDocumentCollabSocketReturn {
 }
 
 export function useDocumentCollabSocket(
-  options: UseDocumentCollabSocketOptions
+  options: UseDocumentCollabSocketOptions,
 ): UseDocumentCollabSocketReturn {
-  const { docId, token, reconnect = true, onBinaryMessage, onJsonMessage } = options;
+  const {
+    docId,
+    token,
+    reconnect = true,
+    onBinaryMessage,
+    onJsonMessage,
+  } = options;
   const normalizedToken = normalizeSocketToken(token);
 
-  const [connectionStatus, setConnectionStatus] = useState<CollabConnectionStatus>('connecting');
+  const [connectionStatus, setConnectionStatus] =
+    useState<CollabConnectionStatus>("connecting");
 
   const wsRef = useRef<WebSocket | null>(null);
   const attemptsRef = useRef(0);
@@ -68,8 +75,12 @@ export function useDocumentCollabSocket(
   // Keep callbacks in refs so event handlers never capture stale values.
   const onBinaryRef = useRef(onBinaryMessage);
   const onJsonRef = useRef(onJsonMessage);
-  useEffect(() => { onBinaryRef.current = onBinaryMessage; }, [onBinaryMessage]);
-  useEffect(() => { onJsonRef.current = onJsonMessage; }, [onJsonMessage]);
+  useEffect(() => {
+    onBinaryRef.current = onBinaryMessage;
+  }, [onBinaryMessage]);
+  useEffect(() => {
+    onJsonRef.current = onJsonMessage;
+  }, [onJsonMessage]);
 
   const clearTimers = useCallback(() => {
     if (pingTimerRef.current !== null) {
@@ -89,8 +100,11 @@ export function useDocumentCollabSocket(
       ws.onmessage = null;
       ws.onclose = null;
       ws.onerror = null;
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close(1000, 'cleanup');
+      if (
+        ws.readyState === WebSocket.OPEN ||
+        ws.readyState === WebSocket.CONNECTING
+      ) {
+        ws.close(1000, "cleanup");
       }
       wsRef.current = null;
     }
@@ -100,16 +114,18 @@ export function useDocumentCollabSocket(
   const connect = useCallback(() => {
     if (!mountedRef.current) return;
     if (!docId || !normalizedToken) {
-      setConnectionStatus('disconnected');
+      setConnectionStatus("disconnected");
       return;
     }
 
     closeSocket();
-    setConnectionStatus(attemptsRef.current > 0 ? 'reconnecting' : 'connecting');
+    setConnectionStatus(
+      attemptsRef.current > 0 ? "reconnecting" : "connecting",
+    );
 
     const base = getCollabWsBaseUrl();
     if (!base) {
-      setConnectionStatus('error');
+      setConnectionStatus("error");
       return;
     }
 
@@ -118,9 +134,9 @@ export function useDocumentCollabSocket(
     let ws: WebSocket;
     try {
       ws = new WebSocket(url);
-      ws.binaryType = 'arraybuffer';
+      ws.binaryType = "arraybuffer";
     } catch {
-      setConnectionStatus('error');
+      setConnectionStatus("error");
       return;
     }
 
@@ -129,12 +145,12 @@ export function useDocumentCollabSocket(
     ws.onopen = () => {
       if (!mountedRef.current) return;
       attemptsRef.current = 0;
-      setConnectionStatus('connected');
+      setConnectionStatus("connected");
 
       // Heartbeat ping (JSON)
       pingTimerRef.current = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'ping' }));
+          ws.send(JSON.stringify({ type: "ping" }));
         }
       }, PING_INTERVAL_MS);
     };
@@ -147,7 +163,7 @@ export function useDocumentCollabSocket(
         return;
       }
 
-      if (typeof event.data === 'string') {
+      if (typeof event.data === "string") {
         try {
           const parsed = JSON.parse(event.data) as CollabJsonMessage;
           onJsonRef.current?.(parsed);
@@ -159,7 +175,7 @@ export function useDocumentCollabSocket(
 
     ws.onerror = () => {
       // onclose will fire right after; reconnect logic lives there.
-      setConnectionStatus('error');
+      setConnectionStatus("error");
     };
 
     ws.onclose = (event: CloseEvent) => {
@@ -168,21 +184,21 @@ export function useDocumentCollabSocket(
       wsRef.current = null;
 
       if (!reconnect || event.code === 1000) {
-        setConnectionStatus('disconnected');
+        setConnectionStatus("disconnected");
         return;
       }
 
       attemptsRef.current += 1;
       if (attemptsRef.current > MAX_RECONNECT_ATTEMPTS) {
-        setConnectionStatus('disconnected');
+        setConnectionStatus("disconnected");
         return;
       }
 
-      setConnectionStatus('reconnecting');
+      setConnectionStatus("reconnecting");
 
       const delay = Math.min(
         BASE_RECONNECT_DELAY_MS * 2 ** (attemptsRef.current - 1),
-        MAX_RECONNECT_DELAY_MS
+        MAX_RECONNECT_DELAY_MS,
       );
       reconnectTimerRef.current = setTimeout(connect, delay);
     };
@@ -217,7 +233,7 @@ export function useDocumentCollabSocket(
   const disconnect = useCallback(() => {
     attemptsRef.current = MAX_RECONNECT_ATTEMPTS + 1; // suppress reconnect
     closeSocket();
-    setConnectionStatus('disconnected');
+    setConnectionStatus("disconnected");
   }, [closeSocket]);
 
   const reconnectNow = useCallback(() => {
