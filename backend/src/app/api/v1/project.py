@@ -72,6 +72,7 @@ from app.services.project_service_new import (
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
 from app.services.audit_service import emit_audit_event
+from app.helpers import event_helper
 from app.helpers.notification_helper import (
     fire_project_archived,
     fire_project_details_updated,
@@ -768,6 +769,17 @@ async def create(
                     owner_user_id=str(user_id),
                     access_token=credentials.credentials if credentials else None,
                 )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(created_project_id),
+                    project_name=payload.project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=str(user_id),
+                    access_token=credentials.credentials if credentials else None,
+                )
         # ─────────────────────────────────────────────────────────────────
         
         if payload.chat_session_id:
@@ -969,6 +981,17 @@ async def create_project_handler(
             _curr_idx = _index_team_members(request.team_members)
             for _mid in sorted(_curr_idx.keys()):
                 fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id),
+                    project_name=request.project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=str(user_id),
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_added(
                     tenant_id=tenant_id,
                     project_id=str(project_id),
                     project_name=request.project_name,
@@ -1359,6 +1382,15 @@ async def edit_project_handler(
                 owner_user_id=_owner_id,
                 access_token=credentials.credentials if credentials else None,
             )
+            event_helper.fire_project_details_updated(
+                tenant_id=tenant_id,
+                project_id=str(updated_project_id),
+                project_name=_proj_name,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
+            )
 
         if request.team_members is not None:
             _prev_idx = _index_team_members(previous_team_members)
@@ -1375,8 +1407,30 @@ async def edit_project_handler(
                     owner_user_id=_owner_id,
                     access_token=credentials.credentials if credentials else None,
                 )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
             for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
                 fire_team_member_removed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    removed_user_id=_mid,
+                    removed_user_name=_prev_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_removed(
                     tenant_id=tenant_id,
                     project_id=str(updated_project_id),
                     project_name=_proj_name,
@@ -1510,6 +1564,16 @@ async def restore_project_by_id(
         # ── Notifications (fire-and-forget) ──────────────────────────────
         if _creator_id:
             fire_project_restored(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+                project_name=_proj_name or str(project_id),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_creator_id,
+                all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_project_restored(
                 tenant_id=tenant_id,
                 project_id=str(project_id),
                 project_name=_proj_name or str(project_id),
@@ -2134,6 +2198,15 @@ async def update_project_by_id(
                 owner_user_id=_owner_id,
                 access_token=credentials.credentials if credentials else None,
             )
+            event_helper.fire_project_details_updated(
+                tenant_id=tenant_id,
+                project_id=str(updated_project_id),
+                project_name=_proj_name,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
+            )
 
         if request.team_members is not None:
             _prev_idx = _index_team_members(previous_team_members)
@@ -2150,8 +2223,30 @@ async def update_project_by_id(
                     owner_user_id=_owner_id,
                     access_token=credentials.credentials if credentials else None,
                 )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
             for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
                 fire_team_member_removed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    removed_user_id=_mid,
+                    removed_user_name=_prev_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_removed(
                     tenant_id=tenant_id,
                     project_id=str(updated_project_id),
                     project_name=_proj_name,
@@ -2221,6 +2316,16 @@ async def delete_project_by_id(
         # ── Notifications (fire-and-forget) ──────────────────────────────
         if _creator_id:
             fire_project_archived(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+                project_name=_proj_name or str(project_id),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_creator_id,
+                all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_project_archived(
                 tenant_id=tenant_id,
                 project_id=str(project_id),
                 project_name=_proj_name or str(project_id),
