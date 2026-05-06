@@ -22,7 +22,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node --max-old-space-size=4096 ./node_modules/vite/bin/vite.js build",
+    "build": "node --max-old-space-size=8192  ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
     "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
