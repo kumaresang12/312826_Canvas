@@ -1354,16 +1354,63 @@ async def api_execute_journey_step(
             )
 
         # Validate if Journey exists
-        workflow_id = get_workflowid_for_journey(
+        workflow_id, flow_json = get_workflowid_for_journey(
             journey_id=str(request.journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
         )
-        if not workflow_id:
+        if not workflow_id or not isinstance(flow_json, dict) or not flow_json:
             raise NotFoundError(
-                message=f"Journey {request.journey_id} does not have an associated workflow in Journey Handler",
+                message=f"Journey {request.journey_id} does not have an associated workflow or flow JSON in Journey Handler",
                 resource="journey_draft",
             )
+            
+        valid_step_ids = {
+            str(s.get("step_id")) for s in flow_json.get("steps", [])
+            if isinstance(s, dict) and s.get("step_id")
+        }
+        invalid_steps = [step for step in steps_to_execute if step not in valid_step_ids]
+        if invalid_steps:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid step(s) provided: {', '.join(invalid_steps)}",
+            )
+
+        steps_by_step_id: dict[str, dict] = {}
+        steps_by_uuid: dict[str, dict] = {}
+        for step in flow_json.get("steps", []):
+            if isinstance(step, dict):
+                if step.get("step_id"):
+                    steps_by_step_id[str(step["step_id"])] = step
+                if step.get("id"):
+                    steps_by_uuid[str(step["id"])] = step
+
+        for step_id in steps_to_execute:
+            step_def = steps_by_step_id.get(step_id)
+            if not step_def:
+                continue
+            depends_on = step_def.get("dependsOn", [])
+            if not depends_on or not isinstance(depends_on, list):
+                continue
+            pending_deps = [
+                dep_uuid
+                for dep_uuid in depends_on
+                if isinstance(dep_uuid, str)
+                and dep_uuid in steps_by_uuid
+                and steps_by_uuid[dep_uuid].get("status") == "pending"
+            ]
+            if pending_deps:
+                dep_names = [
+                    steps_by_uuid[d].get("step_id") or steps_by_uuid[d].get("title") or d
+                    for d in pending_deps
+                ]
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        f"Step '{step_def.get('step_id') or step_id}' depends on pending step(s): "
+                        f"{', '.join(dep_names)}. Execute them first."
+                    ),
+                )
 
         logger.info(
             "Streaming journey step execution (journey=%s, workflow_id=%s, step_count=%d)",

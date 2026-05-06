@@ -428,8 +428,8 @@ def get_workflowid_for_journey(
     journey_id: str,
     tenant_id: str,
     user_id: str,
-) -> str | None:
-    """Retrieve the ih_workflow_id for a journey if it exists."""
+) -> tuple[str, dict[str, Any]]:
+    """Retrieve the latest ih_workflow_id and flow_json for a journey."""
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
@@ -449,24 +449,32 @@ def get_workflowid_for_journey(
                     resource="journey",
                 )
 
-            # Fetch latest draft with workflow_id available.
+            # Fetch the latest draft that has an IH workflow assigned.
             draft_statement = (
-                select(JourneyDraft.ih_workflow_id)
+                select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .where(JourneyDraft.ih_workflow_id.isnot(None))
                 .order_by(desc(JourneyDraft.updated_at))
                 .limit(1)
             )
             draft = session.exec(draft_statement).first()
-            ih_workflow_id = draft if draft else None
 
-            if not ih_workflow_id:
+            if not draft:
                 raise NotFoundError(
                     message=f"Journey {journey_id} does not have an associated IH workflow. "
                             "The journey must be executed via the AI assistant first.",
                     resource="journey_draft",
                 )
-            return ih_workflow_id
+
+            workflow_id = str(draft.ih_workflow_id).strip() if draft.ih_workflow_id else ""
+            if not workflow_id:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} does not have an associated IH workflow. "
+                            "The journey must be executed via the AI assistant first.",
+                    resource="journey_draft",
+                )
+
+            return workflow_id, draft.flow_json or {}
 
     except NotFoundError:
         raise
