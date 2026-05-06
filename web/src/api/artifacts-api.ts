@@ -19,17 +19,6 @@ export interface ExportOptions {
   };
 }
 
-type SupportedExportFormat = 'pdf' | 'markdown' | 'json' | 'yaml' | 'csv' | 'zip';
-
-const SUPPORTED_EXPORT_FORMATS = new Set<SupportedExportFormat>([
-  'pdf',
-  'markdown',
-  'json',
-  'yaml',
-  'csv',
-  'zip',
-]);
-
 export interface ExportResponse {
   export_id: string;
   artifact_id: string;
@@ -79,21 +68,6 @@ function extractTenantFromArtifactId(artifactId: string): string {
   }
 }
 
-function normalizeExportFormat(format: ExportOptions['format']): SupportedExportFormat {
-  const lower = String(format).trim().toLowerCase();
-
-  if (SUPPORTED_EXPORT_FORMATS.has(lower as SupportedExportFormat)) {
-    return lower as SupportedExportFormat;
-  }
-
-  // Legacy values from notification metadata: map to closest supported format.
-  if (lower === 'ppt' || lower === 'pptx' || lower === 'doc' || lower === 'docx') {
-    return 'pdf';
-  }
-
-  return 'json';
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // API Functions
 // ─────────────────────────────────────────────────────────────────────────────
@@ -114,10 +88,10 @@ export async function exportArtifact(
 
   const tenantId = extractTenantFromArtifactId(artifactId);
   const url = `${baseUrl}/v1/artifacts/${encodeURIComponent(artifactId)}:export?tenant_id=${encodeURIComponent(tenantId)}`;
-  const normalizedFormat = normalizeExportFormat(exportOptions.format);
 
   const payload = {
-    format: normalizedFormat,
+    // Keep export format fixed to json until additional formats are officially supported end-to-end.
+    format: 'json' as const,
     options: exportOptions.options || {
       watermark: true,
       include_metadata: true,
