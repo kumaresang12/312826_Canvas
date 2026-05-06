@@ -110,20 +110,12 @@ Runtime config keys added to `src/config/runtime.ts`:
 ```typescript
 export interface RuntimeConfig {
   // ... existing keys ...
-  
-  /** WebSocket base URL for document collaboration (ws:// or wss://).
-   *  Defaults to VITE_API_BASE_URL with http(s) → ws(s) if not set. */
-  VITE_COLLAB_WS_URL?: string;
-  
-  /** Set to "true" to enable CRDT collaborative editing features. */
-  VITE_COLLAB_ENABLED?: string;
 }
 ```
 
 **Helper functions:**
 
-- `getCollabWsBaseUrl()` — resolves WS URL (explicit config or derived from API base)
-- `isCollabEnabled()` — checks if collab is enabled at runtime
+- `getCollabWsBaseUrl()` — resolves WS URL from `VITE_API_BASE_URL` (http→ws, https→wss)
 
 ### WebSocket Protocol
 
@@ -154,16 +146,11 @@ Standard JSON objects with type discrimination:
 - **y-monaco** (^0.1.6) — Monaco editor binding for Yjs
 - **@monaco-editor/react** (^4.7.0) — already installed
 
-### Feature Flags
+### Feature Activation
 
-To enable the collaborative editing UI, set in `.env` or config.js:
-
-```sh
-VITE_COLLAB_ENABLED=true
-VITE_COLLAB_WS_URL=ws://localhost:8000  # optional; defaults to API base with http→ws
-```
-
-If not set, the "Edit" buttons won't appear and all markdown views stay read-only.
+Collaborative editing is activated per step based on backend permission response
+(`can_edit` + collaborators presence). WebSocket base URL is derived from
+`VITE_API_BASE_URL`.
 
 ### Manual Save Flow
 

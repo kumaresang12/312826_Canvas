@@ -20,7 +20,6 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useCollaborativeDocument } from '../../collaboration/useCollaborativeDocument';
 import type { CollabConnectionStatus, CollabParticipant, CollabSaveStatus } from '../../collaboration/types';
 import CollaboratorCursors from '../CollaboratorCursors';
-import { isCollabRealtimeEnabled } from '../../config/runtime';
 import { useVisualizationCollaboration } from '../../hooks/useVisualizationCollaboration';
 import { useTheme } from '../../theme';
 
@@ -166,7 +165,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   enableRealtime = false,
 }) => {
   const { mode } = useTheme();
-  const realtimeEnabled = !readOnly && enableRealtime && isCollabRealtimeEnabled();
+  const realtimeEnabled = !readOnly && enableRealtime;
   const realtime = useVisualizationCollaboration({
     stepId: docId,
     enabled: realtimeEnabled,
