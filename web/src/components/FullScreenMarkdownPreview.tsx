@@ -942,7 +942,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setStepCollaborators(Array.isArray(response.collaborators) ? response.collaborators : []);
         
         return canEdit;
-      } catch (error) {
+      } catch (_error) {
         if (cancelled) return false;
         setCanEditSelectedStep(false);
         setStepCollaborators([]);

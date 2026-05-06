@@ -198,8 +198,7 @@ export function useDocumentCollabSocket(
       mountedRef.current = false;
       closeSocket();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, normalizedToken]);
+  }, [connect, closeSocket]);
 
   const sendBinary = useCallback((data: Uint8Array) => {
     const ws = wsRef.current;
