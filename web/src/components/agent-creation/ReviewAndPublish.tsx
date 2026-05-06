@@ -1,10 +1,11 @@
 import React from 'react';
-import { LuDownload, LuFileText } from 'react-icons/lu';
+import { LuFileText } from 'react-icons/lu';
 import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
 import type { AgentStatusResponse } from '../../api/agent-api';
-import { downloadManifest } from './generateManifest';
+// import { LuDownload } from 'react-icons/lu';
+// import { downloadManifest } from './generateManifest';
 import { MODEL_OPTIONS } from './AgentIntelligence';
 
 interface ReviewAndPublishProps {
@@ -37,7 +38,7 @@ const SectionCard: React.FC<{
   </div>
 );
 
-const Field: React.FC<{ label: string; value?: string | null }> = ({ label, value }) => {
+const _Field: React.FC<{ label: string; value?: string | null }> = ({ label, value }) => {
   if (!value) return null;
   return (
     <div className="flex flex-col gap-0.5">
@@ -47,7 +48,7 @@ const Field: React.FC<{ label: string; value?: string | null }> = ({ label, valu
   );
 };
 
-const TagList: React.FC<{ label: string; items?: string[] }> = ({ label, items }) => {
+const _TagList: React.FC<{ label: string; items?: string[] }> = ({ label, items }) => {
   if (!items?.length) return null;
   return (
     <div className="flex flex-col gap-1">
@@ -65,8 +66,8 @@ const TagList: React.FC<{ label: string; items?: string[] }> = ({ label, items }
 
 export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   agentState,
-  agentId,
-  agentResponse,
+  agentId: _agentId,
+  agentResponse: _agentResponse,
   onNavigateTo,
 }) => {
   const selectedModel = MODEL_OPTIONS.find(m => m.value === agentState.intelligenceModel);
@@ -86,6 +87,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
               Everything looks good? Hit publish to deploy your agent to the workspace.
             </p>
           </div>
+          {/* Download Manifest — temporarily hidden
           <button
             type="button"
             onClick={() => downloadManifest(agentState, agentId, agentResponse)}
@@ -94,6 +96,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             <LuDownload size={13} />
             Download Manifest
           </button>
+          */}
         </div>
 
         {/* Identity */}
@@ -169,7 +172,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
           )}
         </SectionCard>
 
-        {/* Catalog Info */}
+        {/* Catalog Info — temporarily hidden
         <SectionCard title="Catalog Info" onEdit={() => onNavigateTo('catalog')}>
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -221,8 +224,9 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             )}
           </div>
         </SectionCard>
+        */}
 
-        {/* ROI & Value */}
+        {/* ROI & Value — temporarily hidden
         <SectionCard title="ROI & Value" onEdit={() => onNavigateTo('roi')}>
           <div className="flex flex-col gap-3">
             {agentState.roiBusinessOutcomes?.expectedBusinessOutcome && (
@@ -270,6 +274,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             )}
           </div>
         </SectionCard>
+        */}
 
       </div>
     </div>

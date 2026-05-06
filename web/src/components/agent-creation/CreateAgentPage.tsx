@@ -27,8 +27,8 @@ const STEP_ORDER: AgentCreationStep[] = [
   "instructions",
   "intelligence",
   "knowledge",
-  "catalog",
-  "roi",
+  // "catalog",
+  // "roi",
   "preview",
   "publish",
 ];
@@ -134,7 +134,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   );
   const [completedSteps, setCompletedSteps] = useState<Set<AgentCreationStep>>(
     isHydrated
-      ? new Set(["identity", "instructions", "intelligence", "knowledge", "catalog", "roi"] as AgentCreationStep[])
+      ? new Set(["identity", "instructions", "intelligence", "knowledge"] as AgentCreationStep[])
       : new Set(),
   );
   const [agentState, setAgentState] = useState<AgentCreationState>(
