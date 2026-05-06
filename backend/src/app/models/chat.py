@@ -24,6 +24,7 @@ class ChatSessionResponse(BaseModel):
     user_id: str
     title: str | None = None
     status: str
+    type: str = "standard-chat"
     created_from: str | None = None
     memory_id: UUID | None = None
     """Journey IDs linked to this chat, ordered by last_activity_at desc."""
@@ -126,3 +127,18 @@ class IntegrationHubResponse(BaseModel):
 
 class ChatSessionTitleUpdateRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
+
+
+class CollabChatCreateRequest(BaseModel):
+    project_id: UUID
+    journey_id: UUID
+    step_id: UUID
+
+
+class CollabChatCreateResponse(BaseModel):
+    collab_id: UUID
+    user_id: str
+    project_id: UUID
+    chat_id: UUID
+    journey_id: UUID
+    step_id: UUID

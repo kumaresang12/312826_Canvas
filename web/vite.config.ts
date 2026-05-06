@@ -37,7 +37,8 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {
-    exclude: ['@reinvention-ai/canvas-core'],
+    exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+    include: ['yjs'],
   },
   server: {
     port: 3000,

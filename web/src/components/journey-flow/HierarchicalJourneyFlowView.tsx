@@ -177,6 +177,7 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
+  projectId?: string;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
     folderPath?: string;
@@ -2478,6 +2479,7 @@ const HierarchicalJourneyFlowView: React.FC<
   isReadOnly: _isReadOnly = false,
   journeyRunStarted = false,
   chatSessionId,
+  projectId,
   onOpenPublishedCode,
 }) => {
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
@@ -3102,6 +3104,7 @@ const HierarchicalJourneyFlowView: React.FC<
         <div className="flex-1 overflow-hidden relative">
           <FullScreenMarkdownPreview
             chatSessionId={chatSessionId}
+            projectId={projectId}
             onOpenPublishedCode={onOpenPublishedCode}
             onClose={() => setActiveTab("Journey")}
           />

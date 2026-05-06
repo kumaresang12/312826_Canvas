@@ -38,6 +38,8 @@ class Settings(BaseSettings):
 
     # App settings
     app_name: str = Field(default="", description="Application name")
+    agentcore_qa_client_id: str = Field(default="", description="OAuth client ID for AgentCore QA environment")
+    agentcore_qa_client_secret: str = Field(default="", description="OAuth client secret for AgentCore QA environment")
     environment: Environment = Field(
         default=Environment.DEV, description="Environment type"
     )
@@ -195,6 +197,16 @@ class Settings(BaseSettings):
         description="GitLab private token for repository API access",
     )
 
+    # GitHub settings for Canvas agent code repository
+    github_url: str = Field(
+        default="",
+        description="GitHub repository URL for pushing agent builds",
+    )
+    git_pat_token: str = Field(
+        default="",
+        description="GitHub Personal Access Token for repository authentication",
+    )
+
     # Upload limits
     upload_max_files: int = Field(
         default=10,
@@ -206,9 +218,12 @@ class Settings(BaseSettings):
     )
     upload_allowed_file_types: str = Field(
         default=(
-            "application/pdf,application/vnd.ms-excel,"
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,"
-            ".pdf,.xls,.xlsx,.csv,.txt"
+            "application/pdf,application/msword,"
+            "application/vnd.ms-excel,"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
+            "text/csv,text/plain,"
+            ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
         ),
         description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
     )
@@ -227,13 +242,15 @@ class Settings(BaseSettings):
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
     
+    s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
+    
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
     tools_service_url: str = Field(default="", description="Tools service URL")
     tools_audience: str = Field(default="", description="Audience for tools access tokens")
     tools_name: str = Field(default="tools.rfp.generatePresentationClaudeSkills", description="Tools name to invoke in MCP")
     tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
-    tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")
+    tools_classification_context: str = Field(default="sop", description="Classification context to pass in MCP execution context for tools")
     tool_temperature: str = Field(default="1", description="Temperature setting for tools")
     tool_max_tokens: str = Field(default="20000", description="Max tokens setting for tools")
     tool_synthesis_model: str = Field(default="gpt-5.1-chat", description="Model to use for synthesis in tools")
@@ -245,6 +262,16 @@ class Settings(BaseSettings):
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    # AWS Bedrock agent creation settings
+    aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")
+    bedrock_agent_role_arn: str = Field(
+        default="",
+        description="IAM role ARN with bedrock:InvokeModel permission for creating Bedrock agents",
+    )
+    aws_access_key_id: str = Field(default="", description="AWS access key ID (leave blank to use instance role)")
+    aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
+    aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
