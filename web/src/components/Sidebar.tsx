@@ -35,6 +35,7 @@ import recentChatIcon from "../icons/message-circle-01.svg";
 import startNewChatIcon from "../icons/message-plus.svg";
 import projectsIcon from "../icons/projectsIcon.svg";
 import bookmarkIcon from "../icons/bookmarkIcon.svg";
+import agentNavIcon from "../icons/bot.svg";
 import { ROUTE_PATHS } from "../router/routes";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -616,6 +617,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
+    { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
     { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
@@ -893,6 +895,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/worklist`);
+      }
+    }
+
+    if (itemId === "Agents") {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent("open-agents", {
+            detail: { tabId: `agents-${Date.now()}` },
+          }),
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/agents`);
       }
     }
 

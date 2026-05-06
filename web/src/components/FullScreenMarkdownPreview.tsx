@@ -567,13 +567,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
   const getProject = useGetProject();
 
-  // Fetch project team members when dropdown is opened
+  // Store collaborators from the permission response and fetch project team members if no collaborators
   useEffect(() => {
     if (stepCollaborators.length > 0) {
       setProjectTeamMembers([]);
       return;
     }
 
+    if (!isInviteDropdownOpen || !projectId) return;
     if (!isInviteDropdownOpen || !projectId) return;
 
     const loadTeamMembers = async () => {
@@ -918,10 +919,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   ]);
 
   useEffect(() => {
-    const canShowEditForVisualization =
-      selectedVisualizationType === 'html' || selectedVisualizationType === 'markdown';
-
-    if (!selectedStepUuid || !canShowEditForVisualization) {
+    if (selectedVisualizationType !== 'html' && selectedVisualizationType !== 'markdown') {
+      return;
+    }
+    if (!selectedStepUuid) {
       return;
     }
 
@@ -1225,6 +1226,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const shouldShowEditButton =
     isEditableVisualization &&
     canEditSelectedStep === true;
+  const shouldUseCollaborativeRealtime = stepCollaborators.length > 0;
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
@@ -1281,7 +1283,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         </div>
       </header>
 
-      {/* ── Invite team dropdown ────────────────────────────────────────── */}
+      {/* ── Invite team/collaborators dropdown ────────────────────────────────────────── */}
       <InviteTeamDropdown
         teamMembers={projectTeamMembers}
         collaborators={stepCollaborators}
@@ -1443,23 +1445,25 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         <section className="fmp-main-pane" aria-label="Step preview panel">
           {shouldShowEditButton ? (
             <div className="fmp-main-actions">
-              <button
-                ref={inviteButtonRef}
-                type="button"
-                className="fmp-edit-toggle"
-                onClick={() => {
-                  if (!canEditSelectedStep) return;
-                  setIsInviteDropdownOpen((v) => !v);
-                }}
-                title={
-                  canEditSelectedStep
-                    ? 'Invite collaborators'
-                    : 'Invite is enabled only after the step is completed'
-                }
-                disabled={!canEditSelectedStep}
-              >
-                Invite
-              </button>
+              {stepCollaborators.length > 0 && (
+                <button
+                  ref={inviteButtonRef}
+                  type="button"
+                  className="fmp-edit-toggle"
+                  onClick={() => {
+                    if (!canEditSelectedStep) return;
+                    setIsInviteDropdownOpen((v) => !v);
+                  }}
+                  title={
+                    canEditSelectedStep
+                      ? 'Manage collaborators'
+                      : 'Manage is enabled only after the step is completed'
+                  }
+                  disabled={!canEditSelectedStep}
+                >
+                  Manage
+                </button>
+              )}
               <button
                 type="button"
                 className="fmp-edit-toggle"
@@ -1472,7 +1476,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   canEditSelectedStep
                     ? isEditMode
                       ? 'Switch to read-only preview'
-                      : 'Edit collaboratively'
+                      : shouldUseCollaborativeRealtime
+                        ? 'Edit collaboratively'
+                        : 'Edit'
                     : 'Edit is enabled only after the step is completed'
                 }
                 disabled={!canEditSelectedStep}
@@ -1495,6 +1501,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   typeof apiMarkdown?.message_id === 'string' ? apiMarkdown.message_id : undefined
                 }
                 language="markdown"
+                enableRealtime={shouldUseCollaborativeRealtime}
                 onDirtyChange={setHasUnsavedEdits}
                 onSaved={handleEditorSaved}
                 style={{ height: '100%' }}

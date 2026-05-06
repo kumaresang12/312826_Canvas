@@ -20,7 +20,6 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useCollaborativeDocument } from '../../collaboration/useCollaborativeDocument';
 import type { CollabConnectionStatus, CollabParticipant, CollabSaveStatus } from '../../collaboration/types';
 import CollaboratorCursors from '../CollaboratorCursors';
-import { isCollabRealtimeEnabled } from '../../config/runtime';
 import { useVisualizationCollaboration } from '../../hooks/useVisualizationCollaboration';
 import { useTheme } from '../../theme';
 
@@ -147,6 +146,8 @@ export interface CollaborativeMonacoEditorProps {
   onSaved?: (content: string) => void;
   className?: string;
   style?: React.CSSProperties;
+  /** Enable WebSocket/Yjs realtime sync only when collaborators are present */
+  enableRealtime?: boolean;
 }
 
 const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
@@ -161,9 +162,10 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   onSaved,
   className,
   style,
+  enableRealtime = false,
 }) => {
   const { mode } = useTheme();
-  const realtimeEnabled = !readOnly && isCollabRealtimeEnabled();
+  const realtimeEnabled = !readOnly && enableRealtime;
   const realtime = useVisualizationCollaboration({
     stepId: docId,
     enabled: realtimeEnabled,
@@ -224,6 +226,11 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     : collab.connectionStatus;
   const isRealtimeConnected =
     realtime.isRealtimeActive && realtime.connectionStatus === 'connected';
+
+  // For solo editors (realtimeEnabled=false), show "Ready" instead of "Offline"
+  const displayStatus = !realtimeEnabled && effectiveConnectionStatus === 'disconnected'
+    ? 'connected'
+    : effectiveConnectionStatus;
 
   const bindMonacoToYjs = useCallback(() => {
     const editor = editorRef.current;
@@ -394,9 +401,13 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     <div style={{ ...rootStyle, ...style }} className={className}>
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
       <div style={toolbarStyle}>
-        {/* Connection/Status indicator */}
-        <span style={styles.statusDot(effectiveConnectionStatus)} aria-hidden />
-        <span style={statusLabelStyle}>{statusLabel(effectiveConnectionStatus)}</span>
+        {/* Connection/Status indicator - only show in collaborative mode */}
+        {realtimeEnabled && (
+          <>
+            <span style={styles.statusDot(displayStatus)} aria-hidden />
+            <span style={statusLabelStyle}>{statusLabel(displayStatus)}</span>
+          </>
+        )}
 
         <div style={styles.spacer} />
 

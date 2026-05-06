@@ -916,6 +916,48 @@ class EarlyAccessRequest(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
+class JourneyCollaborator(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_collaborator"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
+    )
+    user_id: str = Field(max_length=255, sa_column=Column(String(255), nullable=False))
+    step_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"), nullable=True),
+    )
+    collab_role: str = Field(
+        default="viewer",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'viewer'")),
+    )
+    collab_status: str = Field(
+        default="pending",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'pending'")),
+    )
+    invited_by: Optional[str] = Field(
+        default=None,
+        max_length=255,
+        sa_column=Column(String(255), nullable=True),
+    )
+    invited_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+
+    journey: Optional["Journey"] = Relationship()
+    project: Optional["Project"] = Relationship()
+
+
 class JourneyTemplate(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
@@ -943,7 +985,101 @@ class JourneyTemplate(SQLModel, table=True):
     role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    template_type: str = Field(
+        default="journey",
+        sa_column=Column(String(20), nullable=True, server_default=text("'journey'")),
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
-    )    
+    )
+
+
+# --------------------
+# Agent
+# --------------------
+
+class Agent(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "agent"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('CREATING', 'PREPARING', 'PREPARED', 'NOT_PREPARED', 'FAILED', 'UPDATING', 'DELETING', 'PUBLISHED')",
+            name="agent_status_check"
+        ),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
+    )
+
+    agent_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+
+    tenant_id: str = Field(
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
+    )
+    user_id: str = Field(
+        sa_column=Column(String(255), nullable=False)
+    )
+
+    # Identity
+    name: str = Field(sa_column=Column(String(255), nullable=False))
+    icon: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+    description: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    # Instructions
+    instructions: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    instruction_template: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(100), nullable=True),
+    )
+
+    # Protocol (e.g. "sdk", "langgraph")
+    protocol: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+
+    # Intelligence
+    model: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+
+    # Knowledge & Tools
+    knowledge_files: Optional[list] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
+    tools: Optional[list] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
+
+    # External build reference
+    build_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+
+    # Catalog & ROI metadata supplied by the user at creation time
+    catalog_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    source_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+
+    # Build pipeline output
+    runtime_config: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    deploy_url: Optional[str] = Field(default=None, sa_column=Column(String(500), nullable=True))
+    test_result: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    build_error: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    # Lifecycle
+    status: str = Field(
+        default="NOT_PREPARED",
+        sa_column=Column(String(50), nullable=False, server_default="NOT_PREPARED"),
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    deleted_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    is_deleted: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )

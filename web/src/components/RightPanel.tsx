@@ -1,10 +1,10 @@
-import React from 'react';
+import React from "react";
 
-import type { ChatMessage } from '../hooks/useSession';
-import { useRightPanel } from '../stores';
+import type { ChatMessage } from "../hooks/useSession";
+import { useRightPanel } from "../stores";
 
-import ChatPanel from './ChatPanel';
-import StepConfigPanel from './StepConfigPanel';
+import ChatPanel from "./ChatPanel";
+import StepConfigPanel from "./StepConfigPanel";
 
 interface RightPanelProps {
   /**
@@ -18,7 +18,7 @@ interface RightPanelProps {
     onSendMessage?: (
       content: string,
       model?: string,
-      options?: { askMode?: boolean | null }
+      options?: { askMode?: boolean | null },
     ) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
@@ -27,20 +27,21 @@ interface RightPanelProps {
     onAddFileUploadMessages?: (
       files: File[],
       content?: string,
-      isInitialCombined?: boolean
+      isInitialCombined?: boolean,
     ) => void;
     startTextStreamOnly?: (
       content: string,
       onStreamComplete?: () => void,
-      options?: { askMode?: boolean | null }
+      options?: { askMode?: boolean | null },
     ) => void;
     onStartUploadStream?: () => void;
-    processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
+    processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
     clearUploadStreaming?: () => void;
     onFailUploadStream?: () => void;
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
+    isAgentCreationTab?: boolean;
     initialAgent?: string;
     initialModel?: string;
     isReadOnly?: boolean;
@@ -61,9 +62,13 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
 
   const renderContent = () => {
     switch (contentType) {
-      case 'chat':
+      case "chat":
         if (!chatProps) {
-          return <div className="app-right-panel__empty">Chat panel requires props</div>;
+          return (
+            <div className="app-right-panel__empty">
+              Chat panel requires props
+            </div>
+          );
         }
         return (
           <ChatPanel
@@ -85,13 +90,14 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
+            isAgentCreationTab={chatProps.isAgentCreationTab}
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
           />
         );
 
-      case 'step':
+      case "step":
         return (
           <StepConfigPanel
             stepId={contentProps?.stepId}

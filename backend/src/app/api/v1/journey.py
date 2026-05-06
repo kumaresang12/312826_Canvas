@@ -4,17 +4,19 @@ import json
 import difflib
 import httpx
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
+    TemplateType,
     JourneyTemplateRequest,
+    PromptTemplateSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
-    JourneyTemplateDraftRequest
+    JourneyTemplateDraftRequest,
 )
 from app.core.config import settings
 
@@ -25,11 +27,13 @@ from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
     create_journey,
     create_journey_template_for_user,
+    create_prompt_template_for_user,
     delete_template,
     get_journey_for_user,
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
+    seed_prompt_templates_from_json_content,
     update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
@@ -487,15 +491,62 @@ async def api_create_journey(
             detail="Failed to create journey",
         ) from e
 
-@router.get("/template", response_model=list[dict])
+@router.get("/template", response_model=dict)
 async def api_get_journey_template(
+    page: int = Query(default=1, ge=1, description="1-based page number"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Number of templates per page"),
+    template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
+    role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
+    industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
+    buyer_persona_group: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match: group value in the same object as cxo_level/vp_level filters. "
+            "Example: ?buyer_persona_group=Cybersecurity&cxo_level=Chief%20Information%20Security%20Office"
+        ),
+    ),
+    cxo_level: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match for cxo_level entry. "
+            "Works with buyer_persona_group/vp_level on the same buyer_persona object."
+        ),
+    ),
+    vp_level: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match for vp_level entry. "
+            "Works with buyer_persona_group/cxo_level on the same buyer_persona object."
+        ),
+    ),
+    description: str | None = Query(
+        default=None,
+        max_length=500,
+        description=(
+            "Case-insensitive substring search on template_prompt. "
+            "Example: ?description=prog matches programme"
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Get all journey templates."""
+    """Get paginated journey templates."""
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
-        templates = get_journey_template_for_user()
+        templates = get_journey_template_for_user(
+            page=page,
+            page_size=page_size,
+            template_type=template_type.value if template_type is not None else None,
+            role=role,
+            industry=industry,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
+            description=description,
+        )
 
         return templates
 
@@ -914,22 +965,38 @@ async def api_get_journey_version(
 
 
 @router.post("/save/template")
-async def api_save_journey_template(
+async def api_save_promptlibrary_template(
     request: JourneyTemplateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Save a journey as a template for reuse."""
+    """Save a journey or prompt as a template for reuse."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
-        template = create_journey_template_for_user(
-            draft_id=str(request.draft_id),
-            template_title=request.template_title,
-            template_prompt=request.template_prompt,
-            role=request.role,
-            buyer_persona=[item.model_dump() for item in request.buyer_persona],
-            industry=request.industry,
-        )
+        if request.template_type == TemplateType.JOURNEY:
+            template = create_journey_template_for_user(
+                draft_id=str(request.draft_id),
+                template_title=request.template_title,
+                template_prompt=request.template_prompt,
+                role=request.role,
+                buyer_persona=[item.model_dump() for item in request.buyer_persona],
+                industry=request.industry,
+                template_type=request.template_type.value,
+            )
+        elif request.template_type == TemplateType.PROMPT:
+            template = create_prompt_template_for_user(
+                template_title=request.template_title,
+                template_prompt=request.template_prompt,
+                role=request.role,
+                buyer_persona=[item.model_dump() for item in request.buyer_persona],
+                industry=request.industry,
+                template_type=request.template_type.value,
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Unsupported template_type",
+            )
 
         template_id = template.get("template_id") if isinstance(template, dict) else None
         if template_id is not None:
@@ -942,8 +1009,9 @@ async def api_save_journey_template(
                 event_data={
                     "fields_audited": {
                         "template_title": request.template_title,
+                        "template_type": request.template_type.value,
                     },
-                    "message": f"{actor_name} created a journey template",
+                    "message": f"{actor_name} created a template",
                 },
             )
 
@@ -977,6 +1045,97 @@ async def api_save_journey_template(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save journey template",
         ) from e       
+
+
+@router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
+async def api_seed_prompt_templates(
+    file: UploadFile = File(...),
+    dry_run: bool | None = Form(default=True),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Seed prompt templates from an uploaded JSON file into journey_template."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        resolved_dry_run = bool(dry_run) if dry_run is not None else True
+
+        filename = (file.filename or "").strip()
+        if not filename.lower().endswith(".json"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file must be a .json file",
+            )
+
+        raw_content = await file.read()
+        if not raw_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty",
+            )
+
+        try:
+            json_content = raw_content.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded JSON file must be UTF-8 encoded",
+            ) from e
+
+        result = seed_prompt_templates_from_json_content(
+            json_content=json_content,
+            source_name=filename or "uploaded_prompt_templates.json",
+            dry_run=resolved_dry_run,
+        )
+
+        emit_audit_event(
+            event_type="journey_template.seeded",
+            resource_type="journey_template",
+            resource_id="prompt-template-seed",
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={
+                "fields_audited": {
+                    "source_path": result.get("source_path"),
+                    "total": result.get("total"),
+                    "inserted": result.get("inserted"),
+                    "skipped": result.get("skipped"),
+                    "skipped_objects": result.get("skipped_objects"),
+                    "dry_run": result.get("dry_run"),
+                },
+                "message": f"{actor_name} seeded prompt templates",
+            },
+        )
+
+        return PromptTemplateSeedResponse.model_validate(result)
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to seed prompt templates",
+        ) from e
 
 @router.post("/draft")
 async def api_draft_for_journey_template(
