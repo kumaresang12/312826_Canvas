@@ -68,33 +68,6 @@ const statusPillStyle: React.CSSProperties = {
   whiteSpace: "nowrap",
 };
 
-const _locationPillStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "3px 8px",
-  borderRadius: 9999,
-  background: "var(--color-bg-muted)",
-  color: "var(--color-text-primary)",
-  fontSize: 10,
-  fontWeight: 700,
-  whiteSpace: "nowrap",
-  letterSpacing: "0",
-  border:
-    "1px solid color-mix(in srgb, var(--color-border-default) 55%, transparent)",
-};
-
-const _presenceChipStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  padding: "3px 7px 3px 3px",
-  borderRadius: 9999,
-  border: "1px solid var(--color-border-default)",
-  background: "var(--color-bg-card)",
-  boxShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
-  whiteSpace: "nowrap",
-};
-
 const presenceChipInitialsStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -211,13 +184,8 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
       typeof participant.cursorLine === "number" &&
       typeof participant.cursorColumn === "number",
   );
-  const primaryActiveParticipant = activeParticipants[0];
-  const _compactTitle = primaryActiveParticipant
-    ? `${participants.map((participant) => participant.userName).join(", ")} • ${primaryActiveParticipant.userName} ${formatPosition(primaryActiveParticipant)}`
-    : participants.map((participant) => participant.userName).join(", ");
   const activeCount = activeParticipants.length;
   const chipsToShow = activeParticipants.slice(0, 3);
-  const _isSyncingLocation = !primaryActiveParticipant;
   return (
     <div
       ref={containerRef}
