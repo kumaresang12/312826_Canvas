@@ -406,6 +406,9 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
+  isAgentCreationTab?: boolean;
+  /** Custom empty-state content rendered in the messages area when there are no messages (used by agent preview). */
+  previewEmptyState?: React.ReactNode;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
@@ -443,6 +446,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  isAgentCreationTab = false,
+  previewEmptyState,
   initialAgent,
   initialModel,
   isReadOnly = false,
@@ -2197,6 +2202,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
+        ) : previewEmptyState ? (
+          previewEmptyState
+        ) : isAgentCreationTab ? (
+          <div className="app-chat__message app-chat__message--assistant">
+            <p className="app-chat__message-text">
+              Create an agent to automate tasks, generate insights, and support
+              your workflows. Customize its behavior, knowledge, and
+              capabilities to get consistent, goal-driven results.
+            </p>
+          </div>
         ) : null}
       </div>
 

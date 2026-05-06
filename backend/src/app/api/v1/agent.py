@@ -1,0 +1,631 @@
+"""Agent endpoints."""
+
+import asyncio
+import json
+import logging
+import queue
+import tempfile
+import threading
+import time
+from functools import partial
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.api.exceptions import AppException
+from app.core.config import settings
+from app.core.llm_client import LLMClient
+from app.core.security import extract_tenant_and_user
+from app.models.agent import (
+    AgentBuildRequest,
+    AgentChatRequest,
+    AgentExecuteRequest,
+    AgentExecuteResponse,
+    AgentPreviewRequest,
+    AgentRegisterHttpRequest,
+    AgentResponse,
+    AgentUpdateRequest,
+)
+from app.services.agent_build_service import (
+    create_agent_building,
+    create_agent_http,
+    delete_agent,
+    get_agent_by_id,
+    get_agent_runtime_config,
+    mark_agent_published,
+    run_build_deploy_test_pipeline,
+    update_agent_fields,
+)
+from app.services import sdk_agent_service, http_agent_service
+from app.services.agent_service import (
+    create_agent_from_multipart,
+    list_agents_for_tenant,
+)
+from app.services.artifact_service import ArtifactService
+from app.utils.file_validation import (
+    validate_file_type_allowed,
+    validate_file_count,
+    validate_file_content,
+    resolve_content_type_for_validation,
+    read_upload_file_bytes,
+)
+from app.utils.minio_client import build_object_path
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+security = HTTPBearer()
+
+
+def _require_tenant_and_user(
+    credentials: HTTPAuthorizationCredentials,
+) -> tuple[str, str]:
+    tenant_id, user_id = extract_tenant_and_user(credentials)
+    if tenant_id is None or user_id is None:
+        raise ValueError("Token is missing required tenant_id or user_id")
+    return tenant_id, user_id
+
+
+@router.get(
+    "/em-config",
+    summary="Get Enterprise Memory configuration defaults for agent creation",
+)
+async def get_em_config(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return EM config defaults (base_url, tenant_id, etc.) for building agents with knowledge files."""
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    return {
+        "base_url": settings.em_api_url or "",
+        "tenant_id": settings.em_tenant_id or "",
+        "classification_context": settings.tools_classification_context or "sop",
+        "language": "en",
+        "similarity_percentage": 60,
+        "chunk_limit": 10,
+        "em_token_audience": settings.em_audience or "enterprise-memory-backend-core",
+    }
+
+
+@router.post(
+    "/preview",
+    summary="Stream a preview response using the agent's instructions and selected model",
+)
+async def preview_agent(
+    body: AgentPreviewRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    SSE streaming endpoint for the agent preview pane.
+    Uses the instructions from the request as the system prompt and maps the
+    UI model key (e.g. "nova-pro") to the LiteLLM proxy model name.
+    """
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    # For preview we always use the default LiteLLM model configured in the proxy
+    # (_MODEL_MAP values are raw Bedrock IDs — not valid LiteLLM router names).
+    messages: list[dict] = []
+    if body.instructions:
+        messages.append({"role": "system", "content": body.instructions})
+    for msg in body.history:
+        messages.append({"role": msg.role, "content": msg.content})
+    messages.append({"role": "user", "content": body.message})
+
+    client = LLMClient()
+
+    async def event_stream():
+        try:
+            async for chunk in client.stream_complete(messages=messages):
+                yield f"data: {json.dumps({'type': 'content', 'content': chunk})}\n\n"
+        except Exception as e:
+            logger.error("Preview stream error: %s", e, exc_info=True)
+            yield f"data: {json.dumps({'type': 'error', 'content': 'Stream failed'})}\n\n"
+        finally:
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post(
+    "/register-http",
+    response_model=AgentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a pre-existing HTTP agent (no AWS pipeline needed)",
+)
+async def register_http_agent(
+    body: AgentRegisterHttpRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Register an HTTP agent by storing its URL + auth config.
+    The agent is immediately PREPARED — no build pipeline runs.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        return create_agent_http(tenant_id=tenant_id, user_id=user_id, payload=body)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error registering HTTP agent: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to register agent")
+
+
+@router.post(
+    "/build",
+    response_model=AgentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Build and deploy an AWS Bedrock agent in the background",
+)
+async def build_agent(
+    body: AgentBuildRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Create an agent record (status='building') then kick off the background
+    pipeline: create Bedrock agent → prepare → test invoke.
+    Poll GET /v1/agents/{agent_id} to track progress.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        agent = create_agent_building(tenant_id=tenant_id, user_id=user_id, payload=body)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error initiating agent build: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to initiate agent build",
+        )
+
+    # Fire-and-forget — same asyncio.create_task() pattern used in notification_helper.py
+    asyncio.create_task(
+        run_build_deploy_test_pipeline(
+            agent_id=str(agent["agent_id"]),
+            payload=body,
+            access_token=credentials.credentials,
+        )
+    )
+    return agent
+
+
+@router.post(
+    "/{agent_id}/execute",
+    response_model=AgentExecuteResponse,
+    summary="Execute a published Bedrock agent and return the full response",
+)
+async def execute_agent(
+    agent_id: str,
+    body: AgentExecuteRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Invoke a published AWS Bedrock agent synchronously."""
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
+    if rc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found or not yet published",
+        )
+
+    session_id = body.session_id or f"canvas-{agent_id[:8]}"
+
+    try:
+        if rc.get("protocol") == "http":
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: http_agent_service.invoke_http_agent_sync(
+                    http_config=rc["http_config"],
+                    message=body.message,
+                    session_id=session_id,
+                    access_token=credentials.credentials,
+                ),
+            )
+        else:
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: sdk_agent_service.invoke_bedrock_agent_sync(
+                    bedrock_agent_id=rc["bedrock_agent_id"],
+                    alias_id=rc["alias_id"],
+                    region=rc["region"],
+                    message=body.message,
+                    session_id=session_id,
+                ),
+            )
+        return AgentExecuteResponse(
+            agent_id=agent_id,
+            status="success",
+            output=result["output"],
+            execution_time=result["elapsed"],
+        )
+    except Exception as exc:
+        logger.error("Agent execute error [%s]: %s", agent_id, exc, exc_info=True)
+        return AgentExecuteResponse(
+            agent_id=agent_id,
+            status="failed",
+            output="",
+            execution_time=0.0,
+            error=str(exc),
+        )
+
+
+@router.post(
+    "/{agent_id}/chat",
+    summary="Stream a chat response from a published Bedrock agent (SSE)",
+)
+async def chat_with_agent(
+    agent_id: str,
+    body: AgentChatRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """SSE streaming chat endpoint for a published Bedrock agent."""
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
+    if rc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found or not yet published",
+        )
+
+    session_id = body.session_id or f"canvas-{agent_id[:8]}"
+    result_queue: queue.Queue = queue.Queue()
+
+    if rc.get("protocol") == "http":
+        threading.Thread(
+            target=http_agent_service.invoke_http_agent_streaming,
+            args=(rc["http_config"], body.message, session_id, result_queue),
+            kwargs={"access_token": credentials.credentials},
+            daemon=True,
+        ).start()
+    else:
+        threading.Thread(
+            target=sdk_agent_service.invoke_bedrock_agent_streaming,
+            args=(
+                rc["bedrock_agent_id"],
+                rc["alias_id"],
+                rc["region"],
+                body.message,
+                session_id,
+                result_queue,
+            ),
+            daemon=True,
+        ).start()
+
+    async def event_stream():
+        loop = asyncio.get_event_loop()
+        try:
+            while True:
+                item = await loop.run_in_executor(None, result_queue.get)
+                if item is None:
+                    break
+                if isinstance(item, Exception):
+                    logger.error("Agent chat stream error [%s]: %s", agent_id, item)
+                    yield f"data: {json.dumps({'type': 'error', 'content': str(item)})}\n\n"
+                    break
+                yield f"data: {json.dumps({'type': 'content', 'content': item})}\n\n"
+        finally:
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post(
+    "/{agent_id}/publish",
+    response_model=AgentResponse,
+    summary="Publish a ready agent (user-triggered explicit publish action)",
+)
+def publish_agent(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Flip a 'ready' agent to 'published'. Lightweight — no AWS calls.
+    The agent must already be in 'ready' status (Build→Prepare→Alias done).
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    if agent.get("status") not in ("PREPARED", "PUBLISHED"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Agent is not ready to publish (status={agent.get('status')})",
+        )
+    mark_agent_published(agent_id)
+    agent["status"] = "published"
+    return agent
+
+
+@router.delete(
+    "/{agent_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Soft-delete a Canvas agent and remove it from AWS Bedrock",
+)
+def delete_agent_endpoint(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Marks the agent as deleted in Canvas DB and removes the Bedrock agent
+    (aliases first, then the agent itself) from AWS.
+    The DB soft-delete always happens; AWS cleanup is best-effort.
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        found = delete_agent(agent_id=agent_id, tenant_id=tenant_id)
+    except Exception as e:
+        logger.error("Unexpected error deleting agent %s: %s", agent_id, e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete agent",
+        )
+
+    if not found:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+
+
+
+@router.patch(
+    "/{agent_id}",
+    response_model=AgentResponse,
+    summary="Update editable fields on an existing agent",
+)
+def patch_agent(
+    agent_id: str,
+    body: AgentUpdateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = update_agent_fields(agent_id=agent_id, tenant_id=tenant_id, payload=body)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    return agent
+
+
+@router.get(
+    "/{agent_id}",
+    response_model=AgentResponse,
+    summary="Get a single agent by ID (use for build status polling)",
+)
+def get_agent(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return a single agent scoped to the authenticated tenant."""
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    return agent
+
+
+@router.get(
+    "",
+    response_model=list[AgentResponse],
+    summary="List all agents for the authenticated tenant",
+)
+def list_agents(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return all agents belonging to the authenticated user within their tenant."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
+        return agents
+    except AppException as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error listing agents: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to list agents")
+
+
+@router.post(
+    "/upload-knowledge-file",
+    summary="Upload a knowledge base file for an agent and get ingestion ID",
+)
+async def upload_knowledge_file(
+    file: UploadFile = File(..., description="The knowledge file to upload"),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Upload a knowledge file for an agent without needing a chat context.
+
+    Returns the ingestion_id and file metadata for use in agent configuration.
+    The file is uploaded to MinIO and Enterprise Memory for processing.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        artifact_service = ArtifactService()
+
+        # Validate file type and count
+        content_type = file.content_type or "application/octet-stream"
+        validation_content_type = resolve_content_type_for_validation(
+            file.filename,
+            content_type,
+        )
+        validate_file_count(1)
+        validate_file_type_allowed(file.filename, content_type)
+
+        # Read and validate file content
+        file_content = await read_upload_file_bytes(file)
+        validate_file_content(file_content, validation_content_type)
+
+        # Upload to MinIO with agent knowledge base path (no chat_id)
+        filename = file.filename or "unnamed"
+        object_path = build_object_path(
+            tenant_id,
+            None,  # No project_id
+            f"agent-knowledge-base/{user_id}",  # Use agent-specific path
+            filename,
+        )
+
+        logger.info(
+            "Uploading knowledge file: bucket=%s, path=%s, size=%d",
+            artifact_service.bucket_name,
+            object_path,
+            len(file_content),
+        )
+
+        # Upload to MinIO
+        loop = asyncio.get_running_loop()
+        tmp_file = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
+        tmp_file.write(file_content)
+        tmp_file.seek(0)
+
+        try:
+            await loop.run_in_executor(
+                None,
+                partial(
+                    artifact_service.minio_client.upload_file_object,
+                    bucket_name=artifact_service.bucket_name,
+                    object_name=object_path,
+                    file_obj=tmp_file,
+                    length=len(file_content),
+                    content_type=content_type,
+                ),
+            )
+
+            # Upload to Enterprise Memory
+            tmp_file.seek(0)
+            em_response = await artifact_service._send_to_enterprise_memory(
+                access_token=credentials.credentials,
+                tenant_id=settings.em_tenant_id,
+                file_obj=tmp_file,
+                filename=filename,
+                content_type=content_type,
+            )
+
+            # Extract ingestion_id from EM response
+            ingestion_id = artifact_service._extract_ingestion_id(em_response) if em_response else None
+
+            if not ingestion_id:
+                logger.warning("No ingestion_id returned from Enterprise Memory for %s", filename)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to get ingestion ID from Enterprise Memory",
+                )
+
+            logger.info("Knowledge file uploaded successfully: %s -> ingestion_id=%s", filename, ingestion_id)
+
+            return {
+                "file_name": filename,
+                "ingestion_id": ingestion_id,
+                "object_path": object_path,
+                "bucket": artifact_service.bucket_name,
+                "size": len(file_content),
+                "content_type": content_type,
+                "em_response": em_response,
+            }
+
+        finally:
+            tmp_file.close()
+
+    except ValueError as e:
+        logger.warning("Knowledge file upload validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        ) from e
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Knowledge file upload failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Knowledge file upload failed.",
+        ) from exc
+
+
+@router.post(
+    "",
+    response_model=AgentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an agent for the authenticated user",
+)
+async def create_agent(
+    name: str = Form(...),
+    desc: str = Form(...),
+    icon: str = Form(...),
+    instruction: str = Form(...),
+    instruction_template: str = Form(...),
+    protocol: str = Form(...),
+    model: str = Form(...),
+    kf_count: int = Form(0),
+    tools: str | None = Form(None),
+    knowledge_files: list[UploadFile] = File(default=[]),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Create an agent using multipart form-data, including knowledge file uploads."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        return await create_agent_from_multipart(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            name=name,
+            description=desc,
+            icon=icon,
+            instructions=instruction,
+            instruction_template=instruction_template,
+            protocol=protocol,
+            model=model,
+            kf_count=kf_count,
+            raw_tools=tools,
+            knowledge_files=knowledge_files,
+            access_token=credentials.credentials,
+        )
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error creating agent: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to create agent")

@@ -1,0 +1,208 @@
+.invite-team-dropdown {
+  background: var(--color-background-elevated, #ffffff);
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 8px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  max-width: 340px;
+  max-height: 400px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.invite-team-dropdown__search-container {
+  padding: 10px;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+}
+
+.invite-team-dropdown__search-input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+  background: var(--color-background, #f9fafb);
+  color: var(--color-text, #111827);
+  transition: all 0.2s ease;
+
+  &::placeholder {
+    color: var(--color-text-secondary, #6b7280);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary, #2563eb);
+    background: var(--color-background, #ffffff);
+  }
+
+  &:disabled {
+    background: var(--color-background-disabled, #f3f4f6);
+    cursor: not-allowed;
+  }
+}
+
+.invite-team-dropdown__content {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-border, #d1d5db);
+    border-radius: 3px;
+
+    &:hover {
+      background: var(--color-border-hover, #9ca3af);
+    }
+  }
+}
+
+.invite-team-dropdown__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--color-text-secondary, #6b7280);
+  font-size: 13px;
+  min-height: 100px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.invite-team-dropdown__member-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  border-bottom: 1px solid var(--color-border-subtle, #f3f4f6);
+  user-select: none;
+
+  &:hover {
+    background-color: var(--color-background-hover, #f9fafb);
+  }
+
+  &:last-of-type {
+    border-bottom: none;
+  }
+
+  &--selected {
+    background-color: var(--color-background-selected, #eff6ff);
+  }
+}
+
+.invite-team-dropdown__select-all {
+  font-weight: 500;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+  background-color: var(--color-background-subtle, #f9fafb);
+}
+
+.invite-team-dropdown__checkbox {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  cursor: pointer;
+  accent-color: var(--color-primary, #2563eb);
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.invite-team-dropdown__member-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.invite-team-dropdown__member-name {
+  font-weight: 500;
+  color: var(--color-text, #111827);
+  font-size: 13px;
+  word-break: break-word;
+}
+
+.invite-team-dropdown__member-email {
+  font-size: 11px;
+  color: var(--color-text-secondary, #6b7280);
+  word-break: break-all;
+}
+
+.invite-team-dropdown__member-label {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: 13px;
+  color: var(--color-text, #111827);
+}
+
+.invite-team-dropdown__footer {
+  display: flex;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--color-border, #e5e7eb);
+  background-color: var(--color-background-subtle, #f9fafb);
+}
+
+.invite-team-dropdown__button {
+  flex: 1;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-border-hover, #d1d5db);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--cancel {
+    background: var(--color-background, #ffffff);
+    color: var(--color-text, #111827);
+
+    &:hover:not(:disabled) {
+      background: var(--color-background-hover, #f3f4f6);
+    }
+  }
+
+  &--send {
+    background: var(--color-primary, #2563eb);
+    color: white;
+    border-color: var(--color-primary, #2563eb);
+
+    &:hover:not(:disabled) {
+      background: var(--color-primary-hover, #1d4ed8);
+    }
+
+    &:disabled {
+      background: var(--color-primary, #2563eb);
+      opacity: 0.5;
+    }
+  }
+}
