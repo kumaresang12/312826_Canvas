@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: canvas-collab
+  namespace: canvas
+  labels:
+    app.kubernetes.io/name: canvas-collab
+    app.kubernetes.io/component: websocket
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: canvas-collab
+      app.kubernetes.io/component: websocket
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: canvas-collab
+        app.kubernetes.io/component: websocket
+    spec:
+      containers:
+        - name: collab
+          image: reinvention-ai/canvas-collab:latest
+          imagePullPolicy: Always
+          ports:
+            - name: ws
+              containerPort: 1234
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: canvas-collab-config
+            - secretRef:
+                name: canvas-backend-secrets
+          readinessProbe:
+            tcpSocket:
+              port: ws
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: ws
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi

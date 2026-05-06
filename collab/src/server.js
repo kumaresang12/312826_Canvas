@@ -26,7 +26,9 @@ const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
-const AUTHZ_URL_TEMPLATE = 'http://app:8000/v1/visualization/{step_id}/can-edit';
+const AUTHZ_URL_TEMPLATE =
+  process.env.CANVAS_COLLAB_AUTHZ_URL_TEMPLATE ||
+  'http://host.docker.internal:8000/v1/visualization/{step_id}/can-edit';
 const REDIS_BATCH_MS = 50;
 const REDIS_BATCH_MAX = 64;
 const REDIS_MAX_PENDING_FRAMES = 1024;
@@ -253,7 +255,6 @@ const heartbeatTimer = setInterval(() => {
 
 function getRoomFromRequest(req) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  // Accept /visualization:<step_id> or /ws/visualization:<step_id>
   const parts = url.pathname.split('/').filter(Boolean);
   return parts.length > 0 ? parts[parts.length - 1] : '';
 }
@@ -280,8 +281,10 @@ function buildCanEditUrl(stepId) {
 }
 
 function closeUnauthorized(socket, reason) {
-  socket.write('HTTP/1.1 401 Unauthorized\\r\\n\\r\\n');
-  socket.destroy(new Error(reason));
+  console.warn('[collab] Closing unauthorized connection:', reason);
+  socket.once('error', () => {}); // suppress unhandled error events on forced destroy
+  socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+  socket.destroy();
 }
 
 function verifyWithKeycloakJwks(token) {
@@ -406,7 +409,7 @@ wss.on('connection', async (conn, req) => {
     return;
   }
 
-  // y-websocket handles CRDT sync + awareness for all clients in this process.
+  console.log(`[collab] connected   user=${userId} room=${roomName} connId=${connId}`);
   setupWSConnection(conn, req, { gc: true });
 
   conn.on('message', async (message, isBinary) => {
@@ -425,6 +428,7 @@ wss.on('connection', async (conn, req) => {
   });
 
   conn.on('close', async () => {
+    console.log(`[collab] disconnected user=${userId} room=${roomName} connId=${connId}`);
     removeRoomConnection(roomName, conn);
 
     await redisPub

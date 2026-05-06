@@ -21,40 +21,6 @@ services:
       - backend-network
     restart: unless-stopped
 
-  collab:
-    build:
-      context: ./collab
-      dockerfile: Dockerfile
-    container_name: canvas-collab
-    ports:
-      - '1234:1234'
-    env_file:
-      - .env
-    depends_on:
-      redis:
-        condition: service_healthy
-    environment:
-      CANVAS_COLLAB_HOST: 0.0.0.0
-      CANVAS_COLLAB_PORT: 1234
-      CANVAS_COLLAB_REDIS_URL: redis://redis:6379
-    networks:
-      - backend-network
-    restart: unless-stopped
-
-  redis:
-    image: redis:7-alpine
-    container_name: canvas-redis
-    restart: unless-stopped
-    ports:
-      - '6379:6379'
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - backend-network
-
   postgres:
     image: postgres:15-alpine
     container_name: canvas-postgres
