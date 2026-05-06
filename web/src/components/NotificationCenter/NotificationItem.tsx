@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
+import { exportAndDownloadArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -46,11 +47,13 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const patchWorklistTask = useUpdateWorklistTask();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
 
   const isUnread = notification.status === 'unread';
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
+  const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
 
   const handleClick = () => {
@@ -116,6 +119,38 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     e.stopPropagation();
     markAsUnread(notification.id);
     setMenuOpen(false);
+  };
+
+  const handleDownload = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!notification.exportContext) return;
+    const { artifactId, fileName, exportFormat } = notification.exportContext;
+
+    try {
+      setIsDownloading(true);
+      const format = exportFormat ?? 'json';
+      const downloadFileName = fileName || `document.${format}`;
+
+      await exportAndDownloadArtifact(
+        artifactId,
+        downloadFileName,
+        {
+          format,
+          options: {
+            watermark: true,
+            include_metadata: true,
+          },
+        }
+      );
+
+      if (isUnread) {
+        markAsRead(notification.id);
+      }
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   // Hide/Delete handlers: commented per design. Uncomment when Hide/Delete are re-enabled in the menu.
@@ -203,6 +238,16 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
                 className="notification-view-task-btn text-notification-caption font-medium hover:underline shrink-0 px-2 py-1"
               >
                 View <span className="notification-view-task-arrow" aria-hidden>→</span>
+              </button>
+            )}
+            {hasExportAction && (
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isDownloading}
+                className="notification-download-btn text-notification-caption font-medium hover:underline shrink-0 px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isDownloading ? 'Downloading…' : 'Download Now'} <span className="notification-download-arrow" aria-hidden>↓</span>
               </button>
             )}
           </div>
