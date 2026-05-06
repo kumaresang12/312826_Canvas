@@ -1,5 +1,5 @@
 export const ROUTE_PATHS = {
-  HOME: '/home',
+HOME: '/home',
   CANVAS: '/canvas',
   STRATEGY: '/strategy',
   EXAMPLE: '/example',
@@ -19,9 +19,11 @@ export const ROUTE_PATHS = {
   COLLECTIONS: '/collections',
   ARCHIVE: '/archive',
   PROJECTS: '/projects',
+  AGENTS: '/agents',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
   SUPPORT: '/support',
+  REVIEW_AND_PUBLISH: '/review-and-publish',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
