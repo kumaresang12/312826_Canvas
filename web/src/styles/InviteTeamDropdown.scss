@@ -1,45 +1,46 @@
 .invite-team-dropdown {
-  background: var(--color-background-elevated, #ffffff);
-  border: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
   border-radius: 8px;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   min-width: 280px;
   max-width: 340px;
   max-height: 400px;
-  z-index: 1000;
+  z-index: var(--z-dropdown);
   overflow: hidden;
+  font-family: var(--font-family-primary);
 }
 
 .invite-team-dropdown__search-container {
   padding: 10px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
+  border-bottom: 1px solid var(--color-border-default);
 }
 
 .invite-team-dropdown__search-input {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid var(--color-border, #e5e7eb);
+  border: 1px solid var(--color-border-default);
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-family: inherit;
-  background: var(--color-background, #f9fafb);
-  color: var(--color-text, #111827);
+  background: var(--color-bg-white);
+  color: var(--color-text-primary);
   transition: all 0.2s ease;
 
   &::placeholder {
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--color-text-tertiary);
   }
 
   &:focus {
     outline: none;
-    border-color: var(--color-primary, #2563eb);
-    background: var(--color-background, #ffffff);
+    border-color: var(--color-border-focus);
+    box-shadow: 0 0 0 2px rgb(37 99 235 / 0.12);
   }
 
   &:disabled {
-    background: var(--color-background-disabled, #f3f4f6);
+    background: var(--color-bg-muted);
     cursor: not-allowed;
   }
 }
@@ -58,11 +59,11 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background: var(--color-border, #d1d5db);
+    background: var(--color-border-default);
     border-radius: 3px;
 
     &:hover {
-      background: var(--color-border-hover, #9ca3af);
+      background: var(--color-text-tertiary);
     }
   }
 }
@@ -73,8 +74,8 @@
   justify-content: center;
   padding: 24px 12px;
   text-align: center;
-  color: var(--color-text-secondary, #6b7280);
-  font-size: 13px;
+  color: var(--color-text-tertiary);
+  font-size: 14px;
   min-height: 100px;
 
   p {
@@ -89,11 +90,11 @@
   padding: 10px;
   cursor: pointer;
   transition: background-color 0.2s ease;
-  border-bottom: 1px solid var(--color-border-subtle, #f3f4f6);
+  border-bottom: 1px solid var(--color-border-default);
   user-select: none;
 
   &:hover {
-    background-color: var(--color-background-hover, #f9fafb);
+    background-color: var(--color-bg-muted);
   }
 
   &:last-of-type {
@@ -101,14 +102,23 @@
   }
 
   &--selected {
-    background-color: var(--color-background-selected, #eff6ff);
+    background-color: var(--color-bg-muted);
+  }
+
+  &--readonly {
+    cursor: default;
+    background-color: var(--color-bg-muted);
+
+    &:hover {
+      background-color: var(--color-bg-muted);
+    }
   }
 }
 
 .invite-team-dropdown__select-all {
   font-weight: 500;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-  background-color: var(--color-background-subtle, #f9fafb);
+  border-bottom: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-muted);
 }
 
 .invite-team-dropdown__checkbox {
@@ -117,7 +127,7 @@
   height: 16px;
   margin-top: 2px;
   cursor: pointer;
-  accent-color: var(--color-primary, #2563eb);
+  accent-color: var(--color-accent-teal);
 
   &:disabled {
     cursor: not-allowed;
@@ -135,14 +145,14 @@
 
 .invite-team-dropdown__member-name {
   font-weight: 500;
-  color: var(--color-text, #111827);
-  font-size: 13px;
+  color: var(--color-text-primary);
+  font-size: 14px;
   word-break: break-word;
 }
 
 .invite-team-dropdown__member-email {
-  font-size: 11px;
-  color: var(--color-text-secondary, #6b7280);
+  font-size: 12px;
+  color: var(--color-text-tertiary);
   word-break: break-all;
 }
 
@@ -150,31 +160,36 @@
   display: flex;
   align-items: center;
   gap: 0;
-  font-size: 13px;
-  color: var(--color-text, #111827);
+  font-size: 14px;
+  color: var(--color-text-primary);
 }
 
 .invite-team-dropdown__footer {
   display: flex;
   gap: 6px;
   padding: 10px;
-  border-top: 1px solid var(--color-border, #e5e7eb);
-  background-color: var(--color-background-subtle, #f9fafb);
+  border-top: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-muted);
 }
 
 .invite-team-dropdown__button {
   flex: 1;
   padding: 6px 12px;
-  border: 1px solid var(--color-border, #e5e7eb);
+  border: 1px solid var(--color-border-default);
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
   transition: all 0.2s ease;
 
   &:hover:not(:disabled) {
-    border-color: var(--color-border-hover, #d1d5db);
+    border-color: var(--color-border-default);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-focus);
+    outline-offset: 2px;
   }
 
   &:disabled {
@@ -183,25 +198,25 @@
   }
 
   &--cancel {
-    background: var(--color-background, #ffffff);
-    color: var(--color-text, #111827);
+    background: var(--color-bg-white);
+    color: var(--color-text-primary);
 
     &:hover:not(:disabled) {
-      background: var(--color-background-hover, #f3f4f6);
+      background: var(--color-bg-muted);
     }
   }
 
   &--send {
-    background: var(--color-primary, #2563eb);
+    background: var(--color-accent-teal);
     color: white;
-    border-color: var(--color-primary, #2563eb);
+    border-color: var(--color-accent-teal);
 
     &:hover:not(:disabled) {
-      background: var(--color-primary-hover, #1d4ed8);
+      filter: brightness(0.95);
     }
 
     &:disabled {
-      background: var(--color-primary, #2563eb);
+      background: var(--color-accent-teal);
       opacity: 0.5;
     }
   }

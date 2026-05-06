@@ -34,6 +34,12 @@ interface Heading {
 }
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
+type StepCollaborator = {
+  user_id?: string;
+  name?: string;
+  collab_status?: string;
+  [key: string]: unknown;
+};
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -63,7 +69,11 @@ const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
 const inFlightVisualizationFetchKeys = new Set<string>();
 const canEditPermissionCache = new Map<string, boolean>();
-const canEditPermissionRequests = new Map<string, Promise<boolean>>();
+const canEditCollaboratorsCache = new Map<string, StepCollaborator[]>();
+const canEditPermissionRequests = new Map<
+  string,
+  Promise<{ canEdit: boolean; collaborators: StepCollaborator[] }>
+>();
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -552,28 +562,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [projectTeamMembers, setProjectTeamMembers] = useState<
     import('../api/session-api').GetProjectTeamMember[]
   >([]);
+  const [stepCollaborators, setStepCollaborators] = useState<StepCollaborator[]>([]);
   const [isLoadingTeamMembers, setIsLoadingTeamMembers] = useState(false);
-  const [stepCollaborators, setStepCollaborators] = useState<Array<{
-    user_id?: string;
-    name?: string;
-    collab_status?: string;
-    [key: string]: unknown;
-  }>>([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
   const getProject = useGetProject();
 
   // Store collaborators from the permission response and fetch project team members if no collaborators
   useEffect(() => {
-    if (!isInviteDropdownOpen) return;
-
-    // If we have collaborators, use them; otherwise fetch project team members
     if (stepCollaborators.length > 0) {
-      // Use collaborators from API response, no need to fetch team members
       setProjectTeamMembers([]);
       return;
     }
 
-    if (!projectId) return;
+    if (!isInviteDropdownOpen || !projectId) return;
+    if (!isInviteDropdownOpen || !projectId) return;
 
     const loadTeamMembers = async () => {
       try {
@@ -655,6 +657,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setIsEditMode(false);
     setHasUnsavedEdits(false);
     setCanEditSelectedStep(null);
+    setStepCollaborators([]);
   }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
@@ -923,41 +926,44 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       return;
     }
 
-    const cached = canEditPermissionCache.get(selectedStepUuid);
-    if (typeof cached === 'boolean') {
-      setCanEditSelectedStep(cached);
+    const cachedCanEdit = canEditPermissionCache.get(selectedStepUuid);
+    if (typeof cachedCanEdit === 'boolean') {
+      setCanEditSelectedStep(cachedCanEdit);
+      setStepCollaborators(canEditCollaboratorsCache.get(selectedStepUuid) ?? []);
       return;
     }
 
     let cancelled = false;
 
-    const load = async (): Promise<boolean> => {
-      try {
-        const response = await canEditVisualization(selectedStepUuid);
-        if (cancelled) return false;
-        
-        const canEdit = Boolean(response.can_edit);
-        canEditPermissionCache.set(selectedStepUuid, canEdit);
-        setCanEditSelectedStep(canEdit);
-        setStepCollaborators(Array.isArray(response.collaborators) ? response.collaborators : []);
-        
-        return canEdit;
-      } catch (error) {
-        if (cancelled) return false;
+    const requestPromise =
+      canEditPermissionRequests.get(selectedStepUuid) ??
+      canEditVisualization(selectedStepUuid).then(
+        (response) => ({
+          canEdit: Boolean(response.can_edit),
+          collaborators: Array.isArray(response.collaborators)
+            ? (response.collaborators as StepCollaborator[])
+            : [],
+        }),
+        () => ({ canEdit: false, collaborators: [] })
+      );
+
+    canEditPermissionRequests.set(selectedStepUuid, requestPromise);
+
+    void requestPromise
+      .then((response) => {
+        if (cancelled) return;
+        canEditPermissionCache.set(selectedStepUuid, response.canEdit);
+        canEditCollaboratorsCache.set(selectedStepUuid, response.collaborators);
+        canEditPermissionRequests.delete(selectedStepUuid);
+        setCanEditSelectedStep(response.canEdit);
+        setStepCollaborators(response.collaborators);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        canEditPermissionRequests.delete(selectedStepUuid);
         setCanEditSelectedStep(false);
         setStepCollaborators([]);
-        return false;
-      } finally {
-        if (!cancelled) {
-          canEditPermissionRequests.delete(selectedStepUuid);
-        }
-      }
-    };
-
-    const promise = canEditPermissionRequests.get(selectedStepUuid) ?? load();
-    if (!canEditPermissionRequests.has(selectedStepUuid)) {
-      canEditPermissionRequests.set(selectedStepUuid, promise);
-    }
+      });
 
     return () => {
       cancelled = true;
@@ -1287,6 +1293,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         isLoading={isLoadingTeamMembers}
         projectId={projectId}
         onInviteSent={() => {
+          // Refresh team members after successful invitation
           if (projectId && stepCollaborators.length === 0) {
             setProjectTeamMembers([]);
           }
