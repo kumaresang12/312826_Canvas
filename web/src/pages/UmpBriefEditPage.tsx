@@ -314,7 +314,8 @@ export default function UmpBriefEditPage() {
     else { m.push({ text: 'Select an audience segment.', action: { label: 'Audience segment selected', icon: '✓', done: true } }); }
 
     if (['competitive','messaging','channels','kpi','timeline','complete','submitted'].includes(phase)) {
-      m.push({ text: '2 relevant competitor campaigns were found. What\'s the competitive context?', action: phase === 'competitive' ? { label: 'I need some help' } : undefined });
+      const compCount = brief?.competitorRefs?.length ?? 2;
+      m.push({ text: `${compCount} relevant competitor campaign${compCount !== 1 ? 's' : ''} were found. What's the competitive context?`, action: phase === 'competitive' ? { label: 'I need some help' } : undefined });
     }
     if (['messaging','channels','kpi','timeline','complete','submitted'].includes(phase)) {
       m.push({ text: 'Describe the messaging architecture for this campaign.' });
@@ -328,7 +329,11 @@ export default function UmpBriefEditPage() {
     if (customKpiUserMessage) m.push({ from: 'user', text: customKpiUserMessage });
     if (customKpi.trim()) m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
     if (['timeline','complete','submitted'].includes(phase)) {
-      m.push({ text: 'Confirmed that Launch date is April 1st, 2026.', action: { label: 'Yes, continue with this', icon: '✓' } });
+      const launch = brief?.timeline?.launch;
+      const launchLabel = launch
+        ? new Date(launch).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+        : 'April 1st, 2026';
+      m.push({ text: `Confirmed that Launch date is ${launchLabel}.`, action: { label: 'Yes, continue with this', icon: '✓' } });
     }
     if (phase === 'complete' || phase === 'submitted') {
       const inFlight = submitting || phase === 'submitted';
@@ -428,9 +433,11 @@ export default function UmpBriefEditPage() {
                     {brief?.budget.currency ?? 'GBP'} £{brief?.budget.amount?.toLocaleString() ?? '400,000'}
                   </div>
                   <div className="mt-3">
-                    <div className="text-[11px] text-ink-400 mb-1">Envelope £1.8M / year</div>
+                    <div className="text-[11px] text-ink-400 mb-1">
+                      {brief?.budget.envelope ? `Envelope ${brief.budget.currency ?? 'GBP'} £${brief.budget.envelope.toLocaleString()} / year` : 'Annual envelope'}
+                    </div>
                     <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: `${Math.min(100, ((brief?.budget.amount ?? 400000) / 1800000) * 100)}%` }} />
+                      <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: brief?.budget.envelope ? `${Math.min(100, ((brief.budget.amount ?? 0) / brief.budget.envelope) * 100)}%` : '22%' }} />
                     </div>
                     <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
                   </div>
@@ -441,7 +448,7 @@ export default function UmpBriefEditPage() {
             {/* Audience */}
             {!isGenerating || genStep >= 4 ? (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Searching Canon…' : 'Canon match · 3 UK segments found'} />
+                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} />
                 <div className="space-y-2">
                   {isGenerating && genStep < 5 ? (
                     <><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /></>
@@ -503,7 +510,7 @@ export default function UmpBriefEditPage() {
             {/* Messaging */}
             {!isGenerating && competitiveContext.length > 0 && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Messaging" status={messaging.length > 0 ? 'complete' : 'active'} hint={messaging.length > 0 ? 'Canon Intelligence · 2 competitor campaigns found' : 'Reply in the chat →'} />
+                <SectionLabel label="Messaging" status={messaging.length > 0 ? 'complete' : 'active'} hint={messaging.length > 0 ? `${brief?.competitorRefs?.length ?? 2} competitor campaigns found` : 'Reply in the chat →'} />
                 {messaging.length > 0 ? (
                   <p className="text-sm text-ink-700 leading-relaxed">{messaging}</p>
                 ) : (
