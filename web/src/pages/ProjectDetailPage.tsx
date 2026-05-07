@@ -2479,9 +2479,22 @@ function AiToolsGrid({
   projectId: string;
   onNavigate: (path: string) => void;
 }) {
+  const [briefInReview, setBriefInReview] = React.useState(false);
+
+  React.useEffect(() => {
+    setBriefInReview(localStorage.getItem(`ump:brief:${projectId}`) === 'InReview');
+  }, [projectId]);
+
   return (
     <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full px-6 py-5 mb-1">
-      <div className="text-[13px] font-semibold text-[#1b203c] mb-4">AI Tools</div>
+      <div className="flex items-center gap-2 mb-4">
+        <span className="text-[13px] font-semibold text-[#1b203c]">AI Tools</span>
+        {briefInReview && (
+          <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-[11px] font-medium">
+            Brief In Review
+          </span>
+        )}
+      </div>
       {AI_TOOL_GROUPS.map(({ group, tools }) => (
         <div key={group} className="mb-5 last:mb-0">
           <div className="text-[11px] font-medium text-[#75787a] uppercase tracking-wide mb-2">
@@ -2521,7 +2534,9 @@ function AiToolsGrid({
                   <div>
                     <div className="text-[13px] font-semibold text-[#1b203c]">{tool.name}</div>
                     <div className="text-[11px] text-[#75787a] mt-0.5">
-                      {tool.sessions} session{tool.sessions !== 1 ? 's' : ''}
+                      {tool.id === 'brief-creation' && briefInReview
+                        ? 'In Review'
+                        : `${tool.sessions} session${tool.sessions !== 1 ? 's' : ''}`}
                     </div>
                   </div>
                 </div>

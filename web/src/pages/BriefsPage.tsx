@@ -24,6 +24,7 @@ export default function BriefsPage() {
   const listProjects = useListProjects();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [inReview, setInReview] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const fetchProjects = async () => {
@@ -43,6 +44,18 @@ export default function BriefsPage() {
     };
     void fetchProjects();
   }, [listProjects]);
+
+  // Read localStorage for brief review status (written by UmpBriefEditPage on submit)
+  useEffect(() => {
+    const ids = new Set<string>();
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith('ump:brief:') && localStorage.getItem(key) === 'InReview') {
+        ids.add(key.replace('ump:brief:', ''));
+      }
+    }
+    setInReview(ids);
+  }, []);
 
   return (
     <TransparentSection className="px-8 py-8 max-w-4xl mx-auto w-full">
@@ -75,8 +88,15 @@ export default function BriefsPage() {
                     ✦
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[14px] font-medium text-[#1b203c] truncate">
-                      {project.title}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[14px] font-medium text-[#1b203c] truncate">
+                        {project.title}
+                      </span>
+                      {inReview.has(project.id) && (
+                        <span className="shrink-0 px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-[11px] font-medium">
+                          In Review
+                        </span>
+                      )}
                     </div>
                     {project.description && (
                       <div className="text-[12px] text-[#75787a] line-clamp-1 mt-0.5">
@@ -86,7 +106,7 @@ export default function BriefsPage() {
                   </div>
                 </div>
                 <span className="shrink-0 text-[#59c0b7] text-[12px] font-medium opacity-0 group-hover:opacity-100 transition mt-0.5 whitespace-nowrap">
-                  Create Brief →
+                  {inReview.has(project.id) ? 'View Brief →' : 'Create Brief →'}
                 </span>
               </div>
             </button>

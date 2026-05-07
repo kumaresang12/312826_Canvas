@@ -177,12 +177,16 @@ export default function UmpBriefEditPage() {
     if (submitting || !briefId) return;
     setSubmitting(true);
     await submitBrief(briefId);
+    // Mark project brief as In Review so homepage + project page can show the badge
+    if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
     setPhase('submitted');
     setTimeout(() => navigate('/home'), 1500);
   }
 
   const messages: ChatMessage[] = useMemo(() => {
     const m: ChatMessage[] = [];
+    // Show the user's original prompt as a chat bubble (matches prototype UX)
+    if (initialPrompt) m.push({ from: 'user', text: initialPrompt });
     m.push({ text: 'This looks like a Campaign Brief, right?', action: { label: 'Continue with this Brief', icon: '✓' } });
 
     if (phase === 'generating') {
