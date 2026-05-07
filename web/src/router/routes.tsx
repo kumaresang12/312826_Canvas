@@ -92,7 +92,6 @@ export const routes: RouteObject[] = [
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
-      { path: 'briefs', element: <BriefsPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
     ],
@@ -146,6 +145,15 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  {
+    path: `${ROUTE_PATHS.HOME}/briefs`,
+    element: (
+      <ProtectedRoute>
+        <BriefsPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
     element: (

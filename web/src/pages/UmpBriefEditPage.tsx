@@ -180,7 +180,7 @@ export default function UmpBriefEditPage() {
     // Mark project brief as In Review so homepage + project page can show the badge
     if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
     setPhase('submitted');
-    setTimeout(() => navigate('/home'), 1500);
+    setTimeout(() => navigate('/home/briefs'), 1500);
   }
 
   const messages: ChatMessage[] = useMemo(() => {

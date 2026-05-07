@@ -2479,9 +2479,9 @@ function AiToolsGrid({
   projectId: string;
   onNavigate: (path: string) => void;
 }) {
-  const [briefInReview, setBriefInReview] = React.useState(false);
+  const [briefInReview, setBriefInReview] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     setBriefInReview(localStorage.getItem(`ump:brief:${projectId}`) === 'InReview');
   }, [projectId]);
 
