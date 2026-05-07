@@ -909,7 +909,7 @@ async def handle_step_completed_visualization(
                     logger.debug("Saving visualization: message_id=%s project_id=%s step=%s", message_id, context.get("project_id"), event_data.get("step_id"))
                     # helper returns (saved_flag, uuid_step)
                     # pass the active chat_id from context so the helper can find the correct draft
-                    res = save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data, chat_id=context.get("chat_id"))
+                    res = await save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data, chat_id=context.get("chat_id"))
                     saved_flag = False
                     uuid_step = None
                     if isinstance(res, (list, tuple)) and len(res) >= 2:

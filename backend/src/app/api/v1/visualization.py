@@ -153,10 +153,13 @@ async def api_get_visualization(
                 logger.error("Visualization data missing or invalid for step_id: %s", step_id)
                 continue
             
-            # Prepare response
+            # Prepare response — strip sensitive fields from raw_output before returning
             response_data = visualization.model_dump()
             response_data["step_id"] = result.get("step_id")
             response_data["journey_id"] = result.get("journey_id")
+            raw = response_data.get("raw_output") or {}
+            raw.pop("pat_token", None)
+            response_data["raw_output"] = raw
             visualizations.append(VisualizationResponse.model_validate(response_data))
         
         if not visualizations:

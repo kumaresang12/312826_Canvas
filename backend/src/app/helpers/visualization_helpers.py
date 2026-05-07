@@ -282,13 +282,225 @@ def build_type_specific_raw_output(
     return raw_output
 
 
-def save_visualization_for_step(
+def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
+    """If parsed contains mode='reverse', return a reverse-engineering visualization dict.
+
+    Extracts documentationMarkdown as the immediate visualization content.
+    Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``, ``_full_payload``,
+    or None if the payload is not a reverse-engineering result.
+    """
+    if not isinstance(parsed, dict):
+        return None
+    if parsed.get("mode") != "reverse":
+        return None
+
+    markdown = None
+    result = parsed.get("result")
+    if isinstance(result, dict):
+        documentation = result.get("documentation")
+        if isinstance(documentation, dict):
+            markdown = documentation.get("documentationMarkdown")
+
+    if not markdown or not isinstance(markdown, str) or not markdown.strip():
+        return None
+
+    repo_url = parsed.get("repoUrl") or ""
+    source_type = parsed.get("source_type") or ("github" if "github.com" in repo_url else "gitlab")
+
+    metadata = {
+        "source_type": source_type,
+        "repo_id": parsed.get("repo_id"),
+        "branch": parsed.get("branch"),
+        "repoUrl": repo_url,
+        "runId": parsed.get("runId"),
+    }
+
+    raw_output = {
+        "reverse_metadata": metadata,
+        "full_response": {k: v for k, v in parsed.items() if k != "pat_token"},
+        "client_version": 0,
+        "pat_token": parsed.get("pat_token"),
+    }
+
+    return {
+        "visualization_type": "markdown",
+        "data": {"visualization_output": markdown.strip()},
+        "raw_output": raw_output,
+        "_full_payload": parsed,  # kept internally for LLM enhancement; not persisted directly
+    }
+
+
+def _extract_reverse_eng_sections(payload: dict) -> str:
+    """Pre-extract key sections from the IH JSON into labeled text blocks for the LLM prompt."""
+    lines = []
+
+    # --- repo context ---
+    repo_url = payload.get("repoUrl") or ""
+    repo_name = repo_url.rstrip("/").split("/")[-1].replace(".git", "") or "Repository"
+    lines.append(f"REPO_NAME: {repo_name}")
+    lines.append(f"REPO_URL: {repo_url}")
+    lines.append(f"RUN_ID: {payload.get('runId', '')}")
+    lines.append(f"INTENT: {payload.get('intent', '')}")
+    lines.append(f"STATUS: {payload.get('status', '')}")
+    lines.append("")
+
+    # --- critic ---
+    critic = payload.get("critic") or {}
+    lines.append(f"CONFIDENCE_SCORE: {critic.get('confidenceScore', 'N/A')} / 100")
+    for label, key in [
+        ("UNSUPPORTED_CLAIMS", "unsupportedClaims"),
+        ("MISSING_COVERAGE", "missingCoverage"),
+        ("ISSUES", "issues"),
+        ("CONTRADICTIONS", "contradictions"),
+    ]:
+        items = critic.get(key) or []
+        lines.append(f"{label}:")
+        lines.extend(f"  - {item}" for item in items) if items else lines.append("  None")
+    lines.append("")
+
+    # --- functional sections ---
+    result = payload.get("result") or {}
+    doc = result.get("documentation") or {}
+    lines.append("FUNCTIONAL_SECTIONS:")
+    for section in doc.get("sections") or []:
+        lines.append(f"  ## {section.get('title', '')}")
+        lines.append(f"  {section.get('body', '')}")
+        lines.append("")
+
+    # --- architectural patterns ---
+    static = (result.get("technicalAppendix") or {}).get("staticAnalysis") or {}
+    patterns = static.get("architecturalPatterns") or []
+    lines.append("ARCHITECTURAL_PATTERNS:")
+    lines.append("  Pattern | Detected | Confidence | Evidence")
+    for p in patterns:
+        evidence = "; ".join(p.get("evidence") or []) or "None"
+        lines.append(f"  {p.get('pattern')} | {p.get('detected')} | {p.get('confidence')} | {evidence}")
+    lines.append("")
+
+    # --- static analysis gaps ---
+    static_gaps = static.get("missingOrWeakAreas") or []
+    lines.append("STATIC_ANALYSIS_GAPS:")
+    lines.append("  Issue | Why It Matters | Confidence | Suggested Refinement")
+    for g in static_gaps:
+        lines.append(
+            f"  {g.get('issue')} | {g.get('whyItMatters')} | {g.get('confidence')} | {g.get('suggestedNextRefinement')}"
+        )
+    conf_notes = static.get("confidenceNotes") or {}
+    lines.append(f"  Overall static confidence: {conf_notes.get('overall', 'N/A')}")
+    ev = conf_notes.get("evidenceCoverage") or {}
+    lines.append(f"  Files analyzed: {ev.get('filesAnalyzed', 0)}, Key modules: {ev.get('keyModules', 0)}, API signals: {ev.get('apiSignals', 0)}")
+    lines.append("")
+
+    # --- runtime inference gaps ---
+    runtime = (result.get("technicalAppendix") or {}).get("runtimeInference") or {}
+    runtime_gaps = runtime.get("missingOrWeakAreas") or []
+    lines.append("RUNTIME_INFERENCE_GAPS:")
+    lines.append("  Issue | Why It Matters | Confidence | Suggested Refinement")
+    for g in runtime_gaps:
+        lines.append(
+            f"  {g.get('issue')} | {g.get('whyItMatters')} | {g.get('confidence')} | {g.get('suggestedNextRefinement')}"
+        )
+    remediation = runtime.get("remediationNotes") or []
+    lines.append("  REMEDIATION_NOTES:")
+    for r in remediation:
+        files = ", ".join(r.get("filesToInspect") or []) or "None"
+        lines.append(f"    - [{r.get('issueType')}] {r.get('reason')} — Files: {files}")
+    runtime_conf = runtime.get("confidenceNotes") or []
+    lines.append("  RUNTIME_CONFIDENCE_NOTES:")
+    for note in runtime_conf:
+        lines.append(f"    - {note}")
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+async def _llm_enhance_reverse_viz(
+    step_id: uuid.UUID,
+    journey_id,
+    full_payload: dict,
+    message_id: uuid.UUID | None = None,
+) -> None:
+    """Build pre-extracted sections, send to LLM for rich markdown, save as the single visualization record."""
+    from app.core.llm_client import LLMClient  # local import to avoid circular deps
+
+    try:
+        llm_client = LLMClient()
+        system_prompt = (
+            "You are a technical documentation expert. "
+            "You will receive pre-extracted sections from a codebase reverse engineering analysis. "
+            "Produce a SINGLE complete, well-structured Markdown report that includes ALL of the following sections — "
+            "every section must appear even if the data says 'None':\n\n"
+            "1. **Report Header** — H1 repo name, repo URL, run ID, intent, status\n"
+            "2. **Analysis Confidence** — confidence score prominently, then unsupported claims, missing coverage, issues, contradictions as bullet lists\n"
+            "3. **Functional Documentation** — all FUNCTIONAL_SECTIONS rendered as proper ## subsections with their content\n"
+            "4. **Architectural Patterns** — Markdown table with columns: Pattern | Detected | Confidence | Evidence\n"
+            "5. **Static Analysis Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
+            "followed by overall confidence and coverage stats\n"
+            "6. **Runtime Inference Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
+            "followed by remediation notes and runtime confidence notes as bullet lists\n\n"
+            "Formatting rules:\n"
+            "- Use ## for top-level sections, ### for subsections\n"
+            "- Use Markdown tables, bullet lists, and **bold** for key terms\n"
+            "- Output ONLY the Markdown — no JSON, no code fences wrapping JSON, no explanatory text before or after"
+        )
+        user_prompt = _extract_reverse_eng_sections(full_payload)
+
+        markdown = await llm_client.complete(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ]
+        )
+
+        if not markdown or not markdown.strip():
+            logger.warning("LLM returned empty markdown for reverse-engineering step %s", step_id)
+            return
+
+        repo_url = full_payload.get("repoUrl") or ""
+        source_type = full_payload.get("source_type") or (
+            "github" if "github.com" in repo_url else "gitlab"
+        )
+        metadata = {
+            "source_type": source_type,
+            "repo_id": full_payload.get("repo_id"),
+            "branch": full_payload.get("branch"),
+            "repoUrl": repo_url,
+            "runId": full_payload.get("runId"),
+        }
+
+        with Session(engine) as db:
+            vis_service = VisualizationService(db)
+            vis_service.store_visual_output(
+                step_id=step_id,
+                message_id=message_id,
+                visualization_output={"visualization_output": markdown.strip()},
+                visualization_type="markdown",
+                raw_output={
+                    "reverse_metadata": metadata,
+                    "full_response": {k: v for k, v in full_payload.items() if k != "pat_token"},
+                    "client_version": 0,
+                    "pat_token": full_payload.get("pat_token"),
+                },
+                journey_id=journey_id,
+            )
+        logger.info("Reverse-engineering LLM markdown saved for step %s", step_id)
+    except Exception as exc:
+        logger.error(
+            "LLM enhancement failed for reverse-engineering step %s: %s", step_id, exc, exc_info=True
+        )
+
+
+
+async def save_visualization_for_step(
     message_id: str,
     project_id,
     event_data: dict,
     chat_id: str | None = None,
 ) -> Tuple[bool, UUID | None]:
     """Find matching step in latest JourneyDraft for project_id and persist visualization outputs.
+
+    For reverse-engineering payloads (mode=reverse), awaits the LLM call before returning
+    so the caller can emit the step-completed SSE only after the visualization is saved.
 
     Returns (saved_flag, uuid_step)
     """
@@ -443,20 +655,38 @@ def save_visualization_for_step(
                 image_url = normalize_image_url(image_url)
 
                 if uuid_step is not None:
-                    # --- Source-code build result detection ---
-                    # Check top-level step_output (or output) for a build_number key.
                     _raw_step_output = event_data.get("step_output") or event_data.get("output")
-                    _source_code_viz = None
+
+                    # --- Reverse-engineering detection (mode=reverse from IH) ---
+                    _parsed_step_output = None
                     if isinstance(_raw_step_output, str):
                         try:
-                            _parsed_step = json.loads(_raw_step_output)
-                            _source_code_viz = extract_source_code_visualization(_parsed_step)
+                            _parsed_step_output = json.loads(_raw_step_output)
                         except Exception:
                             pass
                     elif isinstance(_raw_step_output, dict):
-                        _source_code_viz = extract_source_code_visualization(_raw_step_output)
+                        _parsed_step_output = _raw_step_output
 
-                    if _source_code_viz is not None:
+                    _reverse_viz = (
+                        extract_reverse_engineering_visualization(_parsed_step_output)
+                        if _parsed_step_output
+                        else None
+                    )
+                    if _reverse_viz is not None:
+                        _full_payload = _reverse_viz.pop("_full_payload", {})
+                        # Await LLM — blocks here until visualization is saved.
+                        # The caller emits the step-completed SSE only after we return,
+                        # so the FE never sees the step as done before the visualization exists.
+                        await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
+                        visualization_saved = True
+
+                    # --- Source-code build result detection ---
+                    elif _parsed_step_output is not None:
+                        _source_code_viz = extract_source_code_visualization(_parsed_step_output)
+                    else:
+                        _source_code_viz = None
+
+                    if _reverse_viz is None and _source_code_viz is not None:
                         vis_service.store_visual_output(
                             message_id=message_uuid,
                             visualization_type="source-code",
@@ -466,17 +696,13 @@ def save_visualization_for_step(
                             journey_id=journey_id_val,
                         )
                         visualization_saved = True
-                    else:
-                        # Check for app-url payload
-                        _app_url_viz = None
-                        if isinstance(_raw_step_output, str):
-                            try:
-                                _parsed_app = json.loads(_raw_step_output)
-                                _app_url_viz = extract_app_url_visualization(_parsed_app)
-                            except Exception:
-                                pass
-                        elif isinstance(_raw_step_output, dict):
-                            _app_url_viz = extract_app_url_visualization(_raw_step_output)
+                    elif _reverse_viz is None:
+                        # Check for app-url payload (reuse already-parsed output)
+                        _app_url_viz = (
+                            extract_app_url_visualization(_parsed_step_output)
+                            if _parsed_step_output
+                            else None
+                        )
 
                         if _app_url_viz is not None:
                             vis_service.store_visual_output(
