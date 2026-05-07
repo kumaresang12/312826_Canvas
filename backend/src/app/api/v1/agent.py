@@ -34,6 +34,7 @@ from app.services.agent_build_service import (
     get_agent_by_id,
     get_agent_runtime_config,
     mark_agent_published,
+    reset_agent_for_rebuild,
     run_build_deploy_test_pipeline,
     update_agent_fields,
 )
@@ -201,6 +202,109 @@ async def build_agent(
         )
     )
     return agent
+
+
+@router.post(
+    "/{agent_id}/rebuild",
+    response_model=AgentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Rebuild and redeploy an existing agent in place",
+)
+async def rebuild_agent(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Reset a failed/stuck agent back to CREATING and re-run the build pipeline
+    using the same agent_id. This reuses the same build_id, GitHub branch,
+    and Lambda function — no duplicate agent records are created.
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        agent, payload = reset_agent_for_rebuild(agent_id=agent_id, tenant_id=tenant_id)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error initiating agent rebuild: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to initiate agent rebuild",
+        )
+
+    asyncio.create_task(
+        run_build_deploy_test_pipeline(
+            agent_id=agent_id,
+            payload=payload,
+            access_token=credentials.credentials,
+        )
+    )
+    return agent
+
+
+@router.get(
+    "/{agent_id}/build-stream",
+    summary="Stream build status events for an agent via SSE",
+)
+async def build_status_stream(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    SSE endpoint that streams build progress events for a single agent.
+
+    Events:
+      {"type": "status",    "status": "PREPARING", "message": "..."}
+      {"type": "ready",     "status": "PREPARED",  "deploy_url": "..."}
+      {"type": "failed",    "status": "FAILED",    "error": "..."}
+      {"type": "heartbeat"}
+
+    The stream ends after the first terminal event (ready/failed).
+    If the agent is already in a terminal state when the client connects,
+    the terminal event is sent immediately and the stream closes.
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    from app.services import build_events
+
+    async def event_generator():
+        # Check if agent is already done — send the cached event and close immediately.
+        cached = build_events.get_terminal(agent_id)
+        if cached:
+            yield f"data: {json.dumps(cached)}\n\n"
+            return
+
+        # Also check the DB directly (handles server restarts where in-memory cache is empty).
+        agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+        if agent:
+            db_status = agent.get("status", "")
+            if db_status in ("PREPARED", "PUBLISHED"):
+                yield f"data: {json.dumps({'type': 'ready', 'status': 'PREPARED', 'deploy_url': agent.get('deploy_url')})}\n\n"
+                return
+            if db_status == "FAILED":
+                yield f"data: {json.dumps({'type': 'failed', 'status': 'FAILED', 'error': agent.get('build_error') or 'Build failed'})}\n\n"
+                return
+
+        q = build_events.subscribe(agent_id)
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(q.get(), timeout=25.0)
+                    yield f"data: {json.dumps(event)}\n\n"
+                    if event.get("type") in ("ready", "failed"):
+                        return
+                except asyncio.TimeoutError:
+                    yield f"data: {json.dumps({'type': 'heartbeat'})}\n\n"
+        finally:
+            build_events.unsubscribe(agent_id, q)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @router.post(
@@ -535,9 +639,7 @@ async def upload_knowledge_file(
             em_response = await artifact_service._send_to_enterprise_memory(
                 access_token=credentials.credentials,
                 tenant_id=settings.em_tenant_id,
-                file_obj=tmp_file,
-                filename=filename,
-                content_type=content_type,
+                files=[(tmp_file, filename, content_type)],
             )
 
             # Extract ingestion_id from EM response

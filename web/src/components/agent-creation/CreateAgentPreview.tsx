@@ -319,6 +319,8 @@ interface CreateAgentPreviewProps {
   buildStatus: PreviewBuildStatus;
   buildError?: string | null;
   onRebuild?: () => void;
+  hasChanges?: boolean;
+  onRebuildWithChanges?: () => void;
 }
 
 const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
@@ -327,6 +329,8 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   buildStatus,
   buildError,
   onRebuild,
+  hasChanges,
+  onRebuildWithChanges,
 }) => {
   const [messages, setMessages] = useState<PreviewMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -364,16 +368,32 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
             {agentName} - Live Test
           </span>
           {buildStatus === "ready" && (
-            <button
-              type="button"
-              className="agent-preview__clear-btn"
-              onClick={handleClearChat}
-              disabled={isStreaming || messages.length === 0}
-              aria-label="Clear chat"
-            >
-              <LuRefreshCw size={14} aria-hidden />
-              Clear Chat
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              {hasChanges && onRebuildWithChanges && (
+                <button
+                  type="button"
+                  className="agent-preview__clear-btn"
+                  onClick={onRebuildWithChanges}
+                  disabled={isStreaming}
+                  aria-label="Rebuild agent with latest changes"
+                  style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)", color: "#fff", border: "none" }}
+                  title="You have unsaved changes — rebuild to apply them"
+                >
+                  <LuRefreshCw size={14} aria-hidden />
+                  Rebuild
+                </button>
+              )}
+              <button
+                type="button"
+                className="agent-preview__clear-btn"
+                onClick={handleClearChat}
+                disabled={isStreaming || messages.length === 0}
+                aria-label="Clear chat"
+              >
+                <LuRefreshCw size={14} aria-hidden />
+                Clear Chat
+              </button>
+            </div>
           )}
         </div>
 

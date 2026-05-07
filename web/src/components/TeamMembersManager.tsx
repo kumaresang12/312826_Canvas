@@ -581,20 +581,6 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                             : 'flex items-center gap-spacing-sm'
                         }
                       >
-                        {isSelected && (
-                          <span
-                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-[var(--color-text-primary)] bg-[var(--color-text-primary)] text-[var(--color-text-inverse)]"
-                            aria-hidden="true"
-                          >
-                            <FiCheck className="h-3 w-3" />
-                          </span>
-                        )}
-                        {!isSelected && (
-                          <span
-                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-[var(--color-border-default)] bg-[var(--color-bg-default)]"
-                            aria-hidden="true"
-                          />
-                        )}
                         {isProjectVariant ? (
                           <div
                             className={`inline-flex h-8 w-8 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-xs font-medium ${getAvatarClasses(user.id)}`}
@@ -624,6 +610,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                           </span>
                         </div>
                       </span>
+                      {isSelected && <FiCheck className="h-4 w-4 text-[var(--color-primary)]" />}
                     </button>
                   );
                 })

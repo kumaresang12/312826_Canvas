@@ -40,6 +40,7 @@ from app.services.chat_service import (
     _format_message_with_project_context,
 )
 from app.services.project_service_new import get_project_context_for_ih
+from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 
 logger = logging.getLogger(__name__)
@@ -802,6 +803,16 @@ async def stream_chat_handler(
             ask_mode=ask_mode,
         )
 
+        # Retrieve all ingestion_ids previously uploaded under this chat so the
+        # IH request can reference every uploaded document for context.
+        chat_documents = ArtifactService.get_documents_for_chat(chat_id)
+        if chat_documents:
+            logger.info(
+                "Including %d ingestion_id(s) as documents for chat %s",
+                len(chat_documents),
+                chat_id,
+            )
+
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(
             stream_and_log_chat_completion(
@@ -814,6 +825,7 @@ async def stream_chat_handler(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 user_message_id=user_message_id,
+                documents=chat_documents or None,
             ),
             media_type="text/event-stream",
         )

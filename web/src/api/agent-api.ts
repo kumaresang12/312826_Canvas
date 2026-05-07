@@ -153,6 +153,18 @@ export async function buildAgent(
   return res.json() as Promise<AgentBuildResponse>;
 }
 
+export async function rebuildAgent(agentId: string): Promise<AgentBuildResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/rebuild`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentBuildResponse>;
+}
+
 
 export async function publishAgent(
   agentId: string,
@@ -282,6 +294,81 @@ export function streamAgentChat(
             const data = JSON.parse(raw) as { type: string; content?: string };
             if (data.type === "content" && data.content) onChunk(data.content);
             if (data.type === "error") onError(data.content ?? "Stream error");
+          } catch {
+            // ignore malformed chunks
+          }
+        }
+      }
+      onDone();
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        onError((err as Error).message);
+      }
+    }
+  })();
+
+  return controller;
+}
+
+
+export type BuildStatusEvent =
+  | { type: "status"; status: string; message: string }
+  | { type: "ready"; status: string; deploy_url?: string }
+  | { type: "failed"; status: string; error: string }
+  | { type: "heartbeat" };
+
+/**
+ * Opens an SSE stream to GET /v1/agents/{agentId}/build-stream.
+ * Calls onEvent for each incoming event, onDone on terminal event, onError on failure.
+ * Returns an AbortController so the caller can cancel early.
+ */
+export function streamBuildStatus(
+  agentId: string,
+  onEvent: (event: BuildStatusEvent) => void,
+  onDone: () => void,
+  onError: (err: string) => void,
+): AbortController {
+  const controller = new AbortController();
+
+  (async () => {
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/build-stream`, {
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        onError(`HTTP ${res.status}`);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        if (controller.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          try {
+            const event = JSON.parse(raw) as BuildStatusEvent;
+            onEvent(event);
+            if (event.type === "ready" || event.type === "failed") {
+              onDone();
+              return;
+            }
           } catch {
             // ignore malformed chunks
           }
