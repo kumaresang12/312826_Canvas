@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createBrief, getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
-import type { ChatMessage } from '../components/brief/types';
+import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import type { Brief } from '../types/brief';
 
 type Phase =
@@ -26,6 +26,50 @@ const GEN_TIMELINE: { step: number; delay: number }[] = [
   { step: 4, delay: 5500 },
   { step: 5, delay: 7000 },
 ];
+
+// Maps genStep → which agents are visible and at what progress.
+// Pipeline order: intent_extractor → audience_matcher → competitor_searcher → kpi_recommender
+const AGENT_DEFS = [
+  { id: 'intent_extractor',   letter: 'I', name: 'Intent Extractor',   color: 'bg-violet-200' },
+  { id: 'audience_matcher',   letter: 'A', name: 'Audience Matcher',   color: 'bg-emerald-200' },
+  { id: 'competitor_searcher',letter: 'C', name: 'Competitor Search',  color: 'bg-rose-200' },
+  { id: 'kpi_recommender',    letter: 'K', name: 'KPI Recommender',    color: 'bg-amber-200' },
+];
+
+function buildAgents(step: number): AgentInfo[] {
+  // step 0: intent running at 20%
+  // step 1 (2s): intent running at 65%
+  // step 2 (3.2s): intent done, audience running 40%
+  // step 3 (4.4s): audience done, competitor running 55%
+  // step 4 (5.5s): competitor done, kpi running 70%
+  // step 5 (7s): all done
+  const states: Record<string, { status: AgentInfo['status']; progress: number; detail: string }> = {
+    intent_extractor:    { status: 'queued', progress: 0,   detail: 'queued' },
+    audience_matcher:    { status: 'queued', progress: 0,   detail: 'queued' },
+    competitor_searcher: { status: 'queued', progress: 0,   detail: 'queued' },
+    kpi_recommender:     { status: 'queued', progress: 0,   detail: 'queued' },
+  };
+  if (step === 0) {
+    states.intent_extractor = { status: 'running', progress: 20, detail: 'extracting intent…' };
+  } else if (step === 1) {
+    states.intent_extractor = { status: 'running', progress: 65, detail: 'calling LLM…' };
+  } else if (step === 2) {
+    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
+    states.audience_matcher    = { status: 'running', progress: 40,  detail: 'matching segments…' };
+  } else if (step === 3) {
+    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
+    states.audience_matcher    = { status: 'done',    progress: 100, detail: 'done' };
+    states.competitor_searcher = { status: 'running', progress: 55,  detail: 'searching…' };
+  } else if (step === 4) {
+    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
+    states.audience_matcher    = { status: 'done',    progress: 100, detail: 'done' };
+    states.competitor_searcher = { status: 'done',    progress: 100, detail: 'done' };
+    states.kpi_recommender     = { status: 'running', progress: 70,  detail: 'ranking KPIs…' };
+  } else {
+    AGENT_DEFS.forEach(a => { states[a.id] = { status: 'done', progress: 100, detail: 'done' }; });
+  }
+  return AGENT_DEFS.map(a => ({ ...a, ...states[a.id] }));
+}
 
 function SkeletonRow({ tall }: { tall?: boolean }) {
   return (
@@ -208,12 +252,10 @@ export default function UmpBriefEditPage() {
     m.push({ text: 'This looks like a Campaign Brief, right?', action: { label: 'Continue with this Brief', icon: '✓' } });
 
     if (phase === 'generating') {
-      if (!brief || genStep === 0) {
-        // Brief not yet loaded — show placeholder agent widget
-        m.push({ text: 'Your brief is generating…', agentTask: true });
-      } else {
-        // Brief loaded — show real step completions driven by genStep timer
-        m.push({ text: 'Processing your brief…' });
+      // Agent progress widget — always visible during generation, updates with genStep
+      m.push({ text: 'Your brief is generating…', agentTask: buildAgents(genStep) });
+      // Progressive text reveals as agents complete (only once brief data is loaded)
+      if (brief) {
         if (genStep >= 2) {
           const obj = brief.objective;
           m.push({

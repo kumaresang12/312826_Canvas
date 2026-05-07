@@ -10,31 +10,33 @@ import {
   LuLink,
 } from 'react-icons/lu';
 
-import type { ChatMessage } from './types';
+import type { AgentInfo, ChatMessage } from './types';
 
 interface AgentRowProps {
-  color: string;
-  letter: string;
-  name: string;
-  detail: string;
-  progress: number;
+  agent: AgentInfo;
 }
 
-function AgentRow({ color, letter, name, detail, progress }: AgentRowProps) {
+function AgentRow({ agent }: AgentRowProps) {
+  const isDone = agent.status === 'done';
   return (
     <div className="flex items-center gap-2.5 py-1.5">
       <div
-        className={`w-6 h-6 rounded-full ${color} flex items-center justify-center text-[10px] font-semibold text-ink-700 flex-shrink-0`}
+        className={`w-6 h-6 rounded-full ${agent.color} flex items-center justify-center text-[10px] font-semibold text-ink-700 flex-shrink-0`}
       >
-        {letter}
+        {isDone ? '✓' : agent.letter}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-ink-700 font-medium">{name}</span>
-          <span className="text-[10px] text-ink-400 whitespace-nowrap">{detail}</span>
+          <span className={`text-[11px] font-medium ${isDone ? 'text-ink-400 line-through' : 'text-ink-700'}`}>
+            {agent.name}
+          </span>
+          <span className="text-[10px] text-ink-400 whitespace-nowrap">{agent.detail}</span>
         </div>
         <div className="h-1 bg-ink-100 rounded-full overflow-hidden mt-1">
-          <div className="h-full bg-ink-700 rounded-full transition-all" style={{ width: `${progress}%` }} />
+          <div
+            className={`h-full rounded-full transition-all duration-700 ${isDone ? 'bg-emerald-400' : 'bg-ink-700'}`}
+            style={{ width: `${agent.progress}%` }}
+          />
         </div>
       </div>
       <LuChevronDown size={12} className="text-ink-300 flex-shrink-0" />
@@ -172,15 +174,20 @@ export default function ChatPanel({
                     </button>
                   </div>
                 )}
-                {m.agentTask && (
+                {m.agentTask && m.agentTask.length > 0 && (
                   <div className="mt-2 bg-white border border-ink-200 rounded-xl px-3 py-2.5">
                     <div className="flex items-center justify-between pb-2 border-b border-ink-100">
-                      <span className="text-[11px] font-medium text-ink-900">2 Agents</span>
-                      <span className="text-[10px] text-ink-400">25 min</span>
+                      <span className="text-[11px] font-medium text-ink-900">
+                        {m.agentTask.filter(a => a.status !== 'queued').length} Agent{m.agentTask.filter(a => a.status !== 'queued').length !== 1 ? 's' : ''} running
+                      </span>
+                      <span className="text-[10px] text-ink-400">
+                        {m.agentTask.every(a => a.status === 'done') ? 'done' : 'working…'}
+                      </span>
                     </div>
                     <div className="py-1">
-                      <AgentRow color="bg-emerald-200" letter="A" name="Analyzing" detail="15 mins (3 sources left)" progress={60} />
-                      <AgentRow color="bg-rose-200" letter="R" name="Conducting research" detail="10 mins (2 sources left)" progress={40} />
+                      {m.agentTask
+                        .filter(a => a.status !== 'queued')
+                        .map(a => <AgentRow key={a.id} agent={a} />)}
                     </div>
                     <div className="flex justify-end pt-1.5 border-t border-ink-100">
                       <button className="px-3 py-1 bg-cream-50 border border-ink-200 rounded-full text-[10px] text-ink-700 hover:bg-ink-100 transition">
