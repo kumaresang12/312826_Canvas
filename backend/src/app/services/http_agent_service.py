@@ -569,6 +569,8 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
 
         _update_agent(agent_id, {"build_id": f"build-{build_id}", "status": "PREPARING"})
         logger.info("Agent %s: build_id saved, status -> PREPARING", agent_id)
+        from app.services import build_events
+        build_events.emit(agent_id, {"type": "status", "status": "PREPARING", "message": "Building and deploying Docker image…"})
 
         from uuid import UUID
         tenant_id = ""
@@ -617,6 +619,8 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             ]
         _update_agent(agent_id, update_payload)
         logger.info("HTTP build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
+        from app.services import build_events
+        build_events.emit(agent_id, {"type": "ready", "status": "PREPARED", "deploy_url": function_url})
 
     except Exception as exc:
         logger.error("HTTP build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
@@ -624,6 +628,8 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         if source_meta:
             failed_payload["source_config"] = source_meta
         _update_agent(agent_id, failed_payload)
+        from app.services import build_events
+        build_events.emit(agent_id, {"type": "failed", "status": "FAILED", "error": str(exc)})
 
 
 def create_agent_http(
