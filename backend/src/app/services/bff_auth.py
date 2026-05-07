@@ -14,6 +14,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import Request, Response
@@ -182,7 +183,12 @@ class RedisSessionStore:
         except ImportError as exc:  # pragma: no cover - depends on optional package
             raise RuntimeError("redis package is not installed") from exc
 
-        self._client = Redis.from_url(redis_url, decode_responses=True)
+        self._client = Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_keepalive_options={},
+        )
         self._prefix = "auth:bff:session:"
 
     def _key(self, session_id: str) -> str:
@@ -209,6 +215,9 @@ class RedisSessionStore:
     async def delete(self, session_id: str) -> None:
         await self._client.delete(self._key(session_id))
 
+    async def ping(self) -> None:
+        await self._client.ping()
+
 
 _session_store: SessionStore | None = None
 
@@ -230,6 +239,13 @@ def get_session_store() -> SessionStore:
     _session_store = InMemorySessionStore()
     logger.info("BFF auth session store configured for in-memory mode")
     return _session_store
+
+
+async def ensure_session_store_ready() -> None:
+    """Validate the configured session store before serving requests."""
+    store = get_session_store()
+    if isinstance(store, RedisSessionStore):
+        await store.ping()
 
 
 def get_session_cookie(request: Request) -> str | None:
@@ -291,8 +307,34 @@ def normalize_return_to(return_to: str | None) -> str:
     return return_to
 
 
-def frontend_redirect_url(return_to: str | None) -> str:
-    base = settings.frontend_app_url.rstrip("/")
+def _infer_frontend_base_from_request(request: Request) -> str | None:
+    referer = request.headers.get("referer", "").strip()
+    if referer:
+        parsed = urlparse(referer)
+        if parsed.scheme and parsed.netloc:
+            if "/riai/canvas-web" in parsed.path:
+                return f"{parsed.scheme}://{parsed.netloc}/riai/canvas-web"
+            return f"{parsed.scheme}://{parsed.netloc}"
+
+    origin = request.headers.get("origin", "").strip()
+    if origin:
+        parsed = urlparse(origin)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+
+    return None
+
+
+def frontend_redirect_url(return_to: str | None, request: Request | None = None) -> str:
+    base = settings.frontend_app_url.strip().rstrip("/")
+    if request and (not base or base == "http://localhost:3000"):
+        inferred_base = _infer_frontend_base_from_request(request)
+        if inferred_base:
+            base = inferred_base.rstrip("/")
+
+    if not base:
+        base = "http://localhost:3000"
+
     return f"{base}{normalize_return_to(return_to)}"
 
 
@@ -318,10 +360,10 @@ def get_redirect_uri(request: Request) -> str:
     return str(request.url_for("auth_callback"))
 
 
-def get_post_logout_redirect_uri() -> str:
+def get_post_logout_redirect_uri(request: Request | None = None) -> str:
     if settings.post_logout_redirect_uri.strip():
         return settings.post_logout_redirect_uri.strip()
-    return frontend_redirect_url("/")
+    return frontend_redirect_url("/", request=request)
 
 
 def build_user(payload: dict) -> SessionUser:
@@ -356,12 +398,11 @@ def apply_token_set(session: AuthSession, token_set: KeycloakTokenSet) -> AuthSe
     session.expires_at = now + token_set.expires_in
 
     refresh_ttl = token_set.refresh_expires_in
-    if settings.auth_refresh_token_ttl_seconds is not None:
-        refresh_cap = max(settings.auth_refresh_token_ttl_seconds, 60)
-        if refresh_ttl is None:
-            refresh_ttl = refresh_cap
-        else:
-            refresh_ttl = min(refresh_ttl, refresh_cap)
+    refresh_cap = max(settings.auth_refresh_token_ttl_seconds, 60)
+    if refresh_ttl is None:
+        refresh_ttl = refresh_cap
+    else:
+        refresh_ttl = min(refresh_ttl, refresh_cap)
 
     session.refresh_expires_at = now + refresh_ttl if refresh_ttl else None
     session.user = build_user(payload)

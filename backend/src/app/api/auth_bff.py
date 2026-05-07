@@ -141,13 +141,13 @@ async def auth_callback(
 
     if error:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/"), status_code=302)
+        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
         clear_session_cookie(redirect)
         return redirect
 
     if not code or not state or not session.state or state != session.state or not session.code_verifier:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/"), status_code=302)
+        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
         clear_session_cookie(redirect)
         return redirect
 
@@ -159,7 +159,10 @@ async def auth_callback(
         await delete_session(session.session_id)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    redirect = RedirectResponse(url=frontend_redirect_url(session.return_to), status_code=302)
+    redirect = RedirectResponse(
+        url=frontend_redirect_url(session.return_to, request=request),
+        status_code=302,
+    )
     set_session_cookie(redirect, session.session_id, session.ttl_seconds())
     return redirect
 
@@ -172,12 +175,11 @@ async def logout(request: Request, return_to: str | None = None) -> RedirectResp
         await delete_session(session_id)
 
     redirect_target = return_to or "/"
-    # Use the explicit return_to (e.g. /auth/login) as the post-logout landing page
-    # so Keycloak sends the browser back to the correct frontend route after SSO logout.
+    # Respect explicit return_to (including "/") so callers can avoid stale config fallbacks.
     post_logout_redirect_uri = (
-        frontend_redirect_url(redirect_target)
-        if redirect_target != "/"
-        else get_post_logout_redirect_uri()
+        frontend_redirect_url(redirect_target, request=request)
+        if return_to is not None
+        else get_post_logout_redirect_uri(request=request)
     )
     params = {"post_logout_redirect_uri": post_logout_redirect_uri}
     if session and session.id_token:
