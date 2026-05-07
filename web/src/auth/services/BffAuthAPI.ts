@@ -7,6 +7,8 @@ interface AuthMeResponse {
   user: User | null;
 }
 
+type AuthMeUserWire = Partial<User> & { sub?: string };
+
 const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
 function buildUrl(path: string): string {
@@ -32,7 +34,23 @@ export async function getCurrentSessionUser(): Promise<User | null> {
   }
 
   const data = (await response.json()) as AuthMeResponse;
-  return data.authenticated ? data.user : null;
+  if (!data.authenticated || !data.user) {
+    return null;
+  }
+
+  const wireUser = data.user as AuthMeUserWire;
+  const resolvedId = (wireUser.id ?? wireUser.sub ?? '').trim();
+  if (!resolvedId) {
+    return null;
+  }
+
+  return {
+    id: resolvedId,
+    email: wireUser.email ?? '',
+    name: wireUser.name ?? wireUser.preferred_username ?? wireUser.email ?? 'User',
+    roles: Array.isArray(wireUser.roles) ? wireUser.roles : [],
+    tenant: wireUser.tenant,
+  };
 }
 
 export function buildLoginUrl(returnTo: string): string {

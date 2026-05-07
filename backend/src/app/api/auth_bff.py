@@ -213,9 +213,12 @@ async def auth_me(request: Request, response: Response) -> AuthMeResponse:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     set_session_cookie(response, session.session_id, session.ttl_seconds())
+    user_payload = session.user.model_dump() if session.user else None
+    if user_payload:
+        user_payload.setdefault("id", user_payload.get("sub"))
     return AuthMeResponse(
         authenticated=True,
-        user=session.user.model_dump() if session.user else None,
+        user=user_payload,
     )
 
 
