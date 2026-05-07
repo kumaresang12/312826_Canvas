@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useEffect, useState } from 'react';
 import { ROUTE_PATHS } from '../../router/routes';
 import { STORAGE_KEYS } from '../authUtils';
 import { buildLoginUrl, buildLogoutUrl, getCurrentSessionUser } from '../services/BffAuthAPI';
+import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
 
 export interface AuthContextValue extends AuthState {
@@ -26,6 +27,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     error: null,
   });
 
+  // Sync user to notification store for X-User-ID header
+  const setNotificationStoreUser = useNotificationStore((s) => s.setCurrentUser);
+
   /**
    * Initialize auth on app load
    * - Reads a cookie-backed session from the BFF.
@@ -45,6 +49,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           user: null,
           error: null,
         });
+        setNotificationStoreUser(null);
         return;
       }
 
@@ -53,6 +58,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         user,
         error: null,
       });
+      setNotificationStoreUser(user);
       sessionStorage.removeItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS);
     } catch (error) {
       console.error('[Auth] Initialization failed:', error);
@@ -62,6 +68,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         user: null,
         error: 'Session initialization failed',
       });
+      setNotificationStoreUser(null);
     }
   };
 
@@ -96,6 +103,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         user,
         error: null,
       });
+      setNotificationStoreUser(user);
     } catch (error) {
       console.error('[Auth] Refresh failed:', error);
       setAuthState({
@@ -103,8 +111,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         user: null,
         error: 'Session expired',
       });
+      setNotificationStoreUser(null);
     }
-  }, []);
+  }, [setNotificationStoreUser]);
 
   /**
    * Logout
@@ -112,9 +121,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
     sessionStorage.setItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS, '1');
+    setNotificationStoreUser(null);
     // Navigate immediately to backend logout endpoint to clear server session/cookie.
     window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGIN));
-  }, []);
+  }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
 
