@@ -639,9 +639,7 @@ async def upload_knowledge_file(
             em_response = await artifact_service._send_to_enterprise_memory(
                 access_token=credentials.credentials,
                 tenant_id=settings.em_tenant_id,
-                file_obj=tmp_file,
-                filename=filename,
-                content_type=content_type,
+                files=[(tmp_file, filename, content_type)],
             )
 
             # Extract ingestion_id from EM response

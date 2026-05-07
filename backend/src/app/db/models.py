@@ -717,6 +717,46 @@ class ChatSession(SQLModel, table=True):
     tenant: Optional["Tenant"] = Relationship(back_populates="chat_sessions")
     messages: List["ConversationHistory"] = Relationship(back_populates="chat")
     journey_link: Optional["JourneyChatSession"] = Relationship(back_populates="chat_session")
+    ingestions: List["ChatIngestion"] = Relationship(back_populates="chat")
+
+
+class ChatIngestion(SQLModel, table=True):
+    """Tracks Enterprise Memory ingestion_ids associated with a chat session.
+
+    Each artifact upload request to a chat results in a single EM ingestion
+    (one ingestion_id covers all files in that batch). A chat may accumulate
+    many ingestion rows over time as users upload files incrementally.
+    """
+
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "chat_ingestion"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    chat_id: uuid.UUID = Field(
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("chat_session.chat_id", ondelete="CASCADE"),
+            nullable=False,
+        )
+    )
+    tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
+    ingestion_id: str = Field(max_length=255)
+    filenames: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    minio_document_path: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    minio_bucket_name: Optional[str] = Field(default=None, max_length=255)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+
+    chat: Optional["ChatSession"] = Relationship(back_populates="ingestions")
 
 
 class CollaborationStatus(SQLModel, table=True):
