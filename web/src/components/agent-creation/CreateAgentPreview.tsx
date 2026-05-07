@@ -99,7 +99,9 @@ const BuildingState: React.FC<{
   agentName: string;
   buildStep?: string | null;
   buildMessage?: string | null;
-}> = ({ agentName, buildMessage }) => (
+  timedOut?: boolean;
+  onCheckStatus?: () => void;
+}> = ({ agentName, buildMessage, timedOut, onCheckStatus }) => (
   <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
     <div
       className="w-14 h-14 rounded-full animate-spin"
@@ -114,9 +116,21 @@ const BuildingState: React.FC<{
         Setting up <span className="font-semibold">{agentName || "your agent"}</span>…
       </p>
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
-        {buildMessage ?? "This usually takes 5–10 minutes."}
+        {timedOut
+          ? "Taking longer than expected — still checking…"
+          : (buildMessage ?? "This usually takes 5–10 minutes.")}
       </p>
     </div>
+    {timedOut && onCheckStatus && (
+      <button
+        type="button"
+        onClick={onCheckStatus}
+        className="h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
+        style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
+      >
+        Check Status
+      </button>
+    )}
   </div>
 );
 
@@ -322,7 +336,9 @@ interface CreateAgentPreviewProps {
   buildError?: string | null;
   buildStep?: string | null;
   buildMessage?: string | null;
+  buildTimedOut?: boolean;
   onRebuild?: () => void;
+  onCheckStatus?: () => void;
   hasChanges?: boolean;
   onRebuildWithChanges?: () => void;
 }
@@ -334,7 +350,9 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   buildError,
   buildStep,
   buildMessage,
+  buildTimedOut,
   onRebuild,
+  onCheckStatus,
   hasChanges,
   onRebuildWithChanges,
 }) => {
@@ -409,6 +427,8 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
               agentName={agentName}
               buildStep={buildStep}
               buildMessage={buildMessage}
+              timedOut={buildTimedOut}
+              onCheckStatus={onCheckStatus}
             />
           )}
           {buildStatus === "failed" && (
