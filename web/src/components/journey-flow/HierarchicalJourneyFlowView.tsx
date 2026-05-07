@@ -186,6 +186,7 @@ interface HierarchicalJourneyFlowViewProps {
     folderPath?: string;
     repoId?: string;
     ref?: string;
+    stepId?: string;
     phaseTitle: string;
     stepTitle: string;
   }) => void;

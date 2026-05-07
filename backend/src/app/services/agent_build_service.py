@@ -72,6 +72,81 @@ async def run_build_deploy_test_pipeline(
         await sdk_agent_service.run_bedrock_build_pipeline(agent_id, payload)
 
 
+def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentBuildRequest]:
+    """
+    Reset an existing agent back to CREATING status and reconstruct its AgentBuildRequest
+    so the build pipeline can be re-fired with the same agent_id.
+    This ensures the same build_id, GitHub branch, and Lambda function are reused.
+    """
+    from uuid import UUID
+    from app.api.exceptions import NotFoundError
+
+    with Session(engine) as session:
+        agent = session.get(Agent, UUID(agent_id))
+        if not agent or agent.tenant_id != tenant_id:
+            raise NotFoundError(f"Agent {agent_id} not found")
+
+        agent.status = "CREATING"
+        agent.build_error = None
+        agent.updated_at = datetime.now(timezone.utc)
+        session.add(agent)
+        session.commit()
+        session.refresh(agent)
+        agent_dict = agent.model_dump(mode="json")
+
+    # Reconstruct AgentBuildRequest from stored agent data
+    from app.models.agent import AgentToolInput, AgentKnowledgeFileMetadata, EnterpriseMemoryConfig
+    from app.core.config import settings
+
+    tools = [AgentToolInput(**t) for t in (agent_dict.get("tools") or []) if isinstance(t, dict)]
+
+    # Only pass fields that AgentKnowledgeFileMetadata knows about to avoid Pydantic errors
+    knowledge_files_metadata = [
+        AgentKnowledgeFileMetadata(
+            ingestion_id=kf.get("ingestion_id"),
+            size_bytes=kf.get("size_bytes"),
+            minio_bucket_name=kf.get("minio_bucket_name"),
+            minio_object_path=kf.get("minio_object_path"),
+        )
+        for kf in (agent_dict.get("knowledge_files") or [])
+        if isinstance(kf, dict) and kf.get("ingestion_id")
+    ]
+
+    # Try runtime_config.em_config first (set on successful builds)
+    em_config = None
+    em_config_data = (agent_dict.get("runtime_config") or {}).get("em_config")
+    if em_config_data and isinstance(em_config_data, dict):
+        em_config = EnterpriseMemoryConfig(**em_config_data)
+
+    # Fallback: reconstruct from knowledge_files + app settings
+    if em_config is None and knowledge_files_metadata:
+        ingestion_ids = [kf.ingestion_id for kf in knowledge_files_metadata if kf.ingestion_id]
+        if ingestion_ids:
+            em_config = EnterpriseMemoryConfig(
+                base_url=settings.em_api_url or "",
+                tenant_id=settings.em_tenant_id or "",
+                classification_context="sop",
+                ingestion_ids=ingestion_ids,
+                em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
+            )
+
+    payload = AgentBuildRequest(
+        name=agent_dict["name"],
+        description=agent_dict.get("description"),
+        icon=agent_dict.get("icon"),
+        instructions=agent_dict.get("instructions"),
+        instruction_template=agent_dict.get("instruction_template"),
+        model=agent_dict.get("model") or "gpt-4",
+        protocol=agent_dict.get("protocol") or "http",
+        tools=tools,
+        em_config=em_config,
+        knowledge_files_metadata=knowledge_files_metadata,
+        catalog_config=agent_dict.get("catalog_config"),
+    )
+
+    return agent_dict, payload
+
+
 def create_agent_http(
     tenant_id: str,
     user_id: str,
