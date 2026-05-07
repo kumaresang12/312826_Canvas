@@ -56,6 +56,48 @@ class GitLabClient:
 		}
 		logger.info("GitLab request payload:\n%s", json.dumps(payload, indent=2, sort_keys=True))
 
+	def get_project_id(self, project_path: str) -> int | None:
+		"""Look up the numeric GitLab project ID for a given namespace/path.
+
+		Uses GET /api/v4/projects/:encoded_path.
+		Returns the numeric ``id`` from the response, or None on failure.
+		A valid PAT must be configured for private projects.
+		"""
+		if not project_path or not project_path.strip():
+			return None
+
+		encoded_path = quote(project_path.strip().strip("/"), safe="")
+		url = f"{self.base_url}/projects/{encoded_path}"
+		headers = self._headers()
+		self._log_request_payload(
+			method="GET",
+			url=url,
+			headers=headers,
+			params={},
+		)
+		try:
+			response = requests.get(
+				url,
+				headers=headers,
+				timeout=self.timeout_seconds,
+			)
+			if not response.ok:
+				logger.warning(
+					"GitLab project lookup failed for '%s': HTTP %s",
+					project_path,
+					response.status_code,
+				)
+				return None
+			data = response.json()
+			numeric_id = data.get("id")
+			if isinstance(numeric_id, int):
+				return numeric_id
+			logger.warning("GitLab project lookup for '%s' returned no numeric id", project_path)
+			return None
+		except Exception as exc:
+			logger.warning("GitLab project lookup failed for '%s': %s", project_path, exc)
+			return None
+
 	def list_repository_tree(
 		self,
 		project_id: str,

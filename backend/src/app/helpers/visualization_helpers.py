@@ -388,13 +388,29 @@ def extract_reverse_source_code_visualization(parsed: dict) -> dict | None:
             "github_project_url": f"{clean_url}/tree/{branch}" if branch else clean_url,
         }
     else:  # gitlab (default)
+        resolved_project_id: str = repo_id
+        if pat_token:
+            try:
+                from app.utils.gitlab_client import GitLabClient  # local import to avoid circular
+                _gl = GitLabClient(private_token=pat_token)
+                numeric_id = _gl.get_project_id(repo_id)
+                if numeric_id is not None:
+                    resolved_project_id = str(numeric_id)
+                    logger.info(
+                        "Resolved GitLab numeric project ID %s for path '%s'",
+                        numeric_id,
+                        repo_id,
+                    )
+            except Exception as _exc:
+                logger.warning("Could not resolve GitLab numeric project ID for '%s': %s", repo_id, _exc)
+
         data = {
             "gitlab_enabled": True,
             "project_name": repo_name,
             "gitlab_repo_url": clean_url,
             "gitlab_branch": branch,
             "gitlab_namespace": namespace,
-            "gitlab_project_id": repo_id,
+            "gitlab_project_id": resolved_project_id,
             "gitlab_project_url": f"{clean_url}/-/tree/{branch}" if branch else clean_url,
         }
 

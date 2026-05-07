@@ -176,8 +176,10 @@ export async function fetchPublishedCodeTree(
     params.set("ref", normalizedRef);
     if (normalizedStepId) params.set("step_id", normalizedStepId);
   } else {
+    // gitlab
     params.set("repo_id", normalizedRepoId);
     params.set("ref", normalizedRef);
+    if (normalizedStepId) params.set("step_id", normalizedStepId);
   }
 
   const request = (async () => {
@@ -261,6 +263,9 @@ export async function fetchPublishedCodeFileContent(
     }
     params.set("repo_id", requestConfig.repoId.trim());
     params.set("ref", requestConfig.ref.trim());
+    if (requestConfig.stepId?.trim()) {
+      params.set("step_id", requestConfig.stepId.trim());
+    }
   } else if (requestConfig.source === "github") {
     if (!requestConfig.repoId?.trim()) {
       throw new Error("repoId is required when source=github");

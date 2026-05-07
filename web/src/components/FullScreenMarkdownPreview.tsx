@@ -148,6 +148,11 @@ function buildPublishedCodeLaunchRequest(
       typeof data?.gitlab_branch === 'string' && data.gitlab_branch.trim().length > 0
         ? data.gitlab_branch.trim()
         : undefined;
+    // step_id lets the backend resolve the stored PAT for private repos
+    const stepId =
+      typeof response.step_id === 'string' && response.step_id.trim().length > 0
+        ? response.step_id.trim()
+        : undefined;
 
     if (!repoId || !ref) return null;
 
@@ -155,6 +160,7 @@ function buildPublishedCodeLaunchRequest(
       source: 'gitlab',
       repoId,
       ref,
+      stepId,
       phaseTitle: phaseTitle.trim() || 'Phase',
       stepTitle: stepTitle.trim() || 'Step',
     };

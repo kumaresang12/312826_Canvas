@@ -424,7 +424,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
             publishedSource === 'github'
               ? { source: 'github', repoId: publishedRepoId, ref: publishedRef, stepId: publishedStepId }
               : publishedSource === 'gitlab'
-                ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef }
+                ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef, stepId: publishedStepId }
                 : { source: 'minio', folderPath: publishedFolderPath }
           );
           if (cancelled) return;
@@ -592,6 +592,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                     filePath: publishedFilePath,
                     repoId: publishedRepoId,
                     ref: publishedRef,
+                    stepId: publishedStepId,
                   }
                 : {
                     source: 'minio',
