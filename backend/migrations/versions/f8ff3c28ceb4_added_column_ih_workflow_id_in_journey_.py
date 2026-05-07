@@ -1,8 +1,8 @@
-"""new column ih_workflow_id
+"""added column ih_workflow_id in journey_draft
 
-Revision ID: c94a00d3330c
-Revises: 46a7c8aab4c9
-Create Date: 2026-05-04 19:17:20.676980
+Revision ID: f8ff3c28ceb4
+Revises: 96107294d62a
+Create Date: 2026-05-07 13:34:51.152477
 
 """
 
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 import sqlmodel.sql.sqltypes
 
 
-revision: str = "c94a00d3330c"
-down_revision: Union[str, Sequence[str], None] = "46a7c8aab4c9"
+revision: str = "f8ff3c28ceb4"
+down_revision: Union[str, Sequence[str], None] = "96107294d62a"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
