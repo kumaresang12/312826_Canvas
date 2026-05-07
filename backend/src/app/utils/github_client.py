@@ -26,7 +26,9 @@ class GitHubClient:
         self.timeout_seconds = timeout_seconds
 
     def _headers(self) -> dict[str, str]:
-        headers = {"Accept": "application/vnd.github.v3.raw+json"}
+        # application/vnd.github+json ensures the contents API returns JSON
+        # (with base64-encoded content) rather than raw file bytes.
+        headers = {"Accept": "application/vnd.github+json"}
         if self.access_token:
             headers["Authorization"] = f"Bearer {self.access_token}"
         return headers

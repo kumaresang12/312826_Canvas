@@ -304,22 +304,37 @@ def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
     if not markdown or not isinstance(markdown, str) or not markdown.strip():
         return None
 
-    repo_url = parsed.get("repoUrl") or ""
-    source_type = parsed.get("source_type") or ("github" if "github.com" in repo_url else "gitlab")
+    # Source info may be nested under `source` object (new format) or top-level (old format)
+    source_obj = parsed.get("source") or {}
+    repo_url = source_obj.get("repoUrl") or parsed.get("repoUrl") or ""
+    branch = source_obj.get("branch") or parsed.get("branch")
+    pat_token = source_obj.get("patToken") or parsed.get("pat_token")
+    source_type = (
+        source_obj.get("type")
+        or parsed.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    )
 
     metadata = {
         "source_type": source_type,
         "repo_id": parsed.get("repo_id"),
-        "branch": parsed.get("branch"),
+        "branch": branch,
         "repoUrl": repo_url,
         "runId": parsed.get("runId"),
     }
 
+    # Exclude both old and new PAT fields from full_response
+    full_response = {k: v for k, v in parsed.items() if k not in ("pat_token",)}
+    if isinstance(full_response.get("source"), dict):
+        src = dict(full_response["source"])
+        src.pop("patToken", None)
+        full_response["source"] = src
+
     raw_output = {
         "reverse_metadata": metadata,
-        "full_response": {k: v for k, v in parsed.items() if k != "pat_token"},
+        "full_response": full_response,
         "client_version": 0,
-        "pat_token": parsed.get("pat_token"),
+        "pat_token": pat_token,
     }
 
     return {
@@ -330,15 +345,86 @@ def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
     }
 
 
+def extract_reverse_source_code_visualization(parsed: dict) -> dict | None:
+    """Build a source-code visualization row from a reverse engineering payload.
+
+    Mirrors the shape saved by forward engineering so the FE code-editor component
+    works identically.  Returns None if the payload is not mode=reverse or has no
+    source info.
+    """
+    if not isinstance(parsed, dict) or parsed.get("mode") != "reverse":
+        return None
+
+    source_obj = parsed.get("source") or {}
+    repo_url = (source_obj.get("repoUrl") or parsed.get("repoUrl") or "").rstrip("/")
+    branch = source_obj.get("branch") or parsed.get("branch") or ""
+    source_type = (
+        source_obj.get("type")
+        or parsed.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    )
+    pat_token = source_obj.get("patToken") or parsed.get("pat_token")
+
+    if not repo_url:
+        return None
+
+    # Extract namespace and repo name from URL
+    clean_url = repo_url.replace(".git", "")
+    url_parts = [p for p in clean_url.split("/") if p]
+    repo_name = url_parts[-1] if url_parts else ""
+    namespace = url_parts[-2] if len(url_parts) >= 2 else ""
+    # repo_id for API calls: use namespace/repo-name path (GitLab accepts this as project id)
+    repo_id = parsed.get("repo_id") or (f"{namespace}/{repo_name}" if namespace else repo_name)
+
+    if source_type == "github":
+        data = {
+            "gitlab_enabled": False,
+            "github_enabled": True,
+            "project_name": repo_name,
+            "github_repo_url": clean_url,
+            "github_branch": branch,
+            "github_namespace": namespace,
+            "github_project_id": repo_id,
+            "github_project_url": f"{clean_url}/tree/{branch}" if branch else clean_url,
+        }
+    else:  # gitlab (default)
+        data = {
+            "gitlab_enabled": True,
+            "project_name": repo_name,
+            "gitlab_repo_url": clean_url,
+            "gitlab_branch": branch,
+            "gitlab_namespace": namespace,
+            "gitlab_project_id": repo_id,
+            "gitlab_project_url": f"{clean_url}/-/tree/{branch}" if branch else clean_url,
+        }
+
+    # raw_output mirrors forward engineering shape; PAT stored separately
+    raw_output = copy.deepcopy(data)
+    raw_output["pat_token"] = pat_token
+    raw_output["source_type"] = source_type
+    raw_output["runId"] = parsed.get("runId")
+
+    return {
+        "visualization_type": "source-code",
+        "data": data,
+        "raw_output": raw_output,
+    }
+
+
 def _extract_reverse_eng_sections(payload: dict) -> str:
     """Pre-extract key sections from the IH JSON into labeled text blocks for the LLM prompt."""
     lines = []
 
-    # --- repo context ---
-    repo_url = payload.get("repoUrl") or ""
+    # --- repo context (source object takes priority over top-level fields) ---
+    source_obj = payload.get("source") or {}
+    repo_url = source_obj.get("repoUrl") or payload.get("repoUrl") or ""
+    branch = source_obj.get("branch") or payload.get("branch") or "N/A"
+    source_type = source_obj.get("type") or payload.get("source_type") or ("github" if "github.com" in repo_url else "gitlab")
     repo_name = repo_url.rstrip("/").split("/")[-1].replace(".git", "") or "Repository"
     lines.append(f"REPO_NAME: {repo_name}")
     lines.append(f"REPO_URL: {repo_url}")
+    lines.append(f"BRANCH: {branch}")
+    lines.append(f"SOURCE_TYPE: {source_type}")
     lines.append(f"RUN_ID: {payload.get('runId', '')}")
     lines.append(f"INTENT: {payload.get('intent', '')}")
     lines.append(f"STATUS: {payload.get('status', '')}")
@@ -456,17 +542,30 @@ async def _llm_enhance_reverse_viz(
             logger.warning("LLM returned empty markdown for reverse-engineering step %s", step_id)
             return
 
-        repo_url = full_payload.get("repoUrl") or ""
-        source_type = full_payload.get("source_type") or (
-            "github" if "github.com" in repo_url else "gitlab"
+        # Resolve source fields — new format uses nested `source` object
+        source_obj = full_payload.get("source") or {}
+        repo_url = source_obj.get("repoUrl") or full_payload.get("repoUrl") or ""
+        branch = source_obj.get("branch") or full_payload.get("branch")
+        pat_token = source_obj.get("patToken") or full_payload.get("pat_token")
+        source_type = (
+            source_obj.get("type")
+            or full_payload.get("source_type")
+            or ("github" if "github.com" in repo_url else "gitlab")
         )
         metadata = {
             "source_type": source_type,
             "repo_id": full_payload.get("repo_id"),
-            "branch": full_payload.get("branch"),
+            "branch": branch,
             "repoUrl": repo_url,
             "runId": full_payload.get("runId"),
         }
+
+        # Strip PAT from full_response before persisting
+        full_response = {k: v for k, v in full_payload.items() if k not in ("pat_token",)}
+        if isinstance(full_response.get("source"), dict):
+            src = dict(full_response["source"])
+            src.pop("patToken", None)
+            full_response["source"] = src
 
         with Session(engine) as db:
             vis_service = VisualizationService(db)
@@ -477,9 +576,9 @@ async def _llm_enhance_reverse_viz(
                 visualization_type="markdown",
                 raw_output={
                     "reverse_metadata": metadata,
-                    "full_response": {k: v for k, v in full_payload.items() if k != "pat_token"},
+                    "full_response": full_response,
                     "client_version": 0,
-                    "pat_token": full_payload.get("pat_token"),
+                    "pat_token": pat_token,
                 },
                 journey_id=journey_id,
             )
@@ -674,9 +773,23 @@ async def save_visualization_for_step(
                     )
                     if _reverse_viz is not None:
                         _full_payload = _reverse_viz.pop("_full_payload", {})
-                        # Await LLM — blocks here until visualization is saved.
+
+                        # Save source-code row immediately (no LLM needed) so the
+                        # code-editor component is available as soon as the step completes.
+                        _sc_viz = extract_reverse_source_code_visualization(_full_payload)
+                        if _sc_viz is not None:
+                            vis_service.store_visual_output(
+                                message_id=message_uuid,
+                                visualization_type="source-code",
+                                visualization_output=_sc_viz["data"],
+                                raw_output=_sc_viz["raw_output"],
+                                step_id=uuid_step,
+                                journey_id=journey_id_val,
+                            )
+
+                        # Await LLM — blocks here until markdown visualization is saved.
                         # The caller emits the step-completed SSE only after we return,
-                        # so the FE never sees the step as done before the visualization exists.
+                        # so the FE never sees the step as done before both rows exist.
                         await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
                         visualization_saved = True
 

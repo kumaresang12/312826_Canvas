@@ -64,6 +64,8 @@ interface PublishedCodeLaunchRequest {
   folderPath?: string;
   repoId?: string;
   ref?: string;
+  /** step_id for backend PAT resolution (GitHub reverse-engineering repos) */
+  stepId?: string;
   phaseTitle: string;
   stepTitle: string;
 }
@@ -1118,6 +1120,11 @@ const Canvas: React.FC<CanvasProps> = ({
         request.source === "minio" &&
         !request.folderPath &&
         !publishedFolderPath
+      )
+        return;
+      if (
+        request.source === "github" &&
+        (!request.repoId || !request.ref || !request.stepId)
       )
         return;
 
@@ -2362,6 +2369,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               publishedSource={previewPublishedCodeSource}
                               publishedRepoId={previewPublishedCodeRequest?.repoId}
                               publishedRef={previewPublishedCodeRequest?.ref}
+                              publishedStepId={previewPublishedCodeRequest?.stepId}
                               publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
                               publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
                               sessionKey={activeChatSessionId}

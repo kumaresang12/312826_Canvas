@@ -58,6 +58,8 @@ interface MonacoExplorerProps {
   publishedSource?: PublishedCodeSource;
   publishedRepoId?: string;
   publishedRef?: string;
+  /** step_id used by the backend to resolve PAT for GitHub repos */
+  publishedStepId?: string;
   publishedHeaderTitle?: string;
   publishedHeaderSubtitle?: string;
 }
@@ -301,12 +303,16 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   publishedSource = 'minio',
   publishedRepoId,
   publishedRef,
+  publishedStepId,
   publishedHeaderTitle,
   publishedHeaderSubtitle,
 }) => {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
-  const publishedResourceId = publishedSource === 'gitlab' ? publishedRepoId : publishedFolderPath;
+  const publishedResourceId =
+    publishedSource === 'gitlab' || publishedSource === 'github'
+      ? publishedRepoId
+      : publishedFolderPath;
   const sessionStorageKey = getExplorerSessionKey(
     sessionKey,
     explorerSource,
@@ -406,13 +412,20 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           setStatusText('Published code repo is not available');
           return;
         }
+        if (publishedSource === 'github' && (!publishedRepoId || !publishedRef || !publishedStepId)) {
+          setIsLoadingTree(false);
+          setStatusText('Published code repo is not available');
+          return;
+        }
         setIsLoadingTree(true);
         setStatusText('Loading published code...');
         try {
           const tree = await fetchPublishedCodeTree(
-            publishedSource === 'gitlab'
-              ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef }
-              : { source: 'minio', folderPath: publishedFolderPath }
+            publishedSource === 'github'
+              ? { source: 'github', repoId: publishedRepoId, ref: publishedRef, stepId: publishedStepId }
+              : publishedSource === 'gitlab'
+                ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef }
+                : { source: 'minio', folderPath: publishedFolderPath }
           );
           if (cancelled) return;
 
@@ -451,7 +464,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     setIsLoadingTree(false);
     setIsLoadingFile(false);
     setStatusText('Choose a folder to begin');
-  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedRef, publishedSource, sessionStorageKey]);
+  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedRef, publishedSource, publishedStepId, sessionStorageKey]);
 
   useEffect(() => {
     const input = folderInputRef.current;
@@ -565,19 +578,27 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       ).replace(/^\/+/, '');
       const publishedFile = explorerSource === 'published'
         ? await fetchPublishedCodeFileContent(
-            publishedSource === 'gitlab'
+            publishedSource === 'github'
               ? {
-                  source: 'gitlab',
+                  source: 'github',
                   filePath: publishedFilePath,
                   repoId: publishedRepoId,
                   ref: publishedRef,
+                  stepId: publishedStepId,
                 }
-              : {
-                  source: 'minio',
-                  filePath: normalizePublishedCodePath(
-                    node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path)
-                  ),
-                }
+              : publishedSource === 'gitlab'
+                ? {
+                    source: 'gitlab',
+                    filePath: publishedFilePath,
+                    repoId: publishedRepoId,
+                    ref: publishedRef,
+                  }
+                : {
+                    source: 'minio',
+                    filePath: normalizePublishedCodePath(
+                      node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path)
+                    ),
+                  }
           )
         : null;
       const content = explorerSource === 'published' ? publishedFile?.content ?? '' : await file!.text();
