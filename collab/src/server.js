@@ -34,7 +34,7 @@ const AUTHZ_URL_TEMPLATE =
   process.env.CANVAS_COLLAB_AUTHZ_URL_TEMPLATE ||
   'http://host.docker.internal:8000/v1/visualization/{step_id}/can-edit';
 const AUTOSAVE_DEBOUNCE_MS = Number(process.env.CANVAS_COLLAB_AUTOSAVE_MS || 5000);
-const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 30000);
+const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 3600000);
 
 // PostgreSQL connection
 const DB_HOST = process.env.CANVAS_DB_HOST || 'localhost';
@@ -214,6 +214,37 @@ function normalizeDocTextKey(yDoc) {
   return false;
 }
 
+function markRoomActivity(roomName) {
+  const state = roomState.get(roomName);
+  if (!state) {
+    return;
+  }
+
+  state.lastActivityAt = Date.now();
+  redisPub.expire(roomStateKey(roomName), REDIS_ROOM_STATE_TTL).catch(() => undefined);
+  redisPub.expire(roomPresenceKey(roomName), REDIS_ROOM_STATE_TTL).catch(() => undefined);
+  scheduleIdleDetection(roomName);
+}
+
+function closeRoomConnections(roomName, code = 1001, reason = 'Room idle timeout') {
+  const conns = roomConnections.get(roomName);
+  if (!conns || conns.size === 0) {
+    return;
+  }
+
+  for (const conn of Array.from(conns)) {
+    try {
+      conn.close(code, reason);
+    } catch (_err) {
+      try {
+        conn.terminate();
+      } catch (_terminateErr) {
+        // ignore terminate errors
+      }
+    }
+  }
+}
+
 async function flushRoomQueue(roomName) {
   const queue = roomPublishQueues.get(roomName);
   if (!queue) {
@@ -390,6 +421,7 @@ async function hydrateRoom(roomName, stepId) {
       lastSaveAt: Date.now(),
       participants: new Map(),
       awareness: new Map(),
+      finalizing: false,
       pendingHydrationUpdate,
     });
   }
@@ -496,6 +528,94 @@ async function persistRoomState(roomName) {
   }
 }
 
+async function persistRoomStateFromRedis(roomName) {
+  const state = roomState.get(roomName);
+  if (!state) return;
+
+  try {
+    const cached = await redisPub.get(roomStateKey(roomName));
+    if (!cached) {
+      await persistRoomState(roomName);
+      return;
+    }
+
+    const parsed = JSON.parse(cached);
+    if (!parsed || typeof parsed.yjsState !== 'string') {
+      await persistRoomState(roomName);
+      return;
+    }
+
+    const tempDoc = new Y.Doc();
+    Y.applyUpdate(tempDoc, Buffer.from(parsed.yjsState, 'base64'));
+    normalizeDocTextKey(tempDoc);
+
+    const markdown = tempDoc.getText(Y_TEXT_KEY).toString();
+    const baseVersion = Number(parsed.version || state.version || 1);
+    const newVersion = baseVersion + 1;
+    const yjsState = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
+    const now = new Date().toISOString();
+    tempDoc.destroy();
+
+    if (state.visualizationId) {
+      const result = await pgPool.query(
+        `UPDATE visualization
+         SET data       = jsonb_set(data, '{content}', $1::jsonb),
+             raw_output = COALESCE(raw_output, '{}'::jsonb)
+                          || jsonb_build_object(
+                               'yjs_snapshot', $2::text,
+                               'version',      $3::int
+                             ),
+             created_at = $4
+         WHERE visualization_id = $5
+         RETURNING visualization_id`,
+        [JSON.stringify(markdown), yjsState, newVersion, now, state.visualizationId]
+      );
+
+      if (result.rowCount > 0) {
+        state.version = newVersion;
+        state.lastSaveAt = Date.now();
+        console.log(
+          `[collab] Persisted from Redis: room=${roomName} viz_id=${state.visualizationId} version=${newVersion}`
+        );
+      }
+    }
+
+    await redisPub.setex(
+      roomStateKey(roomName),
+      REDIS_ROOM_STATE_TTL,
+      JSON.stringify({ visualizationId: state.visualizationId, version: state.version, yjsState })
+    );
+  } catch (err) {
+    console.error('[collab] Failed to persist room state from Redis:', err.message);
+  }
+}
+
+async function finalizeRoom(roomName, options = {}) {
+  const { closeConnections = false, reason = 'Room finalization' } = options;
+  const state = roomState.get(roomName);
+  if (!state) {
+    return;
+  }
+
+  if (state.finalizing) {
+    return;
+  }
+
+  state.finalizing = true;
+  console.log(`[collab] ${reason}: room=${roomName}`);
+
+  try {
+    await persistRoomStateFromRedis(roomName);
+    if (closeConnections) {
+      closeRoomConnections(roomName);
+    }
+    await cleanupRoom(roomName);
+  } catch (err) {
+    state.finalizing = false;
+    console.error('[collab] Room finalization failed:', err.message);
+  }
+}
+
 /**
  * Schedules autosave with debouncing
  */
@@ -523,14 +643,26 @@ function scheduleIdleDetection(roomName) {
 
   const timer = setTimeout(() => {
     const state = roomState.get(roomName);
-    const conns = roomConnections.get(roomName);
-
-    if ((!conns || conns.size === 0) && state) {
-      console.log(`[collab] Room idle, performing final save: room=${roomName}`);
-      persistRoomState(roomName)
-        .then(() => cleanupRoom(roomName))
-        .catch((err) => console.error('[collab] Final save failed:', err.message));
+    if (!state) {
+      roomIdleTimers.delete(roomName);
+      return;
     }
+
+    if (state.finalizing) {
+      roomIdleTimers.delete(roomName);
+      return;
+    }
+
+    const idleForMs = Date.now() - state.lastActivityAt;
+    if (idleForMs < ROOM_IDLE_TIMEOUT_MS) {
+      scheduleIdleDetection(roomName);
+      return;
+    }
+
+    finalizeRoom(roomName, {
+      closeConnections: true,
+      reason: `Room idle for ${idleForMs}ms, persisting Redis state and destroying room`,
+    }).catch((err) => console.error('[collab] Final idle save failed:', err.message));
 
     roomIdleTimers.delete(roomName);
   }, ROOM_IDLE_TIMEOUT_MS);
@@ -559,6 +691,12 @@ async function cleanupRoom(roomName) {
     yjsDocs.delete(roomName);
     roomState.delete(roomName);
     roomPublishQueues.delete(roomName);
+    roomConnections.delete(roomName);
+
+    if (subscribedRooms.has(roomName)) {
+      await redisSub.unsubscribe(roomChannel(roomName));
+      subscribedRooms.delete(roomName);
+    }
 
     // Delete from Redis
     await redisPub.del(roomStateKey(roomName));
@@ -584,6 +722,10 @@ redisSub.on('message', (channel, rawMessage) => {
 
     if (payload.instanceId === INSTANCE_ID) {
       return;
+    }
+
+    if (payload.type === 'yjs.frame' || payload.type === 'yjs.frame.batch' || payload.type === 'awareness.update' || payload.type === 'presence.join' || payload.type === 'presence.leave') {
+      markRoomActivity(roomName);
     }
 
     if (payload.type === 'awareness.update') {
@@ -821,6 +963,7 @@ wss.on('connection', async (conn, req) => {
     }
 
     // Broadcast join presence
+    markRoomActivity(roomName);
     await updateParticipantPresence(
       roomName,
       userId,
@@ -881,12 +1024,8 @@ wss.on('connection', async (conn, req) => {
     // Handle both binary Yjs frames and text awareness messages
     if (isBinary) {
       try {
-        const state = roomState.get(roomName);
-        if (state) {
-          state.lastActivityAt = Date.now();
-          scheduleAutosave(roomName);
-          scheduleIdleDetection(roomName);
-        }
+        markRoomActivity(roomName);
+        scheduleAutosave(roomName);
 
         const encoded = Buffer.from(message).toString('base64');
         await enqueueRedisFrame(roomName, connId, encoded);
@@ -901,6 +1040,7 @@ wss.on('connection', async (conn, req) => {
       try {
         const msgObj = JSON.parse(message.toString());
         if (msgObj.type === 'awareness.update') {
+          markRoomActivity(roomName);
           await updateParticipantPresence(roomName, userId, msgObj.data || {}, connId);
         }
       } catch (err) {
@@ -935,11 +1075,16 @@ wss.on('connection', async (conn, req) => {
 
     await maybeUnsubscribeRoom(roomName).catch(() => undefined);
 
-    // Trigger idle detection if room is empty
-    const conns = roomConnections.get(roomName);
-    if (!conns || conns.size === 0) {
-      scheduleIdleDetection(roomName);
+    const remainingConnections = roomConnections.get(roomName);
+    if (!remainingConnections || remainingConnections.size === 0) {
+      await finalizeRoom(roomName, {
+        closeConnections: false,
+        reason: 'All users disconnected, persisting Redis state and deleting room instantly',
+      }).catch((err) => console.error('[collab] Final disconnect save failed:', err.message));
+      return;
     }
+
+    scheduleIdleDetection(roomName);
   });
 });
 
