@@ -122,6 +122,11 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
+const COLLAB_CHAT_LOCK_REASON =
+  "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions.";
+const COLLAB_CHAT_LOCK_PLACEHOLDER =
+  "Messaging is disabled for collaboration chat";
+
 function getFileTypeLabel(ext: string): string {
   const lower = ext.toLowerCase();
   if (["pdf"].includes(lower)) return "PDF";
@@ -466,6 +471,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renameChatSession = useRenameChatSession();
   const markChatUpdated = useEntitySyncStore((s) => s.markChatUpdated);
   const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
+  const tabChatType = useTabContentStore((state) =>
+    chatSessionId
+      ? (state.contentByChatId[chatSessionId]?.chatType ?? null)
+      : null,
+  );
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
   const storeDocument = strategyFlowDocument;
@@ -828,13 +838,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   //   onCloseChat?.();
   // };
 
+  const isCollabChat = tabChatType === "collab-chat";
+  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+
   const handleFileUploadClick = () => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     fileInputRef.current?.click();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     const files = Array.from(e.target.files || []);
     const validation = validateFiles([], files);
     if (!validation.valid) {
@@ -851,7 +864,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleRemoveFile = (index: number) => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -909,7 +922,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   );
 
   const startFileUploadFlow = useCallback(async () => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream)
       return;
     const filesToUpload = [...selectedFiles];
@@ -929,7 +942,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       clearUploadStreaming?.();
     }
   }, [
-    isReadOnly,
+    isChatMessageSendBlocked,
     projectId,
     chatSessionId,
     selectedFiles,
@@ -994,12 +1007,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       window.removeEventListener("step-agent-assigned-stream", handler);
   }, [onAddUserMessageOnly, chatSessionId]);
 
-  const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+  const canSend =
+    !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
   const streamOptions = { askMode: isAskModeSelected } as const;
 
   const handleSend = async () => {
-    if (isReadOnly) return;
-    if (!canSend || isLoading || isActivelyStreaming) return;
+    if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
+      return;
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
@@ -1133,7 +1147,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isReadOnly) {
+    if (isChatMessageSendBlocked) {
       e.preventDefault();
       return;
     }
@@ -1148,6 +1162,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
+  const areChatControlsDisabled =
+    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
+  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -1280,7 +1297,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleThumbVote = useCallback(
     (messageId: string, vote: "up" | "down") => {
-      if (isReadOnly) return;
+      if (isChatMessageSendBlocked) return;
       setThumbVoteByMessageId((prev) => {
         if (prev[messageId] === vote) {
           const next = { ...prev };
@@ -1518,7 +1535,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
-              if (isReadOnly) return;
+              if (isChatMessageSendBlocked) return;
               if (onSendMessage && responseText.trim()) {
                 try {
                   await onSendMessage(
@@ -1690,7 +1707,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
-            if (isReadOnly) return;
+            if (isChatMessageSendBlocked) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -1786,7 +1803,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     formId={formId}
                     messageId={message.id}
                     onFormSubmit={async (responseText) => {
-                      if (isReadOnly) return;
+                      if (isChatMessageSendBlocked) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
                           await onSendMessage(
@@ -1836,7 +1853,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <GlobalMetadataSubmit
                 allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
-                  if (isReadOnly) return;
+                  if (isChatMessageSendBlocked) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
                       await onSendMessage(
@@ -1929,7 +1946,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
-            if (isReadOnly) return;
+            if (isChatMessageSendBlocked) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -2019,7 +2036,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
-      if (isReadOnly) return;
+      if (isChatMessageSendBlocked) return;
       if (!journeyId || restoringVersionId) return;
       setRestoringVersionId(v.journey_version_id);
       try {
@@ -2233,7 +2250,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onChange={handleFileSelect}
             accept=".pdf,.xlsx,.xls,.csv,.txt"
             aria-label="File upload"
-            disabled={isLoading || isActivelyStreaming || isToolLockActive}
+            disabled={areChatControlsDisabled}
           />
           {selectedFiles.length > 0 && (
             <div className="filePreviewContainer">
@@ -2255,9 +2272,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     className="filePreviewCard__remove"
                     onClick={() => handleRemoveFile(i)}
                     aria-label={`Remove ${file.name}`}
-                    disabled={
-                      isLoading || isActivelyStreaming || isToolLockActive
-                    }
+                    disabled={areChatControlsDisabled}
                   >
                     ×
                   </button>
@@ -2268,9 +2283,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder="Ask anything"
+            placeholder={
+              isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
+            }
             value={inputText}
             onChange={(e) => {
+              if (isTextAreaDisabled) return;
               const nextValue = e.target.value;
               setInputText(nextValue);
               if (chatSessionId) {
@@ -2278,7 +2296,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               }
             }}
             onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isToolLockActive}
+            disabled={isTextAreaDisabled}
             rows={1}
           />
           <div className="chatUtilityRow">
@@ -2287,7 +2305,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 options={AGENT_OPTIONS}
                 value={selectedAgent}
                 onChange={(value) => setSelectedAgent(value)}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
                 size="sm"
                 dropdownDirection="auto"
                 className="!w-auto chat-agent-dropdown"
@@ -2300,18 +2318,38 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
                 dropdownDirection="auto"
               />
             </div>
             <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
+              {isCollabChat && (
+                <AppTooltip content={COLLAB_CHAT_LOCK_REASON}>
+                  <span
+                    aria-label="Why messaging is disabled"
+                    style={{
+                      fontSize: "11px",
+                      color: "var(--color-text-secondary)",
+                      border: "1px solid var(--color-border-default)",
+                      borderRadius: "9999px",
+                      padding: "2px 8px",
+                      lineHeight: 1.4,
+                      userSelect: "none",
+                      cursor: "help",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Collab chat locked
+                  </span>
+                </AppTooltip>
+              )}
               <button
                 type="button"
                 className="bubbleIcon"
                 aria-label="Attach file"
                 onClick={handleFileUploadClick}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
               >
                 <img src={plusIcon} alt="" width="18" height="18" />
               </button>
@@ -2320,12 +2358,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 className={`bubbleIcon sendBubble sendBtn ${canSend ? "active" : ""}`}
                 aria-label="Send"
                 onClick={handleSend}
-                disabled={
-                  isLoading ||
-                  isActivelyStreaming ||
-                  isToolLockActive ||
-                  !canSend
-                }
+                disabled={areChatControlsDisabled || !canSend}
               >
                 <img
                   src={sendIcon}

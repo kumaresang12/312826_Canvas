@@ -1223,10 +1223,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
   const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
-  const shouldShowEditButton =
-    isEditableVisualization &&
-    canEditSelectedStep === true;
-  const shouldUseCollaborativeRealtime = stepCollaborators.length > 0;
+  const shouldShowEditButton = true;
+  //   isEditableVisualization &&
+  //   canEditSelectedStep === true;
+  const shouldUseCollaborativeRealtime = true;
+  // stepCollaborators.length > 0;
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
@@ -1292,6 +1293,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         triggerRef={inviteButtonRef}
         isLoading={isLoadingTeamMembers}
         projectId={projectId}
+        journeyId={typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined}
+        stepId={selectedStepUuid ?? undefined}
         onInviteSent={() => {
           // Refresh team members after successful invitation
           if (projectId && stepCollaborators.length === 0) {
@@ -1445,7 +1448,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         <section className="fmp-main-pane" aria-label="Step preview panel">
           {shouldShowEditButton ? (
             <div className="fmp-main-actions">
-              {stepCollaborators.length > 0 && (
+              {stepCollaborators.length >= 0 && (
                 <button
                   ref={inviteButtonRef}
                   type="button"

@@ -63,6 +63,8 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Chat session type (e.g. collab-chat) from chat session APIs. */
+  chatType?: string | null;
   /** Conversation title (e.g. from API or derived from messages) */
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
@@ -613,6 +615,10 @@ export const useSession = (
           sessionId: sessionIdParam,
           journeyId,
           projectId: resolvedProjectId,
+          chatType:
+            typeof sessionResponse?.type === "string"
+              ? sessionResponse.type
+              : null,
           title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
@@ -803,6 +809,7 @@ export const useSession = (
           journeyId: cachedTab.journeyId ?? journeyId,
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
+          chatType: cachedTab.chatType ?? undefined,
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
           messages: cachedTab.chatHistory ?? [],
@@ -907,6 +914,7 @@ export const useSession = (
       // repeated message-stream updates (session.messages dependency fires often).
       ...(session.projectId != null ? { projectId: session.projectId } : {}),
       ...(session.journeyId != null ? { journeyId: session.journeyId } : {}),
+      chatType: session.chatType ?? null,
       title: session.title ?? null,
       journeyStatus: session.journeyStatus ?? null,
       historyAgentValue:
@@ -921,6 +929,7 @@ export const useSession = (
     session?.messages,
     session?.projectId,
     session?.journeyId,
+    session?.chatType,
     session?.title,
     session?.journeyStatus,
     session?.metadata,

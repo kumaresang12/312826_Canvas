@@ -176,10 +176,16 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState("NewChat");
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
+  const [isCollabChatsOpen, setIsCollabChatsOpen] = useState(true);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const visibleCollabChats = recentChats.filter(
+    (chat) =>
+      chat.created_from !== "worklist" && chat.type === "collab-chat",
+  );
   const visibleRecentChats = recentChats.filter(
-    (chat) => chat.created_from !== "worklist",
+    (chat) =>
+      chat.created_from !== "worklist" && chat.type !== "collab-chat",
   );
   const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
@@ -669,6 +675,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const handleRecentChatsToggle = () => {
     setIsRecentChatsOpen((prev) => !prev);
+  };
+
+  const handleCollabChatsToggle = () => {
+    setIsCollabChatsOpen((prev) => !prev);
   };
 
   const handleArchiveToggle = () => {
@@ -1929,6 +1939,185 @@ const Sidebar: React.FC<SidebarProps> = ({
                       visibleRecentChats.length > 0 && (
                         <div className="flex flex-col gap-[var(--spacing-5)]">
                           {visibleRecentChats
+                            .filter(
+                              (
+                                chat,
+                              ): chat is ChatSessionData & {
+                                chat_id: string;
+                              } => Boolean(chat.chat_id),
+                            )
+                            .map((chat) => (
+                              <div
+                                key={chat.chat_id}
+                                className="group/chat-item relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[8px] w-full rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                              >
+                                <img src={recentChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
+                                <button
+                                  type="button"
+                                  className={`min-w-0 text-left bg-transparent border-none cursor-pointer ${
+                                    chatRename?.chatId === chat.chat_id &&
+                                    chatRename.source === "recent"
+                                      ? "flex items-center py-0"
+                                      : "py-[var(--spacing-6)]"
+                                  }`}
+                                  onClick={() => {
+                                    if (!chat.chat_id) return;
+                                    navigate(`/playground/${chat.chat_id}`, {
+                                      state: {
+                                        sessionId: chat.chat_id,
+                                        conversationTitle:
+                                          chat.title ?? undefined,
+                                        journey_ids: chat.journey_ids ?? [],
+                                        project_id:
+                                          chat.project_id ?? undefined,
+                                        projectId: chat.project_id,
+                                      },
+                                    });
+                                  }}
+                                >
+                                  {chatRename?.chatId === chat.chat_id &&
+                                  chatRename.source === "recent" ? (
+                                    <input
+                                      ref={chatRenameInputRef}
+                                      type="text"
+                                      className="sidebar-project-rename-input text-left"
+                                      value={chatRename.draft}
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+                                        setChatRename((prev) =>
+                                          prev
+                                            ? { ...prev, draft: value }
+                                            : prev,
+                                        );
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter") {
+                                          event.preventDefault();
+                                          void finalizeChatRename();
+                                        } else if (event.key === "Escape") {
+                                          event.preventDefault();
+                                          skipChatRenameBlurRef.current = true;
+                                          setChatRename(null);
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        if (skipChatRenameBlurRef.current) {
+                                          skipChatRenameBlurRef.current = false;
+                                          return;
+                                        }
+                                        void finalizeChatRename();
+                                      }}
+                                      aria-label="Chat name"
+                                    />
+                                  ) : (
+                                    <AppTooltip
+                                      content={chat.title || "Untitled"}
+                                      wrapperClassName="block min-w-0"
+                                    >
+                                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                        {chat.title || "Untitled"}
+                                      </span>
+                                    </AppTooltip>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
+                                    sidebarContextMenu?.kind === "chat" &&
+                                    sidebarContextMenu.chatId === chat.chat_id
+                                      ? "opacity-100"
+                                      : "opacity-0 group-hover/chat-item:opacity-100"
+                                  }`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openSidebarContextMenuFromButton(e, {
+                                      kind: "chat",
+                                      chatId: chat.chat_id,
+                                      chatTitle: chat.title ?? "",
+                                      source: "recent",
+                                    });
+                                  }}
+                                  aria-label="More options"
+                                >
+                                  <MoreHorizontalIcon />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+
+              {/* Collab Chats Accordion */}
+              <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+                <button
+                  type="button"
+                  className={sidebarSectionHeaderClass}
+                  onClick={handleCollabChatsToggle}
+                  aria-label="Toggle collab chats"
+                  aria-expanded={isCollabChatsOpen}
+                >
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>
+                    Collab Chats
+                  </span>
+                  <svg
+                    className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
+                      isCollabChatsOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 20 20"
+                    width={18}
+                    height={18}
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isCollabChatsOpen && (
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
+                    {isLoadingRecentChats && (
+                      <Typography
+                        variant="caption"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
+                        as="div"
+                      >
+                        Loading...
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && recentChatsError && (
+                      <Typography
+                        variant="caption"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-danger)]`}
+                        as="div"
+                      >
+                        {recentChatsError}
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      visibleCollabChats.length === 0 && (
+                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
+                          <IoAlertCircleOutline
+                            className="w-[16px] h-[16px] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[14px] font-normal leading-[20px]">
+                            No collab chats
+                          </span>
+                        </div>
+                      )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      visibleCollabChats.length > 0 && (
+                        <div className="flex flex-col gap-[var(--spacing-5)]">
+                          {visibleCollabChats
                             .filter(
                               (
                                 chat,

@@ -1698,6 +1698,7 @@ export interface CreateChatSessionResponse {
   chat_id: string;
   project_id?: string | null;
   created_from?: string | null;
+  type?: string | null;
 }
 
 export interface CreateChatSessionRequest {
@@ -1706,6 +1707,22 @@ export interface CreateChatSessionRequest {
   journey_ids?: string[] | string;
   /** Marker for special creation sources (e.g. worklist). */
   created_from?: string;
+}
+
+export interface CreateCollabChatSessionRequest {
+  project_id: string;
+  journey_id: string;
+  step_id: string;
+  invited_user_id?: string;
+}
+
+export interface CreateCollabChatSessionResponse {
+  collab_id: string;
+  user_id: string;
+  project_id: string;
+  chat_id: string;
+  journey_id: string;
+  step_id: string;
 }
 
 /** Step execution status from GET /v1/chat-sessions (per-session). */
@@ -1725,6 +1742,7 @@ export interface ChatSessionResponse {
   title?: string | null;
   status: string;
   created_from?: string | null;
+  type?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -1782,6 +1800,52 @@ export function useCreateChatSession() {
     }
 
     const data: CreateChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
+/**
+ * Create a collaboration chat session for a step.
+ * POST /v1/chat-sessions/collab
+ */
+export function useCreateCollabChatSession() {
+  const { user } = useAuth();
+
+  return async (
+    payload: CreateCollabChatSessionRequest,
+  ): Promise<CreateCollabChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error("User not authenticated");
+    }
+
+    const url = `${API_BASE_URL}/v1/chat-sessions/collab`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      console.error("[API] POST /v1/chat-sessions/collab -> failed", {
+        status: response.status,
+        message: errorMessage,
+      });
+      throw new Error(errorMessage);
+    }
+
+    const data: CreateCollabChatSessionResponse = await response.json();
     return data;
   };
 }
@@ -2580,6 +2644,7 @@ export interface ChatSessionData {
   title?: string | null;
   status: string;
   created_from?: string | null;
+  type?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -3553,6 +3618,11 @@ export interface VisualizationApiResponse {
   visualization_type: string;
   /** Version counter — incremented on each PUT /v1/visualization/{step_id} save */
   version?: number;
+  /** Optional serialized Yjs document update (base64) for CRDT bootstrap. */
+  yjs_state?: string | null;
+  /** Optional audit metadata returned by newer collab-aware APIs. */
+  last_modified_by?: string | null;
+  last_modified_at?: string | null;
   edited_by?: string | null;
   data: Record<string, unknown>;
   raw_output: Record<string, unknown>;
@@ -3563,6 +3633,13 @@ export interface VisualizationApiResponse {
 export interface VisualizationEditPermissionResponse {
   step_id: string;
   can_edit: boolean;
+  /** Optional current persisted version for collaboration-aware clients. */
+  version?: number;
+  /** Optional serialized Yjs document update (base64) for CRDT bootstrap. */
+  yjs_state?: string | null;
+  /** Optional audit metadata returned by newer collab-aware APIs. */
+  last_modified_by?: string | null;
+  last_modified_at?: string | null;
   reason?: string | null;
   collaborators?: Array<{
     user_id?: string;

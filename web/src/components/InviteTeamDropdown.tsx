@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  useCreateCollabChatSession,
   useGetProject,
   useUpdateProject,
   type UpdateProjectRequest,
@@ -25,6 +26,8 @@ interface InviteTeamDropdownProps {
   triggerRef: React.RefObject<HTMLButtonElement>;
   isLoading?: boolean;
   projectId?: string;
+  journeyId?: string;
+  stepId?: string;
   onInviteSent?: () => void;
 }
 
@@ -36,6 +39,8 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   triggerRef,
   isLoading = false,
   projectId,
+  journeyId,
+  stepId,
   onInviteSent,
 }) => {
   const { user: currentUser } = useAuth();
@@ -46,6 +51,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
+  const createCollabChatSession = useCreateCollabChatSession();
 
   const isCollaboratorsMode = collaborators.length > 0;
 
@@ -139,54 +145,70 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       return;
     }
 
+    if (!journeyId) {
+      alert('Journey ID is missing');
+      return;
+    }
+
+    if (!stepId) {
+      alert('Step ID is missing');
+      return;
+    }
+
     try {
       setIsSending(true);
 
-      if (isCollaboratorsMode) {
-        console.log(`Collaboration status update for ${selectedMembers.size} collaborator(s)`);
-        setSelectedMembers(new Set());
-        setSearchQuery('');
-        onInviteSent?.();
-        onClose();
-        return;
-      }
+      const selectedUserIds = Array.from(selectedMembers).filter((id) => id.trim().length > 0);
 
-      const currentProject = await getProject(projectId);
-      const invitedMembers = filteredTeamMembers.filter((m) => {
-        const tm = m as GetProjectTeamMember;
-        return selectedMembers.has(String(tm.id || tm.user_id || ''));
-      }) as GetProjectTeamMember[];
+      if (!isCollaboratorsMode) {
+        const currentProject = await getProject(projectId);
+        const invitedMembers = filteredTeamMembers.filter((m) => {
+          const tm = m as GetProjectTeamMember;
+          return selectedMembers.has(String(tm.id || tm.user_id || ''));
+        }) as GetProjectTeamMember[];
 
-      if (invitedMembers.length === 0) {
-        alert('No team members selected');
-        return;
-      }
+        if (invitedMembers.length === 0) {
+          alert('No team members selected');
+          return;
+        }
 
-      const existingTeamMembers = currentProject.team_members || [];
-      const existingIds = new Set(
-        existingTeamMembers.map((m) => String(m.id || m.user_id || ''))
-      );
+        const existingTeamMembers = currentProject.team_members || [];
+        const existingIds = new Set(
+          existingTeamMembers.map((m) => String(m.id || m.user_id || ''))
+        );
 
-      const newTeamMembers: UpdateProjectRequest['team_members'] = [
-        ...existingTeamMembers.map((m) => ({
-          id: String(m.id || m.user_id || ''),
-          first_name: String(m.first_name || ''),
-          last_name: String(m.last_name || ''),
-          role: String(m.role || ''),
-        })),
-        ...invitedMembers
-          .filter((m) => !existingIds.has(String(m.id || m.user_id || '')))
-          .map((m) => ({
+        const newTeamMembers: UpdateProjectRequest['team_members'] = [
+          ...existingTeamMembers.map((m) => ({
             id: String(m.id || m.user_id || ''),
             first_name: String(m.first_name || ''),
             last_name: String(m.last_name || ''),
             role: String(m.role || ''),
           })),
-      ];
+          ...invitedMembers
+            .filter((m) => !existingIds.has(String(m.id || m.user_id || '')))
+            .map((m) => ({
+              id: String(m.id || m.user_id || ''),
+              first_name: String(m.first_name || ''),
+              last_name: String(m.last_name || ''),
+              role: String(m.role || ''),
+            })),
+        ];
 
-      await updateProject(projectId, {
-        team_members: newTeamMembers,
-      });
+        await updateProject(projectId, {
+          team_members: newTeamMembers,
+        });
+      }
+
+      await Promise.all(
+        selectedUserIds.map((invitedUserId) =>
+          createCollabChatSession({
+            project_id: projectId,
+            journey_id: journeyId,
+            step_id: stepId,
+            invited_user_id: invitedUserId,
+          })
+        )
+      );
 
       setSelectedMembers(new Set());
       setSearchQuery('');
@@ -204,9 +226,12 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     selectedMembers,
     isCollaboratorsMode,
     projectId,
+    journeyId,
+    stepId,
     getProject,
     filteredTeamMembers,
     updateProject,
+    createCollabChatSession,
     onInviteSent,
     onClose,
   ]);

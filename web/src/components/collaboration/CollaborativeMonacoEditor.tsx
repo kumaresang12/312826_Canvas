@@ -63,6 +63,12 @@ const styles = {
     color: '#9ca3af',
     userSelect: 'none' as const,
   },
+  versionLabel: {
+    fontSize: '11px',
+    color: '#9ca3af',
+    userSelect: 'none' as const,
+    marginLeft: '8px',
+  },
   presenceOverlay: {
     position: 'absolute' as const,
     top: 12,
@@ -206,6 +212,14 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   const statusLabelStyle = useMemo(
     () => ({
       ...styles.statusLabel,
+      color: 'var(--color-text-secondary)',
+    }),
+    []
+  );
+
+  const versionLabelStyle = useMemo(
+    () => ({
+      ...styles.versionLabel,
       color: 'var(--color-text-secondary)',
     }),
     []
@@ -408,6 +422,8 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
             <span style={statusLabelStyle}>{statusLabel(displayStatus)}</span>
           </>
         )}
+
+        <span style={versionLabelStyle}>Version {collab.currentVersion}</span>
 
         <div style={styles.spacer} />
 
