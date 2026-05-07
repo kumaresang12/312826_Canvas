@@ -592,7 +592,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: folderCheckIcon },
-    { id: "Briefs", label: "Briefs", iconSrc: img("edit-icon.svg") },
+    { id: "Briefs", label: "Briefs", iconSrc: img("file.svg") },
     { id: "Favorites", label: "Favorites", iconSrc: img("bookmark.svg") },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
