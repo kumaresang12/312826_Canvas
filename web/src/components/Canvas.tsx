@@ -298,6 +298,9 @@ const Canvas: React.FC<CanvasProps> = ({
   } | null>(null);
   const activateCanvasMcpTab = useCanvasTabStore((s) => s.activateTab);
   const closeCanvasMcpTab = useCanvasTabStore((s) => s.closeTab);
+  const deactivateAllCanvasMcpTabs = useCanvasTabStore(
+    (s) => s.deactivateAllTabs,
+  );
   const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -1743,6 +1746,14 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
+    const hasSiblingTabForChat =
+      closingTab?.chatSessionId != null
+        ? docTabs.some(
+            (tab) =>
+              tab.id !== tabId &&
+              tab.chatSessionId === closingTab.chatSessionId,
+          )
+        : false;
     const mcpTabId =
       closingTab?.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
         ? closingTab.id.replace(/^mcp-doc-/, "")
@@ -1756,7 +1767,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (isClosingActiveTab && closingTab?.chatSessionId) {
       closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
     }
-    if (closingTab?.chatSessionId) {
+    if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
       removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
     }
@@ -1793,6 +1804,8 @@ const Canvas: React.FC<CanvasProps> = ({
 
     if (selectedTab?.chatSessionId && mcpTabId) {
       activateCanvasMcpTab(selectedTab.chatSessionId, mcpTabId);
+    } else if (selectedTab?.chatSessionId && !mcpTabId) {
+      deactivateAllCanvasMcpTabs(selectedTab.chatSessionId);
     }
 
     if (selectedTab?.chatSessionId) {

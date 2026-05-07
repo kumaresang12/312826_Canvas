@@ -10,6 +10,7 @@ type CanvasTabStoreState = {
   openOrUpdateTab: (chatSessionId: string, tab: CanvasTab) => void;
   activateTab: (chatSessionId: string, tabId: string) => void;
   closeTab: (chatSessionId: string, tabId: string) => void;
+  deactivateAllTabs: (chatSessionId: string) => void;
 };
 
 function activateOnly(tabs: CanvasTab[], tabId: string): CanvasTab[] {
@@ -118,6 +119,18 @@ export const useCanvasTabStore = create<CanvasTabStoreState>((set, get) => ({
       tabsByChatId: {
         ...state.tabsByChatId,
         [chatSessionId]: remaining,
+      },
+    }));
+  },
+
+  deactivateAllTabs: (chatSessionId) => {
+    const current = get().tabsByChatId[chatSessionId] ?? [];
+    if (!current.some((t) => t.active)) return;
+    const updated = current.map((t) => ({ ...t, active: false }));
+    set((state) => ({
+      tabsByChatId: {
+        ...state.tabsByChatId,
+        [chatSessionId]: updated,
       },
     }));
   },

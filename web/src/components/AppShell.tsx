@@ -33,6 +33,7 @@ import { useCanvasRuntimeStore } from "../stores/useCanvasRuntimeStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
+import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
 import { CUSTOM_MESSAGE_EVENT_NAME } from "../utils/customMessageUtils";
@@ -1121,9 +1122,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const hasGradientBackground = isPlaygroundRoute;
   const isExpanded = useNotificationStore((s) => s.isExpanded);
 
+  const isDocViewerTabActive = useCanvasTabStore((s) => {
+    const tabs = effectiveActiveChatId
+      ? (s.tabsByChatId[effectiveActiveChatId] ?? [])
+      : [];
+    return tabs.some((t) => t.active && t.uiKind === "documentViewer");
+  });
+
   const rightPanelWrapperWidth =
     !isCanvasFullscreen &&
     !isChatPanelCollapsed &&
+    !isDocViewerTabActive &&
     isJourneyTabActive &&
     (() => {
       const containerW =
