@@ -467,10 +467,10 @@ const HelpSupportPage: React.FC = () => {
                 <p className="text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
                   Can&apos;t find the answer you&apos;re looking for? For more details, contact{' '}
                   <a
-                    href="mailto:reinvention@accenture.com"
+                    href="mailto:ask.reinventionai@accenture.com"
                     className="font-medium text-[var(--color-text-primary)] underline-offset-4 hover:underline"
                   >
-                    reinventionai.info@accenture.com
+                    ask.reinventionai@accenture.com
                   </a>
                 </p>
               </div>
