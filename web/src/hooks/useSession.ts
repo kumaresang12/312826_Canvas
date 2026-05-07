@@ -1889,6 +1889,40 @@ export const useSession = (
               }
               return;
             }
+            // videoRenderer = render below mdRenderer on the canvas panel
+            if (parsed.uiKind === "videoRenderer") {
+              const videos =
+                (parsed as unknown as { data?: { videos?: Array<{ heading?: string; url: string }> } }).data
+                  ?.videos ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_videos",
+                    videos,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
+              return;
+            }
+            // imageRenderer = render below content on the canvas panel
+            if (parsed.uiKind === "imageRenderer") {
+              const images =
+                (parsed as unknown as { data?: { images?: Array<{ heading?: string; url: string; alt?: string }> } }).data
+                  ?.images ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_images",
+                    images,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
+              return;
+            }
           } catch {
             // fall through to default MCP_UI handling
           }
