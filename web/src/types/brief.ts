@@ -51,4 +51,5 @@ export interface Brief {
   region: string[];
   approver: { name: string; role: string };
   objective: string;
+  orchestrationLog?: { step_name: string; status: string; timestamp: string }[];
 }

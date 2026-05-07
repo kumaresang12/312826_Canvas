@@ -96,6 +96,7 @@ export default function UmpBriefEditPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('generating');
   const [genStep, setGenStep] = useState(0);
+  const [animDone, setAnimDone] = useState(false); // animation finished; wait for brief data before transitioning
   const [selectedAudience, setSelectedAudience] = useState<string | undefined>();
   const [competitiveContext, setCompetitiveContext] = useState('');
   const [messaging, setMessaging] = useState('');
@@ -155,9 +156,15 @@ export default function UmpBriefEditPage() {
   useEffect(() => {
     if (phase !== 'generating') return;
     const timers = GEN_TIMELINE.map(({ step, delay }) => setTimeout(() => setGenStep(step), delay));
-    const final = setTimeout(() => setPhase('selectAudience'), 7200);
+    // Mark animation done at 7.2s — phase transitions only once brief data is also ready
+    const final = setTimeout(() => setAnimDone(true), 7200);
     return () => { timers.forEach(clearTimeout); clearTimeout(final); };
   }, [phase]);
+
+  // Transition to selectAudience once BOTH the animation has finished AND the API response arrived
+  useEffect(() => {
+    if (animDone && brief !== null && phase === 'generating') setPhase('selectAudience');
+  }, [animDone, brief, phase]);
 
   const completeness = useMemo(() => {
     let n = 0;
@@ -273,12 +280,15 @@ export default function UmpBriefEditPage() {
               : 'Budget identified — within annual envelope.',
           });
         }
-        if (genStep >= 4) m.push({ text: 'Searching Canon for audience matches…' });
+        if (genStep >= 4) m.push({ text: 'Analysing audience segments via AI…' });
         if (genStep >= 5) {
           const count = brief.audienceOptions?.length ?? 3;
           const reg = brief.region?.length ? brief.region[0] : 'UK';
-          m.push({ text: `Found ${count} ${reg} audience segments from prior campaigns.` });
+          m.push({ text: `Found ${count} ${reg} audience segments.` });
         }
+      } else if (animDone) {
+        // Animation finished but API still running — reassure the user
+        m.push({ text: 'Agents are still working — this may take a few more seconds…' });
       }
       return m;
     }
@@ -287,7 +297,7 @@ export default function UmpBriefEditPage() {
     const log = brief?.orchestrationLog ?? [];
     const stepLabel: Record<string, string> = {
       intent_extractor: `Objective extracted from your prompt${brief?.objective ? `: "${brief.objective.slice(0, 80)}${brief.objective.length > 80 ? '…' : ''}"` : '.'}`,
-      audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments from Canon.`,
+      audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments via AI.`,
       competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
       kpi_recommender: `KPI suggestions ready.`,
     };
@@ -326,7 +336,7 @@ export default function UmpBriefEditPage() {
     }
     if (phase === 'submitted') { m.push({ text: 'Submitted. The approver has been notified.' }); }
     return m;
-  }, [phase, genStep, brief, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, genStep, animDone, brief, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGenerating = phase === 'generating';
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
@@ -349,7 +359,7 @@ export default function UmpBriefEditPage() {
       {loadError && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-rose-600 text-white rounded-full text-xs shadow-lg">
           <span>Couldn&apos;t load brief data.</span>
-          <button onClick={() => { setLoadError(null); loadBrief(); }} className="underline underline-offset-2">Retry</button>
+          <button onClick={() => { setLoadError(null); if (briefId && briefId !== 'pending') getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.')); }} className="underline underline-offset-2">Retry</button>
           <button onClick={() => setLoadError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
         </div>
       )}
