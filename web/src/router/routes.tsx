@@ -17,6 +17,7 @@ import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
+import BriefsPage from '../pages/BriefsPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ProjectDetailPage from '../pages/ProjectDetailPage';
@@ -91,6 +92,7 @@ export const routes: RouteObject[] = [
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
+      { path: 'briefs', element: <BriefsPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
     ],

@@ -577,6 +577,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith("/favorites")) {
       setActiveItem("Favorites");
     }
+    if (pathname.includes("/brief")) {
+      setActiveItem("Briefs");
+      return;
+    }
   }, [pathname]);
 
   const menuItems = [
@@ -588,6 +592,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: folderCheckIcon },
+    { id: "Briefs", label: "Briefs", iconSrc: img("edit-icon.svg") },
     { id: "Favorites", label: "Favorites", iconSrc: img("bookmark.svg") },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
@@ -857,6 +862,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       } else {
         navigate(`${ROUTE_PATHS.HOME}/favorites`);
       }
+    }
+
+    if (itemId === "Briefs") {
+      navigate(`${ROUTE_PATHS.HOME}/briefs`);
     }
   };
 

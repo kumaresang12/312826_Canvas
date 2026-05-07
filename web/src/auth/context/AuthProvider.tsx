@@ -50,6 +50,17 @@ const DEV_USER = {
   roles: ['user', 'admin'],
 };
 
+// Inject a fake token so session-api calls don't throw "User not authenticated".
+// Canvas backend is still unreachable locally without VPN, but errors become
+// network errors rather than auth errors, which we handle gracefully in BriefsPage.
+if (DEV_AUTH_BYPASS) {
+  const FAKE_DEV_TOKEN = 'dev-bypass-token';
+  localStorage.setItem('access_token', FAKE_DEV_TOKEN);
+  localStorage.setItem('id_token', FAKE_DEV_TOKEN);
+  localStorage.setItem('refresh_token', FAKE_DEV_TOKEN);
+  localStorage.setItem('expires_at', String(Date.now() + 24 * 60 * 60 * 1000));
+}
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [authState, setAuthState] = useState<AuthState>(
     DEV_AUTH_BYPASS
