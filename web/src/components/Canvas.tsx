@@ -70,6 +70,8 @@ interface PublishedCodeLaunchRequest {
   folderPath?: string;
   repoId?: string;
   ref?: string;
+  /** step_id for backend PAT resolution (GitHub reverse-engineering repos) */
+  stepId?: string;
   phaseTitle: string;
   stepTitle: string;
 }
@@ -134,7 +136,7 @@ const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
 const openVideoInNewTab = (url: string) => {
   if (!url.trim()) return;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  window.open(url, "_blank", "noopener,noreferrer");
 };
 
 function createPanelStepFromHierarchicalStep(
@@ -324,10 +326,11 @@ const Canvas: React.FC<CanvasProps> = ({
     | { kind: "videos"; items: VideoItem[] }
     | { kind: "images"; items: ImageItem[] };
   const [askModeItems, setAskModeItems] = useState<AskModeItem[]>([]);
-  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
-  const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] = useState<
-    Record<string, boolean>
-  >({});
+  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(
+    PROJECT_PANEL_HEIGHT_DEFAULT_PX,
+  );
+  const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] =
+    useState<Record<string, boolean>>({});
   const [mountedStepConfigByChatId, setMountedStepConfigByChatId] = useState<
     Record<string, boolean>
   >({});
@@ -1142,6 +1145,11 @@ const Canvas: React.FC<CanvasProps> = ({
         request.source === "minio" &&
         !request.folderPath &&
         !publishedFolderPath
+      )
+        return;
+      if (
+        request.source === "github" &&
+        (!request.repoId || !request.ref || !request.stepId)
       )
         return;
 
@@ -2247,7 +2255,10 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingTab.id);
         return;
       }
-      setDocTabs((prev) => [...prev, { id: tabId, title: "Agents", isAgents: true }]);
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Agents", isAgents: true },
+      ]);
       setActiveDocTabId(tabId);
     };
 
@@ -2581,9 +2592,27 @@ const Canvas: React.FC<CanvasProps> = ({
                             >
                               <div className="app-canvas__ask-mode-panel-content">
                                 {askModeItems.map((item, i) => {
-                                  if (item.kind === "markdown") return <MarkdownRenderer key={i} content={item.content} />;
-                                  if (item.kind === "videos") return <McpVideoRenderer key={i} videos={item.items} />;
-                                  if (item.kind === "images") return <McpImageRenderer key={i} images={item.items} />;
+                                  if (item.kind === "markdown")
+                                    return (
+                                      <MarkdownRenderer
+                                        key={i}
+                                        content={item.content}
+                                      />
+                                    );
+                                  if (item.kind === "videos")
+                                    return (
+                                      <McpVideoRenderer
+                                        key={i}
+                                        videos={item.items}
+                                      />
+                                    );
+                                  if (item.kind === "images")
+                                    return (
+                                      <McpImageRenderer
+                                        key={i}
+                                        images={item.items}
+                                      />
+                                    );
                                   return null;
                                 })}
                               </div>
@@ -2631,6 +2660,9 @@ const Canvas: React.FC<CanvasProps> = ({
                                 previewPublishedCodeRequest?.repoId
                               }
                               publishedRef={previewPublishedCodeRequest?.ref}
+                              publishedStepId={
+                                previewPublishedCodeRequest?.stepId
+                              }
                               publishedHeaderTitle={
                                 previewPublishedCodeLabel?.phaseTitle
                               }
@@ -2706,29 +2738,42 @@ const Canvas: React.FC<CanvasProps> = ({
                                   unsaved form edits whenever the user switches between view
                                   mode (ProjectDetailsPanel) and edit/create mode
                                   (ProjectConfigurationTabs). */}
-                              <div style={shouldShowDetailsPanel ? { display: 'none' } : undefined}>
-                                <ProjectConfigurationTabs
-                                  chatSessionId={chatId}
-                                  onSave={handleProjectSave}
-                                  onClose={handleProjectClose}
-                                  existingProjectId={resolvedProjectId}
-                                />
-                              </div>
-                              <div style={!shouldShowDetailsPanel ? { display: 'none' } : undefined}>
-                                <ProjectDetailsPanel
-                                  projectId={resolvedProjectId}
-                                  onClose={handleProjectClose}
-                                  isReadOnly={isReadOnly}
-                                  onEdit={() =>
-                                    openProjectConfigurationForActiveChat(
-                                      "save",
-                                    )
+                                <div
+                                  style={
+                                    shouldShowDetailsPanel
+                                      ? { display: "none" }
+                                      : undefined
                                   }
-                                />
+                                >
+                                  <ProjectConfigurationTabs
+                                    chatSessionId={chatId}
+                                    onSave={handleProjectSave}
+                                    onClose={handleProjectClose}
+                                    existingProjectId={resolvedProjectId}
+                                  />
+                                </div>
+                                <div
+                                  style={
+                                    !shouldShowDetailsPanel
+                                      ? { display: "none" }
+                                      : undefined
+                                  }
+                                >
+                                  <ProjectDetailsPanel
+                                    projectId={resolvedProjectId}
+                                    onClose={handleProjectClose}
+                                    isReadOnly={isReadOnly}
+                                    onEdit={() =>
+                                      openProjectConfigurationForActiveChat(
+                                        "save",
+                                      )
+                                    }
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          },
+                        )}
                         {journeyDocument !== null && (
                           <>
                             {/* Preview mode: only content panel (no step configuration) */}
@@ -2882,7 +2927,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         <FullScreenMarkdownPreview
                           chatSessionId={activeChatSessionId}
                           projectId={sessionProjectId}
-                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                           onClose={() => setPreviewPanelForActiveChat(false)}
                         />
                       </div>

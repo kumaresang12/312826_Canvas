@@ -39,13 +39,15 @@ const publishedCodeTreeRequestCache = new Map<
   Promise<ReturnType<typeof buildPublishedCodeTree>>
 >();
 
-export type PublishedCodeSource = "minio" | "gitlab";
+export type PublishedCodeSource = "minio" | "gitlab" | "github";
 
 export interface PublishedCodeTreeRequest {
   source: PublishedCodeSource;
   folderPath?: string;
   repoId?: string;
   ref?: string;
+  /** step_id used by the backend to resolve PAT for GitHub repos */
+  stepId?: string;
 }
 
 export interface PublishedCodeFileContentRequest {
@@ -53,6 +55,8 @@ export interface PublishedCodeFileContentRequest {
   filePath: string;
   repoId?: string;
   ref?: string;
+  /** step_id used by the backend to resolve PAT for GitHub repos */
+  stepId?: string;
 }
 
 const decodeBase64ToText = (value: string): string => {
@@ -137,11 +141,21 @@ export async function fetchPublishedCodeTree(
   if (normalizedSource === "gitlab" && !normalizedRef) {
     throw new Error("ref is required when source=gitlab");
   }
+  if (normalizedSource === "github" && !normalizedRepoId) {
+    throw new Error("repoId is required when source=github");
+  }
+  if (normalizedSource === "github" && !normalizedRef) {
+    throw new Error("ref is required when source=github");
+  }
+
+  const normalizedStepId = requestConfig.stepId?.trim() ?? "";
 
   const cacheKey =
     normalizedSource === "minio"
       ? `minio:${normalizedFolderPath}`
-      : `gitlab:${normalizedRepoId}:${normalizedRef}`;
+      : normalizedSource === "github"
+        ? `github:${normalizedRepoId}:${normalizedRef}`
+        : `gitlab:${normalizedRepoId}:${normalizedRef}`;
 
   const cachedResponse = publishedCodeTreeResponseCache.get(cacheKey);
   if (cachedResponse) {
@@ -157,9 +171,15 @@ export async function fetchPublishedCodeTree(
   params.set("source", normalizedSource);
   if (normalizedSource === "minio") {
     params.set("folder_path", normalizedFolderPath);
-  } else {
+  } else if (normalizedSource === "github") {
     params.set("repo_id", normalizedRepoId);
     params.set("ref", normalizedRef);
+    if (normalizedStepId) params.set("step_id", normalizedStepId);
+  } else {
+    // gitlab
+    params.set("repo_id", normalizedRepoId);
+    params.set("ref", normalizedRef);
+    if (normalizedStepId) params.set("step_id", normalizedStepId);
   }
 
   const request = (async () => {
@@ -198,7 +218,7 @@ export async function fetchPublishedCodeTree(
         files as PublishedCodeTreeFileRecord[],
       );
       const tree =
-        normalizedSource === "gitlab"
+        normalizedSource === "gitlab" || normalizedSource === "github"
           ? wrapPublishedCodeTreeUnderTopLevelDirectory(builtTree)
           : builtTree;
       publishedCodeTreeResponseCache.set(cacheKey, tree);
@@ -243,6 +263,21 @@ export async function fetchPublishedCodeFileContent(
     }
     params.set("repo_id", requestConfig.repoId.trim());
     params.set("ref", requestConfig.ref.trim());
+    if (requestConfig.stepId?.trim()) {
+      params.set("step_id", requestConfig.stepId.trim());
+    }
+  } else if (requestConfig.source === "github") {
+    if (!requestConfig.repoId?.trim()) {
+      throw new Error("repoId is required when source=github");
+    }
+    if (!requestConfig.ref?.trim()) {
+      throw new Error("ref is required when source=github");
+    }
+    params.set("repo_id", requestConfig.repoId.trim());
+    params.set("ref", requestConfig.ref.trim());
+    if (requestConfig.stepId?.trim()) {
+      params.set("step_id", requestConfig.stepId.trim());
+    }
   }
 
   const response = await fetch(
@@ -3738,6 +3773,58 @@ export function useGetMarkdownVisualizationByStepId() {
 
       // Fallback for legacy single-object response (backward compatibility)
       return data as VisualizationApiResponse;
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch ALL visualization types for a step in one call.
+ * Returns the raw VisualizationListApiResponse so callers can check which
+ * visualization types are present (e.g. both "markdown" and "source-code"
+ * for reverse-engineering steps).
+ */
+export function useGetAllVisualizationsByStepId() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (stepId: string): Promise<VisualizationListApiResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data = (await response.json()) as
+        | VisualizationApiResponse
+        | VisualizationListApiResponse;
+
+      // Normalise legacy single-object responses into the list wrapper shape.
+      if ("visualizations" in data && Array.isArray(data.visualizations)) {
+        return data as VisualizationListApiResponse;
+      }
+      return { visualizations: [data as VisualizationApiResponse] };
     },
     [user],
   );
