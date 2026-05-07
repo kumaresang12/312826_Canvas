@@ -47,6 +47,8 @@ const DB_SSLMODE = String(process.env.DB_SSLMODE || 'disable').toLowerCase();
 const REDIS_BATCH_MS = 50;
 const REDIS_BATCH_MAX = 64;
 const REDIS_MAX_PENDING_FRAMES = 1024;
+const Y_TEXT_KEY = 'content';
+const LEGACY_Y_TEXT_KEY = 'shared';
 
 if (!KEYCLOAK_URL || !KEYCLOAK_REALM) {
   throw new Error(
@@ -177,6 +179,41 @@ function broadcastRedisBatch(roomName, frames) {
   }
 }
 
+function broadcastTextMessage(roomName, messageObj, senderConnId) {
+  const conns = roomConnections.get(roomName);
+  if (!conns || conns.size === 0) {
+    return;
+  }
+
+  const payload = JSON.stringify(messageObj);
+  for (const conn of conns) {
+    if (conn.readyState !== conn.OPEN) {
+      continue;
+    }
+    if (senderConnId && conn.collabConnId === senderConnId) {
+      continue;
+    }
+    try {
+      conn.send(payload);
+    } catch (_err) {
+      // Ignore socket send errors
+    }
+  }
+}
+
+function normalizeDocTextKey(yDoc) {
+  const canonicalText = yDoc.getText(Y_TEXT_KEY);
+  const legacyText = yDoc.getText(LEGACY_Y_TEXT_KEY);
+
+  if (canonicalText.length === 0 && legacyText.length > 0) {
+    canonicalText.insert(0, legacyText.toString());
+    legacyText.delete(0, legacyText.length);
+    return true;
+  }
+
+  return false;
+}
+
 async function flushRoomQueue(roomName) {
   const queue = roomPublishQueues.get(roomName);
   if (!queue) {
@@ -246,9 +283,8 @@ function enqueueRedisFrame(roomName, senderConnId, payload) {
 }
 
 /**
- * Hydrates the y-websocket Y.Doc for a room from Redis (warm) or Postgres (cold start),
- * then registers it in the y-websocket internal docs map so that setupWSConnection
- * syncs the correct document state to joining clients.
+ * Prepares room metadata and optional hydration update payload.
+ * The Y.Doc is created by y-websocket during setupWSConnection.
  *
  * Redis cache stores: { visualizationId, version, yjsState } where yjsState is a
  * base64-encoded Y.encodeStateAsUpdate binary blob.
@@ -263,10 +299,10 @@ async function hydrateRoom(roomName, stepId) {
     return;
   }
 
-  const yDoc = new Y.Doc();
   let visualizationId = null;
   let version = 1;
   let hydratedFromRedis = false;
+  let pendingHydrationUpdate = null;
 
   // ── 1. Warm start: try Redis binary Yjs state ──────────────────────────────
   try {
@@ -276,7 +312,11 @@ async function hydrateRoom(roomName, stepId) {
       visualizationId = parsed.visualizationId || null;
       version = parsed.version || 1;
       if (parsed.yjsState) {
-        Y.applyUpdate(yDoc, Buffer.from(parsed.yjsState, 'base64'));
+        const tempDoc = new Y.Doc();
+        Y.applyUpdate(tempDoc, Buffer.from(parsed.yjsState, 'base64'));
+        normalizeDocTextKey(tempDoc);
+        pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
+        tempDoc.destroy();
         hydratedFromRedis = true;
         console.log(`[collab] Warm start from Redis: room=${roomName}`);
       }
@@ -311,32 +351,34 @@ async function hydrateRoom(roomName, stepId) {
 
       const snapshot = visualization.raw_output?.yjs_snapshot;
       if (snapshot) {
-        // Restore full CRDT state from stored Yjs snapshot
-        Y.applyUpdate(yDoc, Buffer.from(snapshot, 'base64'));
+        const tempDoc = new Y.Doc();
+        Y.applyUpdate(tempDoc, Buffer.from(snapshot, 'base64'));
+        normalizeDocTextKey(tempDoc);
+        pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
+        tempDoc.destroy();
         console.log(`[collab] Restored Y.Doc from Yjs snapshot: room=${roomName}`);
       } else if (visualization.data?.content) {
-        // Only markdown available — initialise a fresh Y.Doc from it
-        yDoc.getText('shared').insert(0, visualization.data.content);
+        const tempDoc = new Y.Doc();
+        tempDoc.getText(Y_TEXT_KEY).insert(0, visualization.data.content);
+        pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
+        tempDoc.destroy();
         console.log(`[collab] Initialised Y.Doc from markdown: room=${roomName}`);
       }
 
       // Cache binary Yjs state in Redis so subsequent warm starts are fast
-      try {
-        const yjsState = Buffer.from(Y.encodeStateAsUpdate(yDoc)).toString('base64');
+      if (pendingHydrationUpdate) {
+        try {
         await redisPub.setex(
           roomStateKey(roomName),
           REDIS_ROOM_STATE_TTL,
-          JSON.stringify({ visualizationId, version, yjsState })
+            JSON.stringify({ visualizationId, version, yjsState: pendingHydrationUpdate })
         );
-      } catch (err) {
-        console.warn('[collab] Failed to cache Yjs state in Redis:', err.message);
+        } catch (err) {
+          console.warn('[collab] Failed to cache Yjs state in Redis:', err.message);
+        }
       }
     }
   }
-
-  // Register the hydrated Y.Doc with y-websocket BEFORE setupWSConnection is called
-  // so that the sync protocol sends the correct document state to the joining client.
-  yjsDocs.set(roomName, yDoc);
 
   if (!roomState.has(roomName)) {
     roomState.set(roomName, {
@@ -348,6 +390,7 @@ async function hydrateRoom(roomName, stepId) {
       lastSaveAt: Date.now(),
       participants: new Map(),
       awareness: new Map(),
+      pendingHydrationUpdate,
     });
   }
 }
@@ -355,7 +398,7 @@ async function hydrateRoom(roomName, stepId) {
 /**
  * Updates participant presence (awareness)
  */
-async function updateParticipantPresence(roomName, userId, data) {
+async function updateParticipantPresence(roomName, userId, data, senderConnId = null) {
   const state = roomState.get(roomName);
   if (!state) return;
 
@@ -366,25 +409,39 @@ async function updateParticipantPresence(roomName, userId, data) {
   const presence = state.awareness.get(userId);
   Object.assign(presence, data, { updatedAt: Date.now() });
 
-  // Broadcast presence to all participants in room
-  const conns = roomConnections.get(roomName);
-  if (!conns) return;
+  const presenceKey = roomPresenceKey(roomName);
+  try {
+    await redisPub.hset(presenceKey, userId, JSON.stringify(presence));
+    await redisPub.expire(presenceKey, REDIS_ROOM_STATE_TTL);
+  } catch (err) {
+    console.warn('[collab] Failed to cache presence in Redis:', err.message);
+  }
 
-  const presenceMsg = {
+  await redisPub
+    .publish(
+      roomChannel(roomName),
+      JSON.stringify({
+        type: 'awareness.update',
+        room: roomName,
+        userId,
+        data: presence,
+        instanceId: INSTANCE_ID,
+        senderConnId,
+        ts: Date.now(),
+      })
+    )
+    .catch(() => undefined);
+
+  // Broadcast presence to all participants in room
+  broadcastTextMessage(
+    roomName,
+    {
     type: 'awareness.update',
     userId,
     data: presence,
-  };
-
-  for (const conn of conns) {
-    if (conn.readyState === conn.OPEN) {
-      try {
-        conn.send(JSON.stringify(presenceMsg));
-      } catch (err) {
-        // Ignore send errors
-      }
-    }
-  }
+    },
+    senderConnId
+  );
 }
 
 /**
@@ -399,7 +456,8 @@ async function persistRoomState(roomName) {
   if (!yDoc) return;
 
   try {
-    const markdown = yDoc.getText('shared').toString();
+    normalizeDocTextKey(yDoc);
+    const markdown = yDoc.getText(Y_TEXT_KEY).toString();
     const newVersion = state.version + 1;
     const yjsState = Buffer.from(Y.encodeStateAsUpdate(yDoc)).toString('base64');
     const now = new Date().toISOString();
@@ -515,7 +573,12 @@ async function cleanupRoom(roomName) {
 redisSub.on('message', (channel, rawMessage) => {
   try {
     const payload = JSON.parse(rawMessage);
-    if (!payload || (payload.type !== 'yjs.frame' && payload.type !== 'yjs.frame.batch')) {
+    if (!payload || !payload.type) {
+      return;
+    }
+
+    const roomName = payload.room;
+    if (!roomName || channel !== roomChannel(roomName)) {
       return;
     }
 
@@ -523,8 +586,29 @@ redisSub.on('message', (channel, rawMessage) => {
       return;
     }
 
-    const roomName = payload.room;
-    if (!roomName || channel !== roomChannel(roomName)) {
+    if (payload.type === 'awareness.update') {
+      const state = roomState.get(roomName);
+      if (state && payload.userId) {
+        state.awareness.set(payload.userId, payload.data || {});
+      }
+      broadcastTextMessage(
+        roomName,
+        {
+          type: 'awareness.update',
+          userId: payload.userId,
+          data: payload.data || {},
+        },
+        payload.senderConnId || null
+      );
+      return;
+    }
+
+    if (payload.type === 'presence.join' || payload.type === 'presence.leave') {
+      broadcastTextMessage(roomName, payload, payload.senderConnId || null);
+      return;
+    }
+
+    if (payload.type !== 'yjs.frame' && payload.type !== 'yjs.frame.batch') {
       return;
     }
 
@@ -727,11 +811,25 @@ wss.on('connection', async (conn, req) => {
 
     await ensureRoomSubscription(roomName);
 
+    setupWSConnection(conn, req, { gc: true });
+
+    const docForRoom = yjsDocs.get(roomName);
+    if (state.pendingHydrationUpdate && docForRoom) {
+      Y.applyUpdate(docForRoom, Buffer.from(state.pendingHydrationUpdate, 'base64'));
+      normalizeDocTextKey(docForRoom);
+      state.pendingHydrationUpdate = null;
+    }
+
     // Broadcast join presence
-    await updateParticipantPresence(roomName, userId, {
-      status: 'joined',
-      userName: req.collabAuth?.name || userId,
-    });
+    await updateParticipantPresence(
+      roomName,
+      userId,
+      {
+        status: 'joined',
+        userName: req.collabAuth?.name || userId,
+      },
+      connId
+    );
 
     await redisPub.publish(
       roomChannel(roomName),
@@ -767,7 +865,7 @@ wss.on('connection', async (conn, req) => {
           status: 'active',
           awareness: state.awareness.get(p.userId) || {},
         })),
-        markdown: yDoc.getText('shared').toString(),
+        markdown: yDoc.getText(Y_TEXT_KEY).toString(),
         version: state.version,
         ts: Date.now(),
       };
@@ -778,8 +876,6 @@ wss.on('connection', async (conn, req) => {
       }
     }
   });
-
-  setupWSConnection(conn, req, { gc: true });
 
   conn.on('message', async (message, isBinary) => {
     // Handle both binary Yjs frames and text awareness messages
@@ -805,7 +901,7 @@ wss.on('connection', async (conn, req) => {
       try {
         const msgObj = JSON.parse(message.toString());
         if (msgObj.type === 'awareness.update') {
-          await updateParticipantPresence(roomName, userId, msgObj.data || {});
+          await updateParticipantPresence(roomName, userId, msgObj.data || {}, connId);
         }
       } catch (err) {
         // Ignore JSON parse errors for non-JSON messages

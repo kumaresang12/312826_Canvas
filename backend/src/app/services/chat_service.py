@@ -51,6 +51,7 @@ from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
+from app.helpers.notification_helper import fire_collaboration_invited
 
 logger = logging.getLogger(__name__)
 
@@ -1113,6 +1114,17 @@ def create_collab_chat_session(
             session.add(journey_collaborator)
             session.commit()
             session.refresh(journey_collaborator)
+
+            if invited_user_id and invited_user_id != user_id:
+                fire_collaboration_invited(
+                    tenant_id=tenant_id,
+                    project_id=str(resolved_project_id),
+                    journey_id=str(resolved_journey_id),
+                    step_id=str(resolved_step_id),
+                    invited_user_id=invited_user_id,
+                    inviter_user_id=user_id,
+                    inviter_name=user_id,
+                )
 
             return {
                 "collab_id": str(journey_collaborator.id),
