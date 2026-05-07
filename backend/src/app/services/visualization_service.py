@@ -10,6 +10,7 @@ from app.helpers.authorization_helpers import (
     is_user_journey_owner,
     is_user_in_project_team,
 )
+from app.helpers.journey_helpers import ensure_owner_registered_as_step_collaborator
 
 
 class VisualizationService:
@@ -155,6 +156,16 @@ class VisualizationService:
             raw_output=snapshot_raw_output,
         )
         self.db.add(visualization)
+
+        # On successful save path, ensure owner is represented in journey_collaborator
+        # for this step (idempotent; adds only when missing).
+        ensure_owner_registered_as_step_collaborator(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
         self.db.commit()
         self.db.refresh(visualization)
 

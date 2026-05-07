@@ -1,7 +1,7 @@
 import logging
 import json
 import copy
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
 import uuid
 from datetime import datetime, timezone
@@ -10,9 +10,89 @@ import re
 from sqlmodel import Session, select, desc
 
 from app.db.engine import engine
-from app.db.models import JourneyDraft
+from app.db.models import JourneyDraft, JourneyCollaborator
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_owner_registered_as_step_collaborator(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    user_id: str,
+) -> bool:
+    """Ensure journey owner has a collaborator entry for the given step.
+
+    Behavior:
+    - If requester is not the journey owner for the step, do nothing.
+    - If owner already exists in journey_collaborator for the step, do nothing.
+    - Otherwise add an owner row with role=editor and status=accepted.
+
+    The function mutates the active session (adds a pending row) but does not commit.
+    Returns True only when a new row was added.
+    """
+    step_id_text = str(step_id or "").strip()
+    if not step_id_text or not tenant_id or not user_id:
+        return False
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except Exception:
+        return False
+
+    # Keep import local to avoid circular import at module load time.
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        get_project_id_linked_to_step,
+        is_user_journey_owner,
+    )
+
+    journey_id = get_journey_id_linked_to_step(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    )
+    if journey_id is None:
+        return False
+
+    if not is_user_journey_owner(
+        db,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        journey_id=journey_id,
+    ):
+        return False
+
+    existing = db.exec(
+        select(JourneyCollaborator).where(
+            JourneyCollaborator.journey_id == journey_id,
+            JourneyCollaborator.step_id == step_uuid,
+            JourneyCollaborator.user_id == user_id,
+        )
+    ).first()
+    if existing is not None:
+        return False
+
+    project_id: Optional[UUID] = get_project_id_linked_to_step(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    )
+
+    db.add(
+        JourneyCollaborator(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            user_id=user_id,
+            project_id=project_id,
+            collab_role="editor",
+            collab_status="accepted",
+            invited_by=None,
+            invited_at=datetime.now(timezone.utc),
+        )
+    )
+    return True
 
 
 def _normalize_text(value: Any) -> str:
