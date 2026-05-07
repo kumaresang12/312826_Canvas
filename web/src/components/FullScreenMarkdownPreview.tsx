@@ -14,8 +14,7 @@ import remarkGfm from "remark-gfm";
 import type { VisualizationApiResponse } from "../api/session-api";
 import {
   useCanEditVisualization,
-  useGetVisualizationByStepId,
-  useGetMarkdownVisualizationByStepId,
+  useGetAllVisualizationsByStepId,
   useGetProject,
   type PublishedCodeSource,
 } from "../api/session-api";
@@ -49,6 +48,8 @@ interface PublishedCodeLaunchRequest {
   folderPath?: string;
   repoId?: string;
   ref?: string;
+  /** step_id for backend PAT resolution (GitHub reverse-engineering) */
+  stepId?: string;
   appUrl?: string;
   phaseTitle: string;
   stepTitle: string;
@@ -116,45 +117,78 @@ function buildPublishedCodeLaunchRequest(
   if (!response || response.visualization_type !== "source-code") return null;
 
   const data = response.data as Record<string, unknown> | undefined;
-  const raw = response.raw_output as Record<string, unknown> | undefined;
-  const gitlabEnabled = Boolean(data?.gitlab_enabled ?? raw?.gitlab_enabled);
-  const gitlabProjectId = data?.gitlab_project_id ?? raw?.gitlab_project_id;
-  const gitlabBranch = data?.gitlab_branch ?? raw?.gitlab_branch;
+  const gitlabEnabled = Boolean(data?.gitlab_enabled);
+  const githubEnabled = Boolean(data?.github_enabled);
+
+  // ── GitHub (reverse engineering) ──────────────────────────────────────────
+  if (githubEnabled) {
+    const repoId =
+      data?.github_project_id != null && String(data.github_project_id).trim().length > 0
+        ? String(data.github_project_id).trim()
+        : undefined;
+    const ref =
+      typeof data?.github_branch === 'string' && data.github_branch.trim().length > 0
+        ? data.github_branch.trim()
+        : undefined;
+    const stepId =
+      typeof response.step_id === 'string' && response.step_id.trim().length > 0
+        ? response.step_id.trim()
+        : undefined;
+
+    if (!repoId || !ref || !stepId) return null;
+
+    return {
+      source: 'github',
+      repoId,
+      ref,
+      stepId,
+      phaseTitle: phaseTitle.trim() || 'Phase',
+      stepTitle: stepTitle.trim() || 'Step',
+    };
+  }
+
+  // ── GitLab ─────────────────────────────────────────────────────────────────
+  if (gitlabEnabled) {
+    const repoId =
+      data?.gitlab_project_id != null && String(data.gitlab_project_id).trim().length > 0
+        ? String(data.gitlab_project_id).trim()
+        : undefined;
+    const ref =
+      typeof data?.gitlab_branch === 'string' && data.gitlab_branch.trim().length > 0
+        ? data.gitlab_branch.trim()
+        : undefined;
+    // step_id lets the backend resolve the stored PAT for private repos
+    const stepId =
+      typeof response.step_id === 'string' && response.step_id.trim().length > 0
+        ? response.step_id.trim()
+        : undefined;
+
+    if (!repoId || !ref) return null;
+
+    return {
+      source: 'gitlab',
+      repoId,
+      ref,
+      stepId,
+      phaseTitle: phaseTitle.trim() || 'Phase',
+      stepTitle: stepTitle.trim() || 'Step',
+    };
+  }
+
+  // ── Minio (forward engineering, no external repo) ─────────────────────────
   const journeyId =
-    typeof response.journey_id === "string" &&
-    response.journey_id.trim().length > 0
+    typeof response.journey_id === 'string' && response.journey_id.trim().length > 0
       ? response.journey_id.trim()
-      : "";
+      : '';
+  const folderPath = journeyId ? `source-code/${journeyId}` : undefined;
 
-  const normalizedRepoId =
-    gitlabProjectId == null || String(gitlabProjectId).trim().length === 0
-      ? undefined
-      : String(gitlabProjectId).trim();
-  const normalizedRef =
-    typeof gitlabBranch === "string" && gitlabBranch.trim().length > 0
-      ? gitlabBranch.trim()
-      : undefined;
-  const normalizedFolderPath = gitlabEnabled
-    ? undefined
-    : journeyId
-      ? `source-code/${journeyId}`
-      : undefined;
-
-  if (gitlabEnabled && (!normalizedRepoId || !normalizedRef)) {
-    return null;
-  }
-
-  if (!gitlabEnabled && !normalizedFolderPath) {
-    return null;
-  }
+  if (!folderPath) return null;
 
   return {
-    source: gitlabEnabled ? "gitlab" : "minio",
-    folderPath: normalizedFolderPath,
-    repoId: normalizedRepoId,
-    ref: normalizedRef,
-    phaseTitle: phaseTitle.trim() || "Phase",
-    stepTitle: stepTitle.trim() || "Step",
+    source: 'minio',
+    folderPath,
+    phaseTitle: phaseTitle.trim() || 'Phase',
+    stepTitle: stepTitle.trim() || 'Step',
   };
 }
 
@@ -734,8 +768,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
-  const [apiMarkdown, _setApiMarkdown] =
-    useState<VisualizationApiResponse | null>(null);
+  const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
+  /**
+   * Non-null when the step has a source-code visualization row alongside a
+   * markdown row (reverse-engineering mode). In that case apiMarkdown holds the
+   * markdown report and sourceCodeVisualization holds the repo metadata used to
+   * build the "Go to editor" launch request.
+   */
+  const [sourceCodeVisualization, setSourceCodeVisualization] = useState<VisualizationApiResponse | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
@@ -747,9 +787,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [activeHeadingId, setActiveHeadingId] = useState<string>("");
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const getVisualizationByStepId = useGetVisualizationByStepId("source-code");
-  const getMarkdownVisualizationByStepId =
-    useGetMarkdownVisualizationByStepId();
+  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const canEditVisualization = useCanEditVisualization();
   const getMarkdownPreviewForStep = useTabContentStore(
     (s) => s.getMarkdownPreviewForStep,
@@ -919,6 +957,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   useEffect(() => {
     _setApiMarkdown(null);
+    setSourceCodeVisualization(null);
     setHeadings([]);
     setActiveHeadingId("");
     setNoPreview(false);
@@ -941,7 +980,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       setNoPreview(false);
       setFetchError(null);
       lastFetchedUuidRef.current = selectedStepUuid;
-      return;
+      // For markdown-type cached results, a paired source-code visualization may
+      // also exist (reverse-engineering steps). Don't short-circuit — let the
+      // full fetch below run so sourceCodeVisualization is hydrated correctly.
+      if (cachedMarkdown.visualization_type !== 'markdown') {
+        return;
+      }
     }
 
     const cachedNoPreview = getNoMarkdownPreviewForStep(
@@ -976,35 +1020,60 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setIsFetching(true);
         setFetchError(null);
         setNoPreview(false);
-        try {
-          const sourceCodeVisualization =
-            await getVisualizationByStepId(selectedStepUuid);
-          _setApiMarkdown(sourceCodeVisualization);
-          setMarkdownPreviewForStep(
-            chatSessionId,
-            selectedStepUuid,
-            sourceCodeVisualization,
-          );
+
+        const allViz = await getAllVisualizationsByStepId(selectedStepUuid);
+        const vizList = allViz.visualizations ?? [];
+
+        const mdViz = vizList.find((v) => v?.visualization_type === 'markdown') ?? null;
+        const scViz = vizList.find((v) => v?.visualization_type === 'source-code') ?? null;
+        const otherViz = vizList.find((v) => {
+          const t = v?.visualization_type?.trim().toLowerCase().replace(/_/g, '-');
+          return t === 'app-url' || t === 'html';
+        }) ?? null;
+
+        // Reverse engineering: both markdown report AND source-code repo metadata exist.
+        // Show the markdown report as main content; store source-code for "Go to editor".
+        if (mdViz && scViz) {
+          _setApiMarkdown(mdViz);
+          setSourceCodeVisualization(scViz);
+          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, mdViz);
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
+          const content = getMarkdownFromPreviewResponse(mdViz);
+          if (!content || content.trim().length === 0) {
+            setNoPreview(true);
+            setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
+          }
           return;
-        } catch {
-          // fall through to markdown
         }
 
-        const markdown =
-          await getMarkdownVisualizationByStepId(selectedStepUuid);
-        _setApiMarkdown(markdown);
-        setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, markdown);
-        setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-        const content = getMarkdownFromPreviewResponse(markdown);
-        if (!content || content.trim().length === 0) {
-          setNoPreview(true);
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
+        // Forward engineering (source-code only) or app-url: show existing banner behaviour.
+        const primaryViz = scViz ?? otherViz ?? mdViz;
+        if (primaryViz) {
+          _setApiMarkdown(primaryViz);
+          setSourceCodeVisualization(null);
+          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, primaryViz);
+          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
+          const content = getMarkdownFromPreviewResponse(primaryViz);
+          if (
+            primaryViz.visualization_type === 'markdown' &&
+            (!content || content.trim().length === 0)
+          ) {
+            setNoPreview(true);
+            setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
+          }
+          return;
         }
+
+        // Nothing found
+        setNoPreview(true);
+        setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Unable to load markdown";
-        if (message.toLowerCase().includes("no markdown visualization")) {
+        const message = err instanceof Error ? err.message : 'Unable to load preview';
+        if (
+          message.toLowerCase().includes('no markdown visualization') ||
+          message.toLowerCase().includes('visualizations not found') ||
+          message.toLowerCase().includes('not found for the given step_id')
+        ) {
           setNoPreview(true);
           setFetchError(null);
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
@@ -1023,8 +1092,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [
     selectedStepUuid,
     chatSessionId,
-    getVisualizationByStepId,
-    getMarkdownVisualizationByStepId,
+    getAllVisualizationsByStepId,
   ]);
 
   useEffect(() => {
@@ -1310,14 +1378,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     selectedStepId,
   ]);
 
+  // For reverse engineering both rows exist: sourceCodeVisualization has the repo
+  // metadata; apiMarkdown has the report. For forward engineering only source-code
+  // exists in apiMarkdown.
   const sourceCodeLaunchRequest = useMemo(
     () =>
       buildPublishedCodeLaunchRequest(
-        apiMarkdown,
-        selectedPhase?.title ?? "",
-        selectedStep?.title ?? "",
+        sourceCodeVisualization ??
+          (apiMarkdown?.visualization_type === 'source-code' ? apiMarkdown : null),
+        selectedPhase?.title ?? '',
+        selectedStep?.title ?? ''
       ),
-    [apiMarkdown, selectedPhase?.title, selectedStep?.title],
+    [sourceCodeVisualization, apiMarkdown, selectedPhase?.title, selectedStep?.title]
   );
 
   const appUrlLaunchRequest = useMemo(
@@ -1325,9 +1397,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     [apiMarkdown],
   );
 
+  // True only for pure forward-engineering steps (source-code row with no markdown report).
+  // For reverse engineering, sourceCodeVisualization is set but apiMarkdown is the report,
+  // so we render markdown normally and add a "Go to editor" button separately.
+  const isReverseEngineering = sourceCodeVisualization !== null;
   const isSourceCodeVisualization =
-    apiMarkdown?.visualization_type === "source-code";
-  const isAppUrlVisualization = selectedVisualizationType === "app-url";
+    apiMarkdown?.visualization_type === 'source-code' && !isReverseEngineering;
+  const isAppUrlVisualization = selectedVisualizationType === 'app-url';
   const isEditableVisualization =
     selectedVisualizationType === "html" ||
     selectedVisualizationType === "markdown";
@@ -1370,10 +1446,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     isFetching ||
     (selectedStepStatus === "in_progress" && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
+  // For reverse engineering, the "Go to editor" button lives in the action bar
+  // above the markdown content — the full-page banner is not needed.
   const shouldShowSourceCodeBanner =
-    Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState;
-  const shouldShowAppUrlBanner =
-    Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
+    Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState && !isReverseEngineering;
+  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
   const shouldShowEditButton =
     isEditableVisualization && canEditSelectedStep === true;
@@ -1607,48 +1684,64 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         </aside>
 
         <section className="fmp-main-pane" aria-label="Step preview panel">
-          {shouldShowEditButton ? (
+          {(shouldShowEditButton || (isReverseEngineering && sourceCodeLaunchRequest && onOpenPublishedCode)) ? (
             <div className="fmp-main-actions">
-              {stepCollaborators.length > 0 && (
+              {/* ── "Go to editor" button for reverse-engineering steps ── */}
+              {isReverseEngineering && sourceCodeLaunchRequest && onOpenPublishedCode ? (
                 <button
-                  ref={inviteButtonRef}
                   type="button"
                   className="fmp-edit-toggle"
-                  onClick={() => {
-                    if (!canEditSelectedStep) return;
-                    setIsInviteDropdownOpen((v) => !v);
-                  }}
-                  title={
-                    canEditSelectedStep
-                      ? "Manage collaborators"
-                      : "Manage is enabled only after the step is completed"
-                  }
-                  disabled={!canEditSelectedStep}
+                  onClick={() => onOpenPublishedCode(sourceCodeLaunchRequest)}
+                  title="Open repository in code editor"
                 >
-                  Manage
+                  Go to editor
                 </button>
+              ) : null}
+
+              {shouldShowEditButton && (
+                <>
+                  {stepCollaborators.length > 0 && (
+                    <button
+                      ref={inviteButtonRef}
+                      type="button"
+                      className="fmp-edit-toggle"
+                      onClick={() => {
+                        if (!canEditSelectedStep) return;
+                        setIsInviteDropdownOpen((v) => !v);
+                      }}
+                      title={
+                        canEditSelectedStep
+                          ? 'Manage collaborators'
+                          : 'Manage is enabled only after the step is completed'
+                      }
+                      disabled={!canEditSelectedStep}
+                    >
+                      Manage
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="fmp-edit-toggle"
+                    onClick={() => {
+                      if (!canEditSelectedStep) return;
+                      setIsEditMode((v) => !v);
+                    }}
+                    aria-pressed={isEditMode}
+                    title={
+                      canEditSelectedStep
+                        ? isEditMode
+                          ? 'Switch to read-only preview'
+                          : shouldUseCollaborativeRealtime
+                            ? 'Edit collaboratively'
+                            : 'Edit'
+                        : 'Edit is enabled only after the step is completed'
+                    }
+                    disabled={!canEditSelectedStep}
+                  >
+                    {isEditMode ? 'View' : 'Edit'}
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                className="fmp-edit-toggle"
-                onClick={() => {
-                  if (!canEditSelectedStep) return;
-                  setIsEditMode((v) => !v);
-                }}
-                aria-pressed={isEditMode}
-                title={
-                  canEditSelectedStep
-                    ? isEditMode
-                      ? "Switch to read-only preview"
-                      : shouldUseCollaborativeRealtime
-                        ? "Edit collaboratively"
-                        : "Edit"
-                    : "Edit is enabled only after the step is completed"
-                }
-                disabled={!canEditSelectedStep}
-              >
-                {isEditMode ? "View" : "Edit"}
-              </button>
             </div>
           ) : null}
 
