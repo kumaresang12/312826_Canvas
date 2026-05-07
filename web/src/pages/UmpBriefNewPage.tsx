@@ -54,7 +54,7 @@ export default function UmpBriefNewPage() {
         <nav className="flex items-center gap-2 text-[12px] text-[#75787a]">
           <button
             type="button"
-            onClick={() => navigate(`/home/projects/${resolvedProjectId}`)}
+            onClick={() => navigate(`/home/ump/projects/${resolvedProjectId}`)}
             className="hover:text-[#1b203c] transition"
           >
             Project
@@ -62,7 +62,7 @@ export default function UmpBriefNewPage() {
           <span>/</span>
           <button
             type="button"
-            onClick={() => navigate(`/home/projects/${resolvedProjectId}`)}
+            onClick={() => navigate(`/home/ump/projects/${resolvedProjectId}`)}
             className="hover:text-[#1b203c] transition"
           >
             Brief Creation
@@ -72,7 +72,7 @@ export default function UmpBriefNewPage() {
         </nav>
         <button
           type="button"
-          onClick={() => navigate(`/home/projects/${resolvedProjectId}`)}
+          onClick={() => navigate(`/home/ump/projects/${resolvedProjectId}`)}
           className="text-[#75787a] hover:text-[#1b203c] transition"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>

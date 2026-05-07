@@ -269,7 +269,7 @@ export default function UmpBriefEditPage() {
   }, [phase, genStep, brief, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGenerating = phase === 'generating';
-  const backUrl = `/home/projects/${projectId ?? ''}`;
+  const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-50" style={{ fontFamily: 'Inter, sans-serif' }}>

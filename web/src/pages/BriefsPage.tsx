@@ -149,7 +149,7 @@ export default function BriefsPage() {
             </h1>
             <button
               type="button"
-              onClick={() => navigate(`${ROUTE_PATHS.HOME}/projects`)}
+              onClick={() => navigate(`${ROUTE_PATHS.HOME}/briefs`)}
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-[#d8dce0] rounded-full text-[14px] font-medium text-[#1b203c] hover:bg-[#f0f2f4] transition shadow-sm"
             >
               <span className="text-lg leading-none">+</span> Create new brief
@@ -193,7 +193,7 @@ export default function BriefsPage() {
             <button
               key={p.id}
               type="button"
-              onClick={() => navigate(`${ROUTE_PATHS.HOME}/projects/${p.id}`)}
+              onClick={() => navigate(`${ROUTE_PATHS.HOME}/ump/projects/${p.id}`)}
               className="w-full grid grid-cols-[2fr_1fr_1fr_1.4fr_0.8fr] gap-4 px-2 py-4 items-center hover:bg-[#faf8f5] transition border-b border-[#f0eee9]/70 last:border-0 text-left"
             >
               {/* Project */}

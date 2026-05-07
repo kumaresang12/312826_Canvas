@@ -26,6 +26,7 @@ import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import UmpBriefEditPage from '../pages/UmpBriefEditPage';
 import UmpBriefNewPage from '../pages/UmpBriefNewPage';
+import UmpProjectDetailPage from '../pages/UmpProjectDetailPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import WorklistPage from '../pages/WorklistPage';
 
@@ -150,6 +151,15 @@ export const routes: RouteObject[] = [
     element: (
       <ProtectedRoute>
         <BriefsPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}/ump/projects/:projectId`,
+    element: (
+      <ProtectedRoute>
+        <UmpProjectDetailPage />
       </ProtectedRoute>
     ),
     handle: { bypassLayout: true },
