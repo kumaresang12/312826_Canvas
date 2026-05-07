@@ -23,6 +23,8 @@ import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
+import UmpBriefEditPage from '../pages/UmpBriefEditPage';
+import UmpBriefNewPage from '../pages/UmpBriefNewPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import WorklistPage from '../pages/WorklistPage';
 
@@ -49,6 +51,8 @@ export const ROUTE_PATHS = {
   PROJECTS: '/projects',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
+  UMP_BRIEF_NEW: '/home/projects/:projectId/brief/new',
+  UMP_BRIEF_EDIT: '/home/projects/:projectId/brief/:briefId',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -140,5 +144,23 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  {
+    path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
+    element: (
+      <ProtectedRoute>
+        <UmpBriefNewPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
+    element: (
+      <ProtectedRoute>
+        <UmpBriefEditPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   { path: '*', element: <NotFoundPage /> },
 ];

@@ -1614,6 +1614,31 @@ export default function ProjectDetailPage() {
         {/* Transparent gap - shows gradient background */}
         <div className="h-4 shrink-0" aria-hidden />
 
+        {/* Transparent gap - shows gradient background */}
+        <div className="h-4 shrink-0" aria-hidden />
+
+        {/* AI Tools — UMP brief creation entry point */}
+        {!isReadOnlyArchive && (
+          <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full px-6 py-5 mb-1">
+            <div className="text-[13px] font-semibold text-[#1b203c] mb-3">AI Tools</div>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => navigate(`/home/projects/${project.id}/brief/new`)}
+                className="flex items-center gap-3 px-4 py-3 bg-[rgba(89,192,183,0.08)] border border-[rgba(89,192,183,0.25)] rounded-xl text-left hover:bg-[rgba(89,192,183,0.14)] transition group"
+              >
+                <div className="flex size-9 items-center justify-center rounded-full bg-[rgba(89,192,183,0.15)] text-base">
+                  ✦
+                </div>
+                <div>
+                  <div className="text-[13px] font-medium text-[#1b203c]">Create Brief</div>
+                  <div className="text-[11px] text-[#75787a]">AI-drafted campaign brief</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Card: Tabs */}
         <div className=" w-full overflow-hidden">
           <div className="px-6">
