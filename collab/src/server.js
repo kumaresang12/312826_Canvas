@@ -7,7 +7,10 @@ const jwt = require('jsonwebtoken');
 const jwksClient = require('jwks-rsa');
 const { WebSocketServer } = require('ws');
 const Redis = require('ioredis');
-const { setupWSConnection } = require('y-websocket/bin/utils');
+const { setupWSConnection, docs: yjsDocs } = require('y-websocket/bin/utils');
+const pg = require('pg');
+const Y = require('yjs');
+const { Buffer } = require('buffer');
 
 const HOST = process.env.CANVAS_COLLAB_HOST || '0.0.0.0';
 const PORT = Number(process.env.CANVAS_COLLAB_PORT || 1234);
@@ -24,11 +27,23 @@ const KEYCLOAK_VERIFY_SSL = String(process.env.KEYCLOAK_VERIFY_SSL || 'true').to
 
 const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379';
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
+const REDIS_ROOM_STATE_TTL = Number(process.env.CANVAS_COLLAB_REDIS_TTL || 3600); // 1 hour
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
 const AUTHZ_URL_TEMPLATE =
   process.env.CANVAS_COLLAB_AUTHZ_URL_TEMPLATE ||
   'http://host.docker.internal:8000/v1/visualization/{step_id}/can-edit';
+const AUTOSAVE_DEBOUNCE_MS = Number(process.env.CANVAS_COLLAB_AUTOSAVE_MS || 5000);
+const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 30000);
+
+// PostgreSQL connection
+const DB_HOST = process.env.CANVAS_DB_HOST || 'localhost';
+const DB_PORT = Number(process.env.CANVAS_DB_PORT || 5432);
+const DB_NAME = process.env.CANVAS_DB_NAME || 'canvas_db';
+const DB_USER = process.env.CANVAS_DB_USER || 'admin';
+const DB_PASSWORD = process.env.CANVAS_DB_PASSWORD || '';
+const DB_SSLMODE = String(process.env.DB_SSLMODE || 'disable').toLowerCase();
+
 const REDIS_BATCH_MS = 50;
 const REDIS_BATCH_MAX = 64;
 const REDIS_MAX_PENDING_FRAMES = 1024;
@@ -51,14 +66,47 @@ const keycloakJwks = jwksClient({
   strictSsl: KEYCLOAK_VERIFY_SSL,
 });
 
+// PostgreSQL pool
+const pgPool = new pg.Pool({
+  host: DB_HOST,
+  port: DB_PORT,
+  database: DB_NAME,
+  user: DB_USER,
+  password: DB_PASSWORD,
+  ssl:
+    DB_SSLMODE === 'disable'
+      ? false
+      : {
+          rejectUnauthorized: DB_SSLMODE === 'verify-full' || DB_SSLMODE === 'verify-ca',
+        },
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 2000,
+});
+
+pgPool.on('error', (err) => {
+  console.error('[collab] PostgreSQL pool error:', err);
+});
+
 const redisPub = new Redis(REDIS_URL);
 const redisSub = new Redis(REDIS_URL);
 const roomConnections = new Map();
 const subscribedRooms = new Set();
 const roomPublishQueues = new Map();
+const roomState = new Map(); // room state with last activity tracking
+const autosaveTimers = new Map(); // autosave debounce timers per room
+const roomIdleTimers = new Map(); // idle detection timers
 
 function roomChannel(roomName) {
   return `${REDIS_CHANNEL_PREFIX}:room:${roomName}`;
+}
+
+function roomStateKey(roomName) {
+  return `${REDIS_CHANNEL_PREFIX}:state:${roomName}`;
+}
+
+function roomPresenceKey(roomName) {
+  return `${REDIS_CHANNEL_PREFIX}:presence:${roomName}`;
 }
 
 function getRoomConnectionSet(roomName) {
@@ -195,6 +243,273 @@ function enqueueRedisFrame(roomName, senderConnId, payload) {
   }
 
   return Promise.resolve();
+}
+
+/**
+ * Hydrates the y-websocket Y.Doc for a room from Redis (warm) or Postgres (cold start),
+ * then registers it in the y-websocket internal docs map so that setupWSConnection
+ * syncs the correct document state to joining clients.
+ *
+ * Redis cache stores: { visualizationId, version, yjsState } where yjsState is a
+ * base64-encoded Y.encodeStateAsUpdate binary blob.
+ */
+async function hydrateRoom(roomName, stepId) {
+  // If y-websocket already has a live doc for this room (another user is active),
+  // just update lastActivityAt metadata and return.
+  if (yjsDocs.has(roomName)) {
+    if (roomState.has(roomName)) {
+      roomState.get(roomName).lastActivityAt = Date.now();
+    }
+    return;
+  }
+
+  const yDoc = new Y.Doc();
+  let visualizationId = null;
+  let version = 1;
+  let hydratedFromRedis = false;
+
+  // ── 1. Warm start: try Redis binary Yjs state ──────────────────────────────
+  try {
+    const cached = await redisPub.get(roomStateKey(roomName));
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      visualizationId = parsed.visualizationId || null;
+      version = parsed.version || 1;
+      if (parsed.yjsState) {
+        Y.applyUpdate(yDoc, Buffer.from(parsed.yjsState, 'base64'));
+        hydratedFromRedis = true;
+        console.log(`[collab] Warm start from Redis: room=${roomName}`);
+      }
+    }
+  } catch (err) {
+    console.warn('[collab] Failed to read Redis Yjs state:', err.message);
+  }
+
+  // ── 2. Cold start: fetch from Postgres ────────────────────────────────────
+  if (!hydratedFromRedis) {
+    let visualization = null;
+    try {
+      const result = await pgPool.query(
+        `SELECT visualization_id, data, raw_output
+         FROM visualization
+         WHERE step_id = $1
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [stepId]
+      );
+      if (result.rows.length > 0) {
+        visualization = result.rows[0];
+        console.log(`[collab] Cold start from Postgres: room=${roomName} viz_id=${visualization.visualization_id}`);
+      }
+    } catch (err) {
+      console.error('[collab] Failed to fetch visualization from Postgres:', err.message);
+    }
+
+    if (visualization) {
+      visualizationId = visualization.visualization_id;
+      version = visualization.raw_output?.version || 1;
+
+      const snapshot = visualization.raw_output?.yjs_snapshot;
+      if (snapshot) {
+        // Restore full CRDT state from stored Yjs snapshot
+        Y.applyUpdate(yDoc, Buffer.from(snapshot, 'base64'));
+        console.log(`[collab] Restored Y.Doc from Yjs snapshot: room=${roomName}`);
+      } else if (visualization.data?.content) {
+        // Only markdown available — initialise a fresh Y.Doc from it
+        yDoc.getText('shared').insert(0, visualization.data.content);
+        console.log(`[collab] Initialised Y.Doc from markdown: room=${roomName}`);
+      }
+
+      // Cache binary Yjs state in Redis so subsequent warm starts are fast
+      try {
+        const yjsState = Buffer.from(Y.encodeStateAsUpdate(yDoc)).toString('base64');
+        await redisPub.setex(
+          roomStateKey(roomName),
+          REDIS_ROOM_STATE_TTL,
+          JSON.stringify({ visualizationId, version, yjsState })
+        );
+      } catch (err) {
+        console.warn('[collab] Failed to cache Yjs state in Redis:', err.message);
+      }
+    }
+  }
+
+  // Register the hydrated Y.Doc with y-websocket BEFORE setupWSConnection is called
+  // so that the sync protocol sends the correct document state to the joining client.
+  yjsDocs.set(roomName, yDoc);
+
+  if (!roomState.has(roomName)) {
+    roomState.set(roomName, {
+      roomName,
+      stepId,
+      visualizationId,
+      version,
+      lastActivityAt: Date.now(),
+      lastSaveAt: Date.now(),
+      participants: new Map(),
+      awareness: new Map(),
+    });
+  }
+}
+
+/**
+ * Updates participant presence (awareness)
+ */
+async function updateParticipantPresence(roomName, userId, data) {
+  const state = roomState.get(roomName);
+  if (!state) return;
+
+  if (!state.awareness.has(userId)) {
+    state.awareness.set(userId, {});
+  }
+
+  const presence = state.awareness.get(userId);
+  Object.assign(presence, data, { updatedAt: Date.now() });
+
+  // Broadcast presence to all participants in room
+  const conns = roomConnections.get(roomName);
+  if (!conns) return;
+
+  const presenceMsg = {
+    type: 'awareness.update',
+    userId,
+    data: presence,
+  };
+
+  for (const conn of conns) {
+    if (conn.readyState === conn.OPEN) {
+      try {
+        conn.send(JSON.stringify(presenceMsg));
+      } catch (err) {
+        // Ignore send errors
+      }
+    }
+  }
+}
+
+/**
+ * Persists the current Y.Doc to Postgres (markdown + Yjs snapshot + version++)
+ * and refreshes the Redis binary cache so warm restarts stay current.
+ */
+async function persistRoomState(roomName) {
+  const state = roomState.get(roomName);
+  if (!state) return;
+
+  const yDoc = yjsDocs.get(roomName);
+  if (!yDoc) return;
+
+  try {
+    const markdown = yDoc.getText('shared').toString();
+    const newVersion = state.version + 1;
+    const yjsState = Buffer.from(Y.encodeStateAsUpdate(yDoc)).toString('base64');
+    const now = new Date().toISOString();
+
+    if (state.visualizationId) {
+      // Persist markdown, Yjs snapshot, and incremented version to Postgres
+      const result = await pgPool.query(
+        `UPDATE visualization
+         SET data       = jsonb_set(data, '{content}', $1::jsonb),
+             raw_output = COALESCE(raw_output, '{}'::jsonb)
+                          || jsonb_build_object(
+                               'yjs_snapshot', $2::text,
+                               'version',      $3::int
+                             ),
+             created_at = $4
+         WHERE visualization_id = $5
+         RETURNING visualization_id`,
+        [JSON.stringify(markdown), yjsState, newVersion, now, state.visualizationId]
+      );
+
+      if (result.rowCount > 0) {
+        console.log(`[collab] Persisted: room=${roomName} viz_id=${state.visualizationId} version=${newVersion}`);
+        state.version = newVersion;
+        state.lastSaveAt = Date.now();
+      }
+    }
+
+    // Update Redis cache with latest binary Yjs state
+    await redisPub.setex(
+      roomStateKey(roomName),
+      REDIS_ROOM_STATE_TTL,
+      JSON.stringify({ visualizationId: state.visualizationId, version: state.version, yjsState })
+    );
+  } catch (err) {
+    console.error('[collab] Failed to persist room state:', err.message);
+  }
+}
+
+/**
+ * Schedules autosave with debouncing
+ */
+function scheduleAutosave(roomName) {
+  if (autosaveTimers.has(roomName)) {
+    clearTimeout(autosaveTimers.get(roomName));
+  }
+
+  const timer = setTimeout(() => {
+    persistRoomState(roomName)
+      .catch((err) => console.error('[collab] Autosave failed:', err.message))
+      .finally(() => autosaveTimers.delete(roomName));
+  }, AUTOSAVE_DEBOUNCE_MS);
+
+  autosaveTimers.set(roomName, timer);
+}
+
+/**
+ * Schedules room idle detection and cleanup
+ */
+function scheduleIdleDetection(roomName) {
+  if (roomIdleTimers.has(roomName)) {
+    clearTimeout(roomIdleTimers.get(roomName));
+  }
+
+  const timer = setTimeout(() => {
+    const state = roomState.get(roomName);
+    const conns = roomConnections.get(roomName);
+
+    if ((!conns || conns.size === 0) && state) {
+      console.log(`[collab] Room idle, performing final save: room=${roomName}`);
+      persistRoomState(roomName)
+        .then(() => cleanupRoom(roomName))
+        .catch((err) => console.error('[collab] Final save failed:', err.message));
+    }
+
+    roomIdleTimers.delete(roomName);
+  }, ROOM_IDLE_TIMEOUT_MS);
+
+  roomIdleTimers.set(roomName, timer);
+}
+
+/**
+ * Cleanups ephemeral room state from Redis and memory
+ */
+async function cleanupRoom(roomName) {
+  try {
+    // Cancel autosave timer
+    if (autosaveTimers.has(roomName)) {
+      clearTimeout(autosaveTimers.get(roomName));
+      autosaveTimers.delete(roomName);
+    }
+
+    // Cancel idle timer
+    if (roomIdleTimers.has(roomName)) {
+      clearTimeout(roomIdleTimers.get(roomName));
+      roomIdleTimers.delete(roomName);
+    }
+
+    // Remove from memory (including the y-websocket internal doc)
+    yjsDocs.delete(roomName);
+    roomState.delete(roomName);
+    roomPublishQueues.delete(roomName);
+
+    // Delete from Redis
+    await redisPub.del(roomStateKey(roomName));
+    await redisPub.del(roomPresenceKey(roomName));
+
+    console.log(`[collab] Cleaned up room: room=${roomName}`);
+  } catch (err) {
+    console.error('[collab] Cleanup error:', err.message);
+  }
 }
 
 redisSub.on('message', (channel, rawMessage) => {
@@ -379,9 +694,11 @@ server.on('upgrade', async (req, socket, head) => {
 
 wss.on('connection', async (conn, req) => {
   const roomName = req.collabRoom || 'unknown';
+  const stepId = extractStepIdFromRoom(roomName);
   const userId = String(req.collabAuth?.sub || req.collabAuth?.user_id || 'anonymous');
   const connId = randomUUID();
   conn.collabConnId = connId;
+  conn.collabUserId = userId;
   conn.isAlive = true;
   conn.on('pong', () => {
     conn.isAlive = true;
@@ -389,7 +706,32 @@ wss.on('connection', async (conn, req) => {
   getRoomConnectionSet(roomName).add(conn);
 
   try {
+    // Hydrate Y.Doc into y-websocket's docs map BEFORE setupWSConnection is called.
+    // This ensures the Yjs sync protocol sends the correct persisted state to the client.
+    await hydrateRoom(roomName, stepId);
+    const state = roomState.get(roomName);
+
+    // Register participant
+    if (!state.participants.has(userId)) {
+      state.participants.set(userId, {
+        userId,
+        connId,
+        joinedAt: Date.now(),
+        awareness: {},
+      });
+    } else {
+      const participant = state.participants.get(userId);
+      participant.connId = connId;
+      participant.lastActivityAt = Date.now();
+    }
+
     await ensureRoomSubscription(roomName);
+
+    // Broadcast join presence
+    await updateParticipantPresence(roomName, userId, {
+      status: 'joined',
+      userName: req.collabAuth?.name || userId,
+    });
 
     await redisPub.publish(
       roomChannel(roomName),
@@ -403,26 +745,70 @@ wss.on('connection', async (conn, req) => {
       })
     );
   } catch (err) {
-    console.error('[collab] Redis setup failed:', err);
+    console.error('[collab] Redis/DB setup failed:', err);
     removeRoomConnection(roomName, conn);
-    conn.close(1011, 'Redis unavailable');
+    conn.close(1011, 'Setup failed');
     return;
   }
 
   console.log(`[collab] connected   user=${userId} room=${roomName} connId=${connId}`);
+  
+  // Send metadata hydration message so the UI knows current participants/version.
+  // The Yjs binary state itself is synced automatically by setupWSConnection below.
+  setImmediate(() => {
+    const state = roomState.get(roomName);
+    const yDoc = yjsDocs.get(roomName);
+    if (state && yDoc) {
+      const hydrationMsg = {
+        type: 'room.hydration',
+        room: roomName,
+        participants: Array.from(state.participants.values()).map((p) => ({
+          userId: p.userId,
+          status: 'active',
+          awareness: state.awareness.get(p.userId) || {},
+        })),
+        markdown: yDoc.getText('shared').toString(),
+        version: state.version,
+        ts: Date.now(),
+      };
+      try {
+        conn.send(JSON.stringify(hydrationMsg));
+      } catch (err) {
+        console.error('[collab] Failed to send hydration:', err.message);
+      }
+    }
+  });
+
   setupWSConnection(conn, req, { gc: true });
 
   conn.on('message', async (message, isBinary) => {
-    if (!isBinary) {
-      return;
-    }
-    try {
-      const encoded = Buffer.from(message).toString('base64');
-      await enqueueRedisFrame(roomName, connId, encoded);
-    } catch (err) {
-      console.error('[collab] Failed to publish Yjs frame:', err.message);
-      if (String(err && err.message).includes('overflow')) {
-        conn.close(1013, 'Server overloaded. Please reconnect.');
+    // Handle both binary Yjs frames and text awareness messages
+    if (isBinary) {
+      try {
+        const state = roomState.get(roomName);
+        if (state) {
+          state.lastActivityAt = Date.now();
+          scheduleAutosave(roomName);
+          scheduleIdleDetection(roomName);
+        }
+
+        const encoded = Buffer.from(message).toString('base64');
+        await enqueueRedisFrame(roomName, connId, encoded);
+      } catch (err) {
+        console.error('[collab] Failed to publish Yjs frame:', err.message);
+        if (String(err && err.message).includes('overflow')) {
+          conn.close(1013, 'Server overloaded. Please reconnect.');
+        }
+      }
+    } else {
+      // Handle text messages (awareness/presence updates)
+      try {
+        const msgObj = JSON.parse(message.toString());
+        if (msgObj.type === 'awareness.update') {
+          await updateParticipantPresence(roomName, userId, msgObj.data || {});
+        }
+      } catch (err) {
+        // Ignore JSON parse errors for non-JSON messages
       }
     }
   });
@@ -430,6 +816,12 @@ wss.on('connection', async (conn, req) => {
   conn.on('close', async () => {
     console.log(`[collab] disconnected user=${userId} room=${roomName} connId=${connId}`);
     removeRoomConnection(roomName, conn);
+
+    const state = roomState.get(roomName);
+    if (state) {
+      state.participants.delete(userId);
+      state.awareness.delete(userId);
+    }
 
     await redisPub
       .publish(
@@ -446,12 +838,19 @@ wss.on('connection', async (conn, req) => {
       .catch(() => undefined);
 
     await maybeUnsubscribeRoom(roomName).catch(() => undefined);
+
+    // Trigger idle detection if room is empty
+    const conns = roomConnections.get(roomName);
+    if (!conns || conns.size === 0) {
+      scheduleIdleDetection(roomName);
+    }
   });
 });
 
 server.listen(PORT, HOST, () => {
   console.log(`[collab] y-websocket server listening on ws://${HOST}:${PORT}`);
   console.log(`[collab] redis adapter bootstrap active via ${REDIS_URL}`);
+  console.log(`[collab] postgres connection pool ready for ${DB_HOST}:${DB_PORT}/${DB_NAME}`);
 });
 
 function shutdown() {
@@ -461,7 +860,17 @@ function shutdown() {
       clearTimeout(queue.timer);
     }
   }
-  Promise.allSettled([redisPub.quit(), redisSub.quit()]).finally(() => {
+  for (const timer of autosaveTimers.values()) {
+    clearTimeout(timer);
+  }
+  for (const timer of roomIdleTimers.values()) {
+    clearTimeout(timer);
+  }
+  Promise.allSettled([
+    redisPub.quit(),
+    redisSub.quit(),
+    pgPool.end(),
+  ]).finally(() => {
     server.close(() => process.exit(0));
   });
 }

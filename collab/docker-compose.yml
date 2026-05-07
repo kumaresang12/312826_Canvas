@@ -18,4 +18,10 @@ services:
       CANVAS_COLLAB_AUTHZ_URL_TEMPLATE: http://host.docker.internal:8000/v1/visualization/{step_id}/can-edit
     extra_hosts:
       - 'host.docker.internal:host-gateway'
+    networks:
+      - backend-network
     restart: unless-stopped
+
+networks:
+  backend-network:
+    external: true
