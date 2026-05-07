@@ -1,7 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 
 import { API_BASE_URL } from "../../api/session-api";
-import { getAccessToken } from "../../auth/authUtils";
 import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
 import {
@@ -136,12 +135,6 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       void postCustomMessage(label, { addToChat: false });
     }
 
-    const token = getAccessToken();
-    if (!token) {
-      onGeneratePPTFailed?.();
-      return;
-    }
-
     emitAssistantThinkingStart(chatSessionId);
     try {
       const params = new URLSearchParams();
@@ -151,7 +144,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       });
       if (!res.ok) {
         onGeneratePPTFailed?.();
