@@ -647,9 +647,9 @@ def _resolve_latest_journey_id_for_chat(
 
 def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: str | None = None) -> dict:
     """Collect latest journey status and per-step statuses for chat hydration.
-    
-    Checks both JourneyChatSession (standard chats) and CollaborationStatus (collab chats)
-    for journey linkage.
+
+    Journey linkage is resolved through JourneyChatSession for both standard and
+    collab chats.
     """
     # First try standard chat journey links (JourneyChatSession)
     link_stmt = (
@@ -665,16 +665,7 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     )
     journey_rows = session.exec(link_stmt).all()
     journey_ids = [str(jid) for jid in journey_rows if jid is not None]
-    
-    # If no standard chat links found, try collab chat links (CollaborationStatus)
-    if not journey_ids:
-        collab_stmt = (
-            select(CollaborationStatus.journey_id)
-            .where(CollaborationStatus.chat_id == chat_id)
-        )
-        collab_rows = session.exec(collab_stmt).all()
-        journey_ids = [str(jid) for jid in collab_rows if jid is not None]
-    
+
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
@@ -1095,6 +1086,20 @@ def create_collab_chat_session(
             session.add(chat_session)
             session.flush()
 
+            now = datetime.now(timezone.utc)
+            session.add(
+                JourneyChatSession(
+                    journey_id=resolved_journey_id,
+                    project_id=resolved_project_id,
+                    tenant_id=tenant_id,
+                    user_id=collaborator_user_id,
+                    chat_id=chat_session.chat_id,
+                    status="LINKED",
+                    created_at=now,
+                    last_activity_at=now,
+                )
+            )
+
             journey_collaborator = JourneyCollaborator(
                 journey_id=resolved_journey_id,
                 user_id=collaborator_user_id,
@@ -1103,7 +1108,7 @@ def create_collab_chat_session(
                 collab_role="editor",
                 collab_status="accepted",
                 invited_by=inviter_user_id,
-                invited_at=datetime.now(timezone.utc),
+                invited_at=now,
             )
             session.add(journey_collaborator)
             session.commit()
