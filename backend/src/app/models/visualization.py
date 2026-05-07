@@ -9,7 +9,10 @@ class VisualizationResponse(BaseModel):
     message_id: Optional[UUID]
     journey_id: Optional[UUID] = None
     step_id: Optional[UUID] = None
+    doc_id: Optional[str] = None
     visualization_type: str
+    version: int = 0
+    edited_by: Optional[UUID] = None
     data: Dict
     raw_output: Dict
     created_at: datetime
@@ -18,6 +21,19 @@ class VisualizationListResponse(BaseModel):
     """Response model for list of visualizations (e.g., HTML and Markdown for same step)."""
     visualizations: List[VisualizationResponse]
 
+
+class CollaboratorInfo(BaseModel):
+    user_id: str
+    user_name: str
+    collab_status: str
+
+
+class VisualizationEditPermissionResponse(BaseModel):
+    step_id: UUID
+    can_edit: bool
+    reason: Optional[str] = None
+    collaborators: Optional[List[CollaboratorInfo]] = None
+
 class VisualizationCreateRequest(BaseModel):
     message_id: UUID
     journey_id: UUID
@@ -25,3 +41,12 @@ class VisualizationCreateRequest(BaseModel):
     html_output: str
     raw_output: Optional[Dict] = None
     visualization_type: str = "markdown"
+
+
+class VisualizationEditRequest(BaseModel):
+    content: str
+    version: int = 0
+    doc_state: Optional[str] = None
+    doc_id: Optional[str] = None
+    journey_id: Optional[UUID] = None
+    message_id: Optional[UUID] = None
