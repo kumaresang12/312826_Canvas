@@ -190,13 +190,10 @@ jobs:
         KEYCLOAK_ADMIN_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_AUDIENCE=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_SECRET=/riai/canvas/keycloak/backend_client_secret
-        KEYCLOAK_IDENTITY_PROVIDER=/riai/canvas/oidc_provider
+        KEYCLOAK_IDENTITY_PROVIDER=/riai/keycloak/oidc_provider
         REDIRECT_URI=/riai/canvas/external_url
         POST_LOGOUT_REDIRECT_URI=/riai/canvas/external_url
-        AUTH_SESSION_TTL_SECONDS=/riai/canvas/auth/session_ttl_seconds
-        AUTH_REFRESH_TOKEN_TTL_SECONDS=/riai/canvas/auth/refresh_token_ttl_seconds
-        REDIS_URL=/riai/canvas/redis/url
-        AUTH_SESSION_STORE_BACKEND=/riai/canvas/auth/session_store_backend
+        REDIS_URL=/riai/redis/url
         DB_HOST=/riai/aurora/cluster_endpoint
         DB_USER=/riai/aurora/master_username
         DB_PASSWORD=/riai/aurora/master_password
