@@ -1,4 +1,4 @@
-import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
+import { Toast, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { MdAdd, MdClose } from "react-icons/md";
 import {
@@ -329,11 +329,6 @@ const Canvas: React.FC<CanvasProps> = ({
     variant: "success" | "error";
   } | null>(null);
   const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Project create/edit save: spinner in canvas content only (not full viewport). */
-  const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
-    useState<null | {
-      mode: "create" | "edit";
-    }>(null);
   const [effectiveProjectId, setEffectiveProjectId] = useState<
     string | null | undefined
   >(sessionProjectId);
@@ -930,12 +925,6 @@ const Canvas: React.FC<CanvasProps> = ({
   } = useRightPanel();
   const showProjectConfiguration =
     activeTabMetadata?.ui.isProjectConfigOpen ?? false;
-
-  useEffect(() => {
-    if (!showProjectConfiguration) {
-      setCanvasProjectSaveOverlay(null);
-    }
-  }, [showProjectConfiguration]);
 
   useEffect(() => {
     if (!showProjectConfiguration || !activeChatSessionId) {
@@ -2422,13 +2411,6 @@ const Canvas: React.FC<CanvasProps> = ({
                                   onSave={handleProjectSave}
                                   onClose={handleProjectClose}
                                   existingProjectId={resolvedProjectId}
-                                  onProjectSaveLoadingChange={(loading, mode) => {
-                                    if (loading && mode && isActiveProjectChat) {
-                                      setCanvasProjectSaveOverlay({ mode });
-                                    } else if (!loading && isActiveProjectChat) {
-                                      setCanvasProjectSaveOverlay(null);
-                                    }
-                                  }}
                                 />
                               </div>
                               <div style={!shouldShowDetailsPanel ? { display: 'none' } : undefined}>
@@ -2552,31 +2534,6 @@ const Canvas: React.FC<CanvasProps> = ({
                           </>
                         )}
                       </div>
-                      {canvasProjectSaveOverlay && (
-                        <div
-                          className="app-canvas__content-loading-overlay"
-                          aria-busy="true"
-                          aria-label={
-                            canvasProjectSaveOverlay.mode === 'edit'
-                              ? 'Saving project details'
-                              : 'Creating project'
-                          }
-                        >
-                          <div className="flex flex-col items-center gap-4">
-                            <EllipseLoader size={102} speed={2} />
-                            {canvasProjectSaveOverlay && (
-                              <Typography
-                                variant="body-lg"
-                                className="text-[color:var(--color-text-primary)]"
-                              >
-                                {canvasProjectSaveOverlay.mode === "edit"
-                                  ? "Saving project details..."
-                                  : "Creating project..."}
-                              </Typography>
-                            )}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   )}
                   {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
