@@ -319,6 +319,26 @@ class Settings(BaseSettings):
             return v
         return Environment(v.lower())
 
+    @field_validator("auth_session_ttl_seconds", mode="before")
+    @classmethod
+    def normalize_auth_session_ttl_seconds(cls, v: Any) -> Any:
+        """Treat blank env values as unset so defaults still apply."""
+        if v is None:
+            return 28800
+        if isinstance(v, str) and not v.strip():
+            return 28800
+        return v
+
+    @field_validator("auth_refresh_token_ttl_seconds", mode="before")
+    @classmethod
+    def normalize_auth_refresh_token_ttl_seconds(cls, v: Any) -> Any:
+        """Allow empty string in env (from missing SSM parameter) as optional None."""
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
     @property
     def is_prod(self) -> bool:
         """Check if running in production."""
