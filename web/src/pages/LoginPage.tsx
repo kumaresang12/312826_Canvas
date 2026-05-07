@@ -8,7 +8,7 @@ import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/routes";
 import { img } from "../utils/assets";
 
-const AUTH_TRANSITION_LOADING_KEY = 'auth_transition_loading';
+const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
 
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
@@ -37,7 +37,7 @@ const LoginPage: React.FC = () => {
 
   const handleLoginClick = () => {
     setIsSigningIn(true);
-    sessionStorage.setItem(AUTH_TRANSITION_LOADING_KEY, '1');
+    sessionStorage.setItem(AUTH_TRANSITION_LOADING_KEY, "1");
     login();
   };
 
@@ -112,7 +112,7 @@ const LoginPage: React.FC = () => {
                   <p className="mt-6 text-[13px] text-text-secondary">
                     Having trouble signing in?{" "}
                     <a
-                      href="mailto:reinventionai.help@accenture.com?subject=Reinvention.ai%20support"
+                      href="mailto:riai.demo.support@accenture.com?subject=Reinvention.ai%20support"
                       className="font-medium text-primary hover:underline"
                     >
                       Contact IT Support

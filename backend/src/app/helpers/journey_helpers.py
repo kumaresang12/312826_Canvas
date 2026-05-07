@@ -817,6 +817,7 @@ def persist_flow_json_and_emit_event(
     existing_journey_id: UUID | None = None,
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
+    ih_workflow_id: str | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -894,6 +895,7 @@ def persist_flow_json_and_emit_event(
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=datetime.now(timezone.utc),
+                    ih_workflow_id=ih_workflow_id,
                 )
                 session.add(new_draft)
                 session.commit()
@@ -931,6 +933,7 @@ def persist_flow_json_and_emit_event(
             tenant_id=tenant_id,
             source_type="gitlab",
             repo_config=None,
+            ih_workflow_id=ih_workflow_id,
         )
 
         new_jid = UUID(journey_dict["journey_id"])

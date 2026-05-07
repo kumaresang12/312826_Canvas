@@ -156,42 +156,40 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             {detailBody}
           </p>
         )}
-        <div className="mt-4 flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
-          <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
-          {relatedLabel && (
-            <>
-              <span className="shrink-0"> · </span>
-              <AppTooltip content={relatedLabel} multiline>
-                <span className="min-w-0 truncate">
-                  {relatedLabel}
-                </span>
-              </AppTooltip>
-            </>
-          )}
-        </div>
-        {hasTaskAction && (
-          <div className="mt-2 flex w-full justify-end">
+        <div className="mt-4 flex min-w-0 items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
+            <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
+            {relatedLabel && (
+              <>
+                <span className="shrink-0"> · </span>
+                <AppTooltip content={relatedLabel} multiline>
+                  <span className="min-w-0 truncate">
+                    {relatedLabel}
+                  </span>
+                </AppTooltip>
+              </>
+            )}
+          </span>
+          {hasTaskAction && (
             <button
               type="button"
               onClick={handleViewTask}
-              className="notification-view-task-btn px-2 py-1 text-notification-caption font-medium hover:underline"
+              className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
             >
-              View <span className="notification-view-task-arrow" aria-hidden>→</span>
+              View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
             </button>
-          </div>
-        )}
-        {hasExportAction && (
-          <div className="mt-2 flex w-full justify-end">
+          )}
+          {hasExportAction && (
             <button
               type="button"
               onClick={handleDownload}
               disabled={isDownloading}
-              className="notification-download-btn px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              className="notification-download-btn shrink-0 px-2 py-1 text-notification-caption font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isDownloading ? 'Downloading…' : 'Download Now'} <span className="notification-download-arrow" aria-hidden>↓</span>
+              {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {(hasKeyDetails || notification.taskContext) && (
