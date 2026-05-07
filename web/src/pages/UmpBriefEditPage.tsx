@@ -79,6 +79,12 @@ export default function UmpBriefEditPage() {
         if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
         if (b.region?.length) setRegion(b.region);
+        // If the agent already ran (orchestrationLog has completed steps), skip
+        // straight to selectAudience — no need to replay a fake generation animation.
+        const agentDone = b.orchestrationLog?.some(
+          (e) => e.step_name === 'intent_extractor' && e.status === 'completed',
+        );
+        if (agentDone) setPhase('selectAudience');
       })
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
@@ -87,6 +93,9 @@ export default function UmpBriefEditPage() {
 
   useEffect(() => { loadBrief(); }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Only play the fake generation animation if the brief hasn't loaded yet
+  // (e.g. slow network). Once the brief arrives with a real orchestrationLog
+  // the effect above sets phase to 'selectAudience' and this is a no-op.
   useEffect(() => {
     if (phase !== 'generating') return;
     const timers = GEN_TIMELINE.map(({ step, delay }) => setTimeout(() => setGenStep(step), delay));
@@ -191,7 +200,23 @@ export default function UmpBriefEditPage() {
       return m;
     }
 
-    m.push({ text: 'Brief created.' });
+    // Use real orchestration log steps if available
+    const log = brief?.orchestrationLog ?? [];
+    const stepLabel: Record<string, string> = {
+      intent_extractor: `Objective extracted from your prompt${brief?.objective ? `: "${brief.objective.slice(0, 80)}${brief.objective.length > 80 ? '…' : ''}"` : '.'}`,
+      audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments from Canon.`,
+      competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
+      kpi_recommender: `KPI suggestions ready.`,
+    };
+    const completedSteps = log.filter((e) => e.status === 'completed').map((e) => e.step_name);
+    if (completedSteps.length > 0) {
+      completedSteps.forEach((step) => {
+        if (stepLabel[step]) m.push({ text: stepLabel[step] });
+      });
+    } else {
+      m.push({ text: 'Brief created.' });
+    }
+
     if (phase === 'selectAudience') { m.push({ text: 'Select an audience segment.' }); }
     else { m.push({ text: 'Select an audience segment.', action: { label: 'Audience segment selected', icon: '✓', done: true } }); }
 
@@ -296,7 +321,7 @@ export default function UmpBriefEditPage() {
               <div className="grid grid-cols-[140px_1fr] gap-8">
                 <SectionLabel label="Objective" status="complete" />
                 <p className="text-sm text-ink-700 leading-relaxed">
-                  {brief?.objective || 'Achieve 15% share of voice in the UK skincare category over the spring window, with a 1 April launch and sustained presence through May.'}
+                  {brief?.objective || <span className="text-ink-400 italic">Objective not yet extracted — check UMP API logs.</span>}
                 </p>
               </div>
             ) : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}

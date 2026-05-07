@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { LuArrowUpRight, LuMic, LuPaperclip, LuX } from 'react-icons/lu';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { createBrief } from '../api/ump-api';
 
 const SUGGESTIONS = [
   'Spring Brand1 skincare campaign',
   'Q3 retainer renewal brief',
-  'Paid social test - new SKU',
+  'Paid social test — new SKU',
   'Trade event activation',
 ];
 
@@ -17,12 +16,14 @@ export default function UmpBriefNewPage() {
   const navigate = useNavigate();
   const [prompt, setPrompt] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
 
   async function handleSubmit() {
     if (!prompt.trim() || submitting) return;
     setSubmitting(true);
+    setError(null);
     try {
       const brief = await createBrief(prompt, resolvedProjectId);
       navigate(
@@ -30,88 +31,110 @@ export default function UmpBriefNewPage() {
       );
     } catch (err) {
       console.error('createBrief failed', err);
+      setError('Failed to create brief. Is the UMP API running on :8002?');
       setSubmitting(false);
     }
   }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') navigate(`/home/projects/${resolvedProjectId}`);
+      if (e.key === 'Escape') navigate(-1);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate, resolvedProjectId]);
+  }, [navigate]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-cream-50" style={{ fontFamily: 'Inter, sans-serif' }}>
-      <header className="flex items-center justify-between px-8 py-5 border-b border-ink-200/40 bg-white/60 backdrop-blur-sm">
-        <nav className="flex items-center gap-2 text-xs text-ink-500">
-          <Link to="/home" className="hover:text-ink-900">
-            Home
-          </Link>
+    <div
+      className="min-h-screen flex flex-col"
+      style={{ background: 'var(--color-bg-default, #f6f8f9)', fontFamily: 'inherit' }}
+    >
+      {/* Header — matches Canvas page header style */}
+      <div className="flex items-center justify-between px-8 py-4 border-b border-[#e1e6ea] bg-white">
+        <div className="flex items-center gap-2 text-[13px] text-[#75787a]">
+          <button
+            type="button"
+            onClick={() => navigate(`/home/projects/${resolvedProjectId}`)}
+            className="hover:text-[#1b203c] transition"
+          >
+            Project
+          </button>
           <span>/</span>
-          <Link to={`/home/projects/${resolvedProjectId}`} className="hover:text-ink-900">
-            Brief Creation
-          </Link>
-          <span>/</span>
-          <span className="text-ink-900 font-medium">New Brief</span>
-        </nav>
-        <Link to={`/home/projects/${resolvedProjectId}`} className="text-ink-500 hover:text-ink-900">
-          <LuX size={16} />
-        </Link>
-      </header>
+          <span className="text-[#1b203c] font-medium">New Brief</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="text-[13px] text-[#75787a] hover:text-[#1b203c] transition"
+        >
+          ✕ Cancel
+        </button>
+      </div>
 
-      <main className="flex-1 flex items-center justify-center px-6">
+      {/* Main content — centred like Canvas home */}
+      <main className="flex-1 flex flex-col items-center justify-center px-6 pb-16">
         <div className="w-full max-w-2xl">
-          <div className="text-xs text-ink-500 mb-2">Briefing</div>
-          <h1 className="text-3xl font-semibold text-ink-900 tracking-tight mb-3">
-            What are we briefing?
-          </h1>
-          <p className="text-sm text-ink-500 mb-8 max-w-md">
-            Describe the campaign in your own words. The platform will pick the right brief type,
-            draft the first version, and pull what it can from Canon.
-          </p>
+          {/* Spark icon + heading */}
+          <div className="flex flex-col items-center mb-8 text-center">
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-[rgba(89,192,183,0.12)] text-2xl mb-4">
+              ✦
+            </div>
+            <h1 className="text-[28px] font-semibold text-[#1b203c] tracking-tight mb-2">
+              What are we briefing?
+            </h1>
+            <p className="text-[14px] text-[#75787a] max-w-sm">
+              Describe the campaign. The AI will pick the brief type, draft the first version,
+              and pull audience and KPI data automatically.
+            </p>
+          </div>
 
-          <div className="bg-white rounded-2xl border border-ink-200 shadow-sm p-1">
+          {/* Input card — matches Canvas chat input style */}
+          <div className="bg-white rounded-2xl border border-[#e1e6ea] shadow-sm overflow-hidden">
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="e.g. spring campaign for Brand1 skincare, 15% share of voice target, launching 1 April…"
-              className="w-full px-5 pt-4 pb-2 text-sm text-ink-900 placeholder:text-ink-400 bg-transparent resize-none outline-none min-h-[110px]"
+              className="w-full px-5 pt-4 pb-2 text-[14px] text-[#1b203c] placeholder:text-[#b0b7bf] bg-transparent resize-none outline-none min-h-[110px]"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   void handleSubmit();
                 }
               }}
+              autoFocus
             />
-            <div className="flex items-center justify-between px-4 py-2 border-t border-ink-100">
-              <span className="text-[11px] text-ink-400">Press ⏎ to submit · Esc to cancel</span>
-              <div className="flex items-center gap-2">
-                <button className="text-ink-400 hover:text-ink-700">
-                  <LuPaperclip size={14} strokeWidth={1.5} />
-                </button>
-                <button className="text-ink-400 hover:text-ink-700">
-                  <LuMic size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  onClick={() => void handleSubmit()}
-                  disabled={!prompt.trim() || submitting}
-                  className="px-4 py-1.5 bg-ink-900 text-white text-xs rounded-full hover:bg-ink-700 disabled:opacity-30 disabled:cursor-not-allowed transition flex items-center gap-1.5"
-                >
-                  {submitting ? 'Drafting…' : 'Draft Brief'}
-                  {!submitting && <LuArrowUpRight size={12} />}
-                </button>
-              </div>
+            <div className="flex items-center justify-between px-4 py-3 border-t border-[#f0f2f4]">
+              <span className="text-[11px] text-[#b0b7bf]">⏎ submit · Esc cancel</span>
+              <button
+                type="button"
+                onClick={() => void handleSubmit()}
+                disabled={!prompt.trim() || submitting}
+                className="flex items-center gap-2 px-4 py-2 bg-[#1b203c] text-white text-[13px] font-medium rounded-xl hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
+              >
+                {submitting ? (
+                  <>
+                    <span className="size-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Drafting…
+                  </>
+                ) : (
+                  <>✦ Draft Brief</>
+                )}
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 mt-6">
+          {error && (
+            <p className="mt-3 text-[13px] text-red-500 text-center">{error}</p>
+          )}
+
+          {/* Suggestion chips */}
+          <div className="flex flex-wrap justify-center gap-2 mt-6">
             {SUGGESTIONS.map((s) => (
               <button
                 key={s}
+                type="button"
                 onClick={() => setPrompt(s)}
-                className="px-3 py-1.5 bg-white border border-ink-200 rounded-full text-xs text-ink-700 hover:bg-cream-100 transition"
+                className="px-3 py-1.5 bg-white border border-[#e1e6ea] rounded-full text-[12px] text-[#75787a] hover:text-[#1b203c] hover:border-[#c0c7cf] transition"
               >
                 {s}
               </button>
