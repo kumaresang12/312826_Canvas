@@ -38,12 +38,24 @@ interface AuthProviderProps {
   children: React.ReactNode;
 }
 
+// Dev bypass: set VITE_AUTH_BYPASS=true in .env.local to skip Keycloak (local testing only)
+const DEV_AUTH_BYPASS =
+  import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true';
+
+const DEV_USER = {
+  id: 'dev-user',
+  email: 'dev@local.test',
+  name: 'Dev User',
+  preferred_username: 'dev-user',
+  roles: ['user', 'admin'],
+};
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [authState, setAuthState] = useState<AuthState>({
-    status: 'loading',
-    user: null,
-    error: null,
-  });
+  const [authState, setAuthState] = useState<AuthState>(
+    DEV_AUTH_BYPASS
+      ? { status: 'authenticated', user: DEV_USER, error: null }
+      : { status: 'loading', user: null, error: null },
+  );
 
   const hasRunPostAuthTaskRef = React.useRef(false);
   const hasAppRoles = !!authState.user?.roles?.length;
@@ -88,6 +100,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * - DOES NOT refresh tokens
    */
   useEffect(() => {
+    if (DEV_AUTH_BYPASS) return; // skip Keycloak init in dev bypass mode
     initializeAuth();
   }, []);
 
@@ -167,6 +180,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * Explicit login
    */
   const login = useCallback(async () => {
+    if (DEV_AUTH_BYPASS) return; // no-op in dev bypass mode
     try {
       const state = generateState();
       let codeChallenge: string | undefined;
