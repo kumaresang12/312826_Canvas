@@ -500,6 +500,7 @@ def _build_and_push_to_ecr(
     build_dir: Path,
     image_name: str,
     repo_uri: str,
+    image_tag: str,
     env_vars: dict | None = None,
 ) -> tuple[str, str]:
     """
@@ -507,14 +508,17 @@ def _build_and_push_to_ecr(
 
     Uses local Docker (native or WSL) when available, otherwise falls back
     to AWS CodeBuild. Returns (image_uri, build_method).
-    """
-    agent_id = build_dir.name.split("-")[-1][:8] if "-" in build_dir.name else "unknown"
-    image_tag = f"build-{agent_id}"
-    image_uri = f"{repo_uri}:{image_tag}"
 
-    # Skip rebuild on retry if the image tag already exists in ECR.
+    image_tag must be unique per build (e.g. build-<id>-<epoch>) so that
+    rebuilds after code changes always produce a fresh image.
+    """
+    image_uri = f"{repo_uri}:{image_tag}"
+    agent_id = build_dir.name.split("-")[-1][:8] if "-" in build_dir.name else "unknown"
+
+    # Skip only if this exact tag was already pushed (e.g. Lambda deploy failed
+    # after a successful ECR push in the same build run).
     if _ecr_image_exists(repo_uri, image_tag):
-        logger.info("ECR image already exists — skipping Docker build: %s", image_uri)
+        logger.info("ECR image already exists for this build — skipping Docker build: %s", image_uri)
         return image_uri, "ecr-cached"
 
     docker_cmd = _get_docker_command()
@@ -705,6 +709,8 @@ async def deploy_http_agent_to_lambda(
         else "local-docker" if docker_cmd
         else "codebuild"
     )
+    # Unique per-build tag — ensures rebuilds after code changes never reuse a stale ECR image.
+    image_tag = f"build-{agent_id[:8]}-{int(time.time())}"
 
     from app.services import build_events as _build_events
 
@@ -740,7 +746,7 @@ async def deploy_http_agent_to_lambda(
     set_build_progress(agent_id, "3/4", "Building your agent…")
     image_uri, build_method = await loop.run_in_executor(
         None,
-        lambda: _build_and_push_to_ecr(build_dir, image_name, repo_uri, env_vars=env_variables),
+        lambda: _build_and_push_to_ecr(build_dir, image_name, repo_uri, image_tag, env_vars=env_variables),
     )
     if build_method == "ecr-cached":
         _build_events.emit(agent_id, {"type": "status", "step": "3/4", "message": "Using cached build…"})
