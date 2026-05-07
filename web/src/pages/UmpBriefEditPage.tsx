@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LuBell, LuLink, LuX } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import { createBrief, getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
 import type { ChatMessage } from '../components/brief/types';
@@ -67,7 +67,27 @@ export default function UmpBriefEditPage() {
 
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
-  function loadBrief() {
+  // If briefId === 'pending', we arrived from UmpBriefNewPage before the API call was made.
+  // Fire createBrief now so the API call runs during the shimmer — navigation was instant.
+  useEffect(() => {
+    if (!projectId) return;
+    if (briefId === 'pending') {
+      const prompt = searchParams.get('prompt') || '';
+      createBrief(prompt, projectId)
+        .then((b) => {
+          setBrief(b);
+          setLoadError(null);
+          // Replace the pending URL with the real brief ID so back/refresh work correctly
+          navigate(
+            `/home/projects/${projectId}/brief/${b.id}?prompt=${encodeURIComponent(prompt)}`,
+            { replace: true },
+          );
+        })
+        .catch((err: unknown) => {
+          setLoadError(err instanceof Error ? err.message : 'Failed to create brief. Is the UMP API running on :8002?');
+        });
+      return;
+    }
     if (!briefId) return;
     getBrief(briefId)
       .then((b) => {
@@ -83,9 +103,7 @@ export default function UmpBriefEditPage() {
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
       });
-  }
-
-  useEffect(() => { loadBrief(); }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Staggered reveal during generation — always plays on landing so it
   // feels like agents are working. Real brief data (loaded fast from the API)

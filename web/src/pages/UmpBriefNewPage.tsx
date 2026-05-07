@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { createBrief } from '../api/ump-api';
-
 const SUGGESTIONS = [
   'Spring Brand1 skincare campaign',
   'Q3 retainer renewal brief',
@@ -15,25 +13,15 @@ export default function UmpBriefNewPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [prompt, setPrompt] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
 
-  async function handleSubmit() {
-    if (!prompt.trim() || submitting) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const brief = await createBrief(prompt, resolvedProjectId);
-      navigate(
-        `/home/projects/${resolvedProjectId}/brief/${brief.id}?prompt=${encodeURIComponent(prompt)}`,
-      );
-    } catch (err) {
-      console.error('createBrief failed', err);
-      setError('Failed to create brief. Is the UMP API running on :8002?');
-      setSubmitting(false);
-    }
+  // Navigate immediately — the API call happens during the shimmer on the edit page
+  function handleSubmit() {
+    if (!prompt.trim()) return;
+    navigate(
+      `/home/projects/${resolvedProjectId}/brief/pending?prompt=${encodeURIComponent(prompt)}`,
+    );
   }
 
   useEffect(() => {
@@ -101,7 +89,7 @@ export default function UmpBriefNewPage() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  void handleSubmit();
+                  handleSubmit();
                 }
               }}
               autoFocus
@@ -117,29 +105,18 @@ export default function UmpBriefNewPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleSubmit()}
-                  disabled={!prompt.trim() || submitting}
+                  onClick={handleSubmit}
+                  disabled={!prompt.trim()}
                   className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1b203c] text-white text-[12px] font-medium rounded-full hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
                 >
-                  {submitting ? (
-                    <>
-                      <span className="size-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Drafting…
-                    </>
-                  ) : (
-                    <>
-                      Draft Brief
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-                    </>
-                  )}
+                  <>
+                    Draft Brief
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                  </>
                 </button>
               </div>
             </div>
           </div>
-
-          {error && (
-            <p className="mt-3 text-[13px] text-red-500">{error}</p>
-          )}
 
           {/* Suggestion chips — left-aligned */}
           <div className="flex flex-wrap gap-2 mt-6">
