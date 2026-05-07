@@ -231,6 +231,41 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStep]);
 
+  // Poll when the agent was opened mid-build (no SSE stream running).
+  // Covers: opening an in-progress agent from the agent list.
+  useEffect(() => {
+    if (previewBuildStatus !== "building" || !previewAgentId) return;
+    if (buildStreamRef.current) return; // SSE already active — no need to poll
+
+    const poll = setInterval(async () => {
+      try {
+        const agentStatus = await getAgentStatus(previewAgentId);
+
+        const bp = (agentStatus?.runtime_config as Record<string, unknown> | undefined)
+          ?.build_progress as { step?: string; message?: string } | undefined;
+        if (bp?.step) setBuildStep(bp.step);
+        if (bp?.message) setBuildMessage(bp.message);
+
+        if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
+          setPreviewBuildStatus("ready");
+          setLatestAgentResponse(agentStatus);
+          setBuildStep(null);
+          setBuildMessage(null);
+          if (agentStatus.deploy_url) {
+            setAgentState((prev) => ({ ...prev, deployUrl: agentStatus.deploy_url }));
+          }
+        } else if (agentStatus?.status === "FAILED") {
+          setPreviewBuildError(agentStatus.build_error ?? "Build failed.");
+          setPreviewBuildStatus("failed");
+          setBuildStep(null);
+          setBuildMessage(null);
+        }
+      } catch { /* ignore transient errors */ }
+    }, 5_000);
+
+    return () => clearInterval(poll);
+  }, [previewBuildStatus, previewAgentId]);
+
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
 

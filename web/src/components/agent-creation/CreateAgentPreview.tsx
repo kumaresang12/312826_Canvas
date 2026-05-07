@@ -95,74 +95,30 @@ const PreviewEmptyState: React.FC<{
   </div>
 );
 
-const STEP_PROGRESS: Record<string, number> = {
-  "1/4": 15,
-  "2/4": 35,
-  "3/4": 65,
-  "4/4": 85,
-};
-
-const getProgress = (step: string | null | undefined, message: string | null | undefined): number => {
-  if (!step) return 5;
-  const base = STEP_PROGRESS[step] ?? 10;
-  if (message?.toLowerCase().includes("almost")) return 95;
-  return base;
-};
-
 const BuildingState: React.FC<{
   agentName: string;
   buildStep?: string | null;
   buildMessage?: string | null;
-}> = ({ agentName, buildStep, buildMessage }) => {
-  const progress = getProgress(buildStep, buildMessage);
-  const stepLabel = buildStep ? `Step ${buildStep}` : null;
-
-  return (
-    <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
-      {/* Gradient spinner */}
-      <div
-        className="w-14 h-14 rounded-full animate-spin"
-        style={{
-          background: "conic-gradient(from 0deg, #46AFB8, #D9A439, #46AFB8)",
-          WebkitMask:
-            "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
-          mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
-        }}
-      />
-
-      <div>
-        <p className="text-sm font-medium text-text-primary">
-          Setting up <span className="font-semibold">{agentName || "your agent"}</span>…
-        </p>
-        <p className="text-xs text-text-secondary mt-1 min-h-[1.25rem] transition-all duration-300">
-          {buildMessage ?? "This usually takes 1–2 minutes."}
-        </p>
-      </div>
-
-      {/* Progress bar */}
-      <div className="w-full max-w-xs">
-        <div className="flex justify-between items-center mb-1">
-          {stepLabel && (
-            <span className="text-xs text-text-secondary">{stepLabel}</span>
-          )}
-          <span className="text-xs text-text-secondary ml-auto">{progress}%</span>
-        </div>
-        <div
-          className="w-full h-1.5 rounded-full overflow-hidden"
-          style={{ background: "rgba(70,175,184,0.15)" }}
-        >
-          <div
-            className="h-full rounded-full transition-all duration-700 ease-out"
-            style={{
-              width: `${progress}%`,
-              background: "linear-gradient(90deg, #46AFB8, #D9A439)",
-            }}
-          />
-        </div>
-      </div>
+}> = ({ agentName, buildMessage }) => (
+  <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
+    <div
+      className="w-14 h-14 rounded-full animate-spin"
+      style={{
+        background: "conic-gradient(from 0deg, #46AFB8, #D9A439, #46AFB8)",
+        WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+        mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+      }}
+    />
+    <div>
+      <p className="text-sm font-medium text-text-primary">
+        Setting up <span className="font-semibold">{agentName || "your agent"}</span>…
+      </p>
+      <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
+        {buildMessage ?? "This usually takes 5–10 minutes."}
+      </p>
     </div>
-  );
-};
+  </div>
+);
 
 const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
   error,
