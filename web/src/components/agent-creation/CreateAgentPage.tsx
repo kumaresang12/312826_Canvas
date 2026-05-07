@@ -228,7 +228,6 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (currentStep === "preview" && previewBuildStatus === "idle") {
       void startBuild();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStep]);
 
   // Poll when the agent was opened mid-build (no SSE stream running).
