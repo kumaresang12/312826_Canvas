@@ -180,18 +180,24 @@ def _push_to_github(
             repo_resp.raise_for_status()
             default_branch = repo_resp.json().get("default_branch", "main")
 
-            ref_resp = gh.get(f"{api_base}/repos/{owner_repo}/git/refs/heads/{default_branch}")
-            ref_resp.raise_for_status()
-            base_commit_sha = ref_resp.json()["object"]["sha"]
+            # If the agent branch already exists, base the new commit on its HEAD
+            # so the push is always a clean fast-forward (no delete/recreate needed).
+            # Fall back to main's HEAD for the very first push.
+            branch_ref_resp = gh.get(
+                f"{api_base}/repos/{owner_repo}/git/refs/heads/{branch_name}"
+            )
+            if branch_ref_resp.status_code == 200:
+                base_commit_sha = branch_ref_resp.json()["object"]["sha"]
+                logger.debug("Branch %s exists — basing commit on branch HEAD %s", branch_name, base_commit_sha[:7])
+            else:
+                ref_resp = gh.get(f"{api_base}/repos/{owner_repo}/git/refs/heads/{default_branch}")
+                ref_resp.raise_for_status()
+                base_commit_sha = ref_resp.json()["object"]["sha"]
+                logger.debug("Branch %s is new — basing commit on %s HEAD %s", branch_name, default_branch, base_commit_sha[:7])
 
             commit_resp = gh.get(f"{api_base}/repos/{owner_repo}/git/commits/{base_commit_sha}")
             commit_resp.raise_for_status()
             base_tree_sha = commit_resp.json()["tree"]["sha"]
-
-            logger.debug(
-                "Base: branch=%s commit=%s tree=%s",
-                default_branch, base_commit_sha[:7], base_tree_sha[:7],
-            )
 
             tree_items: list[dict] = []
             staged: list[str] = []
@@ -241,6 +247,7 @@ def _push_to_github(
                 json={"sha": new_commit_sha, "force": True},
             )
             if patch_resp.status_code == 422:
+                # Branch doesn't exist yet — create it
                 create_resp = gh.post(
                     f"{api_base}/repos/{owner_repo}/git/refs",
                     json={"ref": f"refs/heads/{branch_name}", "sha": new_commit_sha},
@@ -578,10 +585,17 @@ async def deploy_http_agent_to_lambda(
     )
 
     logger.info("[1/4] Pushing source code to GitHub")
-    source_meta = await loop.run_in_executor(
-        None,
-        lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
-    )
+    try:
+        source_meta = await loop.run_in_executor(
+            None,
+            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
+        )
+    except Exception as gh_exc:
+        logger.warning(
+            "GitHub push failed for agent %s (%s) — continuing with ECR deployment",
+            agent_id, gh_exc,
+        )
+        source_meta = None
 
     logger.info("[2/4] Resolving ECR repository")
     repo_uri = _get_or_create_ecr_repository("reinvention-ai/agent-source-code")

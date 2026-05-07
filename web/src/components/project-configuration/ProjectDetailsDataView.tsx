@@ -160,7 +160,7 @@ function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
 
 function teamMemberName(member: GetProjectTeamMember): string {
   const name = `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim();
-  return name.length > 0 ? name : (member.id ?? 'Unknown');
+  return name.length > 0 ? name : 'Unknown';
 }
 
 interface ContextViewItem {
@@ -588,11 +588,10 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           return (
             <div
               key={`${member.id}-${name}`}
-              className="grid grid-cols-1 gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm md:grid-cols-3"
+              className="grid grid-cols-1 gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm md:grid-cols-2"
             >
               <div className="text-[color:var(--color-text-primary)]">{name}</div>
               <div className="text-[color:var(--color-text-secondary)]">{role}</div>
-              <div className="break-all text-[color:var(--color-text-tertiary)]">{member.id}</div>
             </div>
           );
         })}
