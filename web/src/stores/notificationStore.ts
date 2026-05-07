@@ -10,7 +10,6 @@ import {
   markNotificationRead as apiMarkRead,
   markNotificationUnread as apiMarkUnread,
 } from '../api/notifications-api';
-import { getCurrentSessionUser } from '../auth/services/BffAuthAPI';
 import type { User } from '../auth/types';
 import type {
   Notification,
