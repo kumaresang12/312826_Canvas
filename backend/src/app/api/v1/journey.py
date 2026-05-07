@@ -1,8 +1,11 @@
 """Journey endpoints."""
 import logging
 import json
+import time
 import difflib
 import httpx
+from collections.abc import AsyncGenerator
+from typing import AsyncIterator
 from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
@@ -17,6 +20,7 @@ from app.models.journey import (
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
     JourneyTemplateDraftRequest,
+    JourneyStepExecutionRequest
 )
 from app.core.config import settings
 
@@ -25,6 +29,7 @@ from app.core.security import extract_tenant_and_user, extract_tenant_user_and_i
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
+    get_workflowid_for_journey,
     create_journey,
     create_journey_template_for_user,
     create_prompt_template_for_user,
@@ -41,8 +46,9 @@ from app.services.journey_service import (
     get_journey_version_for_user,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
-from app.services.chat_service import stream_and_log_chat_completion
+from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.helpers.journey_helpers import format_flow_changes_plain_english
+from app.helpers.streaming_event_handlers import handle_stream_event
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -1315,3 +1321,310 @@ async def call_create_journey_api_with_template(
     except Exception as e:
         logger.error("Error calling create journey API with template: %s", e, exc_info=True)
         raise
+
+@router.post("/execute/step")
+async def api_execute_journey_step(
+    request: JourneyStepExecutionRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> StreamingResponse:
+    """Execute a specific step within a journey."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        # Normalize and validate step identifiers early to fail fast on bad input.
+        normalized_steps = [
+            str(step_id).strip()
+            for step_id in request.steps
+            if str(step_id).strip()
+        ]
+        if not normalized_steps:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="At least one valid step ID is required",
+            )
+        # Preserve order while removing duplicates.
+        steps_to_execute = list(dict.fromkeys(normalized_steps))
+
+        # Validate if chat session exists and belongs to the user before proceeding with step execution
+        chat_session = get_chat_session_by_id(str(request.chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise NotFoundError(
+                message=f"Chat session {request.chat_id} not found",
+                resource="chat_session",
+            )
+
+        # Validate if Journey exists
+        workflow_id, flow_json = get_workflowid_for_journey(
+            journey_id=str(request.journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+        if not workflow_id or not isinstance(flow_json, dict) or not flow_json:
+            raise NotFoundError(
+                message=f"Journey {request.journey_id} does not have an associated workflow or flow JSON in Journey Handler",
+                resource="journey_draft",
+            )
+            
+        valid_step_ids = {
+            str(s.get("step_id")) for s in flow_json.get("steps", [])
+            if isinstance(s, dict) and s.get("step_id")
+        }
+        invalid_steps = [step for step in steps_to_execute if step not in valid_step_ids]
+        if invalid_steps:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid step(s) provided: {', '.join(invalid_steps)}",
+            )
+
+        steps_by_step_id: dict[str, dict] = {}
+        steps_by_uuid: dict[str, dict] = {}
+        for step in flow_json.get("steps", []):
+            if isinstance(step, dict):
+                if step.get("step_id"):
+                    steps_by_step_id[str(step["step_id"])] = step
+                if step.get("id"):
+                    steps_by_uuid[str(step["id"])] = step
+
+        for step_id in steps_to_execute:
+            step_def = steps_by_step_id.get(step_id)
+            if not step_def:
+                continue
+            depends_on = step_def.get("dependsOn", [])
+            if not depends_on or not isinstance(depends_on, list):
+                continue
+            pending_deps = [
+                dep_uuid
+                for dep_uuid in depends_on
+                if isinstance(dep_uuid, str)
+                and dep_uuid in steps_by_uuid
+                and steps_by_uuid[dep_uuid].get("status") == "pending"
+            ]
+            if pending_deps:
+                dep_names = [
+                    steps_by_uuid[d].get("step_id") or steps_by_uuid[d].get("title") or d
+                    for d in pending_deps
+                ]
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        f"Step '{step_def.get('step_id') or step_id}' depends on pending step(s): "
+                        f"{', '.join(dep_names)}. Execute them first."
+                    ),
+                )
+
+        logger.info(
+            "Streaming journey step execution (journey=%s, workflow_id=%s, step_count=%d)",
+            request.journey_id,
+            workflow_id,
+            len(steps_to_execute),
+        )
+
+        stream = stream_execute_steps(
+            access_token=credentials.credentials,
+            journey_id=workflow_id,
+            steps=steps_to_execute,
+            chat_id=request.chat_id,
+            canvas_journey_id=request.journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        return StreamingResponse(
+            stream,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error executing journey step: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to execute journey step",
+        ) from e
+
+
+async def stream_execute_steps(
+    access_token: str,
+    journey_id: str,
+    steps: list[str],
+    chat_id: UUID,
+    canvas_journey_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> AsyncGenerator[str, None]:
+    """Stream step execution events from IH, parse each SSE line, persist
+    step/journey status, and yield SSE events to the frontend.
+
+    Mirrors the streaming pattern used by ``stream_and_log_chat_completion``.
+    """
+    _stream_start_time = time.monotonic()
+    _stream_state: dict = {
+        "stream_started": False,
+        "stream_ended": False,
+        "journey_building_journey_id": str(canvas_journey_id),
+    }
+    _stream_context: dict = {
+        "chat_id": chat_id,
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "update_journey_execution_status": update_journey_execution_status,
+        "update_journey_step_status": update_journey_step_status,
+    }
+
+    # --- TOKEN EXCHANGE FOR IH ---
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(access_token, audience=settings.ih_audience)
+    if not ih_access_token:
+        logger.warning("Could not obtain IH access token via token exchange; proceeding without Authorization header.")
+
+    headers = {
+        "accept": "text/event-stream",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    payload = {"step_ids": steps}
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
+    timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
+
+    # Emit stream_start so the frontend knows streaming began
+    try:
+        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+        _stream_state["stream_started"] = True
+    except Exception:
+        logger.debug("Failed to yield initial stream_start event")
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST", url, json=payload, headers=headers,
+            ) as response:
+                # Handle non-2xx before the stream body is consumed
+                if response.status_code >= 400:
+                    await response.aread()
+                    error_text = (response.text or "").strip()
+                    if len(error_text) > 500:
+                        error_text = error_text[:500]
+                    logger.error(
+                        "IH execute steps API failed with status %s: %s",
+                        response.status_code,
+                        error_text,
+                    )
+                    # Extract human-readable message from IH error JSON.
+                    error_message = f"IH execute steps API returned {response.status_code}"
+                    try:
+                        error_data = json.loads(error_text)
+                        ih_msg = (
+                            error_data.get("error", {}).get("message", "")
+                            if isinstance(error_data, dict)
+                            else ""
+                        )
+                        if ih_msg:
+                            error_message = ih_msg
+                    except Exception:
+                        pass
+                    yield "data: " + json.dumps({
+                        "type": "error",
+                        "metadata": {
+                            "event": "execute_steps_error",
+                            "message": error_message,
+                            "status_code": response.status_code,
+                        },
+                    }) + "\n\n"
+                    return
+
+                # Stream body — parse each SSE line exactly like stream_and_log_chat_completion
+                async for line in response.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+
+                    data_str = line[6:]
+
+                    if data_str.strip() == "[DONE]":
+                        break
+
+                    try:
+                        event_data = json.loads(data_str)
+                    except Exception:
+                        # Forward unparseable lines as-is so the frontend can decide
+                        yield line + "\n\n"
+                        continue
+
+                    event_type = event_data.get("type")
+
+                    # Route through handle_stream_event for step/journey lifecycle persistence
+                    try:
+                        sse_events, _stream_state = await handle_stream_event(
+                            event_type, event_data, _stream_state, _stream_context,
+                        )
+                        if sse_events:
+                            for ev in sse_events:
+                                yield ev
+                        else:
+                            # Handler returned no SSE events — forward the original event
+                            yield "data: " + json.dumps(event_data) + "\n\n"
+                    except Exception:
+                        logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
+                        yield "data: " + json.dumps(event_data) + "\n\n"
+
+    except httpx.TimeoutException as e:
+        logger.error("Timeout calling IH execute steps API: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "execute_steps_error",
+                "message": "IH execute steps API request timed out",
+                "status_code": 504,
+            },
+        }) + "\n\n"
+    except httpx.RequestError as e:
+        logger.error("HTTP error calling IH execute steps API: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "execute_steps_error",
+                "message": "Failed to communicate with IH execute steps API",
+                "status_code": 502,
+            },
+        }) + "\n\n"
+    except Exception as e:
+        logger.error("Unexpected error in stream_execute_steps: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "execute_steps_error",
+                "message": "Failed to execute steps in Journey Handler",
+                "status_code": 500,
+            },
+        }) + "\n\n"
+    finally:
+        # Always emit stream_end + [DONE] so the frontend terminates cleanly
+        try:
+            if not _stream_state.get("stream_ended"):
+                _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                _stream_state["stream_ended"] = True
+        except Exception:
+            logger.debug("Failed to yield final stream_end/[DONE]")      

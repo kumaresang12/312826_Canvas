@@ -130,3 +130,8 @@ class PromptTemplateSeedResponse(BaseModel):
     skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
     dry_run: bool
     message: str
+
+class JourneyStepExecutionRequest(BaseModel):
+    chat_id: UUID
+    journey_id: UUID
+    steps: list[str]    

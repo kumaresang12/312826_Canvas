@@ -93,6 +93,20 @@ function normalizeApiPayload(
     return { uiKind, fields: [], markdown, ...parsed };
   }
 
+  if (uiKind === "videoRenderer") {
+    const videos = Array.isArray((data as Record<string, unknown>)?.videos)
+      ? ((data as Record<string, unknown>).videos as Array<{ heading?: string; url: string }>)
+      : [];
+    return { uiKind, fields: [], videos, ...parsed };
+  }
+
+  if (uiKind === "imageRenderer") {
+    const images = Array.isArray((data as Record<string, unknown>)?.images)
+      ? ((data as Record<string, unknown>).images as Array<{ heading?: string; url: string; alt?: string }>)
+      : [];
+    return { uiKind, fields: [], images, ...parsed };
+  }
+
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
     fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];

@@ -10,6 +10,8 @@ import {
 import { useMcpParser } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
 import { McpForm } from "./McpForm";
+import { McpImageRenderer } from "./McpImageRenderer";
+import { McpVideoRenderer } from "./McpVideoRenderer";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
@@ -189,6 +191,18 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const isInputForm = uiKind === "inputForm";
   const isButtonOnly = uiKind === "button";
   const isMarkdownForm = uiKind === "mdRenderer";
+  const isVideoRenderer = uiKind === "videoRenderer";
+  const isImageRenderer = uiKind === "imageRenderer";
+
+  if (isVideoRenderer) {
+    const videos = (parsed as { videos?: Array<{ heading?: string; url: string }> }).videos ?? [];
+    return <McpVideoRenderer title={parsed.title as string | undefined} videos={videos} />;
+  }
+
+  if (isImageRenderer) {
+    const images = (parsed as { images?: Array<{ heading?: string; url: string; alt?: string }> }).images ?? [];
+    return <McpImageRenderer title={parsed.title as string | undefined} images={images} />;
+  }
 
   if (isMarkdownForm) {
     const markdown = (parsed as { markdown?: string }).markdown ?? "";
