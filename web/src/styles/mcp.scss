@@ -269,10 +269,26 @@ $-mcp-letter-spacing-body: -0.14px;
 // Document viewer field
 // ---------------------------------------------------------------------------
 .mcp-document-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
   gap: var(--spacing-sm);
 }
 
+.mcp-document-viewer__document {
+  display: flex;
+  flex-direction: column;
+}
+
+.mcp-document-viewer__document--fill {
+  flex: 1;
+  min-height: 0;
+}
+
 .mcp-document-viewer__frame-wrap {
+  flex: 1;
+  min-height: 0;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
   overflow: hidden;

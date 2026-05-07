@@ -116,7 +116,7 @@
   font-size: var(--font-size-body-sm);
   font-weight: var(--font-weight-body-sm);
   color: var(--color-text-primary);
-  
+
   img {
     display: block;
   }
@@ -1049,6 +1049,15 @@
   box-sizing: border-box;
 }
 
+.pptCard--clickable {
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
 .pptCard__text {
   display: flex;
   flex-direction: column;
@@ -1166,7 +1175,6 @@
   flex: 1;
   min-width: 0;
   cursor: pointer;
-
 }
 
 .canvasRefBtn__title {
@@ -1213,7 +1221,11 @@
   cursor: pointer;
 
   img {
-    filter: var(--filter-icon-default, brightness(0) saturate(100%) invert(48%) sepia(6%) saturate(400%) hue-rotate(175deg) brightness(92%));
+    filter: var(
+      --filter-icon-default,
+      brightness(0) saturate(100%) invert(48%) sepia(6%) saturate(400%)
+        hue-rotate(175deg) brightness(92%)
+    );
   }
 
   &:hover {
@@ -1329,6 +1341,13 @@
   letter-spacing: -0.154px;
 }
 
+.fileBubble--with-link {
+  height: auto;
+  min-height: 52px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 .fileBubble__icon {
   font-size: 18px;
   opacity: 0.9;
@@ -1362,6 +1381,15 @@
 }
 
 .fileBubble__link {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
   font-size: var(--font-size-chat-regular);
   line-height: 150%;
   color: var(--color-primary, #46afb8);
@@ -1369,6 +1397,18 @@
 
   &:hover {
     text-decoration: underline;
+  }
+
+  &:disabled {
+    opacity: 0.7;
+    cursor: wait;
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary, #46afb8);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 }
 
@@ -1928,6 +1968,10 @@
 }
 
 @keyframes brain-model-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
