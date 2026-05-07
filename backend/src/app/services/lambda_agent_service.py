@@ -574,6 +574,9 @@ def _wait_for_lambda_last_update(function_name: str, timeout: int = 120) -> None
     Call this between update_function_code and update_function_configuration
     to avoid ResourceConflictException.
     """
+    # Brief initial sleep — Lambda may not have flipped to InProgress yet.
+    time.sleep(3)
+
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -590,6 +593,27 @@ def _wait_for_lambda_last_update(function_name: str, timeout: int = 120) -> None
         time.sleep(3)
 
     raise RuntimeError(f"Lambda {function_name} LastUpdateStatus did not complete within {timeout}s")
+
+
+def _lambda_op_with_retry(fn, *args, max_retries: int = 5, **kwargs):
+    """
+    Call a Lambda mutating operation, retrying on ResourceConflictException.
+    Uses linear back-off: waits 15s, 30s, 45s, … between attempts.
+    """
+    for attempt in range(max_retries):
+        try:
+            return fn(*args, **kwargs)
+        except ClientError as exc:
+            code = exc.response["Error"]["Code"]
+            if code == "ResourceConflictException" and attempt < max_retries - 1:
+                wait = 15 * (attempt + 1)
+                logger.warning(
+                    "ResourceConflictException on attempt %d/%d — retrying in %ds",
+                    attempt + 1, max_retries, wait,
+                )
+                time.sleep(wait)
+            else:
+                raise
 
 
 def _wait_for_lambda_active(function_name: str, timeout: int = 600) -> None:
@@ -728,10 +752,15 @@ async def deploy_http_agent_to_lambda(
     role_arn = _get_lambda_role_arn()
 
     try:
-        _get_lambda_client().update_function_code(FunctionName=function_name, ImageUri=image_uri)
+        _lambda_op_with_retry(
+            _get_lambda_client().update_function_code,
+            FunctionName=function_name,
+            ImageUri=image_uri,
+        )
         # Wait for code update before updating config — avoids ResourceConflictException.
         _wait_for_lambda_last_update(function_name)
-        _get_lambda_client().update_function_configuration(
+        _lambda_op_with_retry(
+            _get_lambda_client().update_function_configuration,
             FunctionName=function_name,
             Environment={"Variables": env_variables},
         )
