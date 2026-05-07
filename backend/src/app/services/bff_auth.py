@@ -335,7 +335,17 @@ def frontend_redirect_url(return_to: str | None, request: Request | None = None)
     if not base:
         base = "http://localhost:3000"
 
-    return f"{base}{normalize_return_to(return_to)}"
+    normalized_return_to = normalize_return_to(return_to)
+
+    parsed_base = urlparse(base)
+    base_path = parsed_base.path.rstrip("/")
+    if base_path and base_path != "/":
+        if normalized_return_to == base_path:
+            normalized_return_to = "/"
+        elif normalized_return_to.startswith(f"{base_path}/"):
+            normalized_return_to = normalized_return_to[len(base_path) :]
+
+    return f"{base}{normalized_return_to}"
 
 
 def keycloak_authorize_endpoint() -> str:
