@@ -312,7 +312,7 @@ export function streamAgentChat(
 
 
 export type BuildStatusEvent =
-  | { type: "status"; status: string; message: string }
+  | { type: "status"; status?: string; step?: string; message: string }
   | { type: "ready"; status: string; deploy_url?: string }
   | { type: "failed"; status: string; error: string }
   | { type: "heartbeat" };
@@ -349,6 +349,7 @@ export function streamBuildStatus(
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let receivedTerminal = false;
 
       while (true) {
         if (controller.signal.aborted) break;
@@ -366,6 +367,7 @@ export function streamBuildStatus(
             const event = JSON.parse(raw) as BuildStatusEvent;
             onEvent(event);
             if (event.type === "ready" || event.type === "failed") {
+              receivedTerminal = true;
               onDone();
               return;
             }
@@ -374,7 +376,13 @@ export function streamBuildStatus(
           }
         }
       }
-      onDone();
+
+      // Stream closed without a terminal event — signal error so the caller falls back to polling.
+      if (!receivedTerminal && !controller.signal.aborted) {
+        onError("Connection lost — build status unknown");
+      } else {
+        onDone();
+      }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
         onError((err as Error).message);
