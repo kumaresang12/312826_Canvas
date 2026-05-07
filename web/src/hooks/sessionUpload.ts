@@ -39,8 +39,14 @@ export interface SessionUploadActions {
   ) => void;
   startUploadStream: () => void;
   clearUploadStreaming: () => void;
-  uploadSingleFile: (
-    file: File,
+  /**
+   * Upload one or more files in a single multipart/form-data request.
+   * The backend processes the batch as a single ingestion and streams a
+   * unified SSE response (one ``upload_complete`` event per file followed
+   * by the IH chat completion).
+   */
+  uploadFiles: (
+    files: File[],
     chatSessionIdParam: string,
     projectIdParam?: string,
     message?: string,
@@ -150,16 +156,20 @@ export function createSessionUploadActions(
     setIsUploadStreaming(false);
   }
 
-  async function uploadSingleFile(
-    file: File,
+  async function uploadFiles(
+    files: File[],
     chatSessionIdParam: string,
     projectIdParam?: string,
     message?: string,
     askMode?: boolean,
     model?: string,
   ): Promise<void> {
+    if (files.length === 0) return;
     const formData = new FormData();
-    formData.append("file", file);
+    // Backend expects repeated "files" parts; one per file in the batch.
+    for (const file of files) {
+      formData.append("files", file);
+    }
     const token = getAccessToken();
     const params = new URLSearchParams();
     params.set("chat_id", chatSessionIdParam);
@@ -258,7 +268,7 @@ export function createSessionUploadActions(
     addFileUploadMessages,
     startUploadStream,
     clearUploadStreaming,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     appendPPTArtifactMessage,
   };
