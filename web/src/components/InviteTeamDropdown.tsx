@@ -12,6 +12,7 @@ import '../styles/InviteTeamDropdown.scss';
 type Collaborator = {
   user_id?: string;
   name?: string;
+  user_name?: string;
   collab_status?: string;
   [key: string]: unknown;
 };
@@ -81,7 +82,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     return filteredTeamMembers.filter((member) => {
       if (isCollaboratorsMode) {
         const collab = member as Collaborator;
-        const name = String(collab.name || '').toLowerCase();
+        const name = String(collab.name || collab.user_name || collab.user_id || '').toLowerCase();
         return name.includes(query);
       }
 
@@ -353,7 +354,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                 memberId = String(collab.user_id || '');
                 collabStatus =
                   typeof collab.collab_status === 'string' ? collab.collab_status : undefined;
-                displayName = String(collab.name || '');
+                displayName = String(collab.name || collab.user_name || collab.user_id || '');
                 displayEmail = '';
               } else {
                 const tm = member as GetProjectTeamMember;
