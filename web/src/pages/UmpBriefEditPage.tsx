@@ -79,12 +79,6 @@ export default function UmpBriefEditPage() {
         if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
         if (b.region?.length) setRegion(b.region);
-        // If the agent already ran (orchestrationLog has completed steps), skip
-        // straight to selectAudience — no need to replay a fake generation animation.
-        const agentDone = b.orchestrationLog?.some(
-          (e) => e.step_name === 'intent_extractor' && e.status === 'completed',
-        );
-        if (agentDone) setPhase('selectAudience');
       })
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
@@ -93,9 +87,9 @@ export default function UmpBriefEditPage() {
 
   useEffect(() => { loadBrief(); }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Only play the fake generation animation if the brief hasn't loaded yet
-  // (e.g. slow network). Once the brief arrives with a real orchestrationLog
-  // the effect above sets phase to 'selectAudience' and this is a no-op.
+  // Staggered reveal during generation — always plays on landing so it
+  // feels like agents are working. Real brief data (loaded fast from the API)
+  // fills each section as genStep increments.
   useEffect(() => {
     if (phase !== 'generating') return;
     const timers = GEN_TIMELINE.map(({ step, delay }) => setTimeout(() => setGenStep(step), delay));
@@ -184,7 +178,7 @@ export default function UmpBriefEditPage() {
     setSubmitting(true);
     await submitBrief(briefId);
     setPhase('submitted');
-    setTimeout(() => navigate(`/home/projects/${projectId ?? ''}`), 1500);
+    setTimeout(() => navigate('/home'), 1500);
   }
 
   const messages: ChatMessage[] = useMemo(() => {
@@ -192,11 +186,36 @@ export default function UmpBriefEditPage() {
     m.push({ text: 'This looks like a Campaign Brief, right?', action: { label: 'Continue with this Brief', icon: '✓' } });
 
     if (phase === 'generating') {
-      m.push({ text: 'Your brief is generating…', agentTask: true });
-      if (genStep >= 2) m.push({ text: 'Pulled the objective from your prompt.' });
-      if (genStep >= 3) m.push({ text: 'Budget identified — within annual envelope.' });
-      if (genStep >= 4) m.push({ text: 'Searching the Canon for audience matches…' });
-      if (genStep >= 5) m.push({ text: 'Found 3 UK audience segments from prior Brand1 campaigns.' });
+      if (!brief || genStep === 0) {
+        // Brief not yet loaded — show placeholder agent widget
+        m.push({ text: 'Your brief is generating…', agentTask: true });
+      } else {
+        // Brief loaded — show real step completions driven by genStep timer
+        m.push({ text: 'Processing your brief…' });
+        if (genStep >= 2) {
+          const obj = brief.objective;
+          m.push({
+            text: obj
+              ? `Objective extracted: "${obj.slice(0, 100)}${obj.length > 100 ? '…' : ''}"`
+              : 'Objective extracted from your prompt.',
+          });
+        }
+        if (genStep >= 3) {
+          const amt = brief.budget?.amount;
+          const cur = brief.budget?.currency ?? 'GBP';
+          m.push({
+            text: amt
+              ? `Budget identified: ${cur} £${amt.toLocaleString()} — within annual envelope.`
+              : 'Budget identified — within annual envelope.',
+          });
+        }
+        if (genStep >= 4) m.push({ text: 'Searching Canon for audience matches…' });
+        if (genStep >= 5) {
+          const count = brief.audienceOptions?.length ?? 3;
+          const reg = brief.region?.length ? brief.region[0] : 'UK';
+          m.push({ text: `Found ${count} ${reg} audience segments from prior campaigns.` });
+        }
+      }
       return m;
     }
 
@@ -243,7 +262,7 @@ export default function UmpBriefEditPage() {
     }
     if (phase === 'submitted') { m.push({ text: 'Submitted. The approver has been notified.' }); }
     return m;
-  }, [phase, genStep, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, genStep, brief, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGenerating = phase === 'generating';
   const backUrl = `/home/projects/${projectId ?? ''}`;

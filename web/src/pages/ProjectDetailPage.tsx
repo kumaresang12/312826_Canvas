@@ -10,6 +10,15 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
+import {
+  LuChartColumnIncreasing,
+  LuFileText,
+  LuImage,
+  LuMicroscope,
+  LuRocket,
+  LuSend,
+  LuType,
+} from 'react-icons/lu';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type {
@@ -1617,27 +1626,8 @@ export default function ProjectDetailPage() {
         {/* Transparent gap - shows gradient background */}
         <div className="h-4 shrink-0" aria-hidden />
 
-        {/* AI Tools — UMP brief creation entry point */}
-        {!isReadOnlyArchive && (
-          <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full px-6 py-5 mb-1">
-            <div className="text-[13px] font-semibold text-[#1b203c] mb-3">AI Tools</div>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => navigate(`/home/projects/${project.id}/brief/new`)}
-                className="flex items-center gap-3 px-4 py-3 bg-[rgba(89,192,183,0.08)] border border-[rgba(89,192,183,0.25)] rounded-xl text-left hover:bg-[rgba(89,192,183,0.14)] transition group"
-              >
-                <div className="flex size-9 items-center justify-center rounded-full bg-[rgba(89,192,183,0.15)] text-base">
-                  ✦
-                </div>
-                <div>
-                  <div className="text-[13px] font-medium text-[#1b203c]">Create Brief</div>
-                  <div className="text-[11px] text-[#75787a]">AI-drafted campaign brief</div>
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
+        {/* AI Tools — Foundation / Ideation / Production grid */}
+        {!isReadOnlyArchive && <AiToolsGrid projectId={project.id} onNavigate={navigate} />}
 
         {/* Card: Tabs */}
         <div className=" w-full overflow-hidden">
@@ -2441,6 +2431,105 @@ function ChatSessionsList({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AI Tools Grid — Foundation / Ideation / Production
+// ---------------------------------------------------------------------------
+
+type AiTool = {
+  id: string;
+  name: string;
+  Icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+  sessions: number;
+  primary?: boolean;
+};
+
+const AI_TOOL_GROUPS: Array<{ group: string; tools: AiTool[] }> = [
+  {
+    group: 'Foundation',
+    tools: [
+      { id: 'desk-research', name: 'Desk Research', Icon: LuMicroscope, sessions: 3 },
+      { id: 'marketing-insights', name: 'Marketing Insights', Icon: LuChartColumnIncreasing, sessions: 1 },
+      { id: 'brief-creation', name: 'Brief Creation', Icon: LuFileText, sessions: 4, primary: true },
+    ],
+  },
+  {
+    group: 'Ideation',
+    tools: [
+      { id: 'image-creation', name: 'Image Creation', Icon: LuImage, sessions: 0 },
+      { id: 'copy-creation', name: 'Copy Creation', Icon: LuType, sessions: 0 },
+    ],
+  },
+  {
+    group: 'Production',
+    tools: [
+      { id: 'asset-export', name: 'Asset Export', Icon: LuSend, sessions: 0 },
+      { id: 'campaign-launch', name: 'Campaign Launch', Icon: LuRocket, sessions: 0 },
+    ],
+  },
+];
+
+function AiToolsGrid({
+  projectId,
+  onNavigate,
+}: {
+  projectId: string;
+  onNavigate: (path: string) => void;
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full px-6 py-5 mb-1">
+      <div className="text-[13px] font-semibold text-[#1b203c] mb-4">AI Tools</div>
+      {AI_TOOL_GROUPS.map(({ group, tools }) => (
+        <div key={group} className="mb-5 last:mb-0">
+          <div className="text-[11px] font-medium text-[#75787a] uppercase tracking-wide mb-2">
+            {group}
+          </div>
+          <div className="grid grid-cols-3 gap-3 max-w-[720px]">
+            {tools.map((tool) => {
+              const { Icon } = tool;
+              const isPrimary = tool.primary === true;
+              const isClickable = tool.id === 'brief-creation';
+              return (
+                <div
+                  key={tool.id}
+                  role={isClickable ? 'button' : undefined}
+                  tabIndex={isClickable ? 0 : undefined}
+                  onClick={
+                    isClickable
+                      ? () => onNavigate(`/home/projects/${projectId}/brief/new`)
+                      : undefined
+                  }
+                  onKeyDown={
+                    isClickable
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ')
+                            onNavigate(`/home/projects/${projectId}/brief/new`);
+                        }
+                      : undefined
+                  }
+                  className={[
+                    'rounded-2xl border p-4 h-[7.5rem] flex flex-col justify-between transition',
+                    isPrimary
+                      ? 'border-[#1b203c] shadow-md cursor-pointer hover:shadow-lg'
+                      : 'border-[#e1e6ea] opacity-60 cursor-default',
+                  ].join(' ')}
+                >
+                  <Icon size={18} strokeWidth={1.5} className="text-[#1b203c]" />
+                  <div>
+                    <div className="text-[13px] font-semibold text-[#1b203c]">{tool.name}</div>
+                    <div className="text-[11px] text-[#75787a] mt-0.5">
+                      {tool.sessions} session{tool.sessions !== 1 ? 's' : ''}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
