@@ -406,6 +406,9 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
+  isAgentCreationTab?: boolean;
+  /** Custom empty-state content rendered in the messages area when there are no messages (used by agent preview). */
+  previewEmptyState?: React.ReactNode;
   /** Agent selected on the home page or restored from history; seeds the Agent dropdown in the playground */
   initialAgent?: string;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
@@ -443,6 +446,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  isAgentCreationTab = false,
+  previewEmptyState,
   initialAgent,
   initialModel,
   isReadOnly = false,
@@ -852,15 +857,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isAskModeSelected = selectedAgent === "Ask";
 
-  const uploadSingleFile = useCallback(
-    async (file: File, message?: string) => {
+  const uploadFiles = useCallback(
+    async (files: File[], message?: string) => {
+      if (files.length === 0) return;
       if (!chatSessionId || !processSSEMessage) {
         throw new Error(
           "Upload unavailable: missing chat session or SSE handler",
         );
       }
       const formData = new FormData();
-      formData.append("file", file);
+      // Backend expects repeated "files" multipart parts; one per file.
+      for (const file of files) {
+        formData.append("files", file);
+      }
       const token = getAccessToken();
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
@@ -900,7 +909,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
     },
-    [projectId, chatSessionId, processSSEMessage, isAskModeSelected],
+    [
+      projectId,
+      chatSessionId,
+      processSSEMessage,
+      isAskModeSelected,
+      selectedModel,
+    ],
   );
 
   const startFileUploadFlow = useCallback(async () => {
@@ -914,9 +929,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setChatInputDraft(chatSessionId, "");
     onStartUploadStream();
     try {
-      for (const file of filesToUpload) {
-        await uploadSingleFile(file);
-      }
+      await uploadFiles(filesToUpload);
     } catch (error) {
       console.error("File upload failed", error);
       onFailUploadStream?.();
@@ -930,7 +943,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     selectedFiles,
     onAddFileUploadMessages,
     onStartUploadStream,
-    uploadSingleFile,
+    uploadFiles,
     clearUploadStreaming,
     onFailUploadStream,
   ]);
@@ -1007,12 +1020,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
-          for (let i = 0; i < filesToUpload.length; i++) {
-            await uploadSingleFile(
-              filesToUpload[i],
-              i === 0 ? content || undefined : undefined,
-            );
-          }
+          await uploadFiles(filesToUpload, content || undefined);
         } catch (error) {
           console.error("File upload failed", error);
           onFailUploadStream?.();
@@ -1042,12 +1050,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         onStartUploadStream();
         (async () => {
           try {
-            for (let i = 0; i < filesToUpload.length; i++) {
-              await uploadSingleFile(
-                filesToUpload[i],
-                i === 0 ? content : undefined,
-              );
-            }
+            await uploadFiles(filesToUpload, content);
           } catch (error) {
             console.error("File upload failed", error);
             onFailUploadStream?.();
@@ -2197,6 +2200,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
+        ) : previewEmptyState ? (
+          previewEmptyState
+        ) : isAgentCreationTab ? (
+          <div className="app-chat__message app-chat__message--assistant">
+            <p className="app-chat__message-text">
+              Create an agent to automate tasks, generate insights, and support
+              your workflows. Customize its behavior, knowledge, and
+              capabilities to get consistent, goal-driven results.
+            </p>
+          </div>
         ) : null}
       </div>
 

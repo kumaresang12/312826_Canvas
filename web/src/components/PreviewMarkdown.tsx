@@ -281,6 +281,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
       </div>
     );
   }
+
   if (!effectiveStepId || !apiMarkdown) {
     if (noPreview && effectiveStepId) {
       return (

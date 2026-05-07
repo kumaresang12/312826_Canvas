@@ -40,7 +40,12 @@ def _get_flow_steps_for_lookup(flow_json: dict | None) -> list[dict]:
 
 
 def infer_visualization_type(content: str) -> str:
-    """Infer visualization type from text content."""
+    """Infer visualization type from text content.
+
+    Markdown is checked first. HTML is only returned when HTML tags are found
+    AND no markdown structural patterns exist — this prevents false positives
+    from HTML-like tags inside fenced code blocks (e.g. JSX snippets).
+    """
     if not isinstance(content, str):
         return "markdown"
 
@@ -48,25 +53,27 @@ def infer_visualization_type(content: str) -> str:
     if not text:
         return "markdown"
 
+    markdown_patterns = [
+        r"(?m)^\s{0,3}#{1,6}\s+\S+",  # headings
+        r"(?m)^\s{0,3}[-*+]\s+\S+",   # unordered list
+        r"(?m)^\s{0,3}\d+\.\s+\S+",   # ordered list
+        r"(?m)^\s*\|.+\|\s*$",         # table row
+        r"\[[^\]]+\]\([^)]+\)",         # markdown link
+        r"(?m)^\s*```",                 # fenced code block
+        r"(?m)^\s*>\s+\S+",            # blockquote
+    ]
+
+    has_markdown = any(re.search(pattern, text) for pattern in markdown_patterns)
+    if has_markdown:
+        return "markdown"
+
+    # Only classify as HTML when there are actual HTML tags and no markdown structure.
     # Require tag-like shape with alphabetic tag name to avoid matching things like "<5%".
     html_tag_pattern = re.compile(r"<\s*/?\s*[a-zA-Z][a-zA-Z0-9:-]*(?:\s+[^<>]*?)?\s*/?>")
     if html_tag_pattern.search(text):
         return "html"
 
-    markdown_patterns = [
-        r"(?m)^\s{0,3}#{1,6}\s+\S+",  # headings
-        r"(?m)^\s{0,3}[-*+]\s+\S+",  # unordered list
-        r"(?m)^\s{0,3}\d+\.\s+\S+",  # ordered list
-        r"(?m)^\s*\|.+\|\s*$",  # table row
-        r"\[[^\]]+\]\([^)]+\)",  # markdown link
-        r"(?m)^\s*```",  # fenced code block
-        r"(?m)^\s*>\s+\S+",  # blockquote
-    ]
-
-    if any(re.search(pattern, text) for pattern in markdown_patterns):
-        return "markdown"
-
-    # Plain text without HTML tags is safer to treat as markdown.
+    # Plain text with no recognisable structure is treated as markdown.
     return "markdown"
 
 
