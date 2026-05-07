@@ -1664,6 +1664,22 @@ export const useSession = (
         const reasoningContent =
           typeof meta.content === "string" ? meta.content : "";
 
+        // ingestion_status: emitted by the artifact upload stream once the
+        // Enterprise Memory ingestion has finished (or timed out as PENDING).
+        // Surface it as a global event so the UI can show the readiness state
+        // for any uploaded files; no per-message state is mutated here.
+        if (reasoningEvent === "ingestion_status") {
+          window.dispatchEvent(
+            new CustomEvent("artifact-ingestion-status", {
+              detail: {
+                ...meta,
+                chatSessionId: activeSession.sessionId,
+              },
+            }),
+          );
+          return;
+        }
+
         // Reasoning events are already forwarded from useSSE after dispatching llm-system-event there,
         // so only dispatch globally for non-reasoning / non-journey events (which never reach here).
         if (
@@ -1887,6 +1903,54 @@ export const useSession = (
                 title: parsed.title,
                 data: parsed.data ?? {},
               });
+              return;
+            }
+            // videoRenderer = render below mdRenderer on the canvas panel
+            if (parsed.uiKind === "videoRenderer") {
+              const videos =
+                (
+                  parsed as unknown as {
+                    data?: {
+                      videos?: Array<{ heading?: string; url: string }>;
+                    };
+                  }
+                ).data?.videos ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_videos",
+                    videos,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
+              return;
+            }
+            // imageRenderer = render below content on the canvas panel
+            if (parsed.uiKind === "imageRenderer") {
+              const images =
+                (
+                  parsed as unknown as {
+                    data?: {
+                      images?: Array<{
+                        heading?: string;
+                        url: string;
+                        alt?: string;
+                      }>;
+                    };
+                  }
+                ).data?.images ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_images",
+                    images,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
               return;
             }
           } catch {
@@ -2388,7 +2452,7 @@ export const useSession = (
     addFileUploadMessages,
     startUploadStream,
     clearUploadStreaming,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     appendPPTArtifactMessage,
   } = uploadActions;
@@ -2598,20 +2662,20 @@ export const useSession = (
       // 1️⃣ Create ONLY ONE user message (content + files); skip ChatPanel duplicate
       addFileUploadMessages(filesToUpload, content, true);
 
-      // 2️⃣ Upload API only — message param on first file; upload SSE handles message + file response
+      // 2️⃣ Upload API only — single batched request for all files; the
+      // backend yields one ingestion_id covering the batch and streams the
+      // upload + IH chat completion as a unified SSE response.
       startUploadStream();
       (async () => {
         try {
-          for (let i = 0; i < filesToUpload.length; i++) {
-            await uploadSingleFile(
-              filesToUpload[i],
-              session.sessionId,
-              session.projectId,
-              i === 0 ? content : undefined,
-              initialAskMode ?? false,
-              initialModel,
-            );
-          }
+          await uploadFiles(
+            filesToUpload,
+            session.sessionId,
+            session.projectId,
+            content || undefined,
+            initialAskMode ?? false,
+            initialModel,
+          );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
           failUploadStream();
@@ -2681,15 +2745,13 @@ export const useSession = (
       startUploadStream();
       (async () => {
         try {
-          for (const file of filesList) {
-            await uploadSingleFile(
-              file,
-              session.sessionId,
-              session.projectId,
-              undefined,
-              initialAskMode ?? false,
-            );
-          }
+          await uploadFiles(
+            filesList,
+            session.sessionId,
+            session.projectId,
+            undefined,
+            initialAskMode ?? false,
+          );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
           failUploadStream();
@@ -2707,7 +2769,7 @@ export const useSession = (
     addFileUploadMessages,
     startUploadStream,
     startTextStreamOnly,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     clearUploadStreaming,
     navigate,

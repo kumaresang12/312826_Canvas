@@ -7,7 +7,7 @@ export const APP_UI_SCHEMA = {
   // At least one valid discriminator
   required: ["uiKind"],
   properties: {
-    uiKind: { type: "string", enum: ["inputForm", "button", "mdRenderer"] },
+    uiKind: { type: "string", enum: ["inputForm", "button", "mdRenderer", "videoRenderer", "imageRenderer"] },
     responseType: { type: "string" },
     title: { type: "string" },
 
@@ -104,6 +104,55 @@ export const APP_UI_SCHEMA = {
       },
     },
 
+    // 🔹 Video item
+    videoItem: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        heading: { type: "string" },
+        url: { type: "string", minLength: 1 },
+      },
+      additionalProperties: false,
+    },
+
+    // 🔹 Video data
+    videoData: {
+      type: "object",
+      required: ["videos"],
+      properties: {
+        videos: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/videoItem" },
+        },
+      },
+    },
+
+    // 🔹 Image item
+    imageItem: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        heading: { type: "string" },
+        url: { type: "string", minLength: 1 },
+        alt: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+
+    // 🔹 Image data
+    imageData: {
+      type: "object",
+      required: ["images"],
+      properties: {
+        images: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/imageItem" },
+        },
+      },
+    },
+
     // 🔹 Button item
     buttonItem: {
       type: "object",
@@ -150,6 +199,24 @@ export const APP_UI_SCHEMA = {
       then: {
         required: ["data"],
         properties: { data: { $ref: "#/$defs/buttonData" } },
+      },
+    },
+
+    // video renderer
+    {
+      if: { properties: { uiKind: { const: "videoRenderer" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/videoData" } },
+      },
+    },
+
+    // image renderer
+    {
+      if: { properties: { uiKind: { const: "imageRenderer" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/imageData" } },
       },
     },
 

@@ -4,6 +4,7 @@ import { AuthCallback } from '../auth/components/AuthCallback';
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
+import { ReviewAndPublish } from '../components/agent-creation/ReviewAndPublish';
 import SuccessToastExample from '../components/successToastExample';
 import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
@@ -20,6 +21,9 @@ import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import AgentDetailPage from '../pages/AgentDetailPage';
+import AgentsPage from '../pages/AgentsPage';
+import AgentNewPage from '../pages/AgentNewPage';
 import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
@@ -48,9 +52,11 @@ export const ROUTE_PATHS = {
   COLLECTIONS: '/collections',
   ARCHIVE: '/archive',
   PROJECTS: '/projects',
+  AGENTS: '/agents',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
   SUPPORT: '/support',
+  REVIEW_AND_PUBLISH: '/review-and-publish',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -89,6 +95,9 @@ export const routes: RouteObject[] = [
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
+      { path: 'agents', element: <AgentsPage /> },
+      { path: 'agents/new', element: <AgentNewPage /> },
+      { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
@@ -141,6 +150,17 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  {
+    path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
+    element: (
+      <ProtectedRoute>
+        <ReviewAndPublish />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },

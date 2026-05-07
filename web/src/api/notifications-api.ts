@@ -10,6 +10,7 @@ import { getConfig } from '../config/runtime';
 import { MOCK_NOTIFICATIONS } from '../mocks/notificationFixtures';
 import type {
   Notification,
+  NotificationExportContext,
   NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
@@ -126,6 +127,46 @@ function buildTaskContext(
   };
 }
 
+function inferExportFormatFromKey(keyValue: string): NotificationExportContext['exportFormat'] | undefined {
+  const lower = keyValue.trim().toLowerCase();
+  if (!lower) return undefined;
+  if (lower.endsWith('.ppt') || lower.endsWith('.pptx')) return 'ppt';
+  if (lower.endsWith('.pdf')) return 'pdf';
+  if (lower.endsWith('.docx') || lower.endsWith('.doc')) return 'docx';
+  if (lower.endsWith('.json')) return 'json';
+  return undefined;
+}
+
+function buildExportContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  notificationType: NotificationType
+): NotificationExportContext | undefined {
+  if (notificationType !== 'tool_completed') {
+    return undefined;
+  }
+
+  const artifactId = String(
+    keyDetailValue(keyDetails, 'Artifact') ||
+    raw.artifact_id ||
+    ''
+  ).trim();
+
+  if (!artifactId) {
+    return undefined;
+  }
+
+  const keyPath = keyDetailValue(keyDetails, 'Key');
+  const fileNameFromKey = keyPath ? keyPath.split('/').pop() || '' : '';
+  const exportFormat = inferExportFormatFromKey(keyPath);
+
+  return {
+    artifactId,
+    fileName: fileNameFromKey || undefined,
+    exportFormat,
+  };
+}
+
 /** Map a raw notification record from the backend to the frontend Notification type. */
 function mapBackendNotification(raw: Record<string, unknown>): Notification {
   const priority = String(raw.priority ?? 'medium');
@@ -157,6 +198,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     entityId,
     projectDisplayName
   );
+  const exportContext = buildExportContext(raw, keyDetails, notificationType);
   const resolvedProjectId =
     taskContext?.projectId?.trim() ||
     String(raw.project_id ?? '').trim() ||
@@ -180,6 +222,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
     taskContext,
+    exportContext,
     projectId: resolvedProjectId,
     icon: String(raw.type ?? 'alert'),
     raw,

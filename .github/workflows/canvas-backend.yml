@@ -216,6 +216,7 @@ jobs:
         MP_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_secret
         MP_CLIENT_ID=/riai/marketplace/keycloak/backend_client_id
         GITLAB_PRIVATE_TOKEN=/riai/gitlab/pat_token
+        CANVAS_BACKEND_IRSA_ROLE_ARN=/riai/canvas/irsa/role_arn
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
@@ -230,4 +231,7 @@ jobs:
     # This passes credentials or other secrets to the reusable workflow
     # AWS does not require any additional secrets for this workflow since it uses GitHub OIDC for AWS credentials
     # but this allows more flexibility if additional secrets are needed in the future (e.g. for non-AWS deployments)
-    # secrets: inherit
+    secrets:
+      secret-parameters: |
+        GITHUB_URL=${{ secrets.RIAI_AGENT_SOURCE_CODE_REPO }}
+        GIT_PAT_TOKEN=${{ secrets.RIAI_CICD_CROSS_REPO_TOKEN_INLINE }}

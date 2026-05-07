@@ -87,8 +87,10 @@ def _is_csv(data: bytes) -> bool:
 
 # Register validators for every allowed MIME type
 _MIME_VALIDATORS["application/pdf"] = _is_pdf
+_MIME_VALIDATORS["application/msword"] = _is_ole2
 _MIME_VALIDATORS["application/vnd.ms-excel"] = _is_ole2
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = _is_zip
+_MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = _is_zip
 _MIME_VALIDATORS["text/csv"] = _is_csv
 
 
@@ -111,6 +113,8 @@ _MIME_VALIDATORS["text/plain"] = _is_plain_text
 _EXTENSION_TO_VALIDATION_MIME: dict[str, str] = {
     ".pdf": "application/pdf",
     ".csv": "text/csv",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xls": "application/vnd.ms-excel",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".txt": "text/plain",

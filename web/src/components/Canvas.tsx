@@ -1,4 +1,4 @@
-import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
+import { Toast, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { MdAdd, MdClose } from "react-icons/md";
 import {
@@ -14,8 +14,10 @@ import {
   type PublishedCodeSource,
 } from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
+import { CreateAgentPage } from "../components/agent-creation";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
+import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
@@ -43,6 +45,10 @@ import type {
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
+import { McpVideoRenderer } from "../mcp/components/McpVideoRenderer";
+import type { VideoItem } from "../mcp/components/McpVideoRenderer";
+import { McpImageRenderer } from "../mcp/components/McpImageRenderer";
+import type { ImageItem } from "../mcp/components/McpImageRenderer";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
@@ -86,7 +92,7 @@ interface CanvasProps {
   /** Journey status from session API (journey_started, journey_completed, etc.) */
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
-  onActiveTabChange?: (isJourneyTab: boolean) => void;
+  onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
 }
 
 /**
@@ -108,6 +114,8 @@ type DocTab = {
   isProjects?: boolean;
   isFavorites?: boolean;
   isDashboard?: boolean;
+  isAgentCreation?: boolean;
+  isAgents?: boolean;
 };
 type ViewTab = "journey-canvas" | "preview";
 
@@ -123,6 +131,11 @@ const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
 /** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
+
+const openVideoInNewTab = (url: string) => {
+  if (!url.trim()) return;
+  window.open(url, '_blank', 'noopener,noreferrer');
+};
 
 function createPanelStepFromHierarchicalStep(
   step: StrategyFlowStepV3,
@@ -234,10 +247,42 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || "New tab";
-  const [docTabs, setDocTabs] = useState<DocTab[]>(() => [
-    { id: "default", title: defaultTitle, chatSessionId: activeChatSessionId },
-  ]);
-  const [activeDocTabId, setActiveDocTabId] = useState<string>("default");
+  const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
+    // Read route state synchronously so the correct tab is active on the very
+    // first render (avoids a flash of the journey canvas before the effect fires).
+    const routeState = (
+      window.history.state as { usr?: Record<string, unknown> } | null
+    )?.usr;
+    const shouldResumeAgentCreation =
+      sessionStorage.getItem("agentCreationActive") === "true";
+    const isAgentCreation =
+      routeState?.openAgentCreation === true || shouldResumeAgentCreation;
+
+    if (shouldResumeAgentCreation) {
+      sessionStorage.removeItem("agentCreationActive");
+    }
+
+    if (isAgentCreation) {
+      return [
+        {
+          id: "default",
+          title: "Agent creation",
+          chatSessionId: activeChatSessionId,
+          isAgentCreation: true,
+        },
+      ];
+    }
+    return [
+      {
+        id: "default",
+        title: defaultTitle,
+        chatSessionId: activeChatSessionId,
+      },
+    ];
+  });
+  const [activeDocTabId, setActiveDocTabId] = useState<string>(() => {
+    return "default";
+  });
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
@@ -274,12 +319,15 @@ const Canvas: React.FC<CanvasProps> = ({
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(
     CONTENT_PANEL_HEIGHT_DEFAULT_VH,
   );
-  const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
-  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(
-    PROJECT_PANEL_HEIGHT_DEFAULT_PX,
-  );
-  const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] =
-    useState<Record<string, boolean>>({});
+  type AskModeItem =
+    | { kind: "markdown"; content: string }
+    | { kind: "videos"; items: VideoItem[] }
+    | { kind: "images"; items: ImageItem[] };
+  const [askModeItems, setAskModeItems] = useState<AskModeItem[]>([]);
+  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
+  const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] = useState<
+    Record<string, boolean>
+  >({});
   const [mountedStepConfigByChatId, setMountedStepConfigByChatId] = useState<
     Record<string, boolean>
   >({});
@@ -304,16 +352,12 @@ const Canvas: React.FC<CanvasProps> = ({
   const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  /** Project create/edit save: spinner in canvas content only (not full viewport). */
-  const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
-    useState<null | {
-      mode: "create" | "edit";
-    }>(null);
   const [effectiveProjectId, setEffectiveProjectId] = useState<
     string | null | undefined
   >(sessionProjectId);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
+  const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
@@ -396,6 +440,7 @@ const Canvas: React.FC<CanvasProps> = ({
     sessionId?: string;
     conversationTitle?: string;
     openProjectConfiguration?: boolean;
+    openAgentCreation?: boolean;
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
@@ -479,7 +524,8 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (
       journeyStatus === "execution_started" ||
-      journeyStatus === "execution_completed"
+      journeyStatus === "execution_completed" ||
+      journeyStatus === "partially_executed"
     ) {
       setJourneyRunStarted(true);
     } else {
@@ -617,6 +663,43 @@ const Canvas: React.FC<CanvasProps> = ({
     docTabsRef.current = docTabs;
   }, [docTabs]);
 
+  // Open agent creation tab if openAgentCreation flag is set in location state
+  useEffect(() => {
+    const openAgentCreation = locationState?.openAgentCreation === true;
+    if (!openAgentCreation) return;
+    if (handledAgentCreationLocationKeyRef.current === location.key) {
+      return;
+    }
+    handledAgentCreationLocationKeyRef.current = location.key;
+
+    // Mark the default tab as agent-creation (or activate existing agent-creation tab).
+    sessionStorage.setItem("agentCreationActive", "true");
+    const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
+    if (existingAgentCreationTab) {
+      setActiveDocTabId(existingAgentCreationTab.id);
+    } else {
+      // Fallback: mark the default tab in-place so no second tab is created.
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === "default"
+            ? { ...tab, title: "Agent creation", isAgentCreation: true }
+            : tab,
+        ),
+      );
+      setActiveDocTabId("default");
+    }
+
+    // Consume one-time navigation intent to prevent reopening on re-renders.
+    const nextState = { ...(location.state as Record<string, unknown> | null) };
+    if (nextState) {
+      delete nextState.openAgentCreation;
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: nextState,
+      });
+    }
+  }, [docTabs, location, locationState?.openAgentCreation, navigate]);
+
   useEffect(() => {
     if (!activeChatSessionId) {
       lastActiveChatSessionIdRef.current = undefined;
@@ -630,6 +713,23 @@ const Canvas: React.FC<CanvasProps> = ({
     const isSpecialTabActive =
       currentActiveTab !== undefined &&
       currentActiveTab.chatSessionId === undefined;
+
+    // Never auto-switch away from a special tab (agent creation, marketplace, etc.)
+    // that was intentionally opened via navigation state.
+    if (isSpecialTabActive && currentActiveTab?.isAgentCreation) {
+      // Still bind the new chatSessionId to the default/background tab so the
+      // session isn't lost, but keep the agent-creation tab active.
+      if (activeChatSessionId) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default" && tab.chatSessionId !== activeChatSessionId
+              ? { ...tab, chatSessionId: activeChatSessionId }
+              : tab,
+          ),
+        );
+      }
+      return;
+    }
 
     // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
     // Avoid forcing selection back to the previous active chat in that brief transition.
@@ -768,6 +868,9 @@ const Canvas: React.FC<CanvasProps> = ({
     const requestedChatId = locationState?.sessionId;
     if (!requestedChatId) return;
 
+    // When opening agent creation, don't auto-switch to the chat tab.
+    if (locationState?.openAgentCreation) return;
+
     handledSidebarIntentLocationKeyRef.current = location.key;
 
     const existingTab = docTabs.find(
@@ -853,12 +956,6 @@ const Canvas: React.FC<CanvasProps> = ({
   } = useRightPanel();
   const showProjectConfiguration =
     activeTabMetadata?.ui.isProjectConfigOpen ?? false;
-
-  useEffect(() => {
-    if (!showProjectConfiguration) {
-      setCanvasProjectSaveOverlay(null);
-    }
-  }, [showProjectConfiguration]);
 
   useEffect(() => {
     if (!showProjectConfiguration || !activeChatSessionId) {
@@ -1318,6 +1415,9 @@ const Canvas: React.FC<CanvasProps> = ({
         projectId?: string;
         message?: string;
         markdown?: string;
+        video_url?: string;
+        videoUrl?: string;
+        url?: string;
         replayedFromHistory?: boolean;
       }>
     ).detail;
@@ -1328,10 +1428,13 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Handle ask_mode_context: render entity markdown in the left canvas panel
     if (meta.event === "ask_mode_context" && meta.markdown) {
-      setAskModeMarkdown(meta.markdown);
+      const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
+      setAskModeItems((prev) => [
+        ...prev,
+        { kind: "markdown", content: meta.markdown as string },
+      ]);
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
-        const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
         setDocTabs((prev) =>
           prev.map((tab) =>
             tab.chatSessionId === targetSessionId
@@ -1340,6 +1443,20 @@ const Canvas: React.FC<CanvasProps> = ({
           ),
         );
       }
+      return;
+    }
+
+    // Handle ask_mode_videos: append videos in arrival order on the canvas panel
+    if (meta.event === "ask_mode_videos") {
+      const videos = (meta as unknown as { videos?: VideoItem[] }).videos ?? [];
+      setAskModeItems((prev) => [...prev, { kind: "videos", items: videos }]);
+      return;
+    }
+
+    // Handle ask_mode_images: append images in arrival order on the canvas panel
+    if (meta.event === "ask_mode_images") {
+      const images = (meta as unknown as { images?: ImageItem[] }).images ?? [];
+      setAskModeItems((prev) => [...prev, { kind: "images", items: images }]);
       return;
     }
 
@@ -1357,6 +1474,29 @@ const Canvas: React.FC<CanvasProps> = ({
               : tab,
           ),
         );
+      }
+      return;
+    }
+
+    // Handle system-generated video events from stream metadata.
+    if (
+      meta.event === "system_generated_video" ||
+      meta.event === "show_system_generated_video" ||
+      meta.event === "video_generated"
+    ) {
+      const targetChatSessionId = meta.chatSessionId ?? meta.chat_id;
+      if (
+        targetChatSessionId != null &&
+        activeChatSessionId != null &&
+        targetChatSessionId !== activeChatSessionId
+      ) {
+        return;
+      }
+
+      const eventVideoUrl =
+        meta.video_url ?? meta.videoUrl ?? meta.url ?? meta.message;
+      if (eventVideoUrl && eventVideoUrl.trim().length > 0) {
+        openVideoInNewTab(eventVideoUrl);
       }
       return;
     }
@@ -1407,7 +1547,7 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         // Clear ask-mode markdown so the journey flow is visible (user may have switched
         // from ask mode to agent mode within the same chat session)
-        setAskModeMarkdown(null);
+        setAskModeItems([]);
       }
 
       if (journeyId && typeof journeyId === "string" && journeyId.length > 0) {
@@ -1471,9 +1611,9 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => window.removeEventListener("llm-system-event", stableHandler);
   }, []); // empty — listener is stable; latest handler logic lives in the ref above
 
-  // Clear ask-mode markdown when the user switches to a different chat tab
+  // Clear ask-mode items when the user switches to a different chat tab
   useEffect(() => {
-    setAskModeMarkdown(null);
+    setAskModeItems([]);
   }, [activeChatSessionId]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
@@ -1605,6 +1745,102 @@ const Canvas: React.FC<CanvasProps> = ({
       delete windowWithTrigger.triggerProjectConfiguration;
     };
   }, [showProjectConfiguration, setShowProjectConfigurationForActiveChat]);
+
+  // Handle system-generated-video event (for programmatic control)
+  useEffect(() => {
+    const handleSystemGeneratedVideoEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        action?: "show" | "hide" | "close";
+        videoUrl?: string;
+      }>;
+      const action = customEvent.detail?.action;
+      const videoUrl = customEvent.detail?.videoUrl;
+
+      if (
+        action !== "hide" &&
+        action !== "close" &&
+        typeof videoUrl === "string" &&
+        videoUrl.trim().length > 0
+      ) {
+        openVideoInNewTab(videoUrl);
+      }
+    };
+
+    window.addEventListener(
+      "system-generated-video",
+      handleSystemGeneratedVideoEvent,
+    );
+
+    const triggerSystemGeneratedVideo = (
+      action: "show" | "hide" | "close" = "show",
+      videoUrl?: string,
+    ) => {
+      window.dispatchEvent(
+        new CustomEvent("system-generated-video", {
+          detail: { action, videoUrl },
+        }),
+      );
+    };
+
+    const windowWithTrigger = window as Window & {
+      triggerSystemGeneratedVideo?: typeof triggerSystemGeneratedVideo;
+    };
+
+    windowWithTrigger.triggerSystemGeneratedVideo = triggerSystemGeneratedVideo;
+
+    return () => {
+      window.removeEventListener(
+        "system-generated-video",
+        handleSystemGeneratedVideoEvent,
+      );
+      delete windowWithTrigger.triggerSystemGeneratedVideo;
+    };
+  }, []);
+
+  // Handle YouTube-video event (for programmatic control)
+  useEffect(() => {
+    const handleYouTubeVideoEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        action?: "show" | "hide" | "close";
+        videoUrl?: string;
+      }>;
+      const action = customEvent.detail?.action;
+      const videoUrl = customEvent.detail?.videoUrl;
+
+      if (
+        action !== "hide" &&
+        action !== "close" &&
+        typeof videoUrl === "string" &&
+        videoUrl.trim().length > 0
+      ) {
+        openVideoInNewTab(videoUrl);
+      }
+    };
+
+    window.addEventListener("youtube-video", handleYouTubeVideoEvent);
+
+    const triggerYouTubeVideo = (
+      action: "show" | "hide" | "close" = "show",
+      videoUrl?: string,
+    ) => {
+      window.dispatchEvent(
+        new CustomEvent("youtube-video", {
+          detail: { action, videoUrl },
+        }),
+      );
+    };
+
+    const windowWithTrigger = window as Window & {
+      triggerYouTubeVideo?: typeof triggerYouTubeVideo;
+    };
+
+    windowWithTrigger.triggerYouTubeVideo = triggerYouTubeVideo;
+
+    return () => {
+      window.removeEventListener("youtube-video", handleYouTubeVideoEvent);
+      delete windowWithTrigger.triggerYouTubeVideo;
+    };
+  }, []);
 
   // Keep project selection isolated per chat tab.
   // Prefer the active tab snapshot and only use route state as a transient override.
@@ -1739,7 +1975,7 @@ const Canvas: React.FC<CanvasProps> = ({
     pendingChatBindingTabRef.current = id;
     setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
     setActiveDocTabId(id);
-    setAskModeMarkdown(null);
+    setAskModeItems([]);
     onRequestNewChatTab?.();
   };
 
@@ -2003,6 +2239,18 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(canvasDocTabId);
     };
 
+    const handleOpenAgents = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+      const existingTab = docTabsRef.current.find((tab) => tab.isAgents);
+      if (existingTab) {
+        setActiveDocTabId(existingTab.id);
+        return;
+      }
+      setDocTabs((prev) => [...prev, { id: tabId, title: "Agents", isAgents: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener("open-marketplace", handleOpenMarketplace);
     window.addEventListener("open-collections", handleOpenCollections);
     window.addEventListener("open-projects", handleOpenProjects);
@@ -2010,6 +2258,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
+    window.addEventListener("open-agents", handleOpenAgents);
     return () => {
       window.removeEventListener("open-marketplace", handleOpenMarketplace);
       window.removeEventListener("open-collections", handleOpenCollections);
@@ -2018,6 +2267,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-favorites", handleOpenFavorites);
       window.removeEventListener("open-dashboard", handleOpenDashboard);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
+      window.removeEventListener("open-agents", handleOpenAgents);
     };
   }, []);
 
@@ -2034,7 +2284,8 @@ const Canvas: React.FC<CanvasProps> = ({
 
   useEffect(() => {
     const isJourneyTab = !!activeTab?.chatSessionId;
-    onActiveTabChange?.(isJourneyTab);
+    const isAgentCreation = activeTab?.isAgentCreation === true;
+    onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, onActiveTabChange]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
@@ -2043,6 +2294,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isAgentCreationActive = activeTab?.isAgentCreation === true;
+  const isAgentsActive = activeTab?.isAgents === true;
 
   return (
     <>
@@ -2202,6 +2455,40 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <MarketplaceDashboard />
             </div>
+          ) : isAgentsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <AgentsPage />
+            </div>
+          ) : isAgentCreationActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <CreateAgentPage
+                onClose={() => {
+                  sessionStorage.removeItem("agentCreationActive");
+                  const tabId = activeTab?.id;
+                  if (tabId) {
+                    handleCloseDocTab(
+                      { stopPropagation: () => {} } as React.MouseEvent,
+                      tabId,
+                    );
+                  }
+                }}
+                onPublish={() => {
+                  sessionStorage.removeItem("agentCreationActive");
+                }}
+              />
+            </div>
           ) : (
             <>
               {error ? (
@@ -2209,7 +2496,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   <ErrorState error={error} onRetry={onRetry || (() => {})} />
                 </div>
               ) : (
-                <div className="app-canvas__content-body">
+                <div className="app-canvas__content-body relative">
                   {isMonacoExplorerOpen && activeChatSessionId ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                       <MonacoExplorer
@@ -2235,7 +2522,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {askModeMarkdown && (
+                        {askModeItems.length > 0 && (
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
                               isCopied={askModeCopied}
@@ -2292,7 +2579,14 @@ const Canvas: React.FC<CanvasProps> = ({
                               ref={askModePanelBodyRef}
                               className="app-canvas__ask-mode-panel-body"
                             >
-                              <MarkdownRenderer content={askModeMarkdown} />
+                              <div className="app-canvas__ask-mode-panel-content">
+                                {askModeItems.map((item, i) => {
+                                  if (item.kind === "markdown") return <MarkdownRenderer key={i} content={item.content} />;
+                                  if (item.kind === "videos") return <McpVideoRenderer key={i} videos={item.items} />;
+                                  if (item.kind === "images") return <McpImageRenderer key={i} images={item.items} />;
+                                  return null;
+                                })}
+                              </div>
                             </div>
                           </div>
                         )}
@@ -2312,6 +2606,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             isReadOnly={isReadOnly}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
+                            projectId={sessionProjectId}
                           />
                         ) : (
                           <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">
@@ -2411,59 +2706,29 @@ const Canvas: React.FC<CanvasProps> = ({
                                   unsaved form edits whenever the user switches between view
                                   mode (ProjectDetailsPanel) and edit/create mode
                                   (ProjectConfigurationTabs). */}
-                                <div
-                                  style={
-                                    shouldShowDetailsPanel
-                                      ? { display: "none" }
-                                      : undefined
-                                  }
-                                >
-                                  <ProjectConfigurationTabs
-                                    chatSessionId={chatId}
-                                    onSave={handleProjectSave}
-                                    onClose={handleProjectClose}
-                                    existingProjectId={resolvedProjectId}
-                                    onProjectSaveLoadingChange={(
-                                      loading,
-                                      mode,
-                                    ) => {
-                                      if (
-                                        loading &&
-                                        mode &&
-                                        isActiveProjectChat
-                                      ) {
-                                        setCanvasProjectSaveOverlay({ mode });
-                                      } else if (
-                                        !loading &&
-                                        isActiveProjectChat
-                                      ) {
-                                        setCanvasProjectSaveOverlay(null);
-                                      }
-                                    }}
-                                  />
-                                </div>
-                                <div
-                                  style={
-                                    !shouldShowDetailsPanel
-                                      ? { display: "none" }
-                                      : undefined
-                                  }
-                                >
-                                  <ProjectDetailsPanel
-                                    projectId={resolvedProjectId}
-                                    onClose={handleProjectClose}
-                                    isReadOnly={isReadOnly}
-                                    onEdit={() =>
-                                      openProjectConfigurationForActiveChat(
-                                        "save",
-                                      )
-                                    }
-                                  />
-                                </div>
+                              <div style={shouldShowDetailsPanel ? { display: 'none' } : undefined}>
+                                <ProjectConfigurationTabs
+                                  chatSessionId={chatId}
+                                  onSave={handleProjectSave}
+                                  onClose={handleProjectClose}
+                                  existingProjectId={resolvedProjectId}
+                                />
                               </div>
-                            );
-                          },
-                        )}
+                              <div style={!shouldShowDetailsPanel ? { display: 'none' } : undefined}>
+                                <ProjectDetailsPanel
+                                  projectId={resolvedProjectId}
+                                  onClose={handleProjectClose}
+                                  isReadOnly={isReadOnly}
+                                  onEdit={() =>
+                                    openProjectConfigurationForActiveChat(
+                                      "save",
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
                         {journeyDocument !== null && (
                           <>
                             {/* Preview mode: only content panel (no step configuration) */}
@@ -2584,31 +2849,6 @@ const Canvas: React.FC<CanvasProps> = ({
                           </>
                         )}
                       </div>
-                      {canvasProjectSaveOverlay && (
-                        <div
-                          className="app-canvas__content-loading-overlay"
-                          aria-busy="true"
-                          aria-label={
-                            canvasProjectSaveOverlay.mode === "edit"
-                              ? "Saving project details"
-                              : "Creating project"
-                          }
-                        >
-                          <div className="flex flex-col items-center gap-4">
-                            <EllipseLoader size={102} speed={2} />
-                            {canvasProjectSaveOverlay && (
-                              <Typography
-                                variant="body-lg"
-                                className="text-[color:var(--color-text-primary)]"
-                              >
-                                {canvasProjectSaveOverlay.mode === "edit"
-                                  ? "Saving project details..."
-                                  : "Creating project..."}
-                              </Typography>
-                            )}
-                          </div>
-                        </div>
-                      )}
                       {activeTab?.isMcpCanvas === true && (
                         <CanvasMcpPanel chatSessionId={activeChatSessionId} />
                       )}
@@ -2641,7 +2881,8 @@ const Canvas: React.FC<CanvasProps> = ({
                       >
                         <FullScreenMarkdownPreview
                           chatSessionId={activeChatSessionId}
-                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                          projectId={sessionProjectId}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                           onClose={() => setPreviewPanelForActiveChat(false)}
                         />
                       </div>

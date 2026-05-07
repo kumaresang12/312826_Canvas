@@ -312,6 +312,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
   const [isJourneyTabActive, setIsJourneyTabActive] = useState(true);
+  const [isAgentCreationTabActive, setIsAgentCreationTabActive] =
+    useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
   const [mainContentWidth, setMainContentWidth] = useState<number | null>(null);
   const mainContentWidthRef = useRef<number | null>(null);
@@ -1051,8 +1053,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsChatPanelCollapsed(false);
   };
 
-  const handleActiveTabChange = (isJourneyTab: boolean) => {
+  const handleActiveTabChange = (
+    isJourneyTab: boolean,
+    isAgentCreation: boolean,
+  ) => {
     setIsJourneyTabActive(isJourneyTab);
+    setIsAgentCreationTabActive(isAgentCreation);
   };
 
   const handleUserMenuToggle = (
@@ -1179,25 +1185,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             className="app-shell__main"
             style={isExpanded ? { display: "none" } : undefined}
           >
-            <Canvas
-              isLoading={isChatLoading}
-              error={error}
-              onRetry={retry}
-              onFullscreenToggle={handleFullscreenToggle}
-              canvasState={session?.canvasState}
-              sessionTitle={session?.title ?? undefined}
-              sessionJourneyId={session?.journeyId}
-              sessionProjectId={session?.projectId}
-              activeChatSessionId={effectiveActiveChatId}
-              onRequestNewChatTabStart={handleStartNewChatTab}
-              onRequestNewChatTab={() => {
-                void handleCreateNewChatTab();
-              }}
-              onSelectChatTab={handleSelectChatTab}
-              onCloseChatTab={handleCloseChatTab}
-              journeyStatus={session?.journeyStatus}
-              onActiveTabChange={handleActiveTabChange}
-            />
+            <div
+              className="app-canvas-wrapper"
+              style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
+            >
+              <Canvas
+                isLoading={isChatLoading}
+                error={error}
+                onRetry={retry}
+                onFullscreenToggle={handleFullscreenToggle}
+                canvasState={session?.canvasState}
+                sessionTitle={session?.title ?? undefined}
+                sessionJourneyId={session?.journeyId}
+                sessionProjectId={session?.projectId}
+                activeChatSessionId={effectiveActiveChatId}
+                onRequestNewChatTabStart={handleStartNewChatTab}
+                onRequestNewChatTab={() => {
+                  void handleCreateNewChatTab();
+                }}
+                onSelectChatTab={handleSelectChatTab}
+                onCloseChatTab={handleCloseChatTab}
+                journeyStatus={session?.journeyStatus}
+                onActiveTabChange={handleActiveTabChange}
+              />
+            </div>
             {typeof rightPanelWrapperWidth === "number" && (
               <div
                 className="app-right-panel-resize-wrapper"
@@ -1215,6 +1226,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     chatProps={{
                       messages: messagesToRender,
                       isLoading: isChatLoading,
+                      isAgentCreationTab: isAgentCreationTabActive,
                       isStreaming,
                       activeStreams: activeStreams,
                       onSendMessage: sendMessage,
