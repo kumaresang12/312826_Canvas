@@ -36,6 +36,7 @@ from app.services.worklist_service import (
     reopen_worklist_task,
     update_worklist_task_chat_id,
 )
+from app.helpers import event_helper
 from app.helpers.notification_helper import fire_task_assigned, fire_task_unassigned
 from app.services.audit_service import emit_audit_event
 
@@ -335,6 +336,25 @@ async def create_worklists_handler(
                     assigned_user_id=assignee.user_id,
                     actor_id=str(actor_user_id),
                     actor_name=actor_name,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_task_assigned(
+                    tenant_id=tenant_id,
+                    project_id=project_id,
+                    project_name=project_name,
+                    journey_id=persisted_meta.get("journey_id") or str(request.journey_id),
+                    phase_id=persisted_meta.get("phase_id") or request.phase.phase_id,
+                    phase_name=persisted_meta.get("phase_name") or request.phase.phase_name,
+                    step_id=persisted_meta.get("step_id") or request.step_id,
+                    step_name=persisted_meta.get("step_name") or request.step_name,
+                    task_id=persisted_meta.get("task_id") or "",
+                    chat_id=persisted_meta.get("chat_id") or str(request.chat_id or ""),
+                    task_status=persisted_meta.get("task_status") or WorklistTaskStatus.PENDING.value,
+                    task_type=assignee.task_type.value,
+                    assigned_user_id=assignee.user_id,
+                    actor_id=str(actor_user_id),
+                    actor_name=actor_name,
+                    access_token=credentials.credentials if credentials else None,
                 )
                 _step_id_audit = persisted_meta.get("step_id") or request.step_id or ""
                 _step_name_audit = persisted_meta.get("step_name") or request.step_name or _step_id_audit
@@ -432,6 +452,49 @@ async def create_worklists_handler(
                 assigned_user_id=assignee.user_id,
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_task_assigned(
+                tenant_id=tenant_id,
+                project_id=_project_id,
+                project_name=_project_name,
+                journey_id=(
+                    persisted_meta.get("journey_id")
+                    or previous_context.get("journey_id")
+                    or str(request.journey_id)
+                ),
+                phase_id=(
+                    persisted_meta.get("phase_id")
+                    or previous_context.get("phase_id")
+                    or request.phase.phase_id
+                ),
+                phase_name=(
+                    persisted_meta.get("phase_name")
+                    or previous_context.get("phase_name")
+                    or request.phase.phase_name
+                ),
+                step_id=(
+                    persisted_meta.get("step_id")
+                    or previous_context.get("step_id")
+                    or request.step_id
+                ),
+                step_name=_step_name,
+                task_id=persisted_meta.get("task_id") or str(assignee.task_id),
+                chat_id=(
+                    persisted_meta.get("chat_id")
+                    or previous_context.get("chat_id")
+                    or str(request.chat_id or "")
+                ),
+                task_status=(
+                    persisted_meta.get("task_status")
+                    or previous_context.get("task_status")
+                    or WorklistTaskStatus.PENDING.value
+                ),
+                task_type=assignee.task_type.value,
+                assigned_user_id=assignee.user_id,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
             )
             _step_id_role = (
                 persisted_meta.get("step_id")
@@ -500,6 +563,29 @@ async def create_worklists_handler(
                 unassigned_user_id=ctx["assignee_user_id"],
                 actor_id=str(actor_user_id),
                 actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_task_unassigned(
+                tenant_id=tenant_id,
+                project_id=ctx.get("project_id") or str(request.project_id),
+                project_name=(
+                    request.project_name
+                    or ctx.get("project_name")
+                    or str(request.project_id)
+                ),
+                journey_id=ctx.get("journey_id") or str(request.journey_id),
+                phase_id=ctx.get("phase_id") or request.phase.phase_id,
+                phase_name=ctx.get("phase_name") or request.phase.phase_name,
+                step_id=ctx.get("step_id") or request.step_id,
+                step_name=ctx.get("step_name") or request.step_name,
+                task_id=removed_task_id,
+                chat_id=ctx.get("chat_id") or str(request.chat_id or ""),
+                task_status=ctx.get("task_status") or WorklistTaskStatus.PENDING.value,
+                task_type=ctx["task_type"],
+                unassigned_user_id=ctx["assignee_user_id"],
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
             )
             _step_id_rm = ctx.get("step_id") or request.step_id or ""
             _step_name_rm = ctx.get("step_name") or request.step_name or _step_id_rm

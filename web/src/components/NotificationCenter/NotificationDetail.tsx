@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { exportAndDownloadArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -36,6 +38,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const patchWorklistTask = useUpdateWorklistTask();
+  const [isDownloading, setIsDownloading] = useState(false);
 
   if (!notification) {
     return (
@@ -47,6 +50,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
+  const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
@@ -93,6 +97,37 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     }
   };
 
+  const handleDownload = async () => {
+    if (!notification.exportContext) return;
+    const { artifactId, fileName, exportFormat } = notification.exportContext;
+
+    try {
+      setIsDownloading(true);
+      const format = exportFormat ?? 'json';
+      const downloadFileName = fileName || `document.${format}`;
+
+      await exportAndDownloadArtifact(
+        artifactId,
+        downloadFileName,
+        {
+          format,
+          options: {
+            watermark: true,
+            include_metadata: true,
+          },
+        }
+      );
+
+      if (notification.status === 'unread') {
+        markAsRead(notification.id);
+      }
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Header block: icon + title row (Figma / list alignment) */}
@@ -121,30 +156,40 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             {detailBody}
           </p>
         )}
-        <div className="mt-4 flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
-          <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
-          {relatedLabel && (
-            <>
-              <span className="shrink-0"> · </span>
-              <AppTooltip content={relatedLabel} multiline>
-                <span className="min-w-0 truncate">
-                  {relatedLabel}
-                </span>
-              </AppTooltip>
-            </>
-          )}
-        </div>
-        {hasTaskAction && (
-          <div className="mt-2 flex w-full justify-end">
+        <div className="mt-4 flex min-w-0 items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
+            <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
+            {relatedLabel && (
+              <>
+                <span className="shrink-0"> · </span>
+                <AppTooltip content={relatedLabel} multiline>
+                  <span className="min-w-0 truncate">
+                    {relatedLabel}
+                  </span>
+                </AppTooltip>
+              </>
+            )}
+          </span>
+          {hasTaskAction && (
             <button
               type="button"
               onClick={handleViewTask}
-              className="notification-view-task-btn px-2 py-1 text-notification-caption font-medium hover:underline"
+              className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
             >
-              View <span className="notification-view-task-arrow" aria-hidden>→</span>
+              View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
             </button>
-          </div>
-        )}
+          )}
+          {hasExportAction && (
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isDownloading}
+              className="notification-download-btn shrink-0 px-2 py-1 text-notification-caption font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {(hasKeyDetails || notification.taskContext) && (

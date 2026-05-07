@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, CollaborationStatus
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -47,7 +47,7 @@ from app.helpers.response_formatter import (
 )
 from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
-from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
+from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 JOURNEY_STATUS_EXECUTION_STARTED = "execution_started"
 JOURNEY_STATUS_EXECUTION_COMPLETED = "execution_completed"
 JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
+JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
 _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_STARTED,
     JOURNEY_STATUS_EXECUTION_COMPLETED,
@@ -597,9 +598,12 @@ def _extract_step_statuses_from_flow(flow: dict | str | None) -> list[dict]:
             continue
         step_uuid = str(step.get("id")) if step.get("id") is not None else None
         step_index = step.get("stepIndex") if step.get("stepIndex") is not None else step.get("order")
-        status = str(step.get("status") or "")
-        if not status:
-            status = _status_from_step_states(step_uuid, step_index)
+        status = str(step.get("status") or "").strip()
+        # Treat "pending" as effectively empty so authoritative stepStates can override it.
+        if not status or status.lower() == "pending":
+            status_from_states = str(_status_from_step_states(step_uuid, step_index) or "").strip()
+            if status_from_states:
+                status = status_from_states
         out.append(
             {
                 "step_uuid": step_uuid,
@@ -642,7 +646,12 @@ def _resolve_latest_journey_id_for_chat(
 
 
 def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: str | None = None) -> dict:
-    """Collect latest journey status and per-step statuses for chat hydration."""
+    """Collect latest journey status and per-step statuses for chat hydration.
+    
+    Checks both JourneyChatSession (standard chats) and CollaborationStatus (collab chats)
+    for journey linkage.
+    """
+    # First try standard chat journey links (JourneyChatSession)
     link_stmt = (
         select(JourneyChatSession.journey_id)
         .where(JourneyChatSession.chat_id == chat_id)
@@ -656,6 +665,16 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     )
     journey_rows = session.exec(link_stmt).all()
     journey_ids = [str(jid) for jid in journey_rows if jid is not None]
+    
+    # If no standard chat links found, try collab chat links (CollaborationStatus)
+    if not journey_ids:
+        collab_stmt = (
+            select(CollaborationStatus.journey_id)
+            .where(CollaborationStatus.chat_id == chat_id)
+        )
+        collab_rows = session.exec(collab_stmt).all()
+        journey_ids = [str(jid) for jid in collab_rows if jid is not None]
+    
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
@@ -687,8 +706,22 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             if journey_status == JOURNEY_STATUS_EXECUTION_COMPLETED:
                 for step_row in step_statuses:
                     status_val = str(step_row.get("status") or "").strip()
-                    if not status_val:
+                    if not status_val or status_val.lower() == "pending":
                         step_row["status"] = "completed"
+
+            # If IH reported execution_failed but some steps already completed,
+            # surface a more accurate "partially_executed" status to the frontend.
+            if journey_status == JOURNEY_STATUS_EXECUTION_FAILED and step_statuses:
+                has_completed = any(
+                    str(s.get("status") or "").strip() == "completed"
+                    for s in step_statuses
+                )
+                all_terminal = all(
+                    str(s.get("status") or "").strip() in {"completed", "failed"}
+                    for s in step_statuses
+                )
+                if has_completed and not all_terminal:
+                    journey_status = JOURNEY_STATUS_PARTIALLY_EXECUTED
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
@@ -872,7 +905,7 @@ def create_chat_session(
     """Create a new chat_session DB row and return the inserted record as dict.
 
         Inserts:
-            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, type, created_at, last_activity_at
         Optionally links the chat session to journey_ids when provided.
     """
     # Ensure tenant exists, create if necessary
@@ -943,6 +976,7 @@ def create_chat_session(
                 status=status,
                 created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
+                type="standard-chat",
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
@@ -987,6 +1021,93 @@ def create_chat_session(
         )
         raise DatabaseError(
             message="Failed to create chat_session", details=str(e)
+        ) from e
+
+
+def create_collab_chat_session(
+    tenant_id: str,
+    user_id: str,
+    project_id: str | UUID,
+    journey_id: str | UUID,
+    step_id: str | UUID,
+) -> dict:
+    """Create a collab-chat session and persist collaboration link in collaboration_status."""
+    if not tenant_exists(tenant_id):
+        create_tenant(tenant_id=tenant_id, name=tenant_id)
+
+    try:
+        with Session(engine) as session:
+            resolved_project_id = project_id if isinstance(project_id, UUID) else UUID(str(project_id))
+            resolved_journey_id = journey_id if isinstance(journey_id, UUID) else UUID(str(journey_id))
+            resolved_step_id = step_id if isinstance(step_id, UUID) else UUID(str(step_id))
+
+            journey = session.exec(
+                select(Journey).where(
+                    Journey.journey_id == resolved_journey_id,
+                    Journey.tenant_id == tenant_id,
+                )
+            ).first()
+            if not journey:
+                raise ValidationError(
+                    message="journey_id was not found for the tenant",
+                    details={"journey_id": str(resolved_journey_id)},
+                )
+
+            if journey.project_id != resolved_project_id:
+                raise ValidationError(
+                    message="journey_id does not belong to the provided project_id",
+                    details={
+                        "project_id": str(resolved_project_id),
+                        "journey_id": str(resolved_journey_id),
+                    },
+                )
+
+            chat_session = ChatSession(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                title="",
+                status="Active",
+                type="collab-chat",
+                project_id=resolved_project_id,
+                created_at=datetime.now(timezone.utc),
+                last_activity_at=datetime.now(timezone.utc),
+            )
+            session.add(chat_session)
+            session.flush()
+
+            collab_status = CollaborationStatus(
+                user_id=user_id,
+                project_id=resolved_project_id,
+                chat_id=chat_session.chat_id,
+                journey_id=resolved_journey_id,
+                step_id=resolved_step_id,
+            )
+            session.add(collab_status)
+            session.commit()
+            session.refresh(collab_status)
+
+            return {
+                "collab_id": collab_status.collab_id,
+                "user_id": collab_status.user_id,
+                "project_id": collab_status.project_id,
+                "chat_id": collab_status.chat_id,
+                "journey_id": collab_status.journey_id,
+                "step_id": collab_status.step_id,
+            }
+
+    except AppException:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating collab chat_session for tenant %s and user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create collab chat_session", details=str(e)
         ) from e
 
 
@@ -1290,6 +1411,11 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             or ""
         )
 
+        # Extract phase/subphase info from match
+        phase_name = match.get("phase") or match.get("phase_name") or match.get("phaseName")
+        phase_desc = match.get("phase_description") or match.get("phaseDescription") or match.get("PhaseDescription")
+        sub_phase_desc = match.get("sub_phase_description") or match.get("subPhaseDescription") or match.get("SubPhaseDescription")
+
         # Build step object in target format
         step = {
             "id": str(uuid.uuid4()),
@@ -1298,15 +1424,16 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             "order": step_num,
             "phase":{
                 "phaseNum": None,
-                "phaseName": None,
+                "phaseName": phase_name,
             },
             "stepIndex": step_num,
-            "phaseTitle": None,
-            "phaseDescription": None,
+            "phaseTitle": phase_name,
+            "phaseDescription": phase_desc,
+            "subPhaseDescription": sub_phase_desc,
             "stepNo": f"{step_num}",
             "step_id": f"{step_number_str}",
-            "stepName": match.get("stepName", ""),
-            "stepDescription": match.get("stepDescription", ""),
+            "stepName": match.get("stepName") or match.get("step_name") or "",
+            "stepDescription": match.get("stepDescription") or match.get("step_description") or "",
             "stepPre-Requisite": None,
             "count": None,
             "status": "",
@@ -1805,6 +1932,7 @@ async def stream_and_log_chat_completion(
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
+        "workflow_id_from_stream": None,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1862,12 +1990,31 @@ async def stream_and_log_chat_completion(
                             continue
 
                         _ih_debug.record_ih_event(event_data)
-                        print(f"\n[IH STREAM EVENT] type={event_data.get('type')} eventName={event_data.get('eventName')} eventStatus={event_data.get('eventStatus')}\n{event_data}\n", flush=True)
 
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
                             resolved_event_name = _resolve_stream_event_name(event_type, event_data)
+
+                            # Capture workflow_id from content chunks: <!-- workflow_id: `wf-xxx` -->
+                            if not _stream_state.get("workflow_id_from_stream"):
+                                _raw_content_for_wfid: str | None = None
+                                if event_data.get("object") == "chat.completion.chunk":
+                                    try:
+                                        _raw_content_for_wfid = (event_data.get("choices") or [{}])[0].get("delta", {}).get("content")
+                                    except Exception:
+                                        pass
+                                elif str(event_data.get("type") or "").lower() == "content":
+                                    _raw_content_for_wfid = event_data.get("content")
+                                if isinstance(_raw_content_for_wfid, str) and "workflow_id" in _raw_content_for_wfid.lower():
+                                    _wf_blocks = _extract_workflow_id(_raw_content_for_wfid)
+                                    if _wf_blocks:
+                                        _wf_raw = _wf_blocks[0][2].strip("`").strip()
+                                        if _wf_raw:
+                                            _stream_state["workflow_id_from_stream"] = _wf_raw
+                                            logger.info("Captured workflow_id from content chunk: %s", _wf_raw)
+
+
                             bypass_queue_for_event = _should_bypass_post_format_buffer(
                                 resolved_event_name
                             )
@@ -1880,48 +2027,6 @@ async def stream_and_log_chat_completion(
                             _stream_context["model_used"] = model_used
                             # Give handlers first chance to handle the event
                             try:
-                                # Special-case: generate subject + persist chain_of_thought for reasoning_content events
-                                try:
-                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "reasoning_content":
-                                        # extract likely content from payload
-                                        content_val = None
-                                        if isinstance(event_data, dict):
-                                            content_val = (
-                                                event_data.get("content")
-                                                or event_data.get("message")
-                                                or event_data.get("output")
-                                                or event_data.get("step_output")
-                                            )
-                                        content_val = content_val or ""
-
-                                        try:
-                                            subject = await generate_reasoning_subject(content_val or "")
-                                        except Exception:
-                                            subject = None
-
-                                        # emit subject event immediately
-                                        try:
-                                            subj_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content_subject", "content": subject or ""}}
-                                            yield "data: " + json.dumps(subj_evt) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Failed to yield reasoning_content_subject SSE")
-
-                                        # also emit a system_generated reasoning_content event with the full content
-                                        try:
-                                            content_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content", "content": content_val or ""}}
-                                            yield "data: " + json.dumps(content_evt) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Failed to yield reasoning_content SSE")
-
-                                        # persist into conversation_history.chain_of_thought
-                                        try:
-                                            append_chain_of_thought(chat_id, tenant_id, user_id, subject, content_val or "")
-                                        except Exception:
-                                            logger.exception("Failed to append chain_of_thought")
-
-                                except Exception:
-                                    logger.exception("Pre-handler reasoning_content processing failed")
-
                                 # Special-case: handle journey_source events — stash for ordering and emit SSE
                                 try:
                                     if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "journey_source":
@@ -1989,26 +2094,40 @@ async def stream_and_log_chat_completion(
                                                 dedupe_adjacent=True,
                                             )
 
-                                            # For ask_mode only: LLM generates rich canvas MD + concise chat response
-                                            if ask_mode:
-                                                chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
-                                                    message, chat_response_for_formatting , model=model_for_payload
-                                                )
-                                                canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
-                                                if canvas_sse:
-                                                    yield canvas_sse
-
                                             formatted_chat_response = ""
                                             _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
-                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                                                formatted_chat_response += chunk
-                                                yield (
-                                                    "data: "
-                                                    + json.dumps({"type": "content", "content": chunk})
-                                                    + "\n\n"
-                                                )
+                                            if ask_mode:
+                                                # Stream chat tokens to UI as they arrive; canvas emitted at end
+                                                async for kind, value in generate_ask_mode_output(
+                                                    message, chat_response_for_formatting, model=model_for_payload
+                                                ):
+                                                    if kind == "chat":
+                                                        formatted_chat_response += value
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "content", "content": value})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "status":
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "canvas":
+                                                        canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                                        if canvas_sse:
+                                                            yield canvas_sse
+                                            else:
+                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                    formatted_chat_response += chunk
+                                                    yield (
+                                                        "data: "
+                                                        + json.dumps({"type": "content", "content": chunk})
+                                                        + "\n\n"
+                                                    )
                                             if _mcp_src:
                                                 (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                                                     transform_json_to_mcp_ui(_mcp_src),
@@ -2065,6 +2184,7 @@ async def stream_and_log_chat_completion(
                                                 ask_mode=ask_mode,
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
+                                                ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                                             )
 
                                             if journey_id:
@@ -2162,26 +2282,40 @@ async def stream_and_log_chat_completion(
                         dedupe_adjacent=True,
                     )
 
-                    # For ask_mode only: LLM generates rich canvas MD + concise chat response
-                    if ask_mode:
-                        chat_response_for_formatting, canvas_md = await generate_ask_mode_output(
-                            message, chat_response_for_formatting
-                        )
-                        canvas_sse = build_ask_mode_canvas_sse(canvas_md, _stream_state)
-                        if canvas_sse:
-                            yield canvas_sse
-
                     formatted_chat_response = ""
                     _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
-                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                        formatted_chat_response += chunk
-                        yield (
-                            "data: "
-                            + json.dumps({"type": "content", "content": chunk})
-                            + "\n\n"
-                        )
+                    if ask_mode:
+                        # Stream chat tokens to UI as they arrive; canvas emitted at end
+                        async for kind, value in generate_ask_mode_output(
+                            message, chat_response_for_formatting
+                        ):
+                            if kind == "chat":
+                                formatted_chat_response += value
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "content", "content": value})
+                                    + "\n\n"
+                                )
+                            elif kind == "status":
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                    + "\n\n"
+                                )
+                            elif kind == "canvas":
+                                canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                if canvas_sse:
+                                    yield canvas_sse
+                    else:
+                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                            formatted_chat_response += chunk
+                            yield (
+                                "data: "
+                                + json.dumps({"type": "content", "content": chunk})
+                                + "\n\n"
+                            )
                     if _mcp_src and not _stream_state.get("ask_mode_context_data"):
                         (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                             transform_json_to_mcp_ui(_mcp_src),
@@ -2234,6 +2368,7 @@ async def stream_and_log_chat_completion(
                         ask_mode=ask_mode,
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
+                        ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2387,6 +2522,30 @@ def _extract_execution_payload_blocks(raw: str | None) -> list[tuple[int, int, s
 
     return out
 
+def _extract_workflow_id(raw: str | None) -> list[tuple[int, int, str]]:
+    """Extract workflow_id from raw content if present."""
+    out: list[tuple[int, int, str]] = []
+    if not raw or not isinstance(raw, str):
+        return out
+    
+    # Extract from - [IH STREAM EVENT]: {'type': 'content', 'content': '\n<!-- workflow_id: `j-c0eb9684e4da` -->'}
+    lower = raw.lower()
+    pos = 0
+    while True:
+        idx = lower.find("<!-- workflow_id:", pos)
+        if idx == -1:
+            break
+
+        end_idx = lower.find("-->", idx)
+        if end_idx == -1:
+            break
+
+        inner = raw[idx + len("<!-- workflow_id:"):end_idx].strip()
+        out.append((idx, end_idx + 3, inner))
+        pos = end_idx + 3
+
+    logger.info("Extracted workflow_id blocks from raw content: %s", out)
+    return out
 
 def _parse_ih_execution_payload_from_raw(raw: str | None) -> dict[str, Any] | None:
     """Parse the first EXECUTION_PAYLOAD block's JSON safely using string scanning."""
@@ -2513,6 +2672,7 @@ async def handleIHResponse(
     ask_mode: bool = False,
     journey_description: str | None = None,
     journey_title: str | None = None,
+    ih_workflow_id: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2772,6 +2932,7 @@ async def handleIHResponse(
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,
+                    ih_workflow_id=ih_workflow_id,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]

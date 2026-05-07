@@ -817,6 +817,7 @@ def persist_flow_json_and_emit_event(
     existing_journey_id: UUID | None = None,
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
+    ih_workflow_id: str | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -894,6 +895,7 @@ def persist_flow_json_and_emit_event(
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=datetime.now(timezone.utc),
+                    ih_workflow_id=ih_workflow_id,
                 )
                 session.add(new_draft)
                 session.commit()
@@ -931,6 +933,7 @@ def persist_flow_json_and_emit_event(
             tenant_id=tenant_id,
             source_type="gitlab",
             repo_config=None,
+            ih_workflow_id=ih_workflow_id,
         )
 
         new_jid = UUID(journey_dict["journey_id"])
@@ -1027,6 +1030,8 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                     compat["step_id"] = compat.get("step_id") or compat["Step No."]
                     compat["phaseId"] = compat.get("phaseId") or phase_id
                     compat["phaseTitle"] = compat.get("phaseTitle") or phase_title
+                    compat["phaseDescription"] = compat.get("phaseDescription") or phase.get("description") or ""
+                    compat["subPhaseDescription"] = compat.get("subPhaseDescription") or subphase.get("description") or ""
                     compat["phase"] = compat.get("phase") or {
                         "phaseNum": phase_num,
                         "phaseName": phase_title,
@@ -1059,7 +1064,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
     phases_order: list[str] = []
     phases_data: dict[str, dict] = {}
 
-    def _get_or_create_phase(pid: str, phase_num: int | None, phase_title: str) -> dict:
+    def _get_or_create_phase(pid: str, phase_num: int | None, phase_title: str, phase_description: str = "") -> dict:
         if pid not in phases_data:
             idx = phase_num if phase_num is not None else (len(phases_data) + 1)
             phases_data[pid] = {
@@ -1067,11 +1072,14 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                 "order": idx,
                 "phaseIndex": idx,
                 "title": phase_title or f"Phase {idx}",
-                "description": "",
+                "description": phase_description,
                 "step_counter": 0,
                 "steps": [],
             }
             phases_order.append(pid)
+        else:
+            if not phases_data[pid].get("description") and phase_description:
+                phases_data[pid]["description"] = phase_description
         return phases_data[pid]
 
     for s in sorted(flat_steps, key=lambda x: x.get("order") or x.get("stepIndex") or 0):
@@ -1091,7 +1099,13 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             or f"Phase {phase_num if phase_num else (len(phases_data) + 1)}"
         )
 
-        phase = _get_or_create_phase(pid, phase_num, phase_title)
+        phase_description = (
+            s.get("phaseDescription")
+            or (s.get("phase") or {}).get("phaseDescription")
+            or ""
+        )
+
+        phase = _get_or_create_phase(pid, phase_num, phase_title, phase_description)
         phase["step_counter"] += 1
         seq = phase["step_counter"]
         p_idx = phase["phaseIndex"]
@@ -1146,16 +1160,24 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             _get_or_create_phase(pid, phase_num, phase_title)
 
     # --- Assemble final v2.5 phases with subPhases ---
+    # Collect subPhaseDescription from steps to propagate to the subPhase level
     final_phases: list[dict] = []
     for pid in phases_order:
         p = phases_data[pid]
         subphase_id = f"subphase-{p['phaseIndex']}-1"
+        # Derive subPhaseDescription from the first step that has one
+        sub_phase_desc = ""
+        for st in p["steps"]:
+            candidate = st.get("subPhaseDescription") or ""
+            if candidate:
+                sub_phase_desc = candidate
+                break
         subphase = {
             "id": subphase_id,
             "parentPhaseId": p["id"],
             "title": p["title"],
             "order": 1,
-            "description": "",
+            "description": sub_phase_desc,
             "steps": p["steps"],
         }
         final_phases.append({
@@ -1163,7 +1185,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             "order": p["order"],
             "title": p["title"],
             "phaseIndex": p["phaseIndex"],
-            "description": "",
+            "description": p.get("description") or "",
             "subPhases": [subphase],
         })
 

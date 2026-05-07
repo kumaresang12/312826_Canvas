@@ -23,6 +23,7 @@ export interface RuntimeConfig {
   VITE_API_BASE_URL?: string;
   VITE_NOTIFICATION_API_URL?: string;
   VITE_NOTIFICATION_WS_URL?: string;
+  VITE_TOOLS_URL?: string;
   VITE_X_API_KEY?: string;
   VITE_TENANT_ID?: string;
   VITE_IH_TENANT_ID?: string;
@@ -66,4 +67,38 @@ export function getRequiredConfig(key: keyof RuntimeConfig, context?: string): s
     );
   }
   return value;
+}
+
+function isLocalHostName(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+}
+
+/**
+ * Resolve the WebSocket base URL for document collaboration.
+ * Derives from existing VITE_API_BASE_URL and handles localhost ergonomics
+ * without requiring additional collab-specific runtime keys.
+ */
+export function getCollabWsBaseUrl(): string {
+  const apiBase = getConfig('VITE_API_BASE_URL').trim();
+  if (apiBase) {
+    try {
+      const apiUrl = new URL(apiBase, window.location.origin);
+      if (isLocalHostName(apiUrl.hostname)) {
+        return 'ws://localhost:1234';
+      }
+      return apiUrl.origin
+        .replace(/^http(s?):\/\//i, (_, s: string) => `ws${s}://`)
+        .replace(/\/$/, '');
+    } catch {
+      return apiBase
+        .replace(/^http(s?):\/\//i, (_, s: string) => `ws${s}://`)
+        .replace(/\/$/, '');
+    }
+  }
+
+  if (typeof window !== 'undefined' && isLocalHostName(window.location.hostname)) {
+    return 'ws://localhost:1234';
+  }
+
+  return '';
 }

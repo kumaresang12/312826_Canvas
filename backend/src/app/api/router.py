@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import audit, chat, chat_summary, health, ih_models, integration_hub, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support
+from .v1 import agent, audit, chat, chat_summary, health, ih_models, integration_hub, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support
 
 api_router = APIRouter(prefix="/v1")
 
@@ -29,6 +29,7 @@ api_router.include_router(audit.router, prefix="/audit", tags=["Audit"])
 api_router.include_router(early_access.router, prefix="/early-access", tags=["Early Access"])
 api_router.include_router(integration_hub.router, prefix="/integration-hub", tags=["Integration Hub"])
 api_router.include_router(files.router, prefix="/files", tags=["Files"])
+api_router.include_router(agent.router, prefix="/agents", tags=["Agent"])
 api_router.include_router(help_support.router, prefix="/help", tags=["Help & Support"])
 
 

@@ -217,12 +217,12 @@ function useEmitStrategyFlowFromChat(
         lastEmittedJourneyEventIdRef.current = msg.id;
         // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
-        
+
         // Update the session object with journeyId so Canvas receives it via sessionJourneyId prop
         if (setSessionJourneyId) {
           setSessionJourneyId(journeyEvent.journeyId);
         }
-        
+
         if (chatSessionId) {
           useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
             journeyId: journeyEvent.journeyId,
@@ -311,6 +311,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
   const [isJourneyTabActive, setIsJourneyTabActive] = useState(true);
+  const [isAgentCreationTabActive, setIsAgentCreationTabActive] =
+    useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
   const [mainContentWidth, setMainContentWidth] = useState<number | null>(null);
   const mainContentWidthRef = useRef<number | null>(null);
@@ -410,7 +412,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const setSessionProjectName = useCanvasSessionStore(
     (state) => state.setProjectName,
   );
-  const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
+  const lastProjectUpdate = useEntitySyncStore(
+    (state) => state.lastProjectUpdate,
+  );
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
   const initialModel = (
     location.state as {
@@ -422,11 +426,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       askMode?: boolean | null;
     } | null
   )?.askMode;
-  const isReadOnly = (
-    location.state as {
-      isReadOnly?: boolean;
-    } | null
-  )?.isReadOnly === true;
+  const isReadOnly =
+    (
+      location.state as {
+        isReadOnly?: boolean;
+      } | null
+    )?.isReadOnly === true;
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -451,18 +456,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
   }, [activeChatIDs, currentChatIDState]);
 
-    useEffect(() => {
-      if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
-      if (!sessionProjectId || lastProjectUpdate.projectId !== sessionProjectId) return;
-      setSessionProjectName(lastProjectUpdate.project_name);
-    }, [lastProjectUpdate, sessionProjectId, setSessionProjectName]);
+  useEffect(() => {
+    if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
+    if (!sessionProjectId || lastProjectUpdate.projectId !== sessionProjectId)
+      return;
+    setSessionProjectName(lastProjectUpdate.project_name);
+  }, [lastProjectUpdate, sessionProjectId, setSessionProjectName]);
 
-    useEffect(() => {
-      if (!lastChatUpdate || lastChatUpdate.kind !== "renamed") return;
-      useConversationTitleByChatStore
-        .getState()
-        .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
-    }, [lastChatUpdate]);
+  useEffect(() => {
+    if (!lastChatUpdate || lastChatUpdate.kind !== "renamed") return;
+    useConversationTitleByChatStore
+      .getState()
+      .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
+  }, [lastChatUpdate]);
 
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
@@ -833,9 +839,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       try {
         useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
         if (effectiveActiveChatId) {
-          useTabContentStore.getState().setSessionSnapshot(effectiveActiveChatId, {
-            journeyId: normalized.journeyId,
-          });
+          useTabContentStore
+            .getState()
+            .setSessionSnapshot(effectiveActiveChatId, {
+              journeyId: normalized.journeyId,
+            });
         }
         const doc = await getJourneyDetails(
           normalized.journeyId,
@@ -1003,8 +1011,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsChatPanelCollapsed(false);
   };
 
-  const handleActiveTabChange = (isJourneyTab: boolean) => {
+  const handleActiveTabChange = (
+    isJourneyTab: boolean,
+    isAgentCreation: boolean,
+  ) => {
     setIsJourneyTabActive(isJourneyTab);
+    setIsAgentCreationTabActive(isAgentCreation);
   };
 
   const handleUserMenuToggle = (
@@ -1164,6 +1176,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     chatProps={{
                       messages: messagesToRender,
                       isLoading: isChatLoading,
+                      isAgentCreationTab: isAgentCreationTabActive,
                       isStreaming,
                       activeStreams: activeStreams,
                       onSendMessage: sendMessage,

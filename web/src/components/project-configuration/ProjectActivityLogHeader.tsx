@@ -368,9 +368,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     : (selectedActivityTypes ?? []).length;
 
   const hasFilterApplied =
-    selectedFilters.length > 0 ||
-    (selectedUsers ?? []).length > 0 ||
-    (selectedActivityTypes ?? []).length > 0;
+    (sectionOptions !== undefined && selectedFilters.length < sectionOptions.length) ||
+    ((selectedUsers ?? []).length > 0 && (selectedUsers ?? []).length < (users ?? []).length) ||
+    ((selectedActivityTypes ?? []).length > 0 &&
+      (selectedActivityTypes ?? []).length < activityTypeOptions.length);
   const hasSortApplied = sortDirection !== "desc";
 
   const handleExportOptionClick = (format: ActivityLogExportFormat): void => {
@@ -469,7 +470,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
         <div className="flex items-center gap-2 self-end lg:self-auto">
           <div ref={filterMenuRef} className="relative">
             <ActionButton
-              label="Filter activity log"
+              label="Filter"
               onClick={handleFilterButtonClick}
               isActive={isFilterMenuOpen}
               showIndicator={hasFilterApplied}
@@ -483,7 +484,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                 className="absolute left-0 top-full z-50 mt-3 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[12px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)] overflow-y-auto pr-2"
                 style={{ width: "330px", maxHeight: "360px", left: "-9em" }}
                 role="dialog"
-                aria-label="Filter activity log categories"
+                aria-label="Filter"
               >
                 <p className="mb-[10px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[#8A8FA3]">
                   Select Filters
@@ -762,7 +763,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             ) : null}
           </div>
           <ActionButton
-            label="Filter by date"
+            label="Date"
             onClick={onDateClick}
             isActive={hasDateFilter}
             showIndicator={hasDateFilter}
@@ -772,9 +773,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           </ActionButton>
           <div ref={sortMenuRef} className="relative">
             <ActionButton
-              label={
-                sortDirection === "desc" ? "Sort by newest" : "Sort by oldest"
-              }
+              label="Sort"
               onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
               showIndicator={hasSortApplied}
               disabled={isReadOnly}
@@ -814,7 +813,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           </div>
           <div ref={exportMenuRef} className="relative">
             <ActionButton
-              label="Export activity log"
+              label="Download"
               onClick={() =>
                 setIsExportMenuOpen((currentValue) => !currentValue)
               }
@@ -828,7 +827,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: "105px", height: "73px" }}
                 role="menu"
-                aria-label="Export activity log"
+                aria-label="Download"
               >
                 <button
                   type="button"

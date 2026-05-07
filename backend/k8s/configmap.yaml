@@ -69,15 +69,10 @@ data:
   EM_AUDIENCE: "${EM_AUDIENCE}"
 
   # ==========================================================================
-  # Notifications (shared Kafka/Redis infrastructure)
+  # Notifications
   # ==========================================================================
   NOTIFICATION_ENABLED: "true"
-  NOTIFICATION_KAFKA_BROKERS: "${KAFKA_BROKERS}"
-  NOTIFICATION_KAFKA_SECURITY_PROTOCOL: "PLAINTEXT"
-  REDIS_HOST: "redis"
-  REDIS_PORT: "6379"
-  REDIS_DB: "0"
-  REDIS_SSL: "false"
+  NOTIFICATION_SERVICE_BASE_URL: "${ENVIRONMENT_URL}/riai/notification-service"
 
   # ==========================================================================
   # MinIO (Object Storage)
@@ -117,6 +112,7 @@ data:
   ROOT_PATH: "/riai/canvas-backend"
   ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"
+  GITHUB_URL: "${GITHUB_URL}"
 
   # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)

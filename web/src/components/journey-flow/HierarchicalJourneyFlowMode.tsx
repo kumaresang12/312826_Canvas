@@ -970,6 +970,7 @@ interface SubPhaseLaneProps {
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	liveStatusByStepId: Map<string, string>;
+	stepDescriptionById: Map<string, string>;
 	laneRef?: (node: HTMLDivElement | null) => void;
 }
 
@@ -1060,6 +1061,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	onSubStepClick,
 	colorWithOpacityFn,
 	liveStatusByStepId,
+	stepDescriptionById,
 	laneRef,
 }) => {
 	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
@@ -1104,7 +1106,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 					String(stepIndex),
 				].join('::'),
 				title: step.title,
-				description: step.description,
+				description: stepDescriptionById.get(step.id) || step.description || (step['step_description'] as string | undefined),
 				subActivityCount: step.subSteps?.length ?? 0,
 				status: liveStatusByStepId.get(step.id) ?? step.status,
 				definitionStatus:
@@ -1163,7 +1165,11 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 		<div ref={laneRef} className="flex items-start gap-0">
 			<JourneyInfoCard
 				title={subPhase.title ?? phase.title}
-				description={subPhase.description ?? phase.description}
+				description={
+					subPhase.description ||
+					(subPhase.steps?.[0]?.['step_description'] as string | undefined) ||
+					subPhase.steps?.[0]?.description
+				}
 				color={color}
 				variant="sub"
 				labelPrefix="Sub Phase"
@@ -1217,7 +1223,11 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 					<>
 						<JourneyInfoCard
 							title={subPhase.title ?? phase.title}
-							description={subPhase.description ?? phase.description}
+							description={
+								subPhase.description ||
+								(subPhase.steps?.[0]?.['step_description'] as string | undefined) ||
+								subPhase.steps?.[0]?.description
+							}
 							color={color}
 							variant="sub"
 							labelPrefix="Activity"
@@ -1256,9 +1266,10 @@ interface PhaseRowProps {
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	liveStatusByStepId: Map<string, string>;
+	stepDescriptionById: Map<string, string>;
 }
 
-const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId }) => {
+const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -1360,6 +1371,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 									onSubStepClick={onSubStepClick}
 									colorWithOpacityFn={colorWithOpacityFn}
 									liveStatusByStepId={liveStatusByStepId}
+									stepDescriptionById={stepDescriptionById}
 									laneRef={(node) => registerSubPhaseLaneRef(subPhase.id, node)}
 								/>
 							))}
@@ -1404,6 +1416,19 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	zoomLevel: zoomLevelProp,
 }) => {
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
+
+	const stepDescriptionById = useMemo(() => {
+		const map = new Map<string, string>();
+		const rawSteps = (document as unknown as Record<string, unknown>).steps;
+		if (Array.isArray(rawSteps)) {
+			for (const s of rawSteps as Record<string, unknown>[]) {
+				const id = s.id as string | undefined;
+				const desc = (s.description as string | undefined);
+				if (id && desc) map.set(id, desc);
+			}
+		}
+		return map;
+	}, [document]);
 
 	// Subscribe to live execution status from the step progress store
 	const { completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey } = useStepProgress();
@@ -1539,6 +1564,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 								onSubStepClick={onSubStepClick}
 								colorWithOpacityFn={colorWithOpacity}
 								liveStatusByStepId={liveStatusByStepId}
+								stepDescriptionById={stepDescriptionById}
 							/>
 						))}
 					</div>
