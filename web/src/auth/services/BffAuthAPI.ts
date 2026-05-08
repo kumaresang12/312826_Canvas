@@ -7,7 +7,7 @@ interface AuthMeResponse {
   user: User | null;
 }
 
-type AuthMeUserWire = Partial<User> & { sub?: string };
+type AuthMeUserWire = Partial<User> & { sub?: string; preferred_username?: string };
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
@@ -20,10 +20,14 @@ export function redirectToSsoLogin(returnTo: string): void {
 }
 
 export async function getCurrentSessionUser(): Promise<User | null> {
-  const response = await fetch(buildUrl('/v1/auth/me'), {
+  const frontendBase = window.location.origin;
+  const response = await fetch(
+    buildUrl(`/v1/auth/me?frontend_base=${encodeURIComponent(frontendBase)}`),
+    {
     method: 'GET',
     credentials: 'include',
-  });
+    },
+  );
 
   if (response.status === 401) {
     return null;
@@ -54,7 +58,10 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 }
 
 export function buildLoginUrl(returnTo: string): string {
-  return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}`);
+  const frontendBase = window.location.origin;
+  return buildUrl(
+    `/login?return_to=${encodeURIComponent(returnTo)}&frontend_base=${encodeURIComponent(frontendBase)}`,
+  );
 }
 
 export function buildLogoutUrl(returnTo = '/'): string {
