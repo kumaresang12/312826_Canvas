@@ -214,7 +214,7 @@ export function useDocumentCollabSocket(
       mountedRef.current = false;
       closeSocket();
     };
-  }, [docId, normalizedToken]);
+  }, [connect, closeSocket]);
 
   const sendBinary = useCallback((data: Uint8Array) => {
     const ws = wsRef.current;

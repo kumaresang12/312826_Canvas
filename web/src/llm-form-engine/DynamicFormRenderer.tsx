@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
-import { getAccessToken } from '../auth/authUtils';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../events/chatEvents';
 
@@ -275,11 +274,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           onReleaseToolLock?.();
 
           // 3) Then: trigger tools API directly (no stream)
-          const token = getAccessToken();
-          if (!token) {
-            onGeneratePPTFailed?.();
-            return;
-          }
           emitAssistantThinkingStart(chatSessionId);
           try {
             const params = new URLSearchParams();
@@ -289,7 +283,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
             const response = await fetch(url, {
               method: 'POST',
-              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'include',
             });
             if (!response.ok) {
               onGeneratePPTFailed?.();

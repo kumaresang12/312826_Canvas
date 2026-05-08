@@ -1,5 +1,4 @@
-import { getAccessToken } from '../auth/authUtils';
-import { getConfig } from '../config/runtime';
+import { API_BASE_URL, authFetch } from './auth-fetch';
 
 import type { SupportTabId } from '../pages/helpSupportData';
 
@@ -61,24 +60,19 @@ const normalizeSignedAssetUrl = (url: string, inline?: boolean): string => {
   }
 };
 
-const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
-
 const helpApiUrl = (path: string, params?: URLSearchParams): string => {
   const query = params && params.toString() ? `?${params.toString()}` : '';
   return `${API_BASE_URL}/v1/help${path}${query}`;
 };
 
 const buildHeaders = (): HeadersInit => {
-  const token = getAccessToken();
-
   return {
     Accept: 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 };
 
 async function fetchHelpJson<T>(path: string, params?: URLSearchParams): Promise<T> {
-  const response = await fetch(helpApiUrl(path, params), {
+  const response = await authFetch(helpApiUrl(path, params), {
     method: 'GET',
     headers: buildHeaders(),
   });
@@ -133,24 +127,19 @@ export function getHelpAssetStreamUrl(objectKey: string): string {
 
 /**
  * Build a same-origin stream URL for use directly in a <video> src attribute.
- * Appends the current access token as ?token= so the backend can authenticate
- * the request without the video element needing to send an Authorization header.
+ * Uses the same-origin BFF endpoint so browser cookies authenticate the request.
  * This avoids blob: URLs (blocked by production CSP) and cross-origin signed
  * MinIO URLs (also blocked by the cluster's default-src 'self' policy).
  */
 export function getHelpAssetVideoStreamUrl(objectKey: string): string {
-  const token = getAccessToken();
   const params = new URLSearchParams({ object_key: objectKey });
-  if (token) {
-    params.set('token', token);
-  }
   return helpApiUrl('/assets/stream', params);
 }
 
 async function fetchHelpAssetStream(objectKey: string): Promise<Response> {
   const params = new URLSearchParams({ object_key: objectKey });
 
-  const response = await fetch(helpApiUrl('/assets/stream', params), {
+  const response = await authFetch(helpApiUrl('/assets/stream', params), {
     method: 'GET',
     headers: buildHeaders(),
   });
@@ -204,7 +193,7 @@ export async function getHelpAssetMetadata(objectKey: string): Promise<HelpAsset
 export async function getHelpAssetThumbnail(objectKey: string): Promise<string> {
   const params = new URLSearchParams({ object_key: objectKey });
 
-  const response = await fetch(helpApiUrl('/assets/thumbnail', params), {
+  const response = await authFetch(helpApiUrl('/assets/thumbnail', params), {
     method: 'GET',
     headers: buildHeaders(),
   });

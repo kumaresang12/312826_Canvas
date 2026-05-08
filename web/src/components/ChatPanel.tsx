@@ -23,7 +23,6 @@ import {
   type JourneyVersionItem,
 } from "../api/session-api";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
-import { getAccessToken } from "../auth/authUtils";
 import {
   isEventForActiveChat,
   type ChatScopedEventDetail,
@@ -870,7 +869,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       for (const file of files) {
         formData.append("files", file);
       }
-      const token = getAccessToken();
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
@@ -881,7 +879,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const res = await fetch(url, {
         method: "POST",
         body: formData,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
       });
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
       if (!res.body) return;

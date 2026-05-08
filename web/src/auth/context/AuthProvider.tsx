@@ -1,28 +1,10 @@
 import React, { createContext, useCallback, useEffect, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
-import { getConfig } from '../../config/runtime';
-import {
-  clearTokens,
-  decodeToken,
-  getApplicationRoles,
-  getAccessToken,
-  getIdToken,
-  getRefreshToken,
-  getStoredUserData,
-  isTokenExpired,
-  setTokens,
-  STORAGE_KEYS,
-} from '../authUtils';
-import { keycloakConfig } from '../config/keycloak.config';
-import { buildAuthorizationUrl, buildLogoutUrl, refreshAccessToken } from '../services/KeycloakAPI';
+import { STORAGE_KEYS } from '../authUtils';
+import { buildLoginUrl, buildLogoutUrl, getCurrentSessionUser } from '../services/BffAuthAPI';
+import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
-import {
-  generateCodeChallenge,
-  generateCodeVerifier,
-  generateState,
-  storePKCEParams,
-} from '../utils/pkce';
 
 export interface AuthContextValue extends AuthState {
   login: () => void;
@@ -45,233 +27,104 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     error: null,
   });
 
-  const hasRunPostAuthTaskRef = React.useRef(false);
-  const hasAppRoles = !!authState.user?.roles?.length;
-
-  const runPostAuthTask = useCallback(async () => {
-    if (hasRunPostAuthTaskRef.current) return;
-
-    const accessToken = getAccessToken();
-    if (!accessToken) {
-      console.warn('[Auth] No access token available for post-auth user creation');
-      return;
-    }
-
-    const apiBaseUrl = getConfig('VITE_API_BASE_URL');
-    try {
-      const response = await fetch(`${apiBaseUrl}/v1/users`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-      if (!response.ok) {
-        console.error('[Auth] Post-auth user creation failed', response.status, response.statusText);
-        return;
-      }
-      console.info('[Auth] User created in DB successfully');
-      hasRunPostAuthTaskRef.current = true;
-    } catch (error) {
-      console.error('[Auth] Post-auth user creation error:', error);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (authState.status === 'authenticated' && hasAppRoles) {
-      void runPostAuthTask();
-    }
-  }, [authState.status, hasAppRoles, runPostAuthTask]);
+  // Sync user to notification store for X-User-ID header
+  const setNotificationStoreUser = useNotificationStore((s) => s.setCurrentUser);
 
   /**
    * Initialize auth on app load
-   * - ONLY restores existing valid session
-   * - DOES NOT refresh tokens
+   * - Reads a cookie-backed session from the BFF.
+   * - The browser never sees access or refresh tokens.
    */
   useEffect(() => {
-    initializeAuth();
+    void initializeAuth();
   }, []);
 
-  const initializeAuth = () => {
+  const initializeAuth = async () => {
     try {
-      console.info('[Auth] Initializing (passive)...');
-
-      // Check for all required tokens - all three tokens must be present
-      const refreshToken = getRefreshToken();
-      const accessToken = getAccessToken();
-      const idToken = getIdToken();
-
-      // No session at all - all tokens must be present
-      if (!refreshToken || !accessToken || !idToken) {
-        console.info('[Auth] Missing required tokens - all tokens must be present');
-        clearTokens();
+      const user = await getCurrentSessionUser();
+      if (!user) {
+        sessionStorage.removeItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS);
         setAuthState({
           status: 'unauthenticated',
           user: null,
           error: null,
         });
+        setNotificationStoreUser(null);
         return;
       }
-
-      // Try to get user data from tokens
-      const userData = getStoredUserData();
-
-      // If we can't decode user data, session is invalid
-      if (!userData) {
-        console.info('[Auth] Cannot decode user data from tokens');
-        clearTokens();
-        setAuthState({
-          status: 'unauthenticated',
-          user: null,
-          error: null,
-        });
-        return;
-      }
-
-      // Token expired → user must re-login
-      if (isTokenExpired()) {
-        console.info('[Auth] Token expired on load – no auto refresh');
-        clearTokens();
-        setAuthState({
-          status: 'unauthenticated',
-          user: null,
-          error: null,
-        });
-        return;
-      }
-
-      // Restore user
-      const user: User = {
-        id: userData.sub,
-        email: userData.email,
-        name: userData.name,
-        roles: getApplicationRoles(userData),
-      };
 
       setAuthState({
         status: 'authenticated',
         user,
         error: null,
       });
+      setNotificationStoreUser(user);
+      sessionStorage.removeItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS);
     } catch (error) {
       console.error('[Auth] Initialization failed:', error);
-      clearTokens();
+      sessionStorage.removeItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS);
       setAuthState({
         status: 'unauthenticated',
         user: null,
         error: 'Session initialization failed',
       });
+      setNotificationStoreUser(null);
     }
   };
 
   /**
    * Explicit login
    */
-  const login = useCallback(async () => {
-    try {
-      const state = generateState();
-      let codeChallenge: string | undefined;
-      let codeVerifier: string | undefined;
+  const login = useCallback(() => {
+    const currentPath = window.location.pathname;
+    const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
+    const returnTo =
+      savedPath && savedPath !== ROUTE_PATHS.LOGIN
+        ? savedPath
+        : currentPath !== ROUTE_PATHS.LOGIN
+          ? currentPath
+          : ROUTE_PATHS.HOME;
 
-      // Generate PKCE parameters only if PKCE is enabled
-      const usePKCE = import.meta.env.VITE_USE_PKCE !== 'false';
-      if (usePKCE) {
-        codeVerifier = generateCodeVerifier();
-        codeChallenge = await generateCodeChallenge(codeVerifier);
-        storePKCEParams(codeVerifier, state);
-      }
-
-      const currentPath = window.location.pathname;
-      if (currentPath !== ROUTE_PATHS.LOGIN) {
-        localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, currentPath);
-      }
-
-      // Pass identity provider from config to build authorization URL
-      // This will add kc_idp_hint parameter to redirect directly to the identity provider
-      const authUrl = buildAuthorizationUrl(
-        state,
-        codeChallenge,
-        keycloakConfig.identityProvider
-      );
-      window.location.href = authUrl;
-    } catch (error) {
-      console.error('[Auth] Login failed:', error);
-      setAuthState({
-        status: 'error',
-        user: null,
-        error: 'Failed to initiate login',
-      });
-    }
+    window.location.href = buildLoginUrl(returnTo);
   }, []);
 
   /**
-   * Refresh session
-   * - Called ONLY when session is active
+   * Re-read the authenticated user from the backend session.
    */
   const refreshSession = useCallback(async () => {
     try {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) throw new Error('No refresh token');
-
-      const tokenResponse = await refreshAccessToken(refreshToken);
-
-      const tokenData = {
-        accessToken: tokenResponse.access_token,
-        refreshToken: tokenResponse.refresh_token,
-        idToken: tokenResponse.id_token,
-        expiresIn: tokenResponse.expires_in,
-      };
-
-      setTokens(tokenData);
-
-      const claims = decodeToken(tokenData);
-      if (!claims) throw new Error('Invalid ID token');
-
-      const user: User = {
-        id: claims.sub,
-        email: claims.email,
-        name: claims.name,
-        roles: getApplicationRoles(claims),
-      };
+      const user = await getCurrentSessionUser();
+      if (!user) {
+        throw new Error('Session expired');
+      }
 
       setAuthState({
         status: 'authenticated',
         user,
         error: null,
       });
+      setNotificationStoreUser(user);
     } catch (error) {
       console.error('[Auth] Refresh failed:', error);
-      clearTokens();
       setAuthState({
         status: 'unauthenticated',
         user: null,
         error: 'Session expired',
       });
+      setNotificationStoreUser(null);
     }
-  }, []);
+  }, [setNotificationStoreUser]);
 
   /**
    * Logout
    */
   const logout = useCallback(() => {
-    const idToken = getIdToken();
-
-    console.info('[Auth] Logout initiated');
-    console.info('[Auth] ID Token available:', idToken);
-
-    const logoutUrl = buildLogoutUrl(idToken || undefined);
-    console.info('[Auth] Logout URL:', logoutUrl);
-
-    clearTokens();
-    hasRunPostAuthTaskRef.current = false;
-
-    setAuthState({
-      status: 'unauthenticated',
-      user: null,
-      error: null,
-    });
-
-    window.location.href = logoutUrl;
-  }, []);
+    localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
+    sessionStorage.setItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS, '1');
+    setNotificationStoreUser(null);
+    // Navigate immediately to backend logout endpoint to clear server session/cookie.
+    window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGIN));
+  }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
 

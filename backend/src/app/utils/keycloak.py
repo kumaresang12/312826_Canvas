@@ -116,6 +116,9 @@ def validate_access_token(access_token: str) -> dict:
         valid_audiences = {CLIENT_ID}
         if CLIENT_AUDIENCE:
             valid_audiences.add(CLIENT_AUDIENCE)
+        bff_client_id = getattr(settings, "keycloak_bff_client_id", "").strip()
+        if bff_client_id:
+            valid_audiences.add(bff_client_id)
 
         raw_aud = unverified_payload.get("aud")
         raw_azp = (unverified_payload.get("azp") or "").strip()

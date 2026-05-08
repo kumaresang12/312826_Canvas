@@ -5,7 +5,7 @@ import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../auth/hooks/useAuth";
 import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
 import { useTheme } from "../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/routes';
 import { img } from "../utils/assets";
 
 const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
