@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 
 // Use the bundled worker from pdfjs-dist (avoids CDN fetch which would need connect-src)
+// @ts-ignore
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
+  /* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.worker.min.js',
   import.meta.url,
 ).toString();
 
