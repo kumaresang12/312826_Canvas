@@ -8,7 +8,6 @@ import React, {
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import {
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   Controls,
@@ -54,7 +53,9 @@ import { useStepProgress } from "../../stores/stepProgressStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
+import { getAccessToken } from "../../auth/authUtils";
 import {
+  API_BASE_URL,
   PublishedCodeSource,
   useGetJourneyDraft,
   useUpdateJourneyDraft,
@@ -181,6 +182,11 @@ interface HierarchicalJourneyFlowViewProps {
   journeyRunStarted?: boolean;
   chatSessionId?: string;
   projectId?: string;
+  onShowNotificationToast?: (payload: {
+    title: string;
+    message: string;
+    variant: "success" | "error";
+  }) => void;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
     folderPath?: string;
@@ -969,6 +975,135 @@ function countAgents(phase: StrategyFlowPhase): number {
   return mappedPrimaryAgentsCount;
 }
 
+function parseApiErrorDetail(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+
+  const record = payload as Record<string, unknown>;
+  const detail = record.detail;
+
+  if (typeof detail === "string" && detail.trim().length > 0) {
+    return detail.trim();
+  }
+
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const msg = (item as Record<string, unknown>).msg;
+        return typeof msg === "string" && msg.trim().length > 0
+          ? msg.trim()
+          : null;
+      })
+      .filter((msg): msg is string => Boolean(msg));
+
+    if (messages.length > 0) {
+      return messages.join(". ");
+    }
+  }
+
+  return null;
+}
+
+async function parseExecuteStepsErrorMessageFromSse(
+  response: Response,
+): Promise<string | null> {
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("text/event-stream") || !response.body) {
+    return null;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "";
+
+  const processDataLine = (line: string): string | null | undefined => {
+    const trimmedLine = line.trim();
+    if (!trimmedLine.startsWith("data:")) {
+      return undefined;
+    }
+
+    const data = trimmedLine.slice(5).trim();
+    if (!data || data === "[DONE]") {
+      return null;
+    }
+
+    try {
+      const payload = JSON.parse(data) as Record<string, unknown>;
+      const eventType = payload.type;
+      if (eventType === "stream_end") {
+        return null;
+      }
+
+      if (eventType !== "error") {
+        return undefined;
+      }
+
+      const metadata = payload.metadata;
+      if (!metadata || typeof metadata !== "object") {
+        return undefined;
+      }
+
+      const metadataRecord = metadata as Record<string, unknown>;
+      if (metadataRecord.event !== "execute_steps_error") {
+        return undefined;
+      }
+
+      const message = metadataRecord.message;
+      if (typeof message === "string" && message.trim().length > 0) {
+        return message.trim();
+      }
+
+      return "Unable to run selected steps.";
+    } catch {
+      return undefined;
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      buffered += decoder.decode(value, { stream: true });
+      const lines = buffered.split(/\r?\n/);
+      buffered = lines.pop() ?? "";
+
+      for (const line of lines) {
+        const parsedMessage = processDataLine(line);
+        if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
+          try {
+            await reader.cancel();
+          } catch {
+            // Ignore cancel errors; we've already extracted the message.
+          }
+          return parsedMessage;
+        }
+
+        if (parsedMessage === null) {
+          return null;
+        }
+      }
+    }
+
+    if (buffered.length > 0) {
+      const parsedMessage = processDataLine(buffered);
+      if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
+        return parsedMessage;
+      }
+    }
+
+    return null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // =============================================================================
 // Step Context Menu Component
 // =============================================================================
@@ -1033,7 +1168,7 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
   if (!isOpen) return null;
 
   const menuItems = [
-    { id: "run", label: "Run", enabled: false },
+    { id: "run", label: "Run", enabled: true },
     { id: "configure", label: "Configure", enabled: true },
     { id: "duplicate", label: "Duplicate", enabled: false },
     { id: "add-sub-activity", label: "Add Sub-Activity", enabled: false },
@@ -2751,6 +2886,20 @@ function rectanglesIntersect(
   );
 }
 
+function areStringSetsEqual(left: Set<string>, right: Set<string>): boolean {
+  if (left.size !== right.size) {
+    return false;
+  }
+
+  for (const value of left) {
+    if (!right.has(value)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 function estimateSectionPhaseNodeHeight(
   phase: StrategyFlowPhase,
   isExpanded: boolean,
@@ -2988,6 +3137,8 @@ interface JourneySectionReactFlowViewProps {
     description: string,
   ) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  onSelectedStepCountChange?: (count: number) => void;
+  onSelectedStepIdsChange?: (stepIds: string[]) => void;
 }
 
 const JourneySectionReactFlowView: React.FC<
@@ -3011,6 +3162,8 @@ const JourneySectionReactFlowView: React.FC<
   onDeleteStep,
   onAddStep,
   liveStatusByStepId,
+  onSelectedStepCountChange,
+  onSelectedStepIdsChange,
 }) => {
   const sectionContainerRef = useRef<HTMLDivElement>(null);
   const [measuredPhaseHeights, setMeasuredPhaseHeights] = useState<
@@ -3028,6 +3181,11 @@ const JourneySectionReactFlowView: React.FC<
     width: number;
     height: number;
   } | null>(null);
+  const isMarqueeSelectingRef = useRef(false);
+
+  useEffect(() => {
+    onSelectedStepCountChange?.(selectedStepIds.size);
+  }, [onSelectedStepCountChange, selectedStepIds]);
 
   const subPhaseMetaById = useMemo(() => {
     const map = new Map<string, { title: string; parentPhaseId: string; stepCount: number }>();
@@ -3058,6 +3216,10 @@ const JourneySectionReactFlowView: React.FC<
     });
     return map;
   }, [document.phases]);
+
+  useEffect(() => {
+    onSelectedStepIdsChange?.(Array.from(selectedStepIds));
+  }, [onSelectedStepIdsChange, selectedStepIds]);
 
   useEffect(() => {
     const observers: ResizeObserver[] = [];
@@ -3150,17 +3312,109 @@ const JourneySectionReactFlowView: React.FC<
     ],
   );
 
-  const [sectionNodes, setSectionNodes] = useState(baseSectionNodes);
+  const [sectionNodePositions, setSectionNodePositions] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
+  const activelyDraggedNodeIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    setSectionNodes(baseSectionNodes);
+    const validIds = new Set(baseSectionNodes.map((node) => node.id));
+    setSectionNodePositions((previous) => {
+      let changed = false;
+      const next: Record<string, { x: number; y: number }> = {};
+
+      Object.entries(previous).forEach(([nodeId, position]) => {
+        if (validIds.has(nodeId)) {
+          next[nodeId] = position;
+        } else {
+          changed = true;
+        }
+      });
+
+      return changed ? next : previous;
+    });
   }, [baseSectionNodes]);
+
+  const sectionNodes = useMemo(
+    () =>
+      baseSectionNodes.map((node) => ({
+        ...node,
+        position: sectionNodePositions[node.id] ?? node.position,
+      })),
+    [baseSectionNodes, sectionNodePositions],
+  );
 
   const onSectionNodesChange = useCallback(
     (changes: ReactFlowNodeChange[]) => {
-      setSectionNodes((previousNodes) =>
-        applyNodeChanges(changes, previousNodes),
-      );
+      if (isMarqueeSelectingRef.current) {
+        return;
+      }
+
+      setSectionNodePositions((previous) => {
+        let changed = false;
+        const next = { ...previous };
+
+        changes.forEach((change) => {
+          if (change.type !== "position" || !change.position) {
+            return;
+          }
+
+          const isDragDrivenUpdate =
+            change.dragging === true ||
+            activelyDraggedNodeIdsRef.current.has(change.id);
+          if (!isDragDrivenUpdate) {
+            return;
+          }
+
+          const prevPosition = next[change.id];
+          if (
+            prevPosition?.x === change.position.x &&
+            prevPosition?.y === change.position.y
+          ) {
+            return;
+          }
+
+          next[change.id] = {
+            x: change.position.x,
+            y: change.position.y,
+          };
+          changed = true;
+        });
+
+        return changed ? next : previous;
+      });
+    },
+    [],
+  );
+
+  const onSectionNodeDragStart = useCallback(
+    (_event: React.MouseEvent, node: ReactFlowNode) => {
+      activelyDraggedNodeIdsRef.current.add(node.id);
+    },
+    [],
+  );
+
+  const onSectionNodeDragStop = useCallback(
+    (_event: React.MouseEvent, node: ReactFlowNode) => {
+      activelyDraggedNodeIdsRef.current.delete(node.id);
+
+      setSectionNodePositions((previous) => {
+        const prevPosition = previous[node.id];
+        if (
+          prevPosition?.x === node.position.x &&
+          prevPosition?.y === node.position.y
+        ) {
+          return previous;
+        }
+
+        return {
+          ...previous,
+          [node.id]: {
+            x: node.position.x,
+            y: node.position.y,
+          },
+        };
+      });
     },
     [],
   );
@@ -3178,6 +3432,23 @@ const JourneySectionReactFlowView: React.FC<
         )
       ) {
         return;
+      }
+
+      const clickedStepElement = target?.closest("[data-section-step-id]");
+      const clickedSubPhaseElement = target?.closest(
+        "[data-section-subphase-id]",
+      );
+      const clickedGroupableElement = Boolean(
+        clickedStepElement || clickedSubPhaseElement,
+      );
+
+      if (!clickedGroupableElement) {
+        setSelectedSubPhaseIds((previous) =>
+          previous.size === 0 ? previous : new Set<string>(),
+        );
+        setSelectedStepIds((previous) =>
+          previous.size === 0 ? previous : new Set<string>(),
+        );
       }
 
       const container = sectionContainerRef.current;
@@ -3200,6 +3471,7 @@ const JourneySectionReactFlowView: React.FC<
         }
 
         isSelecting = true;
+        isMarqueeSelectingRef.current = true;
 
         const viewportRect = {
           left: Math.min(startClientX, moveEvent.clientX),
@@ -3250,13 +3522,22 @@ const JourneySectionReactFlowView: React.FC<
             }
           });
 
-        setSelectedSubPhaseIds(new Set(latestSelectedSubPhaseIds));
-        setSelectedStepIds(new Set(latestSelectedStepIds));
+        setSelectedSubPhaseIds((previous) =>
+          areStringSetsEqual(previous, latestSelectedSubPhaseIds)
+            ? previous
+            : new Set(latestSelectedSubPhaseIds),
+        );
+        setSelectedStepIds((previous) =>
+          areStringSetsEqual(previous, latestSelectedStepIds)
+            ? previous
+            : new Set(latestSelectedStepIds),
+        );
       };
 
       const handleMouseUp = () => {
         window.removeEventListener("mousemove", handleMouseMove);
         window.removeEventListener("mouseup", handleMouseUp);
+        isMarqueeSelectingRef.current = false;
         setMarqueeRect(null);
 
         if (!isSelecting) {
@@ -3328,12 +3609,14 @@ const JourneySectionReactFlowView: React.FC<
           nodes={sectionNodes}
           edges={[]}
           onNodesChange={onSectionNodesChange}
+          onNodeDragStart={onSectionNodeDragStart}
+          onNodeDragStop={onSectionNodeDragStop}
           nodeTypes={sectionNodeTypes}
           nodesDraggable={!isPanModeActive}
           nodesConnectable={false}
           selectionOnDrag={false}
           selectionMode={SelectionMode.Partial}
-          panOnDrag={isPanModeActive ? [0] : [1, 2]}
+          panOnDrag={isPanModeActive ? [0] : false}
           panOnScroll
           panOnScrollMode={PanOnScrollMode.Vertical}
           zoomOnScroll={false}
@@ -3377,6 +3660,7 @@ const HierarchicalJourneyFlowView: React.FC<
   journeyRunStarted = false,
   chatSessionId,
   projectId,
+  onShowNotificationToast,
   onOpenPublishedCode,
 }) => {
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
@@ -3385,6 +3669,10 @@ const HierarchicalJourneyFlowView: React.FC<
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
   const [currentDocument, setCurrentDocument] = useState(document);
+  const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
+    [],
+  );
+  const [isExecutingRun, setIsExecutingRun] = useState(false);
   const location = useLocation();
 
   // Sync local state with prop (initial load)
@@ -3507,6 +3795,154 @@ const HierarchicalJourneyFlowView: React.FC<
     setZoomLevel(100);
     setSectionFitViewRequest((prev) => prev + 1);
   }, [isJourneyModeView]);
+
+  const selectedStepNumberById = useMemo(() => {
+    const map = new Map<string, string>();
+
+    const getStepNumber = (entry: Record<string, unknown>): string | undefined => {
+      const explicitStepId = entry.step_id;
+      if (typeof explicitStepId === "string" && explicitStepId.trim().length > 0) {
+        return explicitStepId.trim();
+      }
+
+      const stepNo = entry["Step No."];
+      if (typeof stepNo === "string" && stepNo.trim().length > 0) {
+        return stepNo.trim();
+      }
+
+      const stepNumber = entry.stepNumber;
+      if (typeof stepNumber === "number" && Number.isFinite(stepNumber)) {
+        return `Step: ${stepNumber}`;
+      }
+
+      return undefined;
+    };
+
+    (currentDocument.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        (subPhase.steps ?? []).forEach((step) => {
+          const stepRecord = step as unknown as Record<string, unknown>;
+          const mappedStepNumber = getStepNumber(stepRecord);
+          if (mappedStepNumber) {
+            map.set(step.id, mappedStepNumber);
+          }
+
+          (step.subSteps ?? []).forEach((subStep) => {
+            const subStepRecord = subStep as unknown as Record<string, unknown>;
+            const mappedSubStepNumber = getStepNumber(subStepRecord);
+            if (mappedSubStepNumber) {
+              map.set(subStep.id, mappedSubStepNumber);
+            }
+          });
+        });
+      });
+    });
+
+    return map;
+  }, [currentDocument.phases]);
+
+  const selectedGroupedStepNumbers = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          selectedGroupedStepIds
+            .map((stepId) => selectedStepNumberById.get(stepId))
+            .filter(
+              (stepNumber): stepNumber is string =>
+                typeof stepNumber === "string" && stepNumber.trim().length > 0,
+            ),
+        ),
+      ),
+    [selectedGroupedStepIds, selectedStepNumberById],
+  );
+
+  const handleRunSelectedSteps = useCallback(async () => {
+    if (
+      isExecutingRun ||
+      selectedGroupedStepNumbers.length === 0 ||
+      !chatSessionId ||
+      !journeyId
+    ) {
+      return;
+    }
+
+    try {
+      setIsExecutingRun(true);
+      const token = getAccessToken();
+      if (!token) {
+        throw new Error("Missing access token");
+      }
+      const response = await fetch(
+        `${API_BASE_URL}/v1/journeys/execute/step`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            chat_id: chatSessionId,
+            journey_id: journeyId,
+            steps: selectedGroupedStepNumbers,
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        let responsePayload: unknown = null;
+        try {
+          responsePayload = await response.json();
+        } catch {
+          responsePayload = null;
+        }
+
+        const apiMessage = parseApiErrorDetail(responsePayload);
+
+        if (response.status === 422) {
+          onShowNotificationToast?.({
+            title: "Run failed",
+            message:
+              apiMessage ??
+              "Unable to run selected steps due to validation errors.",
+            variant: "error",
+          });
+          return;
+        }
+
+        throw new Error(
+          apiMessage ?? `Execute step request failed with status ${response.status}`,
+        );
+      }
+
+      const executeStepsErrorMessage =
+        await parseExecuteStepsErrorMessageFromSse(response);
+      if (executeStepsErrorMessage) {
+        onShowNotificationToast?.({
+          title: "Run failed",
+          message: executeStepsErrorMessage,
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("[HierarchicalJourneyFlowView] Failed to execute selected steps", error);
+      onShowNotificationToast?.({
+        title: "Run failed",
+        message:
+          error instanceof Error && error.message
+            ? error.message
+            : "Unable to run selected steps. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setIsExecutingRun(false);
+    }
+  }, [
+    chatSessionId,
+    isExecutingRun,
+    journeyId,
+    onShowNotificationToast,
+    selectedGroupedStepNumbers,
+  ]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
     setExpandedPhases((prev) => {
@@ -3932,6 +4368,41 @@ const HierarchicalJourneyFlowView: React.FC<
               </button>
             </AppTooltip>
           </div>
+
+          {/* Run Button - enabled only when steps are selected in grouping */}
+          <button
+            className="ml-3 flex items-center justify-center"
+            disabled={selectedGroupedStepNumbers.length === 0 || isExecutingRun}
+            aria-disabled={selectedGroupedStepNumbers.length === 0 || isExecutingRun}
+            style={{
+              background:
+                selectedGroupedStepNumbers.length > 0
+                  ? '#46AFB8'
+                  : 'rgb(167, 216, 222)',
+              color: 'rgb(255, 255, 255)',
+              fontWeight: 400,
+              // fontSize: '64px', // commented as per user
+              borderRadius: '12px',
+              width: '64px',
+              height: '42px',
+              lineHeight: 1,
+              borderWidth: 'medium',
+              borderStyle: 'none',
+              borderColor: 'currentcolor',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+              letterSpacing: 0,
+              padding: 0,
+              cursor:
+                selectedGroupedStepNumbers.length > 0 && !isExecutingRun
+                  ? 'pointer'
+                  : 'not-allowed',
+              transition: 'background 0.2s',
+              opacity: selectedGroupedStepNumbers.length > 0 ? 1 : 0.75,
+            }}
+            onClick={handleRunSelectedSteps}
+          >
+            Run
+          </button>
         </div>
       </div>
 
@@ -4081,6 +4552,7 @@ const HierarchicalJourneyFlowView: React.FC<
           onTogglePanMode={() => setIsPanModeActive((prev) => !prev)}
           isCollapsedAll={isFlowCollapsedAll}
           zoomLevel={zoomLevel}
+          onSelectedActivityIdsChange={setSelectedGroupedStepIds}
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
@@ -4102,6 +4574,7 @@ const HierarchicalJourneyFlowView: React.FC<
           onDeleteStep={handleDeleteStep}
           onAddStep={handleAddStep}
           liveStatusByStepId={liveStatusByStepId}
+          onSelectedStepIdsChange={setSelectedGroupedStepIds}
         />
       ) : null}
 

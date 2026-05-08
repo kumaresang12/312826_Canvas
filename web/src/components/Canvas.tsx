@@ -2498,6 +2498,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
+                            onShowNotificationToast={setJourneySaveToast}
                           />
                         ) : (
                           <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">

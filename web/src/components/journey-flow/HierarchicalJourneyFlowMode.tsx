@@ -87,6 +87,8 @@ interface HierarchicalJourneyFlowModeProps {
 	onTogglePanMode?: () => void;
 	isCollapsedAll?: boolean;
 	zoomLevel?: number;
+	onSelectedActivityCountChange?: (count: number) => void;
+	onSelectedActivityIdsChange?: (stepIds: string[]) => void;
 }
 
 interface DragPanState {
@@ -1012,6 +1014,7 @@ interface SubPhaseLaneProps {
 	liveStatusByStepId: Map<string, string>;
 	stepDescriptionById: Map<string, string>;
 	laneRef?: (node: HTMLDivElement | null) => void;
+	onSelectionChange?: (subPhaseId: string, selectedIds: Set<string>) => void;
 }
 
 const NewActivityDraftCard: React.FC<{
@@ -1104,6 +1107,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	liveStatusByStepId,
 	stepDescriptionById,
 	laneRef,
+	onSelectionChange,
 }) => {
 	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
 	const [draftAnchorIndex, setDraftAnchorIndex] = useState<number | null>(null);
@@ -1173,6 +1177,10 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	}, [subPhase.id]);
 
 	useEffect(() => {
+		onSelectionChange?.(subPhase.id, new Set(selectedActivityIds));
+	}, [onSelectionChange, selectedActivityIds, subPhase.id]);
+
+	useEffect(() => {
 		const container = ownRef.current?.closest('.journey-dotted-surface') as HTMLElement | null;
 		if (!container) return;
 		const handleMarqueeSelect = (event: Event) => {
@@ -1184,9 +1192,15 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 				setSelectedActivityIds(new Set());
 			}
 		};
+		const handleClearSelection = () => {
+			setSelectedActivityIds((previous) => (previous.size === 0 ? previous : new Set()));
+			setSelectionAnchorIndex(null);
+		};
 		container.addEventListener('flow-marquee-select', handleMarqueeSelect);
+		container.addEventListener('flow-clear-selection', handleClearSelection);
 		return () => {
 			container.removeEventListener('flow-marquee-select', handleMarqueeSelect);
+			container.removeEventListener('flow-clear-selection', handleClearSelection);
 		};
 	}, [subPhase.id]);
 
@@ -1459,9 +1473,10 @@ interface PhaseRowProps {
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	liveStatusByStepId: Map<string, string>;
 	stepDescriptionById: Map<string, string>;
+	onSelectionChange?: (subPhaseId: string, selectedIds: Set<string>) => void;
 }
 
-const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, onAddStep, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById }) => {
+const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, onAddStep, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById, onSelectionChange }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -1566,6 +1581,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 									liveStatusByStepId={liveStatusByStepId}
 									stepDescriptionById={stepDescriptionById}
 									laneRef={(node) => registerSubPhaseLaneRef(subPhase.id, node)}
+									onSelectionChange={onSelectionChange}
 								/>
 							))}
 						</div>
@@ -1608,7 +1624,48 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	onTogglePanMode: _onTogglePanMode,
 	isCollapsedAll = false,
 	zoomLevel: zoomLevelProp,
+	onSelectedActivityCountChange,
+	onSelectedActivityIdsChange,
 }) => {
+	const [selectedActivityIdsBySubPhase, setSelectedActivityIdsBySubPhase] = useState<Map<string, Set<string>>>(new Map());
+
+	const handleSubPhaseSelectionChange = useCallback((subPhaseId: string, selectedIds: Set<string>) => {
+		setSelectedActivityIdsBySubPhase((prev) => {
+			const existing = prev.get(subPhaseId);
+			const isSame =
+				existing !== undefined &&
+				existing.size === selectedIds.size &&
+				Array.from(selectedIds).every((id) => existing.has(id));
+
+			if (isSame) {
+				return prev;
+			}
+
+			const next = new Map(prev);
+			if (selectedIds.size === 0) {
+				next.delete(subPhaseId);
+			} else {
+				next.set(subPhaseId, new Set(selectedIds));
+			}
+			return next;
+		});
+	}, []);
+
+	useEffect(() => {
+		const totalSelected = Array.from(selectedActivityIdsBySubPhase.values()).reduce(
+			(total, set) => total + set.size,
+			0,
+		);
+		onSelectedActivityCountChange?.(totalSelected);
+	}, [onSelectedActivityCountChange, selectedActivityIdsBySubPhase]);
+
+	useEffect(() => {
+		const selectedIds = Array.from(selectedActivityIdsBySubPhase.values()).flatMap((set) =>
+			Array.from(set),
+		);
+		onSelectedActivityIdsChange?.(selectedIds);
+	}, [onSelectedActivityIdsChange, selectedActivityIdsBySubPhase]);
+
 	const phases = useMemo(() => document.phases ?? [], [document.phases]);
 
 	const stepDescriptionById = useMemo(() => {
@@ -1748,6 +1805,11 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 			const container = contentRef.current;
 			if (!container) return;
 
+			const clickedActivityElement = target?.closest('[data-flow-activity-id]');
+			if (!clickedActivityElement) {
+				container.dispatchEvent(new CustomEvent('flow-clear-selection'));
+			}
+
 			const startClientX = event.clientX;
 			const startClientY = event.clientY;
 			let isSelecting = false;
@@ -1872,6 +1934,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 								colorWithOpacityFn={colorWithOpacity}
 								liveStatusByStepId={liveStatusByStepId}
 								stepDescriptionById={stepDescriptionById}
+								onSelectionChange={handleSubPhaseSelectionChange}
 							/>
 						))}
 					</div>
