@@ -229,7 +229,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (currentStep === "preview" && previewBuildStatus === "idle") {
       void startBuild();
     }
-  }, [currentStep]);
+  }, [currentStep, previewBuildStatus]);
 
   // Poll when the agent was opened mid-build (no SSE stream running).
   // Covers: opening an in-progress agent from the agent list.
@@ -243,9 +243,18 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         const agentStatus = await getAgentStatus(previewAgentId);
 
         const bp = (agentStatus?.runtime_config as Record<string, unknown> | undefined)
-          ?.build_progress as { step?: string; message?: string } | undefined;
+          ?.build_progress as { step?: string; message?: string; updated_at?: string } | undefined;
         if (bp?.step) setBuildStep(bp.step);
         if (bp?.message) setBuildMessage(bp.message);
+
+        // Detect stale build: progress hasn't moved in 20+ minutes → process likely died.
+        if (bp?.updated_at) {
+          const staleMs = Date.now() - new Date(bp.updated_at).getTime();
+          if (staleMs > 15 * 60 * 1000) {
+            setBuildTimedOut(true);
+            return;
+          }
+        }
 
         if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
           setBuildTimedOut(false);
