@@ -7,7 +7,7 @@ refresh token, and JWT validation lifecycle.
 
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -50,6 +50,63 @@ router = APIRouter(tags=["BFF Auth"])
 class AuthMeResponse(BaseModel):
     authenticated: bool
     user: dict | None
+
+
+_FRONTEND_BASE_COOKIE_NAME = "canvas_frontend_base"
+_ALLOWED_FRONTEND_BASE_PREFIXES = (
+    "http://localhost",
+    "https://localhost",
+    "http://127.0.0.1",
+    "https://127.0.0.1",
+)
+
+
+def _is_allowed_frontend_base(frontend_base: str | None) -> bool:
+    value = (frontend_base or "").strip().rstrip("/")
+    if not value:
+        return False
+    parsed = urlparse(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return False
+    return any(value.startswith(prefix) for prefix in _ALLOWED_FRONTEND_BASE_PREFIXES)
+
+
+def _set_frontend_base_cookie(response: Response, frontend_base: str) -> None:
+    response.set_cookie(
+        key=_FRONTEND_BASE_COOKIE_NAME,
+        value=frontend_base.strip().rstrip("/"),
+        max_age=max(settings.auth_session_ttl_seconds, 60),
+        httponly=True,
+        secure=settings.auth_session_cookie_secure,
+        samesite=settings.auth_session_cookie_samesite,
+        domain=settings.auth_session_cookie_domain,
+        path=settings.auth_session_cookie_path,
+    )
+
+
+def _get_frontend_base_cookie(request: Request) -> str | None:
+    value = (request.cookies.get(_FRONTEND_BASE_COOKIE_NAME) or "").strip().rstrip("/")
+    if _is_allowed_frontend_base(value):
+        return value
+    return None
+
+
+def _clear_frontend_base_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=_FRONTEND_BASE_COOKIE_NAME,
+        httponly=True,
+        secure=settings.auth_session_cookie_secure,
+        samesite=settings.auth_session_cookie_samesite,
+        domain=settings.auth_session_cookie_domain,
+        path=settings.auth_session_cookie_path,
+    )
+
+
+def _build_frontend_redirect_url(return_to: str | None, request: Request) -> str:
+    frontend_base = _get_frontend_base_cookie(request)
+    if not frontend_base:
+        return frontend_redirect_url(return_to, request=request)
+    return f"{frontend_base}{normalize_return_to(return_to)}"
 
 
 async def ensure_bff_session_via_userinfo(request: Request, response: Response) -> None:
@@ -107,7 +164,11 @@ def _authorization_url(request: Request, state: str, code_challenge: str) -> str
 
 
 @router.get("/login")
-async def login(request: Request, return_to: str | None = None) -> RedirectResponse:
+async def login(
+    request: Request,
+    return_to: str | None = None,
+    frontend_base: str | None = None,
+) -> RedirectResponse:
     session = await load_session(request)
     if not session:
         session = AuthSession(session_id=generate_session_id())
@@ -123,6 +184,8 @@ async def login(request: Request, return_to: str | None = None) -> RedirectRespo
         status_code=302,
     )
     set_session_cookie(response, session.session_id, settings.auth_pre_auth_ttl_seconds)
+    if _is_allowed_frontend_base(frontend_base):
+        _set_frontend_base_cookie(response, (frontend_base or "").strip())
     return response
 
 
@@ -137,17 +200,17 @@ async def auth_callback(
 ) -> RedirectResponse:
     session = await load_session(request)
     if not session:
-        return build_login_redirect_response("/")
+        return RedirectResponse(url=_build_frontend_redirect_url("/", request), status_code=302)
 
     if error:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
+        redirect = RedirectResponse(url=_build_frontend_redirect_url("/", request), status_code=302)
         clear_session_cookie(redirect)
         return redirect
 
     if not code or not state or not session.state or state != session.state or not session.code_verifier:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
+        redirect = RedirectResponse(url=_build_frontend_redirect_url("/", request), status_code=302)
         clear_session_cookie(redirect)
         return redirect
 
@@ -160,7 +223,7 @@ async def auth_callback(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     redirect = RedirectResponse(
-        url=frontend_redirect_url(session.return_to, request=request),
+        url=_build_frontend_redirect_url(session.return_to, request),
         status_code=302,
     )
     set_session_cookie(redirect, session.session_id, session.ttl_seconds())
@@ -177,9 +240,9 @@ async def logout(request: Request, return_to: str | None = None) -> RedirectResp
     redirect_target = return_to or "/"
     # Respect explicit return_to (including "/") so callers can avoid stale config fallbacks.
     post_logout_redirect_uri = (
-        frontend_redirect_url(redirect_target, request=request)
+        _build_frontend_redirect_url(redirect_target, request)
         if return_to is not None
-        else get_post_logout_redirect_uri(request=request)
+        else _build_frontend_redirect_url("/", request)
     )
     params = {"post_logout_redirect_uri": post_logout_redirect_uri}
     if session and session.id_token:
@@ -196,11 +259,19 @@ async def logout(request: Request, return_to: str | None = None) -> RedirectResp
         status_code=302,
     )
     clear_session_cookie(sso_response)
+    _clear_frontend_base_cookie(sso_response)
     return sso_response
 
 
 @router.get("/v1/auth/me", response_model=AuthMeResponse)
-async def auth_me(request: Request, response: Response) -> AuthMeResponse:
+async def auth_me(
+    request: Request,
+    response: Response,
+    frontend_base: str | None = None,
+) -> AuthMeResponse:
+    if _is_allowed_frontend_base(frontend_base):
+        _set_frontend_base_cookie(response, (frontend_base or "").strip())
+
     session = await load_session(request)
     if not session or not session.is_authenticated():
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
