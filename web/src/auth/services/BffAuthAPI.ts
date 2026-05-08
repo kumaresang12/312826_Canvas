@@ -54,7 +54,11 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 }
 
 export function buildLoginUrl(returnTo: string): string {
-  return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}`);
+  const configuredFrontendBase = getConfig('VITE_FRONTEND_APP_URL').trim();
+  const frontendBase = configuredFrontendBase || window.location.origin;
+  return buildUrl(
+    `/login?return_to=${encodeURIComponent(returnTo)}&frontend_base=${encodeURIComponent(frontendBase)}`
+  );
 }
 
 export function buildLogoutUrl(returnTo = '/'): string {

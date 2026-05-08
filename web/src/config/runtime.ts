@@ -30,6 +30,7 @@ export interface RuntimeConfig {
   VITE_KEYCLOAK_URL?: string;
   VITE_KEYCLOAK_REALM?: string;
   VITE_KEYCLOAK_CLIENT_ID?: string;
+  VITE_FRONTEND_APP_URL?: string;
   VITE_REDIRECT_URI?: string;
   VITE_KEYCLOAK_REDIRECT_URI?: string;
   VITE_POST_LOGOUT_REDIRECT_URI?: string;

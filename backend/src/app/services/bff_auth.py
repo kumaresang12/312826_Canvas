@@ -102,6 +102,7 @@ class AuthSession(BaseModel):
     session_id: str
     state: str | None = None
     code_verifier: str | None = None
+    frontend_base: str | None = None
     return_to: str = "/home"
     access_token: str | None = None
     refresh_token: str | None = None
@@ -325,8 +326,31 @@ def _infer_frontend_base_from_request(request: Request) -> str | None:
     return None
 
 
-def frontend_redirect_url(return_to: str | None, request: Request | None = None) -> str:
+def infer_frontend_base_from_request(request: Request) -> str | None:
+    """Public wrapper for inferring frontend base from request headers."""
+    return _infer_frontend_base_from_request(request)
+
+
+def is_allowed_frontend_base(frontend_base: str) -> bool:
+    parsed = urlparse(frontend_base.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return False
+
+    allowed_prefixes_raw = settings.frontend_redirect_override_prefixes
+    allowed_prefixes = [item.strip() for item in str(allowed_prefixes_raw).split(",") if item.strip()]
+    normalized = frontend_base.strip().rstrip("/")
+    return any(normalized.startswith(prefix) for prefix in allowed_prefixes)
+
+
+def frontend_redirect_url(
+    return_to: str | None,
+    request: Request | None = None,
+    preferred_base: str | None = None,
+) -> str:
     base = settings.frontend_app_url.strip().rstrip("/")
+    if preferred_base and is_allowed_frontend_base(preferred_base):
+        base = preferred_base.strip().rstrip("/")
+
     if request and (not base or base == "http://localhost:3000"):
         inferred_base = _infer_frontend_base_from_request(request)
         if inferred_base:
