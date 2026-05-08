@@ -429,14 +429,22 @@ async function hydrateRoom(roomName, stepId) {
   const dbVisualizationId = visualization?.visualization_id || null;
   const redisVisualizationId = redisCachedState?.visualizationId || null;
 
-  // ── Choose hydration source: DB is source of truth ────────────────────────────
-  // Only use Redis if it has a NEWER version than DB.
-  // When versions are equal or DB is newer, always prefer DB (source of truth).
-  // This prevents stale Redis cache from overriding fresh API saves.
+  // ── Choose hydration source: keep warm-room state while avoiding stale-cache regressions ──
+  // Use Redis when:
+  //  - DB row does not exist (new room), or
+  //  - Redis has strictly newer version than DB, or
+  //  - versions are equal and they refer to the same visualization row.
+  // This preserves unsaved collaborative state while still preferring fresher DB snapshots.
   const shouldUseRedis = Boolean(
     redisCachedState?.yjsState &&
-      !visualization &&
-      redisVersion > 0
+      (
+        !visualization ||
+        redisVersion > dbVersion ||
+        (
+          redisVersion === dbVersion &&
+          (!dbVisualizationId || redisVisualizationId === dbVisualizationId)
+        )
+      )
   );
 
   if (shouldUseRedis) {
@@ -586,7 +594,11 @@ async function persistRoomState(roomName) {
       // Persist markdown, Yjs snapshot, and incremented version to Postgres
       const result = await pgPool.query(
         `UPDATE visualization
-         SET data       = jsonb_set(data, '{content}', $1::jsonb),
+         SET data       = jsonb_set(
+                            jsonb_set(COALESCE(data, '{}'::jsonb), '{content}', $1::jsonb),
+                            '{visualization_output}',
+                            $1::jsonb
+                          ),
              raw_output = COALESCE(raw_output, '{}'::jsonb)
                           || jsonb_build_object(
                                'yjs_snapshot', $2::text,
@@ -647,7 +659,11 @@ async function persistRoomStateFromRedis(roomName) {
     if (state.visualizationId) {
       const result = await pgPool.query(
         `UPDATE visualization
-         SET data       = jsonb_set(data, '{content}', $1::jsonb),
+         SET data       = jsonb_set(
+                            jsonb_set(COALESCE(data, '{}'::jsonb), '{content}', $1::jsonb),
+                            '{visualization_output}',
+                            $1::jsonb
+                          ),
              raw_output = COALESCE(raw_output, '{}'::jsonb)
                           || jsonb_build_object(
                                'yjs_snapshot', $2::text,

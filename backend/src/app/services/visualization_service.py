@@ -75,7 +75,10 @@ class VisualizationService:
         if isinstance(visualization_output, dict):
             data_payload = visualization_output
         else:
-            data_payload = {"visualization_output": visualization_output}
+            data_payload = {
+                "visualization_output": visualization_output,
+                "content": visualization_output,
+            }
 
         visualization = Visualization(
             message_id=message_id,
