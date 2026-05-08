@@ -7,6 +7,7 @@ refresh token, and JWT validation lifecycle.
 
 from __future__ import annotations
 
+import base64
 from urllib.parse import urlencode
 
 import httpx
@@ -52,6 +53,34 @@ router = APIRouter(tags=["BFF Auth"])
 class AuthMeResponse(BaseModel):
     authenticated: bool
     user: dict | None
+
+
+def _encode_oauth_state(base_state: str, frontend_base: str | None) -> str:
+    if not frontend_base:
+        return base_state
+    encoded_frontend_base = base64.urlsafe_b64encode(frontend_base.encode("utf-8")).decode("ascii")
+    return f"{base_state}.{encoded_frontend_base}"
+
+
+def _decode_oauth_state(raw_state: str | None) -> tuple[str | None, str | None]:
+    state_value = (raw_state or "").strip()
+    if not state_value:
+        return None, None
+
+    if "." not in state_value:
+        return state_value, None
+
+    base_state, encoded_frontend_base = state_value.split(".", 1)
+    if not base_state:
+        return None, None
+
+    try:
+        padded = encoded_frontend_base + "=" * (-len(encoded_frontend_base) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8").strip()
+    except Exception:
+        return base_state, None
+
+    return base_state, decoded or None
 
 
 async def ensure_bff_session_via_userinfo(request: Request, response: Response) -> None:
@@ -128,11 +157,12 @@ async def login(
             session.frontend_base = inferred_frontend_base.rstrip("/")
     session.state = generate_state()
     session.code_verifier = generate_code_verifier()
+    state_for_provider = _encode_oauth_state(session.state, session.frontend_base)
 
     await save_session(session, ttl_seconds=settings.auth_pre_auth_ttl_seconds)
 
     response = RedirectResponse(
-        url=_authorization_url(request, session.state, generate_code_challenge(session.code_verifier)),
+        url=_authorization_url(request, state_for_provider, generate_code_challenge(session.code_verifier)),
         status_code=302,
     )
     set_session_cookie(response, session.session_id, settings.auth_pre_auth_ttl_seconds)
@@ -148,9 +178,17 @@ async def auth_callback(
     error: str | None = None,
     error_description: str | None = None,
 ) -> RedirectResponse:
+    state_nonce, state_frontend_base = _decode_oauth_state(state)
     session = await load_session(request)
     if not session:
-        return build_login_redirect_response("/")
+        return RedirectResponse(
+            url=frontend_redirect_url(
+                "/",
+                request=request,
+                preferred_base=state_frontend_base,
+            ),
+            status_code=302,
+        )
 
     if error:
         await delete_session(session.session_id)
@@ -161,10 +199,20 @@ async def auth_callback(
         clear_session_cookie(redirect)
         return redirect
 
-    if not code or not state or not session.state or state != session.state or not session.code_verifier:
+    if (
+        not code
+        or not state_nonce
+        or not session.state
+        or state_nonce != session.state
+        or not session.code_verifier
+    ):
         await delete_session(session.session_id)
         redirect = RedirectResponse(
-            url=frontend_redirect_url("/", request=request, preferred_base=session.frontend_base),
+            url=frontend_redirect_url(
+                "/",
+                request=request,
+                preferred_base=session.frontend_base or state_frontend_base,
+            ),
             status_code=302,
         )
         clear_session_cookie(redirect)
