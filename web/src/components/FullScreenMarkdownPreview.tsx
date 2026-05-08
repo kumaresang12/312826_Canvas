@@ -1712,7 +1712,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                       title={
                         canEditSelectedStep
                           ? 'Manage collaborators'
-                          : 'Manage is enabled only after the step is completed'
+                          : 'You do not have permission to manage collaborators for this step'
                       }
                       disabled={!canEditSelectedStep}
                     >
@@ -1734,7 +1734,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                           : shouldUseCollaborativeRealtime
                             ? 'Edit collaboratively'
                             : 'Edit'
-                        : 'Edit is enabled only after the step is completed'
+                        : 'You do not have permission to edit this step'
                     }
                     disabled={!canEditSelectedStep}
                   >
