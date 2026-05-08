@@ -50,3 +50,24 @@ class VisualizationEditRequest(BaseModel):
     doc_id: Optional[str] = None
     journey_id: Optional[UUID] = None
     message_id: Optional[UUID] = None
+
+
+class CollabInvitee(BaseModel):
+    user_id: str
+    collab_role: str = "viewer"
+
+
+class CollabInviteRequest(BaseModel):
+    invitees: List[CollabInvitee]
+
+
+class CollabInviteResult(BaseModel):
+    user_id: str
+    collab_role: str
+    status: str  # "invited" | "already_invited" | "error"
+    detail: Optional[str] = None
+
+
+class CollabInviteResponse(BaseModel):
+    step_id: UUID
+    results: List[CollabInviteResult]

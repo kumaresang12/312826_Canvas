@@ -14,6 +14,9 @@ from app.models.visualization import (
     VisualizationEditRequest,
     VisualizationEditPermissionResponse,
     CollaboratorInfo,
+    CollabInviteRequest,
+    CollabInviteResponse,
+    CollabInviteResult,
 )
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
@@ -22,6 +25,7 @@ from app.helpers.authorization_helpers import (
     get_step_name_from_draft,
     get_uninvited_project_members,
 )
+from app.helpers.journey_helpers import invite_step_collaborators
 from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
@@ -37,6 +41,58 @@ def get_db():
 
 def get_service(db: Session = Depends(get_db)) -> VisualizationService:
     return VisualizationService(db)
+
+
+@router.post("/visualization/{step_id}/collab/invite", response_model=CollabInviteResponse)
+async def api_invite_collaborators(
+    step_id: str,
+    payload: CollabInviteRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db),
+):
+    """Invite one or more users as collaborators for a step visualization.
+
+    The authenticated user is recorded as invited_by.
+    Each invitee is added to journey_collaborator with collab_status='invited'.
+    Already-invited users are reported without error.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for collab invite: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    # Only the journey owner or existing collaborators may invite others.
+    allowed, deny_reason = evaluate_step_edit_permission(
+        step_id=step_uuid,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        db_session=db,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"message": "You do not have permission to invite collaborators for this step",
+                    "reason": deny_reason},
+        )
+
+    raw_results = invite_step_collaborators(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        invited_by=user_id,
+        invitees=[{"user_id": i.user_id, "collab_role": i.collab_role} for i in payload.invitees],
+    )
+
+    return CollabInviteResponse(
+        step_id=step_uuid,
+        results=[CollabInviteResult(**r) for r in raw_results],
+    )
 
 
 @router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)

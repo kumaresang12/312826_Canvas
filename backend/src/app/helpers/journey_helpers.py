@@ -95,6 +95,86 @@ def ensure_owner_registered_as_step_collaborator(
     return True
 
 
+def invite_step_collaborators(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    invited_by: str,
+    invitees: list[dict],
+) -> list[dict]:
+    """Add journey_collaborator rows for each invitee with collab_status='invited'.
+
+    Each invitee dict must contain 'user_id' and optionally 'collab_role' (default 'viewer').
+    Returns a list of result dicts: {user_id, collab_role, status, detail}.
+    Status values: 'invited' | 'already_invited' | 'error'.
+    """
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        get_project_id_linked_to_step,
+    )
+
+    step_id_text = str(step_id or "").strip()
+    if not step_id_text:
+        return [{"user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "status": "error", "detail": "Invalid step_id"} for i in invitees]
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except Exception:
+        return [{"user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "status": "error", "detail": "Invalid step_id format"} for i in invitees]
+
+    journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+    project_id: Optional[UUID] = None
+    if journey_id is not None:
+        project_id = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+
+    results = []
+    for invitee in invitees:
+        user_id = str(invitee.get("user_id") or "").strip()
+        collab_role = str(invitee.get("collab_role") or "viewer").strip()
+        if not user_id:
+            results.append({"user_id": user_id, "collab_role": collab_role,
+                             "status": "error", "detail": "user_id is required"})
+            continue
+        if journey_id is None:
+            results.append({"user_id": user_id, "collab_role": collab_role,
+                             "status": "error", "detail": "Could not resolve journey for step"})
+            continue
+
+        existing = db.exec(
+            select(JourneyCollaborator).where(
+                JourneyCollaborator.journey_id == journey_id,
+                JourneyCollaborator.step_id == step_uuid,
+                JourneyCollaborator.user_id == user_id,
+            )
+        ).first()
+
+        if existing is not None:
+            results.append({"user_id": user_id, "collab_role": collab_role,
+                             "status": "already_invited", "detail": None})
+            continue
+
+        db.add(
+            JourneyCollaborator(
+                journey_id=journey_id,
+                step_id=step_uuid,
+                user_id=user_id,
+                project_id=project_id,
+                collab_role=collab_role,
+                collab_status="invited",
+                invited_by=invited_by,
+                invited_at=datetime.now(timezone.utc),
+            )
+        )
+        results.append({"user_id": user_id, "collab_role": collab_role,
+                         "status": "invited", "detail": None})
+
+    db.commit()
+    return results
+
+
 def _normalize_text(value: Any) -> str:
     if value is None:
         return ""
