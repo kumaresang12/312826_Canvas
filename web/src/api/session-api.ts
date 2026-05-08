@@ -3790,7 +3790,7 @@ export function useCanEditVisualization() {
     }
 
     const response = await authFetch(
-      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
       {
         method: 'GET',
         headers: {
