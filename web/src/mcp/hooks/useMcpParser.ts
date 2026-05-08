@@ -23,10 +23,36 @@ export interface McpFieldConfig {
   /** API may send !placeholder for text fields */
   placeholder?: string;
   /** Button field may have data = array of { label, action, value } */
-  data?: Array<{
+  data?:
+    | Array<{
+        label?: string;
+        action?: string;
+        value?: string;
+        [key: string]: unknown;
+      }>
+    | Record<string, unknown>;
+  buttons?: Array<{
     label?: string;
     action?: string;
     value?: string;
+    [key: string]: unknown;
+  }>;
+  url?: string;
+  src?: string;
+  fileName?: string;
+  fileType?: string;
+  viewer?: "auto" | "office" | "google";
+  height?: number;
+  downloadUrl?: string;
+  documents?: Array<{
+    label?: string;
+    url?: string;
+    src?: string;
+    fileName?: string;
+    fileType?: string;
+    viewer?: "auto" | "office" | "google";
+    height?: number;
+    downloadUrl?: string;
     [key: string]: unknown;
   }>;
   [key: string]: unknown;
@@ -124,12 +150,12 @@ function normalizeApiPayload(
                 f.data as Array<{ value?: string; label?: string }>
               ).map((d) => d.label ?? d.value ?? "");
             } else if (Array.isArray(f.options)) {
-              options = (f.options as Array<string | { value?: string; label?: string }>).map(
-                (o) => {
-                  if (typeof o === "string") return o;
-                  return o.label ?? o.value ?? "";
-                },
-              );
+              options = (
+                f.options as Array<string | { value?: string; label?: string }>
+              ).map((o) => {
+                if (typeof o === "string") return o;
+                return o.label ?? o.value ?? "";
+              });
             } else {
               return f;
             }

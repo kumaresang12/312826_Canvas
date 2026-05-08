@@ -5,7 +5,6 @@ import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
-import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
@@ -99,17 +98,10 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       setAvailableUsersError(null);
 
       try {
-        const accessToken = getAccessToken();
-        if (!accessToken) {
-          throw new Error('No access token available');
-        }
-
         const apiBaseUrl = getConfig('VITE_API_BASE_URL');
         const response = await fetch(`${apiBaseUrl}/v1/users`, {
           method: 'GET',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
+          credentials: 'include',
         });
 
         if (!response.ok) {

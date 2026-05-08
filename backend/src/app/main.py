@@ -12,11 +12,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.api.auth_bff import router as auth_bff_router
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
 from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
+from app.services.bff_auth import BFFSessionRefreshMiddleware
 
 init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
@@ -92,6 +94,7 @@ def create_app() -> FastAPI:
         )
 
     app.add_middleware(APIKeyMiddleware, valid_keys=auth_api_keys)
+    app.add_middleware(BFFSessionRefreshMiddleware)
 
     @app.get("/", tags=["Health"])
     async def root():
@@ -104,20 +107,18 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     # Configure CORS based on environment
-    # Development: Allow all origins for testing
-    # Production: Restrict to configured origins
+    # Development: Allow local dev server origins with credentials
+    # Production: Restrict to configured origins with credentials
+    allowed_origins = [
+        "http://localhost:3000",
+        "https://localhost:3000",
+        "http://localhost:5173",
+        "https://localhost:5173",
+    ]
+    allow_credentials = True  # Required for BFF auth with HttpOnly cookies
     if settings.debug:
-        allowed_origins = ["*"]
-        allow_credentials = False  # Wildcard cannot be used with credentials=True
-        logger.info("CORS: Development mode - allowing all origins")
+        logger.info("CORS: Development mode - allowing specific origins with credentials for BFF")
     else:
-        allowed_origins = [
-            "http://localhost:3000",
-            "https://localhost:3000",
-            "http://localhost:5173",
-            "https://localhost:5173",
-        ]
-        allow_credentials = True
         logger.info(f"CORS: Production mode - allowed origins: {allowed_origins}")
 
     app.add_middleware(
@@ -130,6 +131,7 @@ def create_app() -> FastAPI:
     )
 
     # Include all API routes
+    app.include_router(auth_bff_router)
     app.include_router(api_router)
 
     # Expose backend assets so markdown content can reference shared icon files.
@@ -174,14 +176,6 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 if __name__ == "__main__":

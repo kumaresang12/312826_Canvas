@@ -41,6 +41,8 @@ import {
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
 } from "./sessionHelpers";
+import { handleCanvasPayload } from "../mcp/utils/canvasOrchestrator";
+import { classifyMcpUiKind } from "../mcp/utils/mcpUiKindClassifier";
 import {
   runInitializeSession,
   runResumeSession,
@@ -1841,7 +1843,10 @@ export const useSession = (
             const parsed = JSON.parse(mcpContent) as {
               uiKind?: string;
               title?: string;
-              data?: { markdown?: string };
+              data?: {
+                markdown?: string;
+                fields?: Array<Record<string, unknown>>;
+              };
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
@@ -1889,11 +1894,27 @@ export const useSession = (
               }
               return;
             }
+
+            const renderTarget = classifyMcpUiKind(parsed.uiKind);
+            if (renderTarget === "canvas") {
+              handleCanvasPayload(activeSession.sessionId, {
+                uiKind: parsed.uiKind ?? "",
+                id: `mcp-${Date.now()}`,
+                title: parsed.title,
+                data: parsed.data ?? {},
+              });
+              return;
+            }
             // videoRenderer = render below mdRenderer on the canvas panel
             if (parsed.uiKind === "videoRenderer") {
               const videos =
-                (parsed as unknown as { data?: { videos?: Array<{ heading?: string; url: string }> } }).data
-                  ?.videos ?? [];
+                (
+                  parsed as unknown as {
+                    data?: {
+                      videos?: Array<{ heading?: string; url: string }>;
+                    };
+                  }
+                ).data?.videos ?? [];
               window.dispatchEvent(
                 new CustomEvent("llm-system-event", {
                   detail: {
@@ -1909,8 +1930,17 @@ export const useSession = (
             // imageRenderer = render below content on the canvas panel
             if (parsed.uiKind === "imageRenderer") {
               const images =
-                (parsed as unknown as { data?: { images?: Array<{ heading?: string; url: string; alt?: string }> } }).data
-                  ?.images ?? [];
+                (
+                  parsed as unknown as {
+                    data?: {
+                      images?: Array<{
+                        heading?: string;
+                        url: string;
+                        alt?: string;
+                      }>;
+                    };
+                  }
+                ).data?.images ?? [];
               window.dispatchEvent(
                 new CustomEvent("llm-system-event", {
                   detail: {

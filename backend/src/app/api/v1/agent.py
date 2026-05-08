@@ -9,6 +9,10 @@ import threading
 import time
 from functools import partial
 
+# Strong references to background build tasks — prevents asyncio GC mid-build.
+# Tasks remove themselves on completion via the done callback.
+_background_tasks: set[asyncio.Task] = set()
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -193,14 +197,16 @@ async def build_agent(
             detail="Failed to initiate agent build",
         )
 
-    # Fire-and-forget — same asyncio.create_task() pattern used in notification_helper.py
-    asyncio.create_task(
+    # Fire-and-forget — keep a strong reference so the task isn't GC'd mid-build.
+    _task = asyncio.create_task(
         run_build_deploy_test_pipeline(
             agent_id=str(agent["agent_id"]),
             payload=body,
             access_token=credentials.credentials,
         )
     )
+    _background_tasks.add(_task)
+    _task.add_done_callback(_background_tasks.discard)
     return agent
 
 
@@ -235,13 +241,15 @@ async def rebuild_agent(
             detail="Failed to initiate agent rebuild",
         )
 
-    asyncio.create_task(
+    _task = asyncio.create_task(
         run_build_deploy_test_pipeline(
             agent_id=agent_id,
             payload=payload,
             access_token=credentials.credentials,
         )
     )
+    _background_tasks.add(_task)
+    _task.add_done_callback(_background_tasks.discard)
     return agent
 
 
@@ -586,7 +594,6 @@ async def upload_knowledge_file(
     try:
         artifact_service = ArtifactService()
 
-        # Validate file type and count
         content_type = file.content_type or "application/octet-stream"
         validation_content_type = resolve_content_type_for_validation(
             file.filename,
@@ -595,16 +602,14 @@ async def upload_knowledge_file(
         validate_file_count(1)
         validate_file_type_allowed(file.filename, content_type)
 
-        # Read and validate file content
         file_content = await read_upload_file_bytes(file)
         validate_file_content(file_content, validation_content_type)
 
-        # Upload to MinIO with agent knowledge base path (no chat_id)
         filename = file.filename or "unnamed"
         object_path = build_object_path(
             tenant_id,
-            None,  # No project_id
-            f"agent-knowledge-base/{user_id}",  # Use agent-specific path
+            None,
+            f"agent-knowledge-base/{user_id}",
             filename,
         )
 
@@ -615,7 +620,6 @@ async def upload_knowledge_file(
             len(file_content),
         )
 
-        # Upload to MinIO
         loop = asyncio.get_running_loop()
         tmp_file = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
         tmp_file.write(file_content)
@@ -634,7 +638,6 @@ async def upload_knowledge_file(
                 ),
             )
 
-            # Upload to Enterprise Memory
             tmp_file.seek(0)
             em_response = await artifact_service._send_to_enterprise_memory(
                 access_token=credentials.credentials,
@@ -642,7 +645,6 @@ async def upload_knowledge_file(
                 files=[(tmp_file, filename, content_type)],
             )
 
-            # Extract ingestion_id from EM response
             ingestion_id = artifact_service._extract_ingestion_id(em_response) if em_response else None
 
             if not ingestion_id:

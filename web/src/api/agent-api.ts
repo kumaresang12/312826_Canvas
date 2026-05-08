@@ -3,15 +3,8 @@
  * Covers: build, status polling, list, sync execute, streaming chat, preview
  */
 
-import { getAccessToken } from "../auth/authUtils";
 import { API_BASE_URL } from "./session-api";
 
-
-function authHeaders(): Record<string, string> {
-  const token = getAccessToken();
-  if (!token) throw new Error("User not authenticated");
-  return { Authorization: `Bearer ${token}` };
-}
 
 
 export interface AgentTool {
@@ -100,7 +93,7 @@ export interface AgentExecuteResponse {
 
 export async function getEmConfig(): Promise<Omit<EnterpriseMemoryConfig, "ingestion_ids">> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/em-config`, {
-    headers: authHeaders(),
+    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -127,7 +120,8 @@ export async function updateAgent(
 ): Promise<AgentStatusResponse> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -143,7 +137,8 @@ export async function buildAgent(
 ): Promise<AgentBuildResponse> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/build`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -156,7 +151,8 @@ export async function buildAgent(
 export async function rebuildAgent(agentId: string): Promise<AgentBuildResponse> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/rebuild`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -171,7 +167,7 @@ export async function publishAgent(
 ): Promise<AgentStatusResponse> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/publish`, {
     method: "POST",
-    headers: authHeaders(),
+    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -185,7 +181,7 @@ export async function getAgentStatus(
   agentId: string,
 ): Promise<AgentStatusResponse> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
-    headers: authHeaders(),
+    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -197,7 +193,7 @@ export async function getAgentStatus(
 
 export async function listAgents(): Promise<AgentStatusResponse[]> {
   const res = await fetch(`${API_BASE_URL}/v1/agents`, {
-    headers: authHeaders(),
+    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -210,7 +206,7 @@ export async function listAgents(): Promise<AgentStatusResponse[]> {
 export async function deleteAgent(agentId: string): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
     method: "DELETE",
-    headers: authHeaders(),
+    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -225,7 +221,8 @@ export async function executeAgent(
 ): Promise<AgentExecuteResponse> {
   const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/execute`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ message, session_id: sessionId }),
   });
   if (!res.ok) {
@@ -253,14 +250,13 @@ export function streamAgentChat(
 
   (async () => {
     try {
-      const token = getAccessToken();
       const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
-          Authorization: `Bearer ${token}`,
         },
+        credentials: "include",
         body: JSON.stringify({ message, session_id: sessionId }),
         signal: controller.signal,
       });
@@ -312,7 +308,7 @@ export function streamAgentChat(
 
 
 export type BuildStatusEvent =
-  | { type: "status"; status: string; message: string }
+  | { type: "status"; status?: string; step?: string; message: string }
   | { type: "ready"; status: string; deploy_url?: string }
   | { type: "failed"; status: string; error: string }
   | { type: "heartbeat" };
@@ -332,12 +328,11 @@ export function streamBuildStatus(
 
   (async () => {
     try {
-      const token = getAccessToken();
       const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/build-stream`, {
         headers: {
           Accept: "text/event-stream",
-          Authorization: `Bearer ${token}`,
         },
+        credentials: "include",
         signal: controller.signal,
       });
 
@@ -349,6 +344,7 @@ export function streamBuildStatus(
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let receivedTerminal = false;
 
       while (true) {
         if (controller.signal.aborted) break;
@@ -366,6 +362,7 @@ export function streamBuildStatus(
             const event = JSON.parse(raw) as BuildStatusEvent;
             onEvent(event);
             if (event.type === "ready" || event.type === "failed") {
+              receivedTerminal = true;
               onDone();
               return;
             }
@@ -374,7 +371,13 @@ export function streamBuildStatus(
           }
         }
       }
-      onDone();
+
+      // Stream closed without a terminal event — signal error so the caller falls back to polling.
+      if (!receivedTerminal && !controller.signal.aborted) {
+        onError("Connection lost — build status unknown");
+      } else {
+        onDone();
+      }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
         onError((err as Error).message);
@@ -409,14 +412,13 @@ export function streamAgentPreview(
 
   (async () => {
     try {
-      const token = getAccessToken();
       const res = await fetch(`${API_BASE_URL}/v1/agents/preview`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
-          Authorization: `Bearer ${token}`,
         },
+        credentials: "include",
         body: JSON.stringify({ message, model, instructions, history }),
         signal: controller.signal,
       });
@@ -486,7 +488,7 @@ export async function uploadKnowledgeFile(
 
   const res = await fetch(`${API_BASE_URL}/v1/agents/upload-knowledge-file`, {
     method: "POST",
-    headers: authHeaders(),
+    credentials: "include",
     body: formData,
   });
   if (!res.ok) {

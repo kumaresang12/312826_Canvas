@@ -1,7 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { API_BASE_URL } from "../api/session-api";
-import { getAccessToken } from "../auth/authUtils";
 import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
 import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
 
@@ -170,7 +169,6 @@ export function createSessionUploadActions(
     for (const file of files) {
       formData.append("files", file);
     }
-    const token = getAccessToken();
     const params = new URLSearchParams();
     params.set("chat_id", chatSessionIdParam);
     if (projectIdParam) params.set("project_id", projectIdParam);
@@ -181,7 +179,7 @@ export function createSessionUploadActions(
     const res = await fetch(url, {
       method: "POST",
       body: formData,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
     });
     if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
     if (!res.body) return;

@@ -1,4 +1,8 @@
-"""In-process event bus for agent build status streaming."""
+"""
+In-process SSE event bus for agent build status streaming.
+Multi-pod note: requires sticky sessions on the ingress (nginx affinity cookie) so the
+pod running the build also serves the SSE client.
+"""
 
 import asyncio
 import logging
@@ -53,6 +57,6 @@ def get_terminal(agent_id: str) -> dict | None:
 
 
 def clear(agent_id: str) -> None:
-    """Remove all state for an agent (cleanup after stream closes)."""
+    """Remove all state for an agent — call at the start of every rebuild."""
     _queues.pop(agent_id, None)
     _terminal.pop(agent_id, None)

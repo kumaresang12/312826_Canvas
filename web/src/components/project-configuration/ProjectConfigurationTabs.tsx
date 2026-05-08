@@ -341,8 +341,11 @@ function teamMemberFromAuthUser(user: User): TeamMember {
     first = (user.email?.split('@')[0] ?? 'User').trim() || 'User';
   }
   const displayName = raw || `${first} ${last}`.trim() || user.email || user.id;
+  const resolvedId =
+    user.id?.trim() ||
+    (user.email ? `email:${user.email.trim().toLowerCase()}` : 'current-user');
   return {
-    id: user.id,
+    id: resolvedId,
     name: displayName,
     first_name: first,
     last_name: last,

@@ -12,7 +12,7 @@ import type {
 import { useGetArchivedProjectDetail, useGetProject } from '../../api/session-api';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import ProjectActivityLog from './ProjectActivityLog';
