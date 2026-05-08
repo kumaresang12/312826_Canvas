@@ -11,10 +11,16 @@ export interface McpCanvasPayload {
   stepKey?: string;
 }
 
+export interface CanvasComponentProps {
+  uiKind: string;
+  data?: unknown;
+  onConfirmSubmit?: (responseText: string) => void | Promise<void>;
+}
+
 export interface CanvasTab {
   id: string;
   title: string;
-  component: ComponentType<any>;
+  component: ComponentType<CanvasComponentProps>;
   data?: unknown;
   active: boolean;
   uiKind: string;
