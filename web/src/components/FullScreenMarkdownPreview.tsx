@@ -1391,6 +1391,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           data: {
             ...(prev.data as Record<string, unknown>),
             visualization_output: savedContent,
+            content: savedContent,
           },
         };
 

@@ -270,15 +270,16 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
       editorRef.current = editor;
       editor.updateOptions({ readOnly });
 
-      // Set initial content if it was provided and not yet in the editor
+      // For non-realtime mode, preload the last persisted content directly.
+      // For realtime mode, let Yjs hydration populate the model to avoid flashing stale preview text.
       const model = editor.getModel();
-      if (model && collab.content && model.getValue() !== collab.content) {
+      if (model && !realtimeEnabled && collab.content && model.getValue() !== collab.content) {
         editor.setValue(collab.content);
       }
 
       bindMonacoToYjs();
     },
-    [readOnly, collab.content, bindMonacoToYjs]
+    [readOnly, realtimeEnabled, collab.content, bindMonacoToYjs]
   );
 
   const handleEditorChange = useCallback(
@@ -305,13 +306,17 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
 
   // Update editor content from collab state (when loaded from backend)
   React.useEffect(() => {
+    if (realtimeEnabled) {
+      return;
+    }
+
     if (editorRef.current && collab.content) {
       const model = editorRef.current.getModel();
       if (model && model.getValue() !== collab.content && !isRealtimeConnected) {
         editorRef.current.setValue(collab.content);
       }
     }
-  }, [collab.content, isRealtimeConnected]);
+  }, [collab.content, isRealtimeConnected, realtimeEnabled]);
 
   React.useEffect(() => {
     bindMonacoToYjs();
@@ -328,23 +333,21 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   const handleSave = useCallback(async () => {
     const currentContent = editorRef.current?.getValue() ?? collab.content;
 
-    if (isRealtimeConnected) {
-      const latestPersisted = await collab.peekLatestPersistedState();
-      if (
-        latestPersisted &&
-        latestPersisted.content === currentContent
-      ) {
-        collab.applyPersistedSnapshot(currentContent, latestPersisted.version);
-        onSaved?.(currentContent);
-        return;
-      }
+    if (currentContent === collab.lastSavedContent) {
+      collab.applyPersistedSnapshot(currentContent, collab.currentVersion);
+      onSaved?.(currentContent);
+      return;
     }
 
-    const success = await collab.save(currentContent, realtime.getSerializedState());
+    const serializedState = realtime.isRealtimeActive
+      ? realtime.getSerializedState(currentContent)
+      : realtime.getSerializedState();
+
+    const success = await collab.save(currentContent, serializedState);
     if (success) {
       onSaved?.(currentContent);
     }
-  }, [collab, isRealtimeConnected, onSaved, realtime]);
+  }, [collab, docId, onSaved, realtime]);
 
   const handleDiscard = useCallback(async () => {
     let discardTarget = collab.lastSavedContent;
@@ -469,7 +472,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
         ) : null}
         <MonacoEditor
           key={`${docId}:${editorRetryKey}`}
-          defaultValue={initialContent}
+          defaultValue={realtimeEnabled ? '' : initialContent}
           height="100%"
           language={language}
           theme={monacoTheme}
