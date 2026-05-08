@@ -1,0 +1,45 @@
+---
+# ServiceAccount used by the ephemeral Git worker Job pods.
+# Owns no AWS permissions by default — the worker uses MinIO + GitHub PAT,
+# both supplied via the canvas-backend ConfigMap/Secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: canvas-git-worker
+  namespace: canvas
+  labels:
+    app.kubernetes.io/name: canvas-git-worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: canvas
+---
+# Role granting the canvas-backend API permission to create / inspect /
+# delete Git worker Jobs (and their pods + logs) in this namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: canvas-git-worker-dispatcher
+  namespace: canvas
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: canvas-backend-can-dispatch-git-worker
+  namespace: canvas
+subjects:
+  - kind: ServiceAccount
+    name: canvas-backend
+    namespace: canvas
+roleRef:
+  kind: Role
+  name: canvas-git-worker-dispatcher
+  apiGroup: rbac.authorization.k8s.io

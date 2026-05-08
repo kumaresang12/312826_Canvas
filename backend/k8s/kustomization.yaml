@@ -14,6 +14,7 @@ resources:
   - service.yaml
   - ingress.yaml
   - ingress-assets.yaml
+  - git-worker-rbac.yaml
 
 # Common labels applied to all resources
 commonLabels:
@@ -21,8 +22,9 @@ commonLabels:
   app.kubernetes.io/part-of: canvas
   app.kubernetes.io/managed-by: kustomize
 
-# Image configuration - will be updated by CI/CD pipeline
+# Image configuration — CI/CD pipeline MUST replace newTag with the build
+# SHA or semver tag.  Never deploy :latest to production.
 images:
   - name: reinvention-ai/canvas-backend
     newName: reinvention-ai/canvas-backend
-    newTag: latest
+    newTag: latest  # REPLACE via CI: kustomize edit set image reinvention-ai/canvas-backend=...:<sha>

@@ -232,6 +232,66 @@ class Settings(BaseSettings):
         description="Notification service base URL used by the notification publisher",
     )
 
+    # Kubernetes / Git worker settings (workspace import → GitHub push)
+    k8s_dispatch_enabled: bool = Field(
+        default=True,
+        description="Set to false to skip K8s Job dispatch (local dev without a cluster)",
+    )
+    eks_cluster_name: str = Field(
+        default="",
+        description="EKS cluster name for boto3-based authentication (required when k8s_dispatch_enabled=true)",
+    )
+    k8s_namespace: str = Field(
+        default="canvas",
+        description="Namespace where ephemeral Git worker Jobs are created",
+    )
+    git_worker_image: str = Field(
+        default="",
+        description="Container image for the ephemeral Git worker pod",
+    )
+    git_worker_image_pull_policy: str = Field(
+        default="IfNotPresent",
+        description="imagePullPolicy for the Git worker pod",
+    )
+    git_worker_image_pull_secrets: str = Field(
+        default="",
+        description="Comma-separated list of imagePullSecret names for the Git worker pod",
+    )
+    git_worker_service_account: str = Field(
+        default="canvas-git-worker",
+        description="ServiceAccount used by the Git worker pod",
+    )
+    git_worker_configmap: str = Field(
+        default="canvas-backend-config",
+        description="ConfigMap whose values are mounted as env in the Git worker pod",
+    )
+    git_worker_secret: str = Field(
+        default="canvas-backend-secrets",
+        description="Secret whose values are mounted as env in the Git worker pod",
+    )
+    git_worker_backoff_limit: int = Field(
+        default=1,
+        description="K8s Job backoffLimit for the Git worker (retries on failure)",
+    )
+    git_worker_ttl_seconds: int = Field(
+        default=3600,
+        description="ttlSecondsAfterFinished for the Git worker Job",
+    )
+    git_worker_active_deadline_seconds: int = Field(
+        default=1800,
+        description="Hard time limit (seconds) for a single Git worker run",
+    )
+    git_worker_cpu_request: str = Field(default="200m", description="Git worker CPU request")
+    git_worker_cpu_limit: str = Field(default="1", description="Git worker CPU limit")
+    git_worker_memory_request: str = Field(default="256Mi", description="Git worker memory request")
+    git_worker_memory_limit: str = Field(default="1Gi", description="Git worker memory limit")
+    git_worker_ephemeral_storage_request: str = Field(
+        default="1Gi", description="Git worker ephemeral-storage request"
+    )
+    git_worker_ephemeral_storage_limit: str = Field(
+        default="5Gi", description="Git worker ephemeral-storage limit"
+    )
+
     class Config:
         env_file = ".env"
         case_sensitive = False

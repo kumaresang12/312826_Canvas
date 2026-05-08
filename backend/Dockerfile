@@ -16,12 +16,16 @@ ENV PYTHONUNBUFFERED=1 \
 ENV PATH="$POETRY_HOME/bin:$PATH"
 
 # Install system dependencies
-# curl for poetry installation
-# build-essential and libpq-dev for potential compilation of python packages (e.g. psycopg2)
+# curl       — poetry installation + container HEALTHCHECK
+# build-essential / libpq-dev — compiles psycopg2 / native wheels
+# git        — used by the workspace-import Git worker entrypoint
+# ca-certificates — TLS verification when cloning/pushing GitHub
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     build-essential \
     libpq-dev \
+    git \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Poetry

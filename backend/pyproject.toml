@@ -28,6 +28,7 @@ langgraph = ">=0.2.0"
 langchain = ">=0.3.0"
 langchain-core = ">=0.3.0"
 langchain-aws = ">=0.2.0"
+kubernetes = "^31.0.0"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.6.0"

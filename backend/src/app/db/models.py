@@ -960,6 +960,59 @@ class EarlyAccessRequest(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
+class WorkspaceImportJob(SQLModel, table=True):
+    """Tracks the lifecycle of a workspace ZIP import → GitHub push job.
+
+    Statuses (string, not enum so future values do not require migrations):
+        pending     — row created, awaiting K8s dispatch
+        dispatched  — K8s Job has been created in the cluster
+        running     — worker pod has started processing
+        succeeded   — worker pushed branch to GitHub
+        failed      — any unrecoverable error; see `error` column
+    """
+
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "workspace_import_job"
+
+    job_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    tenant_id: str = Field(max_length=255, nullable=False)
+    user_id: Optional[str] = Field(default=None, max_length=255)
+
+    status: str = Field(
+        default="pending",
+        max_length=32,
+        sa_column=Column(String(32), nullable=False, server_default=text("'pending'")),
+    )
+
+    # MinIO location of the sanitized workspace ZIP.
+    bucket: str = Field(max_length=255, nullable=False)
+    object_path: str = Field(sa_column=Column(Text, nullable=False))
+
+    # Target GitHub repository details.
+    repo_url: str = Field(sa_column=Column(Text, nullable=False))
+    target_branch: str = Field(max_length=255, nullable=False)
+    commit_message: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    commit_sha: Optional[str] = Field(default=None, max_length=64)
+
+    # Stats and worker tracking.
+    file_count: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))
+    size_bytes: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))
+    k8s_job_name: Optional[str] = Field(default=None, max_length=255)
+    error: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    extra: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+
+
 class JourneyCollaborator(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
