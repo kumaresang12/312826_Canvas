@@ -52,8 +52,16 @@ class AuthMeResponse(BaseModel):
     user: dict | None
 
 
-def _frontend_path_redirect(return_to: str | None) -> RedirectResponse:
-    return RedirectResponse(url=normalize_return_to(return_to), status_code=302)
+def _frontend_redirect_to_origin(
+    frontend_origin: str | None,
+    return_to: str | None = None,
+) -> str:
+    """Build a frontend redirect URL using the stored app origin."""
+    if not frontend_origin:
+        return normalize_return_to(return_to)
+    base = frontend_origin.rstrip("/")
+    path = normalize_return_to(return_to)
+    return f"{base}{path}"
 
 
 async def ensure_bff_session_via_userinfo(request: Request, response: Response) -> None:
@@ -111,12 +119,17 @@ def _authorization_url(request: Request, state: str, code_challenge: str) -> str
 
 
 @router.get("/login")
-async def login(request: Request, return_to: str | None = None) -> RedirectResponse:
+async def login(
+    request: Request,
+    return_to: str | None = None,
+    frontend_origin: str | None = None,
+) -> RedirectResponse:
     session = await load_session(request)
     if not session:
         session = AuthSession(session_id=generate_session_id())
 
     session.return_to = normalize_return_to(return_to)
+    session.frontend_origin = frontend_origin
     session.state = generate_state()
     session.code_verifier = generate_code_verifier()
 
@@ -141,17 +154,20 @@ async def auth_callback(
 ) -> RedirectResponse:
     session = await load_session(request)
     if not session:
-        return _frontend_path_redirect("/")
+        redirect_url = _frontend_redirect_to_origin(None, "/")
+        return RedirectResponse(url=redirect_url, status_code=302)
 
     if error:
         await delete_session(session.session_id)
-        redirect = _frontend_path_redirect("/")
+        redirect_url = _frontend_redirect_to_origin(session.frontend_origin, "/")
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
         clear_session_cookie(redirect)
         return redirect
 
     if not code or not state or not session.state or state != session.state or not session.code_verifier:
         await delete_session(session.session_id)
-        redirect = _frontend_path_redirect("/")
+        redirect_url = _frontend_redirect_to_origin(session.frontend_origin, "/")
+        redirect = RedirectResponse(url=redirect_url, status_code=302)
         clear_session_cookie(redirect)
         return redirect
 
@@ -163,7 +179,8 @@ async def auth_callback(
         await delete_session(session.session_id)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    redirect = _frontend_path_redirect(session.return_to)
+    redirect_url = _frontend_redirect_to_origin(session.frontend_origin, session.return_to)
+    redirect = RedirectResponse(url=redirect_url, status_code=302)
     set_session_cookie(redirect, session.session_id, session.ttl_seconds())
     return redirect
 

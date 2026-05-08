@@ -103,6 +103,7 @@ class AuthSession(BaseModel):
     state: str | None = None
     code_verifier: str | None = None
     return_to: str = "/home"
+    frontend_origin: str | None = None
     access_token: str | None = None
     refresh_token: str | None = None
     id_token: str | None = None
