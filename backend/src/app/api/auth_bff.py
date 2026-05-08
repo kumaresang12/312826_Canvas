@@ -42,6 +42,7 @@ from app.services.bff_auth import (
     save_session,
     set_session_cookie,
     refresh_session_tokens,
+    infer_frontend_base_from_request,
 )
 
 router = APIRouter(tags=["BFF Auth"])
@@ -129,7 +130,8 @@ async def login(
         session = AuthSession(session_id=generate_session_id())
 
     session.return_to = normalize_return_to(return_to)
-    session.frontend_origin = frontend_origin
+    # Use passed frontend_origin, or infer from request if not provided
+    session.frontend_origin = frontend_origin or infer_frontend_base_from_request(request)
     session.state = generate_state()
     session.code_verifier = generate_code_verifier()
 

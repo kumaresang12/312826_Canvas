@@ -17,8 +17,12 @@ function buildUrl(path: string): string {
 }
 
 export function redirectToSsoLogin(returnTo: string): void {
-  sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, window.location.origin);
-  window.location.assign(buildLoginUrl(returnTo));
+  const savedOrigin = sessionStorage.getItem(APP_ORIGIN_SESSION_KEY);
+  const appOrigin = savedOrigin ?? window.location.origin;
+  if (!savedOrigin) {
+    sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, appOrigin);
+  }
+  window.location.assign(buildLoginUrl(returnTo, appOrigin));
 }
 
 export async function getCurrentSessionUser(): Promise<User | null> {
@@ -51,6 +55,8 @@ export async function getCurrentSessionUser(): Promise<User | null> {
     return null;
   }
 
+  sessionStorage.removeItem('sso_redirect_in_progress');
+
   if (window.location.pathname !== '/home') {
     window.location.assign(`${appOrigin}/home`);
   }
@@ -64,9 +70,9 @@ export async function getCurrentSessionUser(): Promise<User | null> {
   };
 }
 
-export function buildLoginUrl(returnTo: string): string {
-  const frontendOrigin = window.location.origin;
-  return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}&frontend_origin=${encodeURIComponent(frontendOrigin)}`);
+export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string {
+  const resolvedOrigin = frontendOrigin ?? sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? window.location.origin;
+  return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}&frontend_origin=${encodeURIComponent(resolvedOrigin)}`);
 }
 
 export function buildLogoutUrl(returnTo = '/'): string {

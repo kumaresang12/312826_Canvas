@@ -308,7 +308,7 @@ def normalize_return_to(return_to: str | None) -> str:
     return return_to
 
 
-def _infer_frontend_base_from_request(request: Request) -> str | None:
+def infer_frontend_base_from_request(request: Request) -> str | None:
     referer = request.headers.get("referer", "").strip()
     if referer:
         parsed = urlparse(referer)
@@ -329,7 +329,7 @@ def _infer_frontend_base_from_request(request: Request) -> str | None:
 def frontend_redirect_url(return_to: str | None, request: Request | None = None) -> str:
     base = settings.frontend_app_url.strip().rstrip("/")
     if request and (not base or base == "http://localhost:3000"):
-        inferred_base = _infer_frontend_base_from_request(request)
+        inferred_base = infer_frontend_base_from_request(request)
         if inferred_base:
             base = inferred_base.rstrip("/")
 
