@@ -137,6 +137,7 @@ def _push_to_github(
     agent_name: str,
     tenant_id: str,
     is_update: bool = False,
+    protocol: str = "http",
 ) -> dict | None:
     """Push build files to the agent branch on GitHub using the REST API.
 
@@ -159,7 +160,7 @@ def _push_to_github(
 
     build_id = agent_id[:8]
     env_prefix = _parse_environment_from_keycloak_url(settings.keycloak_url or "")
-    branch_name = f"feat/RIAI-1111-{env_prefix}-build-{build_id}"
+    branch_name = f"feat/RIAI-1111-{env_prefix}-{protocol}-build-{build_id}"
     api_base = "https://api.github.com"
     headers = {
         "Authorization": f"Bearer {git_pat_token}",
@@ -666,12 +667,13 @@ async def deploy_http_agent_to_lambda(
     agent_name: str,
     tenant_id: str = "",
     em_config: dict | None = None,
+    protocol: str = "http",
 ) -> tuple[str, dict]:
-    """Deploy an HTTP agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
+    """Deploy an agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
     import asyncio
 
-    function_name = f"canvas-agent-{agent_id[:8]}"
-    image_name = f"canvas-agent-{agent_name.lower().replace(' ', '-')}"
+    function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
+    image_name = f"canvas-{protocol}-agent-{agent_name.lower().replace(' ', '-')}"
 
     env_variables = {
         "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
@@ -727,7 +729,7 @@ async def deploy_http_agent_to_lambda(
     try:
         source_meta = await loop.run_in_executor(
             None,
-            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
+            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update, protocol=protocol),
         )
     except Exception as gh_exc:
         logger.warning(
@@ -857,9 +859,9 @@ async def deploy_http_agent_to_lambda(
     return function_url, source_meta
 
 
-def delete_lambda_function(agent_id: str) -> None:
+def delete_lambda_function(agent_id: str, protocol: str = "http") -> None:
     """Delete the Lambda function for the given agent."""
-    function_name = f"canvas-agent-{agent_id[:8]}"
+    function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
     try:
         _get_lambda_client().delete_function(FunctionName=function_name)
         logger.info("Lambda function deleted: %s", function_name)

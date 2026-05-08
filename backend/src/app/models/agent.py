@@ -116,9 +116,16 @@ class AgentRegisterHttpRequest(BaseModel):
     http_config: AgentHttpConfig
 
 
+class AgentChatMessage(BaseModel):
+    role: str   # "user" | "assistant"
+    content: str
+
+
 class AgentChatRequest(BaseModel):
     message: str
     session_id: str | None = None
+    a2a_context_id: str | None = None
+    history: list[AgentChatMessage] = Field(default_factory=list)
 
 
 class AgentExecuteRequest(BaseModel):

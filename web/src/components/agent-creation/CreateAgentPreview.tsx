@@ -215,6 +215,7 @@ const ChatPanel: React.FC<{
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sessionId = useRef(`preview-${agentId}-${Date.now()}`);
+  const a2aContextIdRef = useRef<string | null>(null); // A2A contextId threaded across turns
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInputText(e.target.value);
@@ -274,6 +275,13 @@ const ChatPanel: React.FC<{
               : m,
           ),
         );
+      },
+      {
+        a2aContextId: a2aContextIdRef.current ?? undefined,
+        onA2AContext: (contextId) => { a2aContextIdRef.current = contextId; },
+        history: messages
+          .filter((m) => !m.isStreaming && m.content)
+          .map((m) => ({ role: m.role, content: m.content })),
       },
     );
 
@@ -432,12 +440,14 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
 }) => {
   const [messages, setMessages] = useState<PreviewMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [chatKey, setChatKey] = useState(0);
 
   const agentName = agentState.agentName.trim() || "Your Agent";
 
   const handleClearChat = () => {
     setMessages([]);
     setIsStreaming(false);
+    setChatKey((k) => k + 1);
   };
 
   return (
@@ -517,6 +527,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           )}
           {buildStatus === "ready" && agentId && (
             <ChatPanel
+              key={chatKey}
               agentId={agentId}
               agentName={agentName}
               agentDescription={agentState.agentDescription}

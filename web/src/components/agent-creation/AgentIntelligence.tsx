@@ -132,11 +132,13 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
     [state.intelligenceModel, models],
   );
 
-  // Load models based on protocol: HTTP uses cached IH models, SDK uses static list
+  // Load models based on protocol:
+  //   HTTP / A2A → Integration Hub models (LangGraph + LiteLLM)
+  //   SDK (legacy) → static Bedrock model list
   useEffect(() => {
     let mounted = true;
 
-    if (state.protocol === "http") {
+    if (state.protocol === "http" || state.protocol === "a2a") {
       // HTTP agents: use cached models from parent (CreateAgentPage)
       if (ihModels && ihModels.length > 0) {
         setIsLoadingModels(false);
@@ -237,7 +239,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       loadIhModels();
       }
     } else {
-      // SDK (Bedrock) agents: use static model list
+      // Legacy SDK (Bedrock) agents: use static Bedrock model list
       setModels(SDK_MODEL_OPTIONS);
       setIsLoadingModels(false);
       setModelsFetchError(null);

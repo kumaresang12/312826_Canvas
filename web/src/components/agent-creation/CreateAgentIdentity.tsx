@@ -46,7 +46,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
 
   const PROTOCOL_OPTIONS: { value: AgentProtocol; label: string; description: string }[] = [
     { value: "http", label: "HTTP", description: "REST-based invocation" },
-    { value: "sdk", label: "SDK", description: "Bedrock Agent SDK" },
+    { value: "a2a", label: "A2A", description: "Agent-to-Agent" },
   ];
 
   return (

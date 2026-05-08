@@ -233,9 +233,21 @@ export async function executeAgent(
 }
 
 
+export interface ChatHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface StreamAgentChatOptions {
+  a2aContextId?: string;
+  onA2AContext?: (contextId: string) => void;
+  history?: ChatHistoryMessage[];
+}
+
 /**
- * Opens an SSE stream to POST /v1/agents/{agentId}/chat.
- * Calls onChunk for each content chunk, onDone when finished, onError on failure.
+ * Stream a chat response from a deployed agent via SSE.
+ * Pass `options.a2aContextId` to continue an A2A multi-turn conversation;
+ * `options.onA2AContext` receives the contextId for the next turn.
  * Returns an AbortController so the caller can cancel.
  */
 export function streamAgentChat(
@@ -245,11 +257,20 @@ export function streamAgentChat(
   onChunk: (text: string) => void,
   onDone: () => void,
   onError: (err: string) => void,
+  options?: StreamAgentChatOptions,
 ): AbortController {
   const controller = new AbortController();
 
   (async () => {
     try {
+      const body: Record<string, unknown> = { message, session_id: sessionId };
+      if (options?.a2aContextId) {
+        body.a2a_context_id = options.a2aContextId;
+      }
+      if (options?.history?.length) {
+        body.history = options.history;
+      }
+
       const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/chat`, {
         method: "POST",
         headers: {
@@ -257,7 +278,7 @@ export function streamAgentChat(
           Accept: "text/event-stream",
         },
         credentials: "include",
-        body: JSON.stringify({ message, session_id: sessionId }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
 
@@ -287,9 +308,12 @@ export function streamAgentChat(
             return;
           }
           try {
-            const data = JSON.parse(raw) as { type: string; content?: string };
+            const data = JSON.parse(raw) as { type: string; content?: string; context_id?: string };
             if (data.type === "content" && data.content) onChunk(data.content);
             if (data.type === "error") onError(data.content ?? "Stream error");
+            if (data.type === "a2a_context" && data.context_id && options?.onA2AContext) {
+              options.onA2AContext(data.context_id);
+            }
           } catch {
             // ignore malformed chunks
           }
