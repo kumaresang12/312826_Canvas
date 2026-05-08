@@ -9,6 +9,7 @@ from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
+from app.services.hitl_service import register_request, attach_workflow_id_to_pending
 
 logger = logging.getLogger(__name__)
 
@@ -1878,6 +1879,46 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
+def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Normalize IH hitl_request events into a consistent SSE payload and
+    register the pending request so frontend responses can be correlated.
+    """
+    events: List[str] = []
+    try:
+        req_id = str(uuid.uuid4())
+        try:
+            logger.info("handle_hitl_request: generated request_id=%s for event: %s", req_id, (str(event_data)[:1000] + '...') if isinstance(event_data, dict) and len(str(event_data)) > 1000 else str(event_data))
+        except Exception:
+            logger.exception("Failed to log handle_hitl_request event")
+        try:
+            workflow_id = _extract_workflow_id_from_state_or_event(state, event_data)
+            if workflow_id:
+                try:
+                    state["workflow_id"] = workflow_id
+                except Exception:
+                    logger.debug("handle_hitl_request: failed to persist workflow_id to state", exc_info=True)
+            try:
+                register_request(req_id, {"workflow_id": workflow_id, "event": event_data})
+            except Exception:
+                logger.exception("Failed to register HITL pending request")
+
+            try:
+                if isinstance(event_data, dict):
+                    emitted = dict(event_data)
+                    emitted["request_id"] = req_id
+                else:
+                    emitted = {"raw": event_data, "request_id": req_id}
+                logger.info("handle_hitl_request: emitting hitl_request with request_id=%s", req_id)
+                events.append(_make_sse(emitted))
+            except Exception:
+                logger.exception("Failed to attach request_id to emitted hitl_request event")
+        except Exception:
+            logger.exception("Failed to emit raw hitl_request event")
+    except Exception:
+        logger.exception("Failed to normalize hitl_request event")
+    return events, state
+
+
 async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
 
@@ -1943,6 +1984,38 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
             if ih_estatus == "failed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
+
+        if ih_en == "hitl_request":
+            return handle_hitl_request(work_data, state, context)
+
+        # Buffer tool_result outputs so HITL handlers can use the preceding tool call.
+        if ih_en == "tool_result":
+            try:
+                tool_output_raw = work_data.get("tool_output")
+                parsed_output = None
+                if isinstance(tool_output_raw, str):
+                    try:
+                        parsed_output = json.loads(tool_output_raw)
+                    except Exception:
+                        parsed_output = None
+
+                block = {
+                    "type": "tool_result",
+                    "tool_name": work_data.get("tool_name"),
+                    "tool_index": work_data.get("tool_index"),
+                    "tool_status": work_data.get("tool_status"),
+                    "tool_output": parsed_output if parsed_output is not None else tool_output_raw,
+                    "raw": work_data,
+                }
+                buf = state.get("recent_tool_results") if isinstance(state.get("recent_tool_results"), list) else []
+                buf.append(block)
+                logger.info("Buffered tool_result: tool_name=%s tool_index=%s buffer_len=%d", block.get("tool_name"), block.get("tool_index"), len(buf))
+                # Keep only the most recent tool result — HITL UI only needs the preceding tool call.
+                state["recent_tool_results"] = buf[-1:]
+                return [_make_sse(work_data)], state
+            except Exception:
+                logger.exception("Failed to capture tool_result into state")
+                return [_make_sse(work_data)], state
 
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
@@ -2124,6 +2197,23 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             # Regular chat content - yield to frontend
             _append_chat_response_content(state, content)
             events.append(_make_sse({"type": "content", "content": content}))
+            # Scan for HTML comment style workflow id (e.g. <!-- workflow_id: `wf-...` -->)
+            try:
+                if isinstance(content, str):
+                    m = re.search(r"<!--\s*workflow_id\s*:\s*`([^`]+)`\s*-->", content)
+                    if m:
+                        wid = m.group(1)
+                        try:
+                            state["workflow_id"] = wid
+                        except Exception:
+                            logger.debug("Failed to persist workflow_id to state", exc_info=True)
+                        try:
+                            attached = attach_workflow_id_to_pending(wid)
+                            logger.info("Detected workflow_id comment and attached to %d pending requests: %s", attached, wid)
+                        except Exception:
+                            logger.debug("Failed to attach workflow_id to pending requests", exc_info=True)
+            except Exception:
+                logger.debug("Workflow id scan failed for content chunk", exc_info=True)
 
     # Track model if present
     if "model" in event_data and not state.get("model_used"):
