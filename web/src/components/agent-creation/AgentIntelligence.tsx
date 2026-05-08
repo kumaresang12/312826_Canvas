@@ -74,19 +74,22 @@ const SDK_MODEL_OPTIONS: ModelOption[] = [
 // HTTP models — fetched from Integration Hub API at runtime
 const HTTP_FALLBACK_MODELS: ModelOption[] = [];
 
-// Model name mapping for friendly display labels
+// Model name mapping for friendly display labels.
 const MODEL_NAME_MAPPING: Record<string, string> = {
-  'auto': 'Auto',
   'sonnet-4-6': 'Claude Sonnet 4.6',
-  'qwen.qwen3-next-80b-a3b': 'Qwen3-Next-80B-A3B-Instruct',
-  'gpt-4o': 'GPT-4o',
-  'gemini-2.5-pro': 'Gemini 2.5 Pro',
-  'gemini-1.5-ultra': 'Gemini 1.5 Ultra',
+  'bedrock-claude-sonnet-3-7': 'Claude Sonnet 3.7',
   'bedrock-claude-haiku-4-5': 'Claude Haiku 4.5',
   'bedrock-claude-sonnet-4-5': 'Claude Sonnet 4.5',
   'claude-sonnet-3.7': 'Claude Sonnet 3.7',
+  'gpt-4o': 'GPT-4o',
   'gpt-4o-mini': 'GPT-4o Mini',
+  'gemini-2.5-pro': 'Gemini 2.5 Pro',
+  'gemini-1.5-ultra': 'Gemini 1.5 Ultra',
+  'qwen.qwen3-next-80b-a3b': 'Qwen3-Next-80B-A3B-Instruct',
 };
+
+/** Default model used when no selection exists or the previous value was removed. */
+const HTTP_DEFAULT_MODEL = 'bedrock-claude-haiku-4-5';
 
 const getFriendlyModelName = (modelId: string): string => {
   return MODEL_NAME_MAPPING[modelId] || modelId;
@@ -160,11 +163,18 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               };
             }
           })
-          .filter((model) => model.value); // Filter out empty entries
+          .filter((model) => model.value && model.value !== 'auto' && model.label !== model.value);
 
         if (mounted) {
-          console.log(`Using ${convertedModels.length} cached models from IH API`);
+          console.log(`Using ${convertedModels.length} mapped models from IH API`);
           setModels(convertedModels);
+
+          const currentValid = convertedModels.find(m => m.value === state.intelligenceModel);
+          if (!currentValid && convertedModels.length > 0) {
+            const fallback =
+              convertedModels.find(m => m.value === HTTP_DEFAULT_MODEL) ?? convertedModels[0];
+            onStateChange({ ...state, intelligenceModel: fallback.value });
+          }
         }
       } else {
         // Fallback: fetch if not provided (for backward compatibility)
@@ -196,10 +206,18 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                     };
                   }
                 })
-                .filter((model) => model.value);
+                .filter((model) => model.value && model.value !== 'auto' && model.label !== model.value);
 
-              console.log(`Loaded ${convertedModels.length} models from IH API`);
+              console.log(`Loaded ${convertedModels.length} mapped models from IH API`);
               setModels(convertedModels);
+
+              // Auto-select fallback if no valid model is currently chosen.
+              const currentValid = convertedModels.find(m => m.value === state.intelligenceModel);
+              if (!currentValid && convertedModels.length > 0) {
+                const fallback =
+                  convertedModels.find(m => m.value === HTTP_DEFAULT_MODEL) ?? convertedModels[0];
+                onStateChange({ ...state, intelligenceModel: fallback.value });
+              }
           } else {
             console.warn("No models returned from IH API, using fallback");
             setModelsFetchError("No models available from Integration Hub");
@@ -316,7 +334,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
 
       <div className="flex flex-col gap-[6px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
-          Model Selection
+          Model Selection <span className="text-red-500">*</span>
           {modelsFetchError && (
             <span className="text-[10px] text-orange-600" title={modelsFetchError}>
               ⚠️ {modelsFetchError.includes("No models") ? "Using fallback" : "Error loading"}

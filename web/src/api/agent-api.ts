@@ -307,6 +307,24 @@ export function streamAgentChat(
 }
 
 
+/**
+ * Ping the agent's Lambda URL to check if the container is warm.
+ * Any HTTP response from the Lambda means it is ready to handle chat requests.
+ * Returns {ready: true} when warm; {ready: false, reason} if still cold-starting.
+ */
+export async function pingAgentWarmup(agentId: string): Promise<{ ready: boolean; reason?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/warmup`, {
+      credentials: "include",
+    });
+    if (!res.ok) return { ready: false, reason: "http_error" };
+    return res.json() as Promise<{ ready: boolean; reason?: string }>;
+  } catch {
+    return { ready: false, reason: "network_error" };
+  }
+}
+
+
 export type BuildStatusEvent =
   | { type: "status"; status?: string; step?: string; message: string }
   | { type: "ready"; status: string; deploy_url?: string }

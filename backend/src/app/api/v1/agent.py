@@ -426,6 +426,58 @@ async def build_status_stream(
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
+@router.get(
+    "/{agent_id}/warmup",
+    summary="Ping the agent Lambda to pre-warm it before first chat",
+)
+async def agent_warmup_check(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Sends a lightweight GET request to the agent's Lambda function URL.
+    Any HTTP response (even 404) means the Lambda container is warm and ready.
+    Lambda container images can take 10-30 s on first invocation — this endpoint
+    lets the frontend poll until the container is up before showing the chat UI.
+
+    Returns {"ready": true} when warm, {"ready": false, "reason": "..."} if still cold.
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if not agent:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+
+    # Prefer deploy_url (base Lambda URL). Fall back to stripping /execute from http_config.
+    ping_url: str | None = agent.get("deploy_url")
+    if not ping_url:
+        rc = agent.get("runtime_config") or {}
+        http_config = rc.get("http_config") or {}
+        raw = http_config.get("url", "")
+        if raw.endswith("/execute"):
+            ping_url = raw[: -len("/execute")] + "/"
+        elif raw:
+            ping_url = raw.rstrip("/") + "/"
+
+    if not ping_url:
+        # Bedrock/SDK agent or no URL yet — no warmup needed, allow chat immediately.
+        return {"ready": True, "reason": "no_warmup_needed"}
+
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=35.0, follow_redirects=True) as client:
+            await client.get(ping_url)
+        return {"ready": True}
+    except httpx.TimeoutException:
+        return {"ready": False, "reason": "timeout"}
+    except Exception as exc:
+        logger.warning("Warmup ping failed for agent %s: %s", agent_id, exc)
+        return {"ready": False, "reason": "error"}
+
+
 @router.post(
     "/{agent_id}/execute",
     response_model=AgentExecuteResponse,

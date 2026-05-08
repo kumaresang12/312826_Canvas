@@ -88,7 +88,8 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
               htmlFor="agent-description"
               className="agent-creation-identity__label"
             >
-              Agent Description
+              Agent Description{" "}
+              <span className="agent-creation-identity__required">*</span>
             </label>
             <div className="group relative">
               <button
