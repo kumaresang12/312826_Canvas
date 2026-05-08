@@ -1,4 +1,4 @@
-import { buildLoginUrl } from '../auth/services/BffAuthAPI';
+import { redirectToSsoLogin } from '../auth/services/BffAuthAPI';
 import { getConfig } from '../config/runtime';
 
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
@@ -21,7 +21,7 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
     if (!alreadyRedirecting) {
       sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
       const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      window.location.assign(buildLoginUrl(returnTo || '/home'));
+      redirectToSsoLogin(returnTo || '/home');
     }
   }
 

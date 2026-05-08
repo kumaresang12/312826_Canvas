@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useEffect, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
 import { STORAGE_KEYS } from '../authUtils';
-import { buildLoginUrl, buildLogoutUrl, getCurrentSessionUser } from '../services/BffAuthAPI';
+import { buildLogoutUrl, getCurrentSessionUser, redirectToSsoLogin } from '../services/BffAuthAPI';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
 
@@ -85,7 +85,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           ? currentPath
           : ROUTE_PATHS.HOME;
 
-    window.location.href = buildLoginUrl(returnTo);
+    redirectToSsoLogin(returnTo);
   }, []);
 
   /**

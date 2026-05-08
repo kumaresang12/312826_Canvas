@@ -52,6 +52,10 @@ class AuthMeResponse(BaseModel):
     user: dict | None
 
 
+def _frontend_path_redirect(return_to: str | None) -> RedirectResponse:
+    return RedirectResponse(url=normalize_return_to(return_to), status_code=302)
+
+
 async def ensure_bff_session_via_userinfo(request: Request, response: Response) -> None:
     """Validate current BFF session by calling userinfo with refresh-and-retry."""
     session = getattr(request.state, "auth_session", None)
@@ -137,17 +141,17 @@ async def auth_callback(
 ) -> RedirectResponse:
     session = await load_session(request)
     if not session:
-        return build_login_redirect_response("/")
+        return _frontend_path_redirect("/")
 
     if error:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
+        redirect = _frontend_path_redirect("/")
         clear_session_cookie(redirect)
         return redirect
 
     if not code or not state or not session.state or state != session.state or not session.code_verifier:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
+        redirect = _frontend_path_redirect("/")
         clear_session_cookie(redirect)
         return redirect
 
@@ -159,10 +163,7 @@ async def auth_callback(
         await delete_session(session.session_id)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    redirect = RedirectResponse(
-        url=frontend_redirect_url(session.return_to, request=request),
-        status_code=302,
-    )
+    redirect = _frontend_path_redirect(session.return_to)
     set_session_cookie(redirect, session.session_id, session.ttl_seconds())
     return redirect
 

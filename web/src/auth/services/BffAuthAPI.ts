@@ -7,19 +7,26 @@ interface AuthMeResponse {
   user: User | null;
 }
 
-type AuthMeUserWire = Partial<User> & { sub?: string };
+type AuthMeUserWire = Partial<User> & { sub?: string; preferred_username?: string };
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
+const APP_ORIGIN_SESSION_KEY = 'canvas.app.origin';
 
 function buildUrl(path: string): string {
   return `${API_BASE_URL}${path}`;
 }
 
 export function redirectToSsoLogin(returnTo: string): void {
+  sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, window.location.origin);
   window.location.assign(buildLoginUrl(returnTo));
 }
 
 export async function getCurrentSessionUser(): Promise<User | null> {
+  const appOrigin = sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? window.location.origin;
+  if (!sessionStorage.getItem(APP_ORIGIN_SESSION_KEY)) {
+    sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, appOrigin);
+  }
+
   const response = await fetch(buildUrl('/v1/auth/me'), {
     method: 'GET',
     credentials: 'include',
@@ -42,6 +49,10 @@ export async function getCurrentSessionUser(): Promise<User | null> {
   const resolvedId = (wireUser.id ?? wireUser.sub ?? '').trim();
   if (!resolvedId) {
     return null;
+  }
+
+  if (window.location.pathname !== '/home') {
+    window.location.assign(`${appOrigin}/home`);
   }
 
   return {
