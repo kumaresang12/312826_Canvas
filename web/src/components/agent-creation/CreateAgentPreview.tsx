@@ -101,7 +101,8 @@ const BuildingState: React.FC<{
   buildMessage?: string | null;
   timedOut?: boolean;
   onCheckStatus?: () => void;
-}> = ({ agentName, buildMessage, timedOut, onCheckStatus }) => (
+  onRebuild?: () => void;
+}> = ({ agentName, buildMessage, timedOut, onCheckStatus, onRebuild }) => (
   <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
     <div
       className="w-14 h-14 rounded-full animate-spin"
@@ -121,15 +122,29 @@ const BuildingState: React.FC<{
           : (buildMessage ?? "This usually takes 5–10 minutes.")}
       </p>
     </div>
-    {timedOut && onCheckStatus && (
-      <button
-        type="button"
-        onClick={onCheckStatus}
-        className="h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
-        style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
-      >
-        Check Status
-      </button>
+    {timedOut && (
+      <div className="flex gap-2">
+        {onCheckStatus && (
+          <button
+            type="button"
+            onClick={onCheckStatus}
+            className="h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
+            style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
+          >
+            Check Status
+          </button>
+        )}
+        {onRebuild && (
+          <button
+            type="button"
+            onClick={onRebuild}
+            className="h-9 px-4 rounded-lg text-sm font-medium transition hover:opacity-90"
+            style={{ background: "transparent", border: "1px solid #46AFB8", color: "#46AFB8" }}
+          >
+            Retry Build
+          </button>
+        )}
+      </div>
     )}
   </div>
 );
@@ -429,6 +444,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
               buildMessage={buildMessage}
               timedOut={buildTimedOut}
               onCheckStatus={onCheckStatus}
+              onRebuild={onRebuild}
             />
           )}
           {buildStatus === "failed" && (

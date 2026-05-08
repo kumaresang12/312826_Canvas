@@ -739,7 +739,10 @@ async def deploy_http_agent_to_lambda(
     logger.info("[2/4] Resolving ECR repository")
     _build_events.emit(agent_id, {"type": "status", "step": "2/4", "message": "Getting things ready…"})
     set_build_progress(agent_id, "2/4", "Getting things ready…")
-    repo_uri = _get_or_create_ecr_repository("reinvention-ai/agent-source-code")
+    # Run in executor — boto3 ECR call is blocking I/O.
+    repo_uri = await loop.run_in_executor(
+        None, lambda: _get_or_create_ecr_repository("reinvention-ai/agent-source-code")
+    )
 
     logger.info("[3/4] Building Docker image (%s)", build_label)
     _build_events.emit(agent_id, {"type": "status", "step": "3/4", "message": "Building your agent…"})
@@ -755,82 +758,97 @@ async def deploy_http_agent_to_lambda(
     logger.info("[4/4] Deploying to Lambda")
     _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Deploying your agent…"})
     set_build_progress(agent_id, "4/4", "Deploying your agent…")
-    role_arn = _get_lambda_role_arn()
 
-    try:
-        _lambda_op_with_retry(
-            _get_lambda_client().update_function_code,
-            FunctionName=function_name,
-            ImageUri=image_uri,
-        )
-        # Wait for code update before updating config — avoids ResourceConflictException.
-        _wait_for_lambda_last_update(function_name)
-        _lambda_op_with_retry(
-            _get_lambda_client().update_function_configuration,
-            FunctionName=function_name,
-            Environment={"Variables": env_variables},
-        )
-        logger.info("Lambda function updated: %s", function_name)
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            # First deploy — create_function is atomic, no pre-wait needed.
-            _get_lambda_client().create_function(
+    # -----------------------------------------------------------------------
+    # All remaining Lambda operations are synchronous blocking calls (boto3 +
+    # time.sleep polling loops).  Run the whole block in a single thread-pool
+    # executor so the event loop stays free to flush SSE queues and send
+    # heartbeats while we wait for Lambda to settle.
+    # -----------------------------------------------------------------------
+    def _do_lambda_deploy() -> str:
+        """Create/update Lambda function and return its public function URL."""
+        role_arn = _get_lambda_role_arn()
+
+        try:
+            _lambda_op_with_retry(
+                _get_lambda_client().update_function_code,
                 FunctionName=function_name,
-                Role=role_arn,
-                Code={"ImageUri": image_uri},
-                PackageType="Image",
-                Timeout=900,
-                MemorySize=512,
-                Description=f"Canvas agent: {agent_name}",
+                ImageUri=image_uri,
+            )
+            # Wait for code update before updating config — avoids ResourceConflictException.
+            _wait_for_lambda_last_update(function_name)
+            _lambda_op_with_retry(
+                _get_lambda_client().update_function_configuration,
+                FunctionName=function_name,
                 Environment={"Variables": env_variables},
             )
-            logger.info("Lambda function created: %s", function_name)
-        else:
-            raise
-
-    logger.info("Waiting for Lambda function to become Active: %s", function_name)
-    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Almost there…"})
-    set_build_progress(agent_id, "4/4", "Almost there…")
-    await loop.run_in_executor(None, lambda: _wait_for_lambda_active(function_name))
-
-    try:
-        url_response = _get_lambda_client().get_function_url_config(FunctionName=function_name)
-        function_url = url_response["FunctionUrl"]
-        logger.debug("Function URL retrieved: %s", function_url)
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            url_response = _get_lambda_client().create_function_url_config(
-                FunctionName=function_name,
-                AuthType="NONE",
-                Cors={
-                    "AllowOrigins": ["*"],
-                    "AllowMethods": ["*"],
-                    "AllowHeaders": ["*"],
-                },
-            )
-            function_url = url_response["FunctionUrl"]
-            logger.info("Function URL created: %s", function_url)
-        else:
-            raise
-
-    for statement_id, action, kwargs in [
-        ("FunctionURLAllowPublicAccess", "lambda:InvokeFunctionUrl", {"FunctionUrlAuthType": "NONE"}),
-        ("FunctionAllowPublicInvoke", "lambda:InvokeFunction", {}),
-    ]:
-        try:
-            _get_lambda_client().add_permission(
-                FunctionName=function_name,
-                StatementId=statement_id,
-                Action=action,
-                Principal="*",
-                **kwargs,
-            )
-            logger.info("Permission '%s' added for: %s", statement_id, function_name)
-        except ClientError as perm_exc:
-            if perm_exc.response["Error"]["Code"] == "ResourceConflictException":
-                logger.debug("Permission '%s' already exists for: %s", statement_id, function_name)
+            logger.info("Lambda function updated: %s", function_name)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                # First deploy — create_function is atomic, no pre-wait needed.
+                _get_lambda_client().create_function(
+                    FunctionName=function_name,
+                    Role=role_arn,
+                    Code={"ImageUri": image_uri},
+                    PackageType="Image",
+                    Timeout=900,
+                    MemorySize=512,
+                    Description=f"Canvas agent: {agent_name}",
+                    Environment={"Variables": env_variables},
+                )
+                logger.info("Lambda function created: %s", function_name)
             else:
                 raise
+
+        logger.info("Waiting for Lambda function to become Active: %s", function_name)
+        _wait_for_lambda_active(function_name)
+
+        # Get or create function URL.
+        try:
+            url_response = _get_lambda_client().get_function_url_config(FunctionName=function_name)
+            _function_url = url_response["FunctionUrl"]
+            logger.debug("Function URL retrieved: %s", _function_url)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                url_response = _get_lambda_client().create_function_url_config(
+                    FunctionName=function_name,
+                    AuthType="NONE",
+                    Cors={
+                        "AllowOrigins": ["*"],
+                        "AllowMethods": ["*"],
+                        "AllowHeaders": ["*"],
+                    },
+                )
+                _function_url = url_response["FunctionUrl"]
+                logger.info("Function URL created: %s", _function_url)
+            else:
+                raise
+
+        # Add invoke permissions (idempotent — ignore ResourceConflictException).
+        for statement_id, action, kwargs in [
+            ("FunctionURLAllowPublicAccess", "lambda:InvokeFunctionUrl", {"FunctionUrlAuthType": "NONE"}),
+            ("FunctionAllowPublicInvoke", "lambda:InvokeFunction", {}),
+        ]:
+            try:
+                _get_lambda_client().add_permission(
+                    FunctionName=function_name,
+                    StatementId=statement_id,
+                    Action=action,
+                    Principal="*",
+                    **kwargs,
+                )
+                logger.info("Permission '%s' added for: %s", statement_id, function_name)
+            except ClientError as perm_exc:
+                if perm_exc.response["Error"]["Code"] == "ResourceConflictException":
+                    logger.debug("Permission '%s' already exists for: %s", statement_id, function_name)
+                else:
+                    raise
+
+        return _function_url
+
+    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Almost there…"})
+    set_build_progress(agent_id, "4/4", "Almost there…")
+    function_url = await loop.run_in_executor(None, _do_lambda_deploy)
 
     logger.info(
         "Lambda deployment complete — agent: %s, function: %s, url: %s",

@@ -288,7 +288,7 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
     with Session(engine) as session:
         agent = session.exec(
             select(Agent).where(
-                Agent.agent_id == agent_id,
+                Agent.agent_id == uuid.UUID(agent_id),
                 Agent.tenant_id == tenant_id,
                 Agent.is_deleted == False,  # noqa: E712
             )
