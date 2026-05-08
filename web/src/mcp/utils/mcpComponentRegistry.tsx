@@ -9,13 +9,9 @@ import React from "react";
 
 import { MarketplaceDashboard } from "../../components/dashboard/MarketplaceDashboard";
 import { McpDocumentViewer } from "../components/McpDocumentViewer";
+import type { CanvasComponentProps } from "../types/canvasTypes";
 
-interface FallbackCanvasProps {
-  uiKind?: string;
-  data?: any;
-}
-
-export const FallbackCanvasComponent: React.FC<FallbackCanvasProps> = ({
+export const FallbackCanvasComponent: React.FC<CanvasComponentProps> = ({
   uiKind,
   data,
 }) => (
@@ -47,25 +43,15 @@ export const FallbackCanvasComponent: React.FC<FallbackCanvasProps> = ({
   </div>
 );
 
-interface CanvasDashboardAdapterProps {
-  uiKind: string;
-  data: any;
-}
-
-const CanvasDashboardAdapter: React.FC<CanvasDashboardAdapterProps> = () => {
+const CanvasDashboardAdapter: React.FC<CanvasComponentProps> = () => {
   return <MarketplaceDashboard />;
 };
 
-interface CanvasDocumentViewerAdapterProps {
-  uiKind: string;
-  data: any;
-}
-
 type ViewerMode = "auto" | "office" | "google";
 
-const CanvasDocumentViewerAdapter: React.FC<
-  CanvasDocumentViewerAdapterProps
-> = ({ data }) => {
+const CanvasDocumentViewerAdapter: React.FC<CanvasComponentProps> = ({
+  data,
+}) => {
   const payload =
     data && typeof data === "object" && !Array.isArray(data)
       ? (data as Record<string, unknown>)
@@ -130,13 +116,18 @@ const CanvasDocumentViewerAdapter: React.FC<
   );
 };
 
-export const COMPONENT_REGISTRY: Record<string, ComponentType<any>> = {
+export const COMPONENT_REGISTRY: Record<
+  string,
+  ComponentType<CanvasComponentProps>
+> = {
   dashboard: CanvasDashboardAdapter,
   documentViewer: CanvasDocumentViewerAdapter,
   document: CanvasDocumentViewerAdapter,
 };
 
-export function resolveCanvasComponent(uiKind: string): ComponentType<any> {
+export function resolveCanvasComponent(
+  uiKind: string,
+): ComponentType<CanvasComponentProps> {
   return COMPONENT_REGISTRY[uiKind] ?? FallbackCanvasComponent;
 }
 
