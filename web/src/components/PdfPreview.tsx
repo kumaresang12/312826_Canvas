@@ -3,7 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 
 // Use the bundled worker from pdfjs-dist (avoids CDN fetch which would need connect-src)
-// @ts-ignore
+// @ts-expect-error GlobalWorkerOptions is not typed in pdfjs-dist
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   /* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.worker.min.js',
   import.meta.url,
