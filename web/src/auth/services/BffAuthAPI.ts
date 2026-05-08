@@ -57,7 +57,7 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 
   sessionStorage.removeItem('sso_redirect_in_progress');
 
-  if (window.location.pathname !== '/home') {
+  if (window.location.origin !== appOrigin || window.location.pathname !== '/home') {
     window.location.assign(`${appOrigin}/home`);
   }
 

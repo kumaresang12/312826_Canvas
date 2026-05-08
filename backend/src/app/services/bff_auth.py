@@ -366,8 +366,13 @@ def keycloak_userinfo_endpoint() -> str:
 
 
 def get_redirect_uri(request: Request) -> str:
-    if settings.redirect_uri.strip():
-        return settings.redirect_uri.strip()
+    configured_redirect_uri = settings.redirect_uri.strip()
+    if configured_redirect_uri:
+        parsed = urlparse(configured_redirect_uri)
+        # BFF flow requires backend callback for code exchange. If configured
+        # redirect points to the frontend app callback route, force backend callback.
+        if "/canvas-web/" not in parsed.path:
+            return configured_redirect_uri
     return str(request.url_for("auth_callback"))
 
 
