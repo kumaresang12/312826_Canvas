@@ -122,6 +122,22 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
+function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
+  if (!toolName) return null;
+  const lower = toolName.toLowerCase();
+  if (/(word|docx|generate-word|generate-doc)/.test(lower)) return "word";
+  if (/(ppt|powerpoint|generate-ppt)/.test(lower)) return "ppt";
+  return null;
+}
+
+function getDocExportThinkingText(toolName?: string): string {
+  const exportTool = resolveDocExportTool(toolName);
+  if (exportTool === "word") {
+    return "Your WORD is getting ready. Once it's done, we'll notify you.";
+  }
+  return "Your PPT is getting ready. Once it's done, we'll notify you.";
+}
+
 function getFileTypeLabel(ext: string): string {
   const lower = ext.toLowerCase();
   if (["pdf"].includes(lower)) return "PDF";
@@ -637,6 +653,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     toolName: string;
   } | null>(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
+  const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
@@ -835,12 +852,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const start = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      const docExportTool = resolveDocExportTool(detail?.toolName);
       setIsThinkingFromTools(true);
+      setIsDocExportThinking(docExportTool != null);
+      if (docExportTool) {
+        setThinkingLoaderText(getDocExportThinkingText(detail?.toolName));
+      }
     };
     const stop = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       setIsThinkingFromTools(false);
+      setIsDocExportThinking(false);
     };
     window.addEventListener("assistant-thinking-start", start);
     window.addEventListener("assistant-thinking-stop", stop);
@@ -891,19 +914,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return;
       }
       if (d.event !== "agent_activity") return;
+      if (isDocExportThinking) return;
       setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
 
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
-    if (prevActiveStreamsRef.current === 0 && activeStreamsProp > 0) {
+    if (
+      prevActiveStreamsRef.current === 0 &&
+      activeStreamsProp > 0 &&
+      !isDocExportThinking
+    ) {
       setThinkingLoaderText("Thinking...");
     }
     prevActiveStreamsRef.current = activeStreamsProp;
-  }, [activeStreamsProp]);
+  }, [activeStreamsProp, isDocExportThinking]);
 
   useEffect(() => {
     if (activeStreamsProp === 0 && !isThinkingFromTools) {
