@@ -21,7 +21,9 @@ from app.helpers.authorization_helpers import (
     get_step_collaborators,
     get_step_name_from_draft,
 )
+from app.helpers.visualization_helpers import extract_journey_id_for_step, extract_step_uuid
 from app.services.audit_service import emit_audit_event
+from app.services.ih_service import update_journey_step_output
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
 from app.db.engine import engine
@@ -189,9 +191,9 @@ async def api_save_visualization(
 ):
     """Persist a new append-only markdown snapshot for a step visualization."""
     try:
-        step_uuid = UUID(step_id)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+        step_uuid = extract_step_uuid(step_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
@@ -233,6 +235,29 @@ async def api_save_visualization(
         response_data["step_id"] = saved.step_id
         response_data["journey_id"] = saved.journey_id
         result = VisualizationResponse.model_validate(response_data)
+
+        if payload.final_submit:
+            resolved_journey_id = extract_journey_id_for_step(
+                db,
+                step_id=step_uuid,
+                tenant_id=tenant_id,
+                requested_journey_id=payload.journey_id,
+                persisted_journey_id=saved.journey_id,
+            )
+            if resolved_journey_id is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Unable to resolve journey_id for final submit",
+                )
+
+            updated_output = ((saved.data or {}).get("visualization_output") if isinstance(saved.data, dict) else None) or payload.content
+
+            await update_journey_step_output(
+                credentials.credentials,
+                journey_id=str(resolved_journey_id),
+                step_id=str(step_uuid),
+                output=updated_output,
+            )
 
         # Resolve activity name for audit message (best-effort, never blocks response)
         activity_name = get_step_name_from_draft(db, step_id=step_uuid, tenant_id=tenant_id)

@@ -99,3 +99,82 @@ async def get_agent_details(access_token: str, agent_id: str) -> Any:
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Integration Hub returned invalid JSON",
         ) from exc
+
+
+async def update_journey_step_output(
+    access_token: str,
+    *,
+    journey_id: str,
+    step_id: str,
+    output: str,
+) -> Any:
+    """Push the latest step output to Integration Hub."""
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(
+            access_token,
+            audience=settings.ih_audience,
+        )
+
+    if not ih_access_token:
+        logger.warning(
+            "Could not obtain IH access token via token exchange; proceeding without Authorization header."
+        )
+
+    headers: dict[str, str] = {
+        "accept": "application/json",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys/{journey_id}/steps/{step_id}/output"
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.put(
+                url,
+                json={"output": output},
+                headers=headers,
+            )
+            response.raise_for_status()
+            return response.json() if response.content else {}
+    except httpx.TimeoutException as exc:
+        logger.error(
+            "Integration Hub step output update timed out for journey_id=%s step_id=%s: %s",
+            journey_id,
+            step_id,
+            exc,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Integration Hub request timed out while updating step output",
+        ) from exc
+    except httpx.HTTPStatusError as exc:
+        resp_status = exc.response.status_code if exc.response is not None else None
+        resp_body = exc.response.text if exc.response is not None else str(exc)
+        logger.error(
+            "Integration Hub returned status=%s while updating output for journey_id=%s step_id=%s: %s",
+            resp_status,
+            journey_id,
+            step_id,
+            resp_body,
+        )
+        raise HTTPException(
+            status_code=resp_status or status.HTTP_502_BAD_GATEWAY,
+            detail=resp_body or "Failed to update step output in Integration Hub",
+        ) from exc
+    except httpx.HTTPError as exc:
+        logger.error(
+            "Integration Hub request error while updating output for journey_id=%s step_id=%s: %s",
+            journey_id,
+            step_id,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to communicate with Integration Hub while updating step output",
+        ) from exc

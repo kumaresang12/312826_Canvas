@@ -12,9 +12,53 @@ from sqlmodel import Session, select, desc
 
 from app.db.engine import engine
 from app.db.models import JourneyDraft
+from app.helpers.authorization_helpers import get_journey_id_linked_to_step
 from app.services.visualization_service import VisualizationService
 
 logger = logging.getLogger(__name__)
+
+
+def extract_step_uuid(step_id: str) -> UUID:
+    """Parse and validate a step UUID from path/request input."""
+    try:
+        return UUID(str(step_id).strip())
+    except Exception as exc:
+        raise ValueError("Invalid step_id format. Must be a valid UUID.") from exc
+
+
+def extract_journey_id_for_step(
+    db: Session,
+    *,
+    step_id: UUID,
+    tenant_id: str,
+    requested_journey_id: UUID | None = None,
+    persisted_journey_id: UUID | None = None,
+) -> UUID | None:
+    """Resolve journey_id for a step with tenant scoping and mismatch protection."""
+    linked_journey_id = get_journey_id_linked_to_step(
+        db,
+        step_id=step_id,
+        tenant_id=tenant_id,
+    )
+
+    if linked_journey_id is not None:
+        if requested_journey_id is not None and str(requested_journey_id) != str(linked_journey_id):
+            logger.warning(
+                "Requested journey_id %s does not match step-linked journey_id %s for step %s; using linked journey_id.",
+                requested_journey_id,
+                linked_journey_id,
+                step_id,
+            )
+        if persisted_journey_id is not None and str(persisted_journey_id) != str(linked_journey_id):
+            logger.warning(
+                "Persisted journey_id %s does not match step-linked journey_id %s for step %s; using linked journey_id.",
+                persisted_journey_id,
+                linked_journey_id,
+                step_id,
+            )
+        return linked_journey_id
+
+    return persisted_journey_id or requested_journey_id
 
 
 def _get_flow_steps_for_lookup(flow_json: dict | None) -> list[dict]:

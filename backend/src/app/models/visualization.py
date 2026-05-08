@@ -1,7 +1,7 @@
 from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, Dict, List
 
 class VisualizationResponse(BaseModel):
@@ -44,9 +44,12 @@ class VisualizationCreateRequest(BaseModel):
 
 
 class VisualizationEditRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     content: str
     version: int = 0
     doc_state: Optional[str] = None
     doc_id: Optional[str] = None
     journey_id: Optional[UUID] = None
     message_id: Optional[UUID] = None
+    final_submit: bool = Field(default=False, alias="final-submit")
