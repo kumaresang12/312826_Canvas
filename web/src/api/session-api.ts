@@ -3686,18 +3686,13 @@ export function useGetMarkdownVisualizationByStepId() {
 
   return useCallback(
     async (stepId: string): Promise<VisualizationApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error("User not authenticated");
-      }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
             Accept: "application/json",
-            Authorization: `Bearer ${token}`,
           },
         },
       );
@@ -3749,18 +3744,13 @@ export function useGetAllVisualizationsByStepId() {
 
   return useCallback(
     async (stepId: string): Promise<VisualizationListApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error("User not authenticated");
-      }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
             Accept: "application/json",
-            Authorization: `Bearer ${token}`,
           },
         },
       );
@@ -3864,12 +3854,11 @@ export function useSaveVisualization() {
         requestBody.final_submit = true;
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(requestBody),
       });

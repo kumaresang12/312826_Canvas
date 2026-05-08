@@ -63,6 +63,112 @@ router = APIRouter()
 security = HTTPBearer()
 
 
+_STALE_BUILD_MINUTES = 15
+
+
+def _maybe_mark_stale_build_failed(agent: dict) -> None:
+    """
+    If an agent is stuck in CREATING/PREPARING for more than _STALE_BUILD_MINUTES,
+    check whether the Lambda function was actually deployed:
+      - Active Lambda found  → recover as PREPARED (deploy succeeded, DB update was lost)
+      - No Lambda / inactive → mark as FAILED so the user can retry
+    """
+    from datetime import datetime, timedelta, timezone
+    from uuid import UUID
+    from sqlmodel import Session
+    from app.db.engine import engine
+    from app.db.models import Agent as AgentModel
+    from botocore.exceptions import ClientError
+
+    rc = agent.get("runtime_config") or {}
+    bp = rc.get("build_progress") or {}
+    updated_at_str = bp.get("updated_at") or agent.get("updated_at")
+
+    if not updated_at_str:
+        return
+
+    try:
+        updated_at = datetime.fromisoformat(str(updated_at_str))
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return
+
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=_STALE_BUILD_MINUTES)
+    if updated_at >= cutoff:
+        return
+
+    agent_id = agent["agent_id"]
+    function_name = f"canvas-agent-{agent_id[:8]}"
+    new_status = "FAILED"
+    deploy_url = None
+    build_error = "Build process was interrupted — please retry."
+
+    # Check Lambda — if the function is Active the deploy completed successfully.
+    try:
+        from app.services.lambda_agent_service import _get_lambda_client
+        lambda_client = _get_lambda_client()
+        config = lambda_client.get_function(FunctionName=function_name)["Configuration"]
+
+        if config.get("State") == "Active":
+            # Retrieve the function URL.
+            try:
+                url_resp = lambda_client.get_function_url_config(FunctionName=function_name)
+                deploy_url = url_resp.get("FunctionUrl")
+            except ClientError:
+                pass
+
+            if deploy_url:
+                new_status = "PREPARED"
+                build_error = None
+                logger.info(
+                    "Stale build recovered: agent %s Lambda is Active → PREPARED (url: %s)",
+                    agent_id, deploy_url,
+                )
+            else:
+                logger.warning(
+                    "Stale build: agent %s Lambda is Active but no function URL found → FAILED",
+                    agent_id,
+                )
+        else:
+            logger.warning(
+                "Stale build: agent %s Lambda state=%s → FAILED",
+                agent_id, config.get("State"),
+            )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+            logger.warning("Stale build: agent %s Lambda not found → FAILED", agent_id)
+        else:
+            logger.warning("Stale build: Lambda check failed for %s (%s) → FAILED", agent_id, exc)
+    except Exception as exc:
+        logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
+
+    try:
+        with Session(engine) as session:
+            row = session.get(AgentModel, UUID(agent_id))
+            if row and row.status in ("CREATING", "PREPARING", "UPDATING"):
+                row.status = new_status
+                row.build_error = build_error
+                row.updated_at = datetime.now(timezone.utc)
+                if deploy_url:
+                    row.deploy_url = deploy_url
+                    existing_rc = dict(row.runtime_config or {})
+                    existing_rc["http_config"] = {
+                        "url": f"{deploy_url}execute",
+                        "http_method": "POST",
+                        "auth": {"type": "none"},
+                        "headers": {},
+                        "timeout": 60,
+                        "message_field": "query",
+                        "response_field": "response",
+                    }
+                    row.runtime_config = existing_rc
+                session.add(row)
+                session.commit()
+    except Exception as exc:
+        logger.warning("_maybe_mark_stale_build_failed DB update failed for %s: %s", agent_id, exc)
+
+
 def _require_tenant_and_user(
     credentials: HTTPAuthorizationCredentials,
 ) -> tuple[str, str]:
@@ -299,6 +405,11 @@ async def build_status_stream(
                 yield f"data: {json.dumps({'type': 'failed', 'status': 'FAILED', 'error': agent.get('build_error') or 'Build failed'})}\n\n"
                 return
 
+            rc = agent.get("runtime_config") or {}
+            bp = rc.get("build_progress") or {}
+            if bp.get("step") and bp.get("message"):
+                yield f"data: {json.dumps({'type': 'status', 'step': bp['step'], 'message': bp['message']})}\n\n"
+
         q = build_events.subscribe(agent_id)
         try:
             while True:
@@ -470,7 +581,7 @@ def publish_agent(
             detail=f"Agent is not ready to publish (status={agent.get('status')})",
         )
     mark_agent_published(agent_id)
-    agent["status"] = "published"
+    agent["status"] = "PUBLISHED"
     return agent
 
 
@@ -546,6 +657,13 @@ def get_agent(
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+
+    # If the agent is stuck in a building state with stale progress, mark it failed
+    # so the frontend can surface a meaningful error rather than spinning forever.
+    if agent.get("status") in ("CREATING", "PREPARING", "UPDATING"):
+        _maybe_mark_stale_build_failed(agent)
+        agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id) or agent
+
     return agent
 
 
@@ -565,6 +683,15 @@ def list_agents(
 
     try:
         agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
+
+        # Resolve any agents stuck in a building state before returning.
+        building_statuses = {"CREATING", "PREPARING", "UPDATING"}
+        stuck = [a for a in agents if a.get("status") in building_statuses]
+        if stuck:
+            for agent in stuck:
+                _maybe_mark_stale_build_failed(agent)
+            agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
+
         return agents
     except AppException as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message)
