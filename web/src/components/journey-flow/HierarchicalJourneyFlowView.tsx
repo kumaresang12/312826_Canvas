@@ -1,4 +1,69 @@
+import React, {
+  useState,
+  useMemo,
+  useCallback,
+  useRef,
+  useEffect,
+} from "react";
+import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  PanOnScrollMode,
+  ReactFlow,
+  ReactFlowProvider,
+  SelectionMode,
+  useReactFlow,
+  type Node as ReactFlowNode,
+  type NodeChange as ReactFlowNodeChange,
+  type NodeProps as ReactFlowNodeProps,
+  type NodeTypes as ReactFlowNodeTypes,
+} from "@xyflow/react";
+import {
+  MdExpandMore,
+  MdExpandLess,
+  MdCheck,
+  MdInfo,
+  MdOutlineRefresh,
+} from "react-icons/md";
+
 import AppTooltip from "../AppTooltip";
+import type {
+  StrategyFlowDocumentV3,
+  StrategyFlowPhase,
+  StrategyFlowSubPhase,
+  StrategyFlowStep,
+  StrategyFlowSubStep,
+} from "../../utils/journeyFlowTypesV3";
+import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
+import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
+import { removeStep } from "../../utils/journeyFlowCrud";
+import { img } from "../../utils/assets";
+import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
+import FullScreenMarkdownPreview from "../FullScreenMarkdownPreview";
+import agentIcon from "../../icons/agent.svg";
+import definedIcon from "../../icons/defined.svg";
+import draftIcon from "../../icons/edit-02.svg";
+import readyForExecutionIcon from "../../icons/ready-for-execution.svg";
+import reviewIcon from "../../icons/review.svg";
+import xCloseIcon from "../../icons/x-close.svg";
+import { useStepProgress } from "../../stores/stepProgressStore";
+import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
+import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
+import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
+import { getAccessToken } from "../../auth/authUtils";
+import {
+  API_BASE_URL,
+  PublishedCodeSource,
+  useGetJourneyDraft,
+  useUpdateJourneyDraft,
+} from "@/api/session-api";
+
+import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
+import "@xyflow/react/dist/style.css";
+
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
   onSave?: (name: string, desc: string) => void;
@@ -15,9 +80,9 @@ const SubActivityInput: React.FC<{
   const [desc, setDesc] = useState(
     "Ensures tasks or workflows do not exceed available system",
   );
+
   return (
-    <div className="relative pt-3">
-      {/* New Activity Badge */}
+    <div className="relative pt-3 pb-5">
       <div className="absolute top-0 left-3 z-10">
         <span
           className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
@@ -55,8 +120,7 @@ const SubActivityInput: React.FC<{
         />
       </div>
 
-      {/* Save button */}
-      <div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
+      <div className="absolute bottom-0 right-4 z-40 translate-y-1/2 pointer-events-auto">
         <AppTooltip content="Save Activity">
           <button
             type="button"
@@ -83,7 +147,6 @@ const SubActivityInput: React.FC<{
         </AppTooltip>
       </div>
 
-      {/* Cancel button */}
       <AppTooltip content="Cancel">
         <button
           type="button"
@@ -96,65 +159,6 @@ const SubActivityInput: React.FC<{
     </div>
   );
 };
-/**
- * Hierarchical Journey Flow View
- *
- * Renders journey flow with V2.5 hierarchical structure:
- * Phase → SubPhase → Steps (no subSteps)
- *
- * Matching the UI design with:
- * - Collapsible phase cards
- * - Horizontal subphase cards within each phase
- * - Step lists within each subphase
- */
-
-import React, {
-  useState,
-  useMemo,
-  useCallback,
-  useRef,
-  useEffect,
-} from "react";
-import { createPortal } from "react-dom";
-import { useLocation } from "react-router-dom";
-import {
-  MdExpandMore,
-  MdExpandLess,
-  MdCheck,
-  MdInfo,
-  MdOutlineRefresh,
-} from "react-icons/md";
-
-import type {
-  StrategyFlowDocumentV3,
-  StrategyFlowPhase,
-  StrategyFlowSubPhase,
-  StrategyFlowStep,
-  StrategyFlowSubStep,
-} from "../../utils/journeyFlowTypesV3";
-import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
-import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
-import { removeStep } from "../../utils/journeyFlowCrud";
-import { img } from "../../utils/assets";
-import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
-import FullScreenMarkdownPreview from "../FullScreenMarkdownPreview";
-import agentIcon from "../../icons/agent.svg";
-import definedIcon from "../../icons/defined.svg";
-import draftIcon from "../../icons/edit-02.svg";
-import readyForExecutionIcon from "../../icons/ready-for-execution.svg";
-import reviewIcon from "../../icons/review.svg";
-import xCloseIcon from "../../icons/x-close.svg";
-import { useStepProgress } from "../../stores/stepProgressStore";
-import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
-import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
-import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
-import {
-  PublishedCodeSource,
-  useGetJourneyDraft,
-  useUpdateJourneyDraft,
-} from "@/api/session-api";
-
-import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 
 // =============================================================================
 // Types
@@ -178,6 +182,11 @@ interface HierarchicalJourneyFlowViewProps {
   journeyRunStarted?: boolean;
   chatSessionId?: string;
   projectId?: string;
+  onShowNotificationToast?: (payload: {
+    title: string;
+    message: string;
+    variant: "success" | "error";
+  }) => void;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
     folderPath?: string;
@@ -196,6 +205,8 @@ interface PhaseCardProps {
   isTaskFocused?: boolean;
   focusedSubPhaseId?: string;
   focusedStepId?: string;
+  selectedSubPhaseIds?: Set<string>;
+  selectedStepIds?: Set<string>;
   containerRef?: (node: HTMLDivElement | null) => void;
   onToggleExpand: () => void;
   onStepClick?: (
@@ -212,6 +223,13 @@ interface PhaseCardProps {
     subPhase: StrategyFlowSubPhase,
     phase: StrategyFlowPhase,
   ) => void | Promise<void>;
+  onAddStep?: (
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+    anchorStep: StrategyFlowStep,
+    title: string,
+    description: string,
+  ) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -225,7 +243,9 @@ interface SubPhaseCardProps {
   phase: StrategyFlowPhase;
   phaseIndex: number;
   isTaskFocused?: boolean;
+  isMarqueeSelected?: boolean;
   focusedStepId?: string;
+  selectedStepIds?: Set<string>;
   onStepClick?: (
     step: StrategyFlowStep,
     subPhase: StrategyFlowSubPhase,
@@ -240,6 +260,13 @@ interface SubPhaseCardProps {
     subPhase: StrategyFlowSubPhase,
     phase: StrategyFlowPhase,
   ) => void | Promise<void>;
+  onAddStep?: (
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+    anchorStep: StrategyFlowStep,
+    title: string,
+    description: string,
+  ) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -249,6 +276,8 @@ interface StepItemProps {
   phase: StrategyFlowPhase;
   phaseIndex: number;
   isTaskFocused?: boolean;
+  isMarqueeSelected?: boolean;
+  isInGroupSelection?: boolean;
   onStepClick?: (
     step: StrategyFlowStep,
     subPhase: StrategyFlowSubPhase,
@@ -262,6 +291,13 @@ interface StepItemProps {
     step: StrategyFlowStep,
     subPhase: StrategyFlowSubPhase,
     phase: StrategyFlowPhase,
+  ) => void | Promise<void>;
+  onAddStep?: (
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+    anchorStep: StrategyFlowStep,
+    title: string,
+    description: string,
   ) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
@@ -338,128 +374,180 @@ function buildDraftAfterStepDelete(
   };
 }
 
-interface DragPanState {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  scrollLeft: number;
-  scrollTop: number;
+function collectAllDraftStepIds(draft: StrategyFlowDocument): Set<string> {
+  const ids = new Set<string>();
+
+  (draft.steps ?? []).forEach((step) => {
+    if (typeof step.id === "string" && step.id.length > 0) {
+      ids.add(step.id);
+    }
+  });
+
+  (draft.phases ?? []).forEach((phase) => {
+    const phaseRecord = phase as unknown as Record<string, unknown> & {
+      subPhases?: Array<Record<string, unknown>>;
+    };
+    (phaseRecord.subPhases ?? []).forEach((subPhase) => {
+      const subPhaseSteps = Array.isArray(subPhase.steps)
+        ? (subPhase.steps as Array<Record<string, unknown>>)
+        : [];
+      subPhaseSteps.forEach((step) => {
+        if (typeof step.id === "string" && step.id.length > 0) {
+          ids.add(step.id);
+        }
+      });
+    });
+  });
+
+  return ids;
 }
 
-function useDragToPan(
-  containerRef: React.RefObject<HTMLDivElement>,
-  isEnabled: boolean,
-): { isDragging: boolean; overlayProps: React.HTMLAttributes<HTMLDivElement> } {
-  const dragStateRef = useRef<DragPanState | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+function createDraftStepId(existingIds: Set<string>): string {
+  const base = `step-${Date.now()}`;
+  if (!existingIds.has(base)) {
+    return base;
+  }
 
-  useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
+  let suffix = 1;
+  while (existingIds.has(`${base}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${base}-${suffix}`;
+}
 
-    const nextCursor = isDragging ? "grabbing" : "";
-    const previousBodyCursor = document.body.style.cursor;
-    const previousDocumentCursor = document.documentElement.style.cursor;
+function buildDraftAfterStepAdd(
+  draft: StrategyFlowDocument,
+  payload: {
+    subPhaseId: string;
+    phaseId?: string;
+    insertAfterStepId?: string;
+    title: string;
+    description?: string;
+  },
+): StrategyFlowDocument {
+  const { subPhaseId, phaseId, insertAfterStepId, title, description } = payload;
+  const normalizedTitle = title.trim();
+  if (!normalizedTitle) {
+    throw new Error("Step title is required");
+  }
 
-    document.body.style.cursor = nextCursor;
-    document.documentElement.style.cursor = nextCursor;
+  const existingStepIds = collectAllDraftStepIds(draft);
+  const nextStepId = createDraftStepId(existingStepIds);
+  const normalizedDescription = description?.trim() ?? "";
 
-    return () => {
-      document.body.style.cursor = previousBodyCursor;
-      document.documentElement.style.cursor = previousDocumentCursor;
+  let matchedPhaseId: string | null = null;
+  let nextStepOrderWithinSubPhase = 1;
+
+  const nextPhases = (draft.phases ?? []).map((phase) => {
+    const phaseRecord = phase as unknown as Record<string, unknown> & {
+      subPhases?: Array<Record<string, unknown>>;
     };
-  }, [isDragging, isEnabled]);
+    const subPhases = Array.isArray(phaseRecord.subPhases)
+      ? phaseRecord.subPhases
+      : [];
 
-  const endDrag = useCallback(
-    (target?: EventTarget | null, pointerId?: number) => {
-      if (
-        target instanceof Element &&
-        typeof pointerId === "number" &&
-        target.hasPointerCapture(pointerId)
-      ) {
-        target.releasePointerCapture(pointerId);
+    let phaseHasTargetSubPhase = false;
+
+    const nextSubPhases = subPhases.map((subPhase) => {
+      if ((subPhase.id as string | undefined) !== subPhaseId) {
+        return subPhase;
       }
 
-      dragStateRef.current = null;
-      setIsDragging(false);
-    },
-    [],
-  );
+      phaseHasTargetSubPhase = true;
+      matchedPhaseId = (phase.id as string) ?? phaseId ?? null;
 
-  useEffect(() => {
-    if (isEnabled) {
-      return;
+      const currentSteps = Array.isArray(subPhase.steps)
+        ? (subPhase.steps as Array<Record<string, unknown>>)
+        : [];
+      const anchorIndex = insertAfterStepId
+        ? currentSteps.findIndex((step) => step.id === insertAfterStepId)
+        : -1;
+      const insertAtIndex = anchorIndex >= 0 ? anchorIndex + 1 : currentSteps.length;
+      nextStepOrderWithinSubPhase = insertAtIndex + 1;
+
+      const newStep = {
+        id: nextStepId,
+        subPhaseId,
+        phaseId: matchedPhaseId ?? phaseId,
+        parentStepId: null,
+        title: normalizedTitle,
+        description: normalizedDescription,
+        order: nextStepOrderWithinSubPhase,
+        status: "pending",
+        stepType: "task",
+        definitionStatus: "draft",
+      };
+
+      const reorderedSteps = [
+        ...currentSteps.slice(0, insertAtIndex),
+        newStep,
+        ...currentSteps.slice(insertAtIndex),
+      ].map((step, index) => ({
+        ...step,
+        order: index + 1,
+      }));
+
+      return {
+        ...subPhase,
+        steps: reorderedSteps,
+      };
+    });
+
+    if (!phaseHasTargetSubPhase) {
+      return phase;
     }
 
-    dragStateRef.current = null;
-    setIsDragging(false);
-  }, [isEnabled]);
+    return {
+      ...phase,
+      subPhases: nextSubPhases,
+    };
+  });
 
-  const onPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (!isEnabled || event.button !== 0 || !containerRef.current) {
-        return;
-      }
+  if (!matchedPhaseId) {
+    throw new Error(`Sub-phase not found: ${subPhaseId}`);
+  }
 
-      dragStateRef.current = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        scrollLeft: containerRef.current.scrollLeft,
-        scrollTop: containerRef.current.scrollTop,
-      };
-      setIsDragging(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
-      event.preventDefault();
-    },
-    [containerRef, isEnabled],
-  );
+  const flatSteps = Array.isArray(draft.steps) ? draft.steps : [];
+  const nextFlatStep = {
+    id: nextStepId,
+    phaseId: matchedPhaseId,
+    parentStepId: null,
+    title: normalizedTitle,
+    description: normalizedDescription,
+    order: nextStepOrderWithinSubPhase,
+    status: "pending",
+    stepType: "task",
+    definitionStatus: "draft",
+    subPhaseId,
+  };
 
-  const onPointerMove = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const dragState = dragStateRef.current;
-      if (
-        !isEnabled ||
-        !containerRef.current ||
-        !dragState ||
-        dragState.pointerId !== event.pointerId
-      ) {
-        return;
-      }
+  const anchorFlatIndex = insertAfterStepId
+    ? flatSteps.findIndex((step) => step.id === insertAfterStepId)
+    : -1;
+  const lastSubPhaseFlatIndex = flatSteps.reduce((lastIndex, step, index) => {
+    const stepSubPhaseId = (step as Record<string, unknown>).subPhaseId;
+    return stepSubPhaseId === subPhaseId ? index : lastIndex;
+  }, -1);
+  const flatInsertIndex =
+    anchorFlatIndex >= 0
+      ? anchorFlatIndex + 1
+      : lastSubPhaseFlatIndex >= 0
+        ? lastSubPhaseFlatIndex + 1
+        : flatSteps.length;
 
-      const deltaX = event.clientX - dragState.startX;
-      const deltaY = event.clientY - dragState.startY;
-
-      containerRef.current.scrollLeft = dragState.scrollLeft - deltaX;
-      containerRef.current.scrollTop = dragState.scrollTop - deltaY;
-      event.preventDefault();
-    },
-    [containerRef, isEnabled],
-  );
-
-  const onPointerUp = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      endDrag(event.currentTarget, event.pointerId);
-    },
-    [endDrag],
-  );
-
-  const onPointerCancel = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      endDrag(event.currentTarget, event.pointerId);
-    },
-    [endDrag],
-  );
+  const nextFlatSteps = [
+    ...flatSteps.slice(0, flatInsertIndex),
+    nextFlatStep,
+    ...flatSteps.slice(flatInsertIndex),
+  ].map((step, index) => ({
+    ...step,
+    order: index + 1,
+  }));
 
   return {
-    isDragging,
-    overlayProps: {
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel,
-    },
+    ...draft,
+    phases: nextPhases,
+    steps: nextFlatSteps,
   };
 }
 
@@ -887,6 +975,135 @@ function countAgents(phase: StrategyFlowPhase): number {
   return mappedPrimaryAgentsCount;
 }
 
+function parseApiErrorDetail(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+
+  const record = payload as Record<string, unknown>;
+  const detail = record.detail;
+
+  if (typeof detail === "string" && detail.trim().length > 0) {
+    return detail.trim();
+  }
+
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const msg = (item as Record<string, unknown>).msg;
+        return typeof msg === "string" && msg.trim().length > 0
+          ? msg.trim()
+          : null;
+      })
+      .filter((msg): msg is string => Boolean(msg));
+
+    if (messages.length > 0) {
+      return messages.join(". ");
+    }
+  }
+
+  return null;
+}
+
+async function parseExecuteStepsErrorMessageFromSse(
+  response: Response,
+): Promise<string | null> {
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("text/event-stream") || !response.body) {
+    return null;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "";
+
+  const processDataLine = (line: string): string | null | undefined => {
+    const trimmedLine = line.trim();
+    if (!trimmedLine.startsWith("data:")) {
+      return undefined;
+    }
+
+    const data = trimmedLine.slice(5).trim();
+    if (!data || data === "[DONE]") {
+      return null;
+    }
+
+    try {
+      const payload = JSON.parse(data) as Record<string, unknown>;
+      const eventType = payload.type;
+      if (eventType === "stream_end") {
+        return null;
+      }
+
+      if (eventType !== "error") {
+        return undefined;
+      }
+
+      const metadata = payload.metadata;
+      if (!metadata || typeof metadata !== "object") {
+        return undefined;
+      }
+
+      const metadataRecord = metadata as Record<string, unknown>;
+      if (metadataRecord.event !== "execute_steps_error") {
+        return undefined;
+      }
+
+      const message = metadataRecord.message;
+      if (typeof message === "string" && message.trim().length > 0) {
+        return message.trim();
+      }
+
+      return "Unable to run selected steps.";
+    } catch {
+      return undefined;
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      buffered += decoder.decode(value, { stream: true });
+      const lines = buffered.split(/\r?\n/);
+      buffered = lines.pop() ?? "";
+
+      for (const line of lines) {
+        const parsedMessage = processDataLine(line);
+        if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
+          try {
+            await reader.cancel();
+          } catch {
+            // Ignore cancel errors; we've already extracted the message.
+          }
+          return parsedMessage;
+        }
+
+        if (parsedMessage === null) {
+          return null;
+        }
+      }
+    }
+
+    if (buffered.length > 0) {
+      const parsedMessage = processDataLine(buffered);
+      if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
+        return parsedMessage;
+      }
+    }
+
+    return null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // =============================================================================
 // Step Context Menu Component
 // =============================================================================
@@ -951,7 +1168,7 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
   if (!isOpen) return null;
 
   const menuItems = [
-    { id: "run", label: "Run", enabled: false },
+    { id: "run", label: "Run", enabled: true },
     { id: "configure", label: "Configure", enabled: true },
     { id: "duplicate", label: "Duplicate", enabled: false },
     { id: "add-sub-activity", label: "Add Sub-Activity", enabled: false },
@@ -1286,9 +1503,12 @@ const StepItem: React.FC<StepItemProps> = ({
   phase,
   phaseIndex,
   isTaskFocused = false,
+  isMarqueeSelected = false,
+  isInGroupSelection = false,
   onStepClick,
   onSubStepClick,
   onDeleteStep,
+  onAddStep,
   liveStatusByStepId,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -1398,18 +1618,28 @@ const StepItem: React.FC<StepItemProps> = ({
   }, []);
 
   const handleSaveActivity = useCallback(
-    (title: string, description: string) => {
+    async (title: string, description: string) => {
+      const nextTitle = title || "Capacity Validation Check";
+      const nextDescription =
+        description ||
+        "Ensures tasks or workflows do not exceed available system";
+
+      if (onAddStep) {
+        setShowAddActivityInput(false);
+        setShowPlusOnHover(false);
+        await onAddStep(subPhase, phase, step, nextTitle, nextDescription);
+        return;
+      }
+
       const newItem = {
         id: `local-substep-${Date.now()}`,
-        title: title || "Capacity Validation Check",
-        description:
-          description ||
-          "Ensures tasks or workflows do not exceed available system",
+        title: nextTitle,
+        description: nextDescription,
       };
       setLocalSubSteps((prev) => [...prev, newItem]);
       setShowAddActivityInput(false);
     },
-    [],
+    [onAddStep, subPhase, phase],
   );
 
   const handleAddSubActivity = useCallback(() => {
@@ -1457,23 +1687,38 @@ const StepItem: React.FC<StepItemProps> = ({
   );
 
   const isStepActiveSurface =
-    isStepSelected || isStepHovered || isStepFocused || isTaskFocused;
+    isStepSelected || isStepHovered || isStepFocused || isTaskFocused || isMarqueeSelected;
   const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
+  const selectedStepBorderColor = "#409EFF";
+  const selectedStepBackgroundColor =
+    "color-mix(in srgb, #409EFF 12%, var(--color-bg-default))";
+  // Every selected step gets its own individual blue border
+  const stepBorderColor = isMarqueeSelected
+    ? selectedStepBorderColor
+    : phaseStyles.strokeColor;
+  const stepBorderWidth = isMarqueeSelected ? "2px" : "1px";
 
   // Collapsed state - simple row with expand icon and title
   if (!isExpanded) {
     return (
       <div
         ref={stepContainerRef}
+        data-section-step-id={step.id}
         className={`relative ${isStepSelected ? "z-20" : ""}`}
+        style={{
+          boxShadow: "none",
+          borderRadius: "8px",
+        }}
       >
         <div
           className="relative flex items-center gap-2 py-2 pl-2 pr-3 rounded cursor-pointer transition-colors"
           style={{
-            backgroundColor: isStepActiveSurface
-              ? "var(--color-bg-white)"
-              : phaseStyles.activityBackgroundColor,
-            border: `1px solid ${phaseStyles.strokeColor}`,
+            backgroundColor: isMarqueeSelected && !isInGroupSelection
+              ? selectedStepBackgroundColor
+              : isStepActiveSurface
+                ? "var(--color-bg-white)"
+                : phaseStyles.activityBackgroundColor,
+            border: `${stepBorderWidth} solid ${stepBorderColor}`,
           }}
           onClick={handleStepClick}
           onMouseEnter={() => {
@@ -1601,16 +1846,23 @@ const StepItem: React.FC<StepItemProps> = ({
   return (
     <div
       ref={stepContainerRef}
+      data-section-step-id={step.id}
       className={`relative ${isStepSelected ? "z-20" : ""}`}
+      style={{
+        boxShadow: "none",
+        borderRadius: "8px",
+      }}
     >
       {/* Step Header Card - Expanded */}
       <div
         className="relative rounded cursor-pointer transition-colors"
         style={{
-          backgroundColor: isStepActiveSurface
-            ? "var(--color-bg-white)"
-            : phaseStyles.activityBackgroundColor,
-          border: `1px solid ${phaseStyles.strokeColor}`,
+          backgroundColor: isMarqueeSelected && !isInGroupSelection
+            ? selectedStepBackgroundColor
+            : isStepActiveSurface
+              ? "var(--color-bg-white)"
+              : phaseStyles.activityBackgroundColor,
+          border: `${stepBorderWidth} solid ${stepBorderColor}`,
         }}
         onMouseEnter={() => {
           setIsStepHovered(true);
@@ -1885,13 +2137,16 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   phase,
   phaseIndex,
   isTaskFocused = false,
+  isMarqueeSelected = false,
   focusedStepId,
+  selectedStepIds,
   onStepClick,
   onSubStepClick,
   onDeleteStep,
+  onAddStep,
   liveStatusByStepId,
 }) => {
-  const [isHovered, setIsHovered] = useState(false);
+  const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => {
     return subPhase.steps?.length ?? 0;
   }, [subPhase]);
@@ -1917,10 +2172,10 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
     () => resolveSubPhaseDisplayTitle(subPhase),
     [subPhase],
   );
-  const isActiveFocus = isHovered || isTaskFocused;
+  const isActiveFocus = isCardFocused || isTaskFocused || isMarqueeSelected;
 
   return (
-    <div className="relative pt-3">
+    <div className="relative pt-3" data-section-subphase-id={subPhase.id}>
       {/* SubPhase Badge - positioned on top of the card border */}
       <div className="absolute top-0 left-4 z-10">
         <span
@@ -1940,10 +2195,20 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
       {/* SubPhase Card */}
       <div
         className="flex flex-col min-w-[280px] max-w-[280px] rounded overflow-visible p-2"
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
+        tabIndex={0}
+        onMouseDown={(event) => {
+          event.currentTarget.focus();
+        }}
+        onFocusCapture={() => setIsCardFocused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+            setIsCardFocused(false);
+          }
+        }}
         style={{
-          backgroundColor: "var(--color-bg-default)",
+          backgroundColor: isMarqueeSelected
+            ? "color-mix(in srgb, #409EFF 10%, var(--color-bg-default))"
+            : "var(--color-bg-default)",
           border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           // Keep border width fixed at 1px to prevent layout shift
           boxShadow: isActiveFocus
@@ -1995,21 +2260,98 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
         {/* Steps List - Expandable */}
         <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px]">
-          {subPhase.steps?.map((step) => (
-            <StepItem
-              key={step.id}
-              step={step}
-              subPhase={subPhase}
-              phase={phase}
-              phaseIndex={phaseIndex}
-              isTaskFocused={isTaskFocused && focusedStepId === step.id}
-              onStepClick={onStepClick}
-              onSubStepClick={onSubStepClick}
-              onDeleteStep={onDeleteStep}
-              liveStatusByStepId={liveStatusByStepId}
-            />
-          ))}
-          {(!subPhase.steps || subPhase.steps.length === 0) && (
+          {subPhase.steps && subPhase.steps.length > 0 ? (
+            (() => {
+              // Group consecutive selected steps
+              const groups: Array<{
+                steps: typeof subPhase.steps;
+                isSelected: boolean;
+              }> = [];
+              let currentGroup: typeof subPhase.steps | null = null;
+              let currentGroupSelected = false;
+
+              subPhase.steps.forEach((step) => {
+                const isSelected = selectedStepIds?.has(step.id) === true;
+
+                if (currentGroup === null) {
+                  currentGroup = [step];
+                  currentGroupSelected = isSelected;
+                } else if (isSelected === currentGroupSelected) {
+                  currentGroup.push(step);
+                } else {
+                  // Group changed, save current group
+                  groups.push({ steps: currentGroup, isSelected: currentGroupSelected });
+                  currentGroup = [step];
+                  currentGroupSelected = isSelected;
+                }
+              });
+
+              // Don't forget the last group
+              if (currentGroup) {
+                groups.push({ steps: currentGroup, isSelected: currentGroupSelected });
+              }
+
+              return groups.map((group, groupIndex) => {
+                if (group.isSelected && group.steps.length > 0) {
+                  // Render selected group with wrapper border
+                  return (
+                    <div
+                      key={`group-${groupIndex}`}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                      }}
+                    >
+                      {group.steps.map((step) => (
+                        <StepItem
+                          key={step.id}
+                          step={step}
+                          subPhase={subPhase}
+                          phase={phase}
+                          phaseIndex={phaseIndex}
+                          isTaskFocused={isTaskFocused && focusedStepId === step.id}
+                          isMarqueeSelected={true}
+                          isInGroupSelection={true}
+                          onStepClick={onStepClick}
+                          onSubStepClick={onSubStepClick}
+                          onDeleteStep={onDeleteStep}
+                          onAddStep={onAddStep}
+                          liveStatusByStepId={liveStatusByStepId}
+                        />
+                      ))}
+                    </div>
+                  );
+                } else {
+                  // Render non-selected steps individually
+                  return (
+                    <div
+                      key={`group-${groupIndex}`}
+                      className="flex flex-col gap-2"
+                    >
+                      {group.steps.map((step) => (
+                        <StepItem
+                          key={step.id}
+                          step={step}
+                          subPhase={subPhase}
+                          phase={phase}
+                          phaseIndex={phaseIndex}
+                          isTaskFocused={isTaskFocused && focusedStepId === step.id}
+                          isMarqueeSelected={false}
+                          isInGroupSelection={false}
+                          onStepClick={onStepClick}
+                          onSubStepClick={onSubStepClick}
+                          onDeleteStep={onDeleteStep}
+                          onAddStep={onAddStep}
+                          liveStatusByStepId={liveStatusByStepId}
+                        />
+                      ))}
+                    </div>
+                  );
+                }
+              });
+            })()
+          ) : (
             <div className="text-center text-xs text-[var(--color-text-muted)] py-4">
               No activities defined
             </div>
@@ -2031,20 +2373,23 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   isTaskFocused = false,
   focusedSubPhaseId,
   focusedStepId,
+  selectedSubPhaseIds,
+  selectedStepIds,
   containerRef,
   onToggleExpand,
   onStepClick,
   onSubStepClick,
   onDeleteStep,
+  onAddStep,
   liveStatusByStepId,
 }) => {
-  const [isHovered, setIsHovered] = useState(false);
+  const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => countActivities(phase), [phase]);
   const agentsCount = useMemo(() => countAgents(phase), [phase]);
   const subPhasesCount = phase.subPhases?.length ?? 0;
 
   // Determine phase state based on status
-  const isActiveFocus = isHovered || isTaskFocused;
+  const isActiveFocus = isCardFocused || isTaskFocused;
   const phaseState: PhaseState =
     phase.status === "completed"
       ? "completed"
@@ -2097,8 +2442,20 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
       {/* Phase Card */}
       <div
         className="rounded-[8px] overflow-hidden transition-shadow cursor-pointer"
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
+        tabIndex={0}
+        onMouseDown={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest("[data-section-subphase-id]")) return;
+          event.currentTarget.focus();
+        }}
+        onFocus={(event) => {
+          if (event.target !== event.currentTarget) return;
+          setIsCardFocused(true);
+        }}
+        onBlur={(event) => {
+          if (event.target !== event.currentTarget) return;
+          setIsCardFocused(false);
+        }}
         style={{
           backgroundColor: `color-mix(in srgb, ${phaseStyles.primaryColor} 4%, var(--color-bg-default))`,
           border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : colorWithOpacity(phaseStyles.primaryColor, 0.25)}`,
@@ -2262,10 +2619,13 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     isTaskFocused={
                       isTaskFocused && focusedSubPhaseId === subPhase.id
                     }
+                    isMarqueeSelected={selectedSubPhaseIds?.has(subPhase.id) === true}
                     focusedStepId={focusedStepId}
+                    selectedStepIds={selectedStepIds}
                     onStepClick={onStepClick}
                     onSubStepClick={onSubStepClick}
                     onDeleteStep={onDeleteStep}
+                    onAddStep={onAddStep}
                     liveStatusByStepId={liveStatusByStepId}
                   />
                 ))}
@@ -2468,6 +2828,825 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
 // Main Component
 // =============================================================================
 
+interface SectionPhaseNodeData {
+  phase: StrategyFlowPhase;
+  phaseIndex: number;
+  isExpanded: boolean;
+  expandedPhases: Set<string>;
+  focusedPhaseId?: string;
+  focusedSubPhaseId?: string;
+  focusedStepId?: string;
+  selectedSubPhaseIds: Set<string>;
+  selectedStepIds: Set<string>;
+  isViewTask: boolean;
+  isPanModeActive: boolean;
+  phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
+  togglePhaseExpand: (phaseId: string) => void;
+  onStepClick?: (
+    step: StrategyFlowStep,
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+  ) => void;
+  onSubStepClick?: (
+    subStep: StrategyFlowSubStep,
+    step: StrategyFlowStep,
+  ) => void;
+  onDeleteStep?: (
+    step: StrategyFlowStep,
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+  ) => void | Promise<void>;
+  onAddStep?: (
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+    anchorStep: StrategyFlowStep,
+    title: string,
+    description: string,
+  ) => void | Promise<void>;
+  liveStatusByStepId: Map<string, string>;
+}
+
+const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
+const SECTION_PHASE_NODE_WIDTH = 1200;
+const SECTION_PHASE_NODE_X = 24;
+const SECTION_PHASE_NODE_GAP = 24;
+const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
+const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 390;
+const SECTION_SUBPHASE_COLUMNS = 3;
+
+function rectanglesIntersect(
+  firstRect: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  secondRect: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+): boolean {
+  return !(
+    firstRect.right < secondRect.left ||
+    firstRect.left > secondRect.right ||
+    firstRect.bottom < secondRect.top ||
+    firstRect.top > secondRect.bottom
+  );
+}
+
+function areStringSetsEqual(left: Set<string>, right: Set<string>): boolean {
+  if (left.size !== right.size) {
+    return false;
+  }
+
+  for (const value of left) {
+    if (!right.has(value)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function estimateSectionPhaseNodeHeight(
+  phase: StrategyFlowPhase,
+  isExpanded: boolean,
+): number {
+  if (!isExpanded) {
+    return SECTION_PHASE_NODE_BASE_HEIGHT;
+  }
+
+  const subPhaseCount = phase.subPhases?.length ?? 0;
+  if (subPhaseCount === 0) {
+    return SECTION_PHASE_NODE_BASE_HEIGHT + 220;
+  }
+
+  const rows = Math.max(1, Math.ceil(subPhaseCount / SECTION_SUBPHASE_COLUMNS));
+  return SECTION_PHASE_NODE_BASE_HEIGHT + rows * SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT;
+}
+
+function buildSectionPhaseNodes({
+  document,
+  expandedPhases,
+  measuredPhaseHeights,
+  focusedPhaseId,
+  focusedSubPhaseId,
+  focusedStepId,
+  selectedSubPhaseIds,
+  selectedStepIds,
+  isViewTask,
+  isPanModeActive,
+  phaseCardRefs,
+  onToggleExpand,
+  onStepClick,
+  onSubStepClick,
+  onDeleteStep,
+  onAddStep,
+  liveStatusByStepId,
+}: {
+  document: StrategyFlowDocumentV3;
+  expandedPhases: Set<string>;
+  measuredPhaseHeights: Record<string, number>;
+  focusedPhaseId?: string;
+  focusedSubPhaseId?: string;
+  focusedStepId?: string;
+  selectedSubPhaseIds: Set<string>;
+  selectedStepIds: Set<string>;
+  isViewTask: boolean;
+  isPanModeActive: boolean;
+  phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
+  onToggleExpand: (phaseId: string) => void;
+  onStepClick?: (
+    step: StrategyFlowStep,
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+  ) => void;
+  onSubStepClick?: (
+    subStep: StrategyFlowSubStep,
+    step: StrategyFlowStep,
+  ) => void;
+  onDeleteStep?: (
+    step: StrategyFlowStep,
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+  ) => void | Promise<void>;
+  onAddStep?: (
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+    anchorStep: StrategyFlowStep,
+    title: string,
+    description: string,
+  ) => void | Promise<void>;
+  liveStatusByStepId: Map<string, string>;
+}): ReactFlowNode[] {
+  let nextY = 24;
+
+  return document.phases.map((phase, phaseIndex) => {
+    const isExpanded = expandedPhases.has(phase.id);
+    const measuredHeight = measuredPhaseHeights[phase.id];
+    const phaseNodeHeight =
+      typeof measuredHeight === "number" && measuredHeight > 0
+        ? measuredHeight
+        : estimateSectionPhaseNodeHeight(phase, isExpanded);
+    const node: ReactFlowNode = {
+      id: `section-phase-${phase.id}`,
+      type: "sectionPhase",
+      position: { x: SECTION_PHASE_NODE_X, y: nextY },
+      draggable: !isPanModeActive,
+      dragHandle: ".journey-section-reactflow-phase__drag-handle",
+      selectable: false,
+      deletable: false,
+      data: {
+        phase,
+        phaseIndex,
+        isExpanded,
+        expandedPhases,
+        focusedPhaseId,
+        focusedSubPhaseId,
+        focusedStepId,
+        selectedSubPhaseIds,
+        selectedStepIds,
+        isViewTask,
+        isPanModeActive,
+        phaseCardRefs,
+        togglePhaseExpand: onToggleExpand,
+        onStepClick,
+        onSubStepClick,
+        onDeleteStep,
+        onAddStep,
+        liveStatusByStepId,
+      },
+      style: {
+        width: SECTION_PHASE_NODE_WIDTH,
+      },
+    };
+
+    nextY += phaseNodeHeight + SECTION_PHASE_NODE_GAP;
+    return node;
+  });
+}
+
+const SectionPhaseNode: React.FC<
+  ReactFlowNodeProps
+> = ({ data }) => {
+  const sectionData = data as unknown as SectionPhaseNodeData;
+
+  return (
+    <div
+      className="journey-section-reactflow-phase nodrag"
+      style={{
+        width: `${SECTION_PHASE_NODE_WIDTH}px`,
+        pointerEvents: sectionData.isPanModeActive ? "none" : "auto",
+      }}
+    >
+      <div className="flex justify-end mb-2">
+        <button
+          type="button"
+          className="journey-section-reactflow-phase__drag-handle"
+          aria-label={`Move ${sectionData.phase.title}`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <img src={img("journey-move.svg")} alt="" className="w-4 h-4" aria-hidden />
+        </button>
+      </div>
+      <PhaseCard
+        phase={sectionData.phase}
+        phaseIndex={sectionData.phaseIndex}
+        isExpanded={sectionData.isExpanded}
+        isTaskFocused={sectionData.isViewTask && sectionData.focusedPhaseId === sectionData.phase.id}
+        focusedSubPhaseId={sectionData.focusedSubPhaseId}
+        focusedStepId={sectionData.focusedStepId}
+        selectedSubPhaseIds={sectionData.selectedSubPhaseIds}
+        selectedStepIds={sectionData.selectedStepIds}
+        containerRef={(node) => {
+          sectionData.phaseCardRefs.current[sectionData.phase.id] = node;
+        }}
+        onToggleExpand={() => sectionData.togglePhaseExpand(sectionData.phase.id)}
+        onStepClick={sectionData.onStepClick}
+        onSubStepClick={sectionData.onSubStepClick}
+        onDeleteStep={sectionData.onDeleteStep}
+        onAddStep={sectionData.onAddStep}
+        liveStatusByStepId={sectionData.liveStatusByStepId}
+      />
+    </div>
+  );
+};
+
+const sectionNodeTypes: ReactFlowNodeTypes = {
+  sectionPhase: SectionPhaseNode,
+};
+
+const SectionViewportController: React.FC<{
+  zoomLevel: number;
+  fitViewRequest: number;
+}> = ({ zoomLevel, fitViewRequest }) => {
+  const { setViewport } = useReactFlow();
+  const lastFitViewRequestRef = useRef(0);
+
+  useEffect(() => {
+    void setViewport(
+      {
+        x: SECTION_DEFAULT_VIEWPORT.x,
+        y: SECTION_DEFAULT_VIEWPORT.y,
+        zoom: zoomLevel / 100,
+      },
+      { duration: 150 },
+    );
+  }, [zoomLevel, setViewport]);
+
+  useEffect(() => {
+    if (
+      fitViewRequest <= 0 ||
+      fitViewRequest === lastFitViewRequestRef.current
+    ) {
+      return;
+    }
+
+    lastFitViewRequestRef.current = fitViewRequest;
+    void setViewport(SECTION_DEFAULT_VIEWPORT, { duration: 200 });
+  }, [fitViewRequest, setViewport]);
+
+  return null;
+};
+
+interface JourneySectionReactFlowViewProps {
+  document: StrategyFlowDocumentV3;
+  expandedPhases: Set<string>;
+  focusedPhaseId?: string;
+  focusedSubPhaseId?: string;
+  focusedStepId?: string;
+  isViewTask: boolean;
+  isPanModeActive: boolean;
+  zoomLevel: number;
+  fitViewRequest: number;
+  minZoom: number;
+  maxZoom: number;
+  phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
+  onToggleExpand: (phaseId: string) => void;
+  onStepClick?: (
+    step: StrategyFlowStep,
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+  ) => void;
+  onSubStepClick?: (
+    subStep: StrategyFlowSubStep,
+    step: StrategyFlowStep,
+  ) => void;
+  onDeleteStep?: (
+    step: StrategyFlowStep,
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+  ) => void | Promise<void>;
+  onAddStep?: (
+    subPhase: StrategyFlowSubPhase,
+    phase: StrategyFlowPhase,
+    anchorStep: StrategyFlowStep,
+    title: string,
+    description: string,
+  ) => void | Promise<void>;
+  liveStatusByStepId: Map<string, string>;
+  onSelectedStepCountChange?: (count: number) => void;
+  onSelectedStepIdsChange?: (stepIds: string[]) => void;
+}
+
+const JourneySectionReactFlowView: React.FC<
+  JourneySectionReactFlowViewProps
+> = ({
+  document,
+  expandedPhases,
+  focusedPhaseId,
+  focusedSubPhaseId,
+  focusedStepId,
+  isViewTask,
+  isPanModeActive,
+  zoomLevel,
+  fitViewRequest,
+  minZoom,
+  maxZoom,
+  phaseCardRefs,
+  onToggleExpand,
+  onStepClick,
+  onSubStepClick,
+  onDeleteStep,
+  onAddStep,
+  liveStatusByStepId,
+  onSelectedStepCountChange,
+  onSelectedStepIdsChange,
+}) => {
+  const sectionContainerRef = useRef<HTMLDivElement>(null);
+  const [measuredPhaseHeights, setMeasuredPhaseHeights] = useState<
+    Record<string, number>
+  >({});
+  const [selectedSubPhaseIds, setSelectedSubPhaseIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [selectedStepIds, setSelectedStepIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [marqueeRect, setMarqueeRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const isMarqueeSelectingRef = useRef(false);
+
+  useEffect(() => {
+    onSelectedStepCountChange?.(selectedStepIds.size);
+  }, [onSelectedStepCountChange, selectedStepIds]);
+
+  const subPhaseMetaById = useMemo(() => {
+    const map = new Map<string, { title: string; parentPhaseId: string; stepCount: number }>();
+    (document.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        map.set(subPhase.id, {
+          title: resolveSubPhaseDisplayTitle(subPhase),
+          parentPhaseId: phase.id,
+          stepCount: subPhase.steps?.length ?? 0,
+        });
+      });
+    });
+    return map;
+  }, [document.phases]);
+
+  const stepMetaById = useMemo(() => {
+    const map = new Map<string, { title: string; subPhaseId: string; parentPhaseId: string }>();
+    (document.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        (subPhase.steps ?? []).forEach((step) => {
+          map.set(step.id, {
+            title: step.title,
+            subPhaseId: subPhase.id,
+            parentPhaseId: phase.id,
+          });
+        });
+      });
+    });
+    return map;
+  }, [document.phases]);
+
+  useEffect(() => {
+    onSelectedStepIdsChange?.(Array.from(selectedStepIds));
+  }, [onSelectedStepIdsChange, selectedStepIds]);
+
+  useEffect(() => {
+    const observers: ResizeObserver[] = [];
+
+    const syncMeasuredHeights = () => {
+      setMeasuredPhaseHeights((previousHeights) => {
+        const nextHeights: Record<string, number> = {};
+
+        (document.phases ?? []).forEach((phase) => {
+          const cardNode = phaseCardRefs.current[phase.id];
+          if (!cardNode) return;
+          nextHeights[phase.id] = Math.ceil(cardNode.getBoundingClientRect().height);
+        });
+
+        const previousKeys = Object.keys(previousHeights);
+        const nextKeys = Object.keys(nextHeights);
+        if (previousKeys.length !== nextKeys.length) {
+          return nextHeights;
+        }
+
+        for (const key of nextKeys) {
+          const previousValue = previousHeights[key] ?? 0;
+          if (Math.abs(previousValue - nextHeights[key]) > 1) {
+            return nextHeights;
+          }
+        }
+
+        return previousHeights;
+      });
+    };
+
+    (document.phases ?? []).forEach((phase) => {
+      const cardNode = phaseCardRefs.current[phase.id];
+      if (!cardNode) return;
+
+      const resizeObserver = new ResizeObserver(() => {
+        syncMeasuredHeights();
+      });
+      resizeObserver.observe(cardNode);
+      observers.push(resizeObserver);
+    });
+
+    const rafId = window.requestAnimationFrame(syncMeasuredHeights);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observers.forEach((observer) => observer.disconnect());
+    };
+  }, [document.phases, expandedPhases, phaseCardRefs]);
+
+  const baseSectionNodes = useMemo(
+    () =>
+      buildSectionPhaseNodes({
+        document,
+        expandedPhases,
+        measuredPhaseHeights,
+        focusedPhaseId,
+        focusedSubPhaseId,
+        focusedStepId,
+        selectedSubPhaseIds,
+        selectedStepIds,
+        isViewTask,
+        isPanModeActive,
+        phaseCardRefs,
+        onToggleExpand,
+        onStepClick,
+        onSubStepClick,
+        onDeleteStep,
+        onAddStep,
+        liveStatusByStepId,
+      }),
+    [
+      document,
+      expandedPhases,
+      measuredPhaseHeights,
+      focusedPhaseId,
+      focusedSubPhaseId,
+      focusedStepId,
+      selectedSubPhaseIds,
+      selectedStepIds,
+      isViewTask,
+      isPanModeActive,
+      phaseCardRefs,
+      onToggleExpand,
+      onStepClick,
+      onSubStepClick,
+      onDeleteStep,
+      onAddStep,
+      liveStatusByStepId,
+    ],
+  );
+
+  const [sectionNodePositions, setSectionNodePositions] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
+  const activelyDraggedNodeIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const validIds = new Set(baseSectionNodes.map((node) => node.id));
+    setSectionNodePositions((previous) => {
+      let changed = false;
+      const next: Record<string, { x: number; y: number }> = {};
+
+      Object.entries(previous).forEach(([nodeId, position]) => {
+        if (validIds.has(nodeId)) {
+          next[nodeId] = position;
+        } else {
+          changed = true;
+        }
+      });
+
+      return changed ? next : previous;
+    });
+  }, [baseSectionNodes]);
+
+  const sectionNodes = useMemo(
+    () =>
+      baseSectionNodes.map((node) => ({
+        ...node,
+        position: sectionNodePositions[node.id] ?? node.position,
+      })),
+    [baseSectionNodes, sectionNodePositions],
+  );
+
+  const onSectionNodesChange = useCallback(
+    (changes: ReactFlowNodeChange[]) => {
+      if (isMarqueeSelectingRef.current) {
+        return;
+      }
+
+      setSectionNodePositions((previous) => {
+        let changed = false;
+        const next = { ...previous };
+
+        changes.forEach((change) => {
+          if (change.type !== "position" || !change.position) {
+            return;
+          }
+
+          const isDragDrivenUpdate =
+            change.dragging === true ||
+            activelyDraggedNodeIdsRef.current.has(change.id);
+          if (!isDragDrivenUpdate) {
+            return;
+          }
+
+          const prevPosition = next[change.id];
+          if (
+            prevPosition?.x === change.position.x &&
+            prevPosition?.y === change.position.y
+          ) {
+            return;
+          }
+
+          next[change.id] = {
+            x: change.position.x,
+            y: change.position.y,
+          };
+          changed = true;
+        });
+
+        return changed ? next : previous;
+      });
+    },
+    [],
+  );
+
+  const onSectionNodeDragStart = useCallback(
+    (_event: React.MouseEvent, node: ReactFlowNode) => {
+      activelyDraggedNodeIdsRef.current.add(node.id);
+    },
+    [],
+  );
+
+  const onSectionNodeDragStop = useCallback(
+    (_event: React.MouseEvent, node: ReactFlowNode) => {
+      activelyDraggedNodeIdsRef.current.delete(node.id);
+
+      setSectionNodePositions((previous) => {
+        const prevPosition = previous[node.id];
+        if (
+          prevPosition?.x === node.position.x &&
+          prevPosition?.y === node.position.y
+        ) {
+          return previous;
+        }
+
+        return {
+          ...previous,
+          [node.id]: {
+            x: node.position.x,
+            y: node.position.y,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const handleSectionMouseDownCapture = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (isPanModeActive || event.button !== 0) {
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "button, input, textarea, select, a, [role='button'], .journey-section-reactflow-phase__drag-handle",
+        )
+      ) {
+        return;
+      }
+
+      const clickedStepElement = target?.closest("[data-section-step-id]");
+      const clickedSubPhaseElement = target?.closest(
+        "[data-section-subphase-id]",
+      );
+      const clickedGroupableElement = Boolean(
+        clickedStepElement || clickedSubPhaseElement,
+      );
+
+      if (!clickedGroupableElement) {
+        setSelectedSubPhaseIds((previous) =>
+          previous.size === 0 ? previous : new Set<string>(),
+        );
+        setSelectedStepIds((previous) =>
+          previous.size === 0 ? previous : new Set<string>(),
+        );
+      }
+
+      const container = sectionContainerRef.current;
+      if (!container) {
+        return;
+      }
+
+      const startClientX = event.clientX;
+      const startClientY = event.clientY;
+      let isSelecting = false;
+      let latestSelectedSubPhaseIds = new Set<string>();
+      let latestSelectedStepIds = new Set<string>();
+
+      const handleMouseMove = (moveEvent: MouseEvent) => {
+        const deltaX = Math.abs(moveEvent.clientX - startClientX);
+        const deltaY = Math.abs(moveEvent.clientY - startClientY);
+
+        if (!isSelecting && deltaX < 6 && deltaY < 6) {
+          return;
+        }
+
+        isSelecting = true;
+        isMarqueeSelectingRef.current = true;
+
+        const viewportRect = {
+          left: Math.min(startClientX, moveEvent.clientX),
+          right: Math.max(startClientX, moveEvent.clientX),
+          top: Math.min(startClientY, moveEvent.clientY),
+          bottom: Math.max(startClientY, moveEvent.clientY),
+        };
+
+        const containerRect = container.getBoundingClientRect();
+        setMarqueeRect({
+          left: viewportRect.left - containerRect.left,
+          top: viewportRect.top - containerRect.top,
+          width: viewportRect.right - viewportRect.left,
+          height: viewportRect.bottom - viewportRect.top,
+        });
+
+        latestSelectedSubPhaseIds = new Set<string>();
+        latestSelectedStepIds = new Set<string>();
+
+        // Collect intersecting steps first (most specific / innermost element)
+        container
+          .querySelectorAll<HTMLElement>("[data-section-step-id]")
+          .forEach((stepElement) => {
+            const stepId = stepElement.dataset.sectionStepId;
+            if (!stepId) return;
+            if (rectanglesIntersect(viewportRect, stepElement.getBoundingClientRect())) {
+              latestSelectedStepIds.add(stepId);
+            }
+          });
+
+        // Collect intersecting sub-phases, but exclude any whose steps are already selected
+        // (step cards are nested inside sub-phase cards, so bounding rects overlap)
+        const subPhaseIdsWithSelectedSteps = new Set<string>();
+        latestSelectedStepIds.forEach((stepId) => {
+          const parentSubPhaseId = stepMetaById.get(stepId)?.subPhaseId;
+          if (parentSubPhaseId) subPhaseIdsWithSelectedSteps.add(parentSubPhaseId);
+        });
+
+        container
+          .querySelectorAll<HTMLElement>("[data-section-subphase-id]")
+          .forEach((subPhaseElement) => {
+            const subPhaseId = subPhaseElement.dataset.sectionSubphaseId;
+            if (!subPhaseId) return;
+            // Skip sub-phases that contain an already-selected step
+            if (subPhaseIdsWithSelectedSteps.has(subPhaseId)) return;
+            if (rectanglesIntersect(viewportRect, subPhaseElement.getBoundingClientRect())) {
+              latestSelectedSubPhaseIds.add(subPhaseId);
+            }
+          });
+
+        setSelectedSubPhaseIds((previous) =>
+          areStringSetsEqual(previous, latestSelectedSubPhaseIds)
+            ? previous
+            : new Set(latestSelectedSubPhaseIds),
+        );
+        setSelectedStepIds((previous) =>
+          areStringSetsEqual(previous, latestSelectedStepIds)
+            ? previous
+            : new Set(latestSelectedStepIds),
+        );
+      };
+
+      const handleMouseUp = () => {
+        window.removeEventListener("mousemove", handleMouseMove);
+        window.removeEventListener("mouseup", handleMouseUp);
+        isMarqueeSelectingRef.current = false;
+        setMarqueeRect(null);
+
+        if (!isSelecting) {
+          return;
+        }
+
+        const selectedSubPhases = Array.from(latestSelectedSubPhaseIds)
+          .map((id) => {
+            const meta = subPhaseMetaById.get(id);
+            if (!meta) return null;
+            return {
+              id,
+              title: meta.title,
+              parentPhaseId: meta.parentPhaseId,
+              stepCount: meta.stepCount,
+            };
+          })
+          .filter(Boolean);
+
+        const selectedSteps = Array.from(latestSelectedStepIds)
+          .map((id) => {
+            const meta = stepMetaById.get(id);
+            if (!meta) return null;
+            return {
+              id,
+              title: meta.title,
+              subPhaseId: meta.subPhaseId,
+              parentPhaseId: meta.parentPhaseId,
+            };
+          })
+          .filter(Boolean);
+
+        if (selectedSubPhases.length > 0) {
+          console.log("Selected sub-phases:", selectedSubPhases);
+        }
+        if (selectedSteps.length > 0) {
+          console.log("Selected steps:", selectedSteps);
+        }
+      };
+
+      window.addEventListener("mousemove", handleMouseMove);
+      window.addEventListener("mouseup", handleMouseUp);
+    },
+    [isPanModeActive, stepMetaById, subPhaseMetaById],
+  );
+
+  return (
+    <div
+      ref={sectionContainerRef}
+      className="flex-1 relative journey-dotted-surface"
+      onMouseDownCapture={handleSectionMouseDownCapture}
+      style={{ userSelect: marqueeRect ? "none" : undefined }}
+    >
+      {marqueeRect && (
+        <div
+          className="absolute z-50 pointer-events-none"
+          style={{
+            left: marqueeRect.left,
+            top: marqueeRect.top,
+            width: marqueeRect.width,
+            height: marqueeRect.height,
+            border: "1px solid #409eff",
+            background: "rgba(64, 158, 255, 0.15)",
+          }}
+        />
+      )}
+      <ReactFlowProvider>
+        <ReactFlow
+          nodes={sectionNodes}
+          edges={[]}
+          onNodesChange={onSectionNodesChange}
+          onNodeDragStart={onSectionNodeDragStart}
+          onNodeDragStop={onSectionNodeDragStop}
+          nodeTypes={sectionNodeTypes}
+          nodesDraggable={!isPanModeActive}
+          nodesConnectable={false}
+          selectionOnDrag={false}
+          selectionMode={SelectionMode.Partial}
+          panOnDrag={isPanModeActive ? [0] : false}
+          panOnScroll
+          panOnScrollMode={PanOnScrollMode.Vertical}
+          zoomOnScroll={false}
+          zoomOnPinch={false}
+          zoomOnDoubleClick={false}
+          preventScrolling
+          defaultViewport={SECTION_DEFAULT_VIEWPORT}
+          minZoom={minZoom / 100}
+          maxZoom={maxZoom / 100}
+          fitView={false}
+          proOptions={{ hideAttribution: true }}
+          className="journey-flow-react-flow journey-flow-react-flow--section"
+        >
+          <SectionViewportController
+            zoomLevel={zoomLevel}
+            fitViewRequest={fitViewRequest}
+          />
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={16}
+            size={1}
+            color="rgba(156, 163, 175, 0.4)"
+          />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </ReactFlowProvider>
+    </div>
+  );
+};
+
 const HierarchicalJourneyFlowView: React.FC<
   HierarchicalJourneyFlowViewProps
 > = ({
@@ -2481,6 +3660,7 @@ const HierarchicalJourneyFlowView: React.FC<
   journeyRunStarted = false,
   chatSessionId,
   projectId,
+  onShowNotificationToast,
   onOpenPublishedCode,
 }) => {
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
@@ -2489,6 +3669,10 @@ const HierarchicalJourneyFlowView: React.FC<
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
   const [currentDocument, setCurrentDocument] = useState(document);
+  const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
+    [],
+  );
+  const [isExecutingRun, setIsExecutingRun] = useState(false);
   const location = useLocation();
 
   // Sync local state with prop (initial load)
@@ -2583,20 +3767,16 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
   const [flowFitViewRequest, setFlowFitViewRequest] = useState(0);
+  const [sectionFitViewRequest, setSectionFitViewRequest] = useState(0);
   const [isFlowCollapsedAll, setIsFlowCollapsedAll] = useState(false);
   const [isPanModeActive, setIsPanModeActive] = useState(false);
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
-  const contentRef = useRef<HTMLDivElement>(null);
   const phaseCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const MIN_ZOOM = 25;
   const MAX_ZOOM = 200;
   const ZOOM_STEP = 10;
-  const sectionPanHandlers = useDragToPan(
-    contentRef,
-    activeTab === "Journey" && !isJourneyModeView && isPanModeActive,
-  );
 
   const handleZoomIn = useCallback(() => {
     setZoomLevel((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
@@ -2613,10 +3793,156 @@ const HierarchicalJourneyFlowView: React.FC<
     }
 
     setZoomLevel(100);
-    if (contentRef.current) {
-      contentRef.current.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    setSectionFitViewRequest((prev) => prev + 1);
   }, [isJourneyModeView]);
+
+  const selectedStepNumberById = useMemo(() => {
+    const map = new Map<string, string>();
+
+    const getStepNumber = (entry: Record<string, unknown>): string | undefined => {
+      const explicitStepId = entry.step_id;
+      if (typeof explicitStepId === "string" && explicitStepId.trim().length > 0) {
+        return explicitStepId.trim();
+      }
+
+      const stepNo = entry["Step No."];
+      if (typeof stepNo === "string" && stepNo.trim().length > 0) {
+        return stepNo.trim();
+      }
+
+      const stepNumber = entry.stepNumber;
+      if (typeof stepNumber === "number" && Number.isFinite(stepNumber)) {
+        return `Step: ${stepNumber}`;
+      }
+
+      return undefined;
+    };
+
+    (currentDocument.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        (subPhase.steps ?? []).forEach((step) => {
+          const stepRecord = step as unknown as Record<string, unknown>;
+          const mappedStepNumber = getStepNumber(stepRecord);
+          if (mappedStepNumber) {
+            map.set(step.id, mappedStepNumber);
+          }
+
+          (step.subSteps ?? []).forEach((subStep) => {
+            const subStepRecord = subStep as unknown as Record<string, unknown>;
+            const mappedSubStepNumber = getStepNumber(subStepRecord);
+            if (mappedSubStepNumber) {
+              map.set(subStep.id, mappedSubStepNumber);
+            }
+          });
+        });
+      });
+    });
+
+    return map;
+  }, [currentDocument.phases]);
+
+  const selectedGroupedStepNumbers = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          selectedGroupedStepIds
+            .map((stepId) => selectedStepNumberById.get(stepId))
+            .filter(
+              (stepNumber): stepNumber is string =>
+                typeof stepNumber === "string" && stepNumber.trim().length > 0,
+            ),
+        ),
+      ),
+    [selectedGroupedStepIds, selectedStepNumberById],
+  );
+
+  const handleRunSelectedSteps = useCallback(async () => {
+    if (
+      isExecutingRun ||
+      selectedGroupedStepNumbers.length === 0 ||
+      !chatSessionId ||
+      !journeyId
+    ) {
+      return;
+    }
+
+    try {
+      setIsExecutingRun(true);
+      const token = getAccessToken();
+      if (!token) {
+        throw new Error("Missing access token");
+      }
+      const response = await fetch(
+        `${API_BASE_URL}/v1/journeys/execute/step`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            chat_id: chatSessionId,
+            journey_id: journeyId,
+            steps: selectedGroupedStepNumbers,
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        let responsePayload: unknown = null;
+        try {
+          responsePayload = await response.json();
+        } catch {
+          responsePayload = null;
+        }
+
+        const apiMessage = parseApiErrorDetail(responsePayload);
+
+        if (response.status === 422) {
+          onShowNotificationToast?.({
+            title: "Run failed",
+            message:
+              apiMessage ??
+              "Unable to run selected steps due to validation errors.",
+            variant: "error",
+          });
+          return;
+        }
+
+        throw new Error(
+          apiMessage ?? `Execute step request failed with status ${response.status}`,
+        );
+      }
+
+      const executeStepsErrorMessage =
+        await parseExecuteStepsErrorMessageFromSse(response);
+      if (executeStepsErrorMessage) {
+        onShowNotificationToast?.({
+          title: "Run failed",
+          message: executeStepsErrorMessage,
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("[HierarchicalJourneyFlowView] Failed to execute selected steps", error);
+      onShowNotificationToast?.({
+        title: "Run failed",
+        message:
+          error instanceof Error && error.message
+            ? error.message
+            : "Unable to run selected steps. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setIsExecutingRun(false);
+    }
+  }, [
+    chatSessionId,
+    isExecutingRun,
+    journeyId,
+    onShowNotificationToast,
+    selectedGroupedStepNumbers,
+  ]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
     setExpandedPhases((prev) => {
@@ -2690,21 +4016,11 @@ const HierarchicalJourneyFlowView: React.FC<
     }
 
     const focusedPhaseCard = phaseCardRefs.current[focusedPhaseId];
-    const scrollContainer = contentRef.current;
-    if (!focusedPhaseCard || !scrollContainer) {
+    if (!focusedPhaseCard) {
       return;
     }
 
     const animationFrameId = window.requestAnimationFrame(() => {
-      const containerRect = scrollContainer.getBoundingClientRect();
-      const phaseRect = focusedPhaseCard.getBoundingClientRect();
-      const isAboveViewport = phaseRect.top < containerRect.top;
-      const isBelowViewport = phaseRect.bottom > containerRect.bottom;
-
-      if (!isAboveViewport && !isBelowViewport) {
-        return;
-      }
-
       focusedPhaseCard.scrollIntoView({
         behavior: "smooth",
         block: "center",
@@ -2842,9 +4158,12 @@ const HierarchicalJourneyFlowView: React.FC<
       const previousDoc = currentDocument;
 
       try {
-        const flatDraft = await getJourneyDraft(journeyId);
+        const flatDraft =
+          storeDocument && (storeDocument.phases?.length ?? 0) > 0
+            ? (storeDocument as StrategyFlowDocument)
+            : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
         const nextDraft = buildDraftAfterStepDelete(
-          flatDraft as StrategyFlowDocument,
+          flatDraft,
           step.id,
         );
         const nextDoc = migrateToV3({
@@ -2874,6 +4193,74 @@ const HierarchicalJourneyFlowView: React.FC<
     [
       journeyId,
       currentDocument,
+      storeDocument,
+      getJourneyDraft,
+      updateJourneyDraft,
+      draftStreamHandlers,
+    ],
+  );
+
+  const handleAddStep = useCallback(
+    async (
+      subPhase: StrategyFlowSubPhase,
+      phase: StrategyFlowPhase,
+      anchorStep: StrategyFlowStep,
+      title: string,
+      description: string,
+    ) => {
+      if (!journeyId) {
+        console.warn(
+          "[HierarchicalJourneyFlowView] Missing journeyId for add-step draft update",
+        );
+        return;
+      }
+
+      const previousDoc = currentDocument;
+
+      try {
+        const flatDraft =
+          storeDocument && (storeDocument.phases?.length ?? 0) > 0
+            ? (storeDocument as StrategyFlowDocument)
+            : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
+        const nextDraft = buildDraftAfterStepAdd(
+          flatDraft,
+          {
+            subPhaseId: subPhase.id,
+            phaseId: phase.id,
+            insertAfterStepId: anchorStep.id,
+            title,
+            description,
+          },
+        );
+
+        const nextDoc = migrateToV3({
+          phases: nextDraft.phases?.map((draftPhase) => ({ ...draftPhase })),
+          steps: nextDraft.steps?.map((draftStep) => ({ ...draftStep })),
+          edges: nextDraft.edges,
+          workflow: nextDraft.workflow,
+          execution: nextDraft.execution as StrategyFlowDocumentV3["execution"],
+          journey_description: nextDraft.journey_description,
+        });
+        setCurrentDocument(nextDoc);
+
+        await updateJourneyDraft(
+          journeyId,
+          nextDraft as unknown as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined,
+        );
+      } catch (err) {
+        setCurrentDocument(previousDoc);
+        console.warn(
+          "[HierarchicalJourneyFlowView] Failed to save journey draft after add step:",
+          err,
+        );
+      }
+    },
+    [
+      journeyId,
+      currentDocument,
+      storeDocument,
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
@@ -2981,6 +4368,41 @@ const HierarchicalJourneyFlowView: React.FC<
               </button>
             </AppTooltip>
           </div>
+
+          {/* Run Button - enabled only when steps are selected in grouping */}
+          <button
+            className="ml-3 flex items-center justify-center"
+            disabled={selectedGroupedStepNumbers.length === 0 || isExecutingRun}
+            aria-disabled={selectedGroupedStepNumbers.length === 0 || isExecutingRun}
+            style={{
+              background:
+                selectedGroupedStepNumbers.length > 0
+                  ? '#46AFB8'
+                  : 'rgb(167, 216, 222)',
+              color: 'rgb(255, 255, 255)',
+              fontWeight: 400,
+              // fontSize: '64px', // commented as per user
+              borderRadius: '12px',
+              width: '64px',
+              height: '42px',
+              lineHeight: 1,
+              borderWidth: 'medium',
+              borderStyle: 'none',
+              borderColor: 'currentcolor',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+              letterSpacing: 0,
+              padding: 0,
+              cursor:
+                selectedGroupedStepNumbers.length > 0 && !isExecutingRun
+                  ? 'pointer'
+                  : 'not-allowed',
+              transition: 'background 0.2s',
+              opacity: selectedGroupedStepNumbers.length > 0 ? 1 : 0.75,
+            }}
+            onClick={handleRunSelectedSteps}
+          >
+            Run
+          </button>
         </div>
       </div>
 
@@ -3118,6 +4540,7 @@ const HierarchicalJourneyFlowView: React.FC<
           document={currentDocument}
           onStepClick={onStepClick}
           onSubStepClick={onSubStepClick}
+          onAddStep={handleAddStep}
           onExitMode={() => {
             setIsJourneyModeView(false);
             setDependencyView("section");
@@ -3129,51 +4552,30 @@ const HierarchicalJourneyFlowView: React.FC<
           onTogglePanMode={() => setIsPanModeActive((prev) => !prev)}
           isCollapsedAll={isFlowCollapsedAll}
           zoomLevel={zoomLevel}
+          onSelectedActivityIdsChange={setSelectedGroupedStepIds}
         />
       ) : activeTab === "Journey" ? (
-        <div
-          ref={contentRef}
-          className="flex-1 overflow-auto relative journey-dotted-surface"
-          style={{
-            scrollbarWidth: "thin",
-          }}
-        >
-          <div
-            className="space-y-4 origin-top-left transition-transform duration-200 p-6"
-            style={{
-              transform: `scale(${zoomLevel / 100})`,
-              transformOrigin: "top left",
-              width: `${10000 / zoomLevel}%`,
-            }}
-          >
-            {currentDocument.phases.map((phase, index) => (
-              <PhaseCard
-                key={phase.id}
-                phase={phase}
-                phaseIndex={index}
-                isExpanded={expandedPhases.has(phase.id)}
-                isTaskFocused={isViewTask && focusedPhaseId === phase.id}
-                focusedSubPhaseId={focusedSubPhaseId}
-                containerRef={(node) => {
-                  phaseCardRefs.current[phase.id] = node;
-                }}
-                focusedStepId={focusedStepId}
-                onToggleExpand={() => togglePhaseExpand(phase.id)}
-                onStepClick={onStepClick}
-                onSubStepClick={onSubStepClick}
-                onDeleteStep={handleDeleteStep}
-                liveStatusByStepId={liveStatusByStepId}
-              />
-            ))}
-          </div>
-          {isPanModeActive && (
-            <div
-              aria-hidden="true"
-              className={`absolute inset-0 z-[5] ${sectionPanHandlers.isDragging ? "cursor-grabbing" : "cursor-grab"}`}
-              {...sectionPanHandlers.overlayProps}
-            />
-          )}
-        </div>
+        <JourneySectionReactFlowView
+          document={currentDocument}
+          expandedPhases={expandedPhases}
+          focusedPhaseId={focusedPhaseId}
+          focusedSubPhaseId={focusedSubPhaseId}
+          focusedStepId={focusedStepId}
+          isViewTask={isViewTask}
+          isPanModeActive={isPanModeActive}
+          zoomLevel={zoomLevel}
+          fitViewRequest={sectionFitViewRequest}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
+          phaseCardRefs={phaseCardRefs}
+          onToggleExpand={togglePhaseExpand}
+          onStepClick={onStepClick}
+          onSubStepClick={onSubStepClick}
+          onDeleteStep={handleDeleteStep}
+          onAddStep={handleAddStep}
+          liveStatusByStepId={liveStatusByStepId}
+          onSelectedStepIdsChange={setSelectedGroupedStepIds}
+        />
       ) : null}
 
       {/* Bottom Toolbar - Zoom Controls */}

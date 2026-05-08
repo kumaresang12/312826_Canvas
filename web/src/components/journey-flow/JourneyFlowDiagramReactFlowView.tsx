@@ -8,8 +8,10 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  PanOnScrollMode,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   type EdgeTypes,
   type NodeTypes,
 } from "@xyflow/react";
@@ -118,6 +120,26 @@ function DiagramFlowInner({
   isSaving?: boolean;
   isReadOnly?: boolean;
 }) {
+  const handleSelectionChange = useCallback(
+    ({ nodes: selectedNodes }: { nodes: Array<{ type?: string; data?: unknown }> }) => {
+      const allSelectedSteps = selectedNodes
+        .filter((n) => n.type === "diagramStep")
+        .map((n) => n.data as Record<string, unknown>)
+        .filter(Boolean);
+
+      const selectedSteps = allSelectedSteps.filter((s) => !s.parentStepId);
+      const selectedSubSteps = allSelectedSteps.filter((s) => Boolean(s.parentStepId));
+
+      if (selectedSteps.length > 0) {
+        console.log("Selected steps:", selectedSteps.map((s) => ({ id: s.id, title: s.displayTitle ?? s.title, phaseId: s.phaseId })));
+      }
+      if (selectedSubSteps.length > 0) {
+        console.log("Selected sub-steps:", selectedSubSteps.map((s) => ({ id: s.id, title: s.displayTitle ?? s.title, parentStepId: s.parentStepId })));
+      }
+    },
+    [],
+  );
+
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
       <div className="app-canvas__content-actions app-canvas__content-actions--with-toggle">
@@ -280,8 +302,14 @@ function DiagramFlowInner({
           nodesDraggable={!isReadOnly}
           nodesConnectable={!isReadOnly}
           elementsSelectable={!isReadOnly}
-          panOnDrag={!isReadOnly}
-          zoomOnScroll={!isReadOnly}
+          onSelectionChange={handleSelectionChange}
+          selectionOnDrag={!isReadOnly}
+          selectionMode={SelectionMode.Partial}
+          panOnDrag={isReadOnly ? false : [1, 2]}
+          panOnScroll={!isReadOnly}
+          panOnScrollMode={PanOnScrollMode.Vertical}
+          zoomOnScroll={false}
+          preventScrolling
           proOptions={{ hideAttribution: true }}
           className="journey-flow-diagram-reactflow"
         >
@@ -663,6 +691,8 @@ function JourneyFlowDiagramReactFlowView({
 
         return {
           ...node,
+          dragHandle: ".journey-flow-diagram__drag-handle",
+          selectable: !isReadOnly,
           data: {
             ...node.data,
             disabled,
@@ -680,6 +710,8 @@ function JourneyFlowDiagramReactFlowView({
         }
         return {
           ...node,
+          dragHandle: ".journey-flow-diagram__drag-handle",
+          selectable: false,
           data: {
             ...dataExt,
             onRequestAddPhase: handleRequestAddPhase,
