@@ -36,14 +36,12 @@ export const AuthCallback: React.FC = () => {
         return;
       }
 
-      const hasAppAccess = !!currentUser.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+      // Allow any authenticated user through — KC roles may not be assigned yet.
+      // Role-specific page access is still enforced by ProtectedRoute when requiredRoles is set.
+      const hasAppAccess = true; // !!currentUser.resource_access?.[keycloakConfig.clientId]?.roles?.length;
 
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-
-      if (!hasAppAccess) {
-        clearTokens();
-      }
 
       window.location.replace(getRouteUrl(hasAppAccess ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED));
       return;
@@ -146,7 +144,9 @@ export const AuthCallback: React.FC = () => {
         idToken: tokenResponse.id_token,
         expiresIn: tokenResponse.expires_in,
       });
-      const hasAppAccess = !!claims?.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+      // Allow any authenticated user through — KC roles may not be assigned yet.
+      // Role-specific page access is still enforced by ProtectedRoute when requiredRoles is set.
+      const hasAppAccess = !!claims; // was: !!claims?.resource_access?.[keycloakConfig.clientId]?.roles?.length
 
       // Clear PKCE params
       clearPKCEParams();
