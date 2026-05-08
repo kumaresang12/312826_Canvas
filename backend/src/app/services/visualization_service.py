@@ -140,9 +140,11 @@ class VisualizationService:
             "tenant_id": tenant_id,
             "client_version": client_version,
             "server_base_version": latest_version,
+            "version": next_version,
         }
         if doc_state:
             snapshot_raw_output["doc_state"] = doc_state
+            snapshot_raw_output["yjs_snapshot"] = doc_state
 
         visualization = Visualization(
             message_id=message_id,
@@ -152,7 +154,7 @@ class VisualizationService:
             visualization_type=visualization_type,
             version=next_version,
             edited_by=edited_by_uuid,
-            data={"visualization_output": content},
+            data={"visualization_output": content, "content": content},
             raw_output=snapshot_raw_output,
         )
         self.db.add(visualization)
@@ -193,7 +195,7 @@ class VisualizationService:
         Retrieve the latest visualization for each visualization_type for a given step_id.
         Returns at most one visualization per type (e.g., latest HTML, latest Markdown).
         Ordered by created_at descending.
-        
+
         If tenant_id and user_id are provided, scopes the query to ensure the step belongs
         to the authenticated user by joining through ConversationHistory.
 
@@ -207,7 +209,7 @@ class VisualizationService:
         """
         # Select all visualizations for the step, newest rows first so dedup keeps the latest per type.
         statement = select(Visualization).where(Visualization.step_id == step_id)
-        
+
         # If tenant_id and user_id are provided, enforce authorization:
         # - journey owners can read directly
         # - non-owners must be project team members for the step's project
@@ -250,19 +252,19 @@ class VisualizationService:
                     )
                 )
             )
-        
+
         statement = statement.order_by(
             desc(Visualization.created_at),
             desc(Visualization.version),
             desc(Visualization.visualization_id),
         )
-        
+
         result = self.db.exec(statement)
         all_visualizations = result.all()
-        
+
         if not all_visualizations:
             return []
-        
+
         # Deduplicate after ordering so each type keeps only its newest persisted snapshot.
         seen_types = set()
         latest_per_type = []
@@ -277,6 +279,7 @@ class VisualizationService:
                         "journey_id": getattr(viz, "journey_id", None)
                     }
                 )
-        
+
         return latest_per_type
 
+ 

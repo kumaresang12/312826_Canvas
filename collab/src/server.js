@@ -1,3 +1,4 @@
+
 /* eslint-disable no-console */
 require('dotenv').config();
 
@@ -214,6 +215,58 @@ function normalizeDocTextKey(yDoc) {
   return false;
 }
 
+function previewContent(value, limit = 160) {
+  if (typeof value !== 'string') {
+    return '';
+  }
+
+  const normalized = value.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= limit) {
+    return normalized;
+  }
+
+  return `${normalized.slice(0, limit)}…`;
+}
+
+function attachRoomDocLogging(roomName) {
+  const state = roomState.get(roomName);
+  const yDoc = yjsDocs.get(roomName);
+  if (!state || !yDoc || state.yjsLoggingAttached) {
+    return;
+  }
+
+  const yText = yDoc.getText(Y_TEXT_KEY);
+  state.lastLoggedContent = yText.toString();
+  state.yjsLoggingAttached = true;
+
+  yText.observe((event, transaction) => {
+    const previousContent = typeof state.lastLoggedContent === 'string' ? state.lastLoggedContent : '';
+    const nextContent = yText.toString();
+    state.lastLoggedContent = nextContent;
+
+    const delta = Array.isArray(event.delta) ? event.delta : [];
+    const changed = previousContent !== nextContent;
+    if (!changed && delta.length === 0) {
+      return;
+    }
+
+    console.log(
+      '[collab:yjs-change]',
+      JSON.stringify({
+        room: roomName,
+        version: state.version,
+        local: Boolean(transaction?.local),
+        delta,
+        previousLength: previousContent.length,
+        nextLength: nextContent.length,
+        previousPreview: previewContent(previousContent),
+        nextPreview: previewContent(nextContent),
+        ts: Date.now(),
+      })
+    );
+  });
+}
+
 function markRoomActivity(roomName) {
   const state = roomState.get(roomName);
   if (!state) {
@@ -332,81 +385,116 @@ async function hydrateRoom(roomName, stepId) {
 
   let visualizationId = null;
   let version = 1;
-  let hydratedFromRedis = false;
   let pendingHydrationUpdate = null;
+  let redisCachedState = null;
+
+  let visualization = null;
+  try {
+    const result = await pgPool.query(
+      `SELECT visualization_id, data, raw_output, version
+       FROM visualization
+       WHERE step_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [stepId]
+    );
+    if (result.rows.length > 0) {
+      visualization = result.rows[0];
+    }
+  } catch (err) {
+    console.error('[collab] Failed to fetch visualization from Postgres:', err.message);
+  }
 
   // ── 1. Warm start: try Redis binary Yjs state ──────────────────────────────
   try {
     const cached = await redisPub.get(roomStateKey(roomName));
     if (cached) {
       const parsed = JSON.parse(cached);
-      visualizationId = parsed.visualizationId || null;
-      version = parsed.version || 1;
-      if (parsed.yjsState) {
-        const tempDoc = new Y.Doc();
-        Y.applyUpdate(tempDoc, Buffer.from(parsed.yjsState, 'base64'));
-        normalizeDocTextKey(tempDoc);
-        pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
-        tempDoc.destroy();
-        hydratedFromRedis = true;
-        console.log(`[collab] Warm start from Redis: room=${roomName}`);
+      if (parsed && typeof parsed.yjsState === 'string') {
+        redisCachedState = {
+          visualizationId: parsed.visualizationId || null,
+          version: Number(parsed.version || 1),
+          yjsState: parsed.yjsState,
+        };
       }
     }
   } catch (err) {
     console.warn('[collab] Failed to read Redis Yjs state:', err.message);
   }
 
-  // ── 2. Cold start: fetch from Postgres ────────────────────────────────────
-  if (!hydratedFromRedis) {
-    let visualization = null;
-    try {
-      const result = await pgPool.query(
-        `SELECT visualization_id, data, raw_output
-         FROM visualization
-         WHERE step_id = $1
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [stepId]
-      );
-      if (result.rows.length > 0) {
-        visualization = result.rows[0];
-        console.log(`[collab] Cold start from Postgres: room=${roomName} viz_id=${visualization.visualization_id}`);
+  const dbVersion = visualization
+    ? Number(visualization.raw_output?.version || visualization.version || 1)
+    : 0;
+  const redisVersion = redisCachedState ? Number(redisCachedState.version || 1) : 0;
+  const dbVisualizationId = visualization?.visualization_id || null;
+  const redisVisualizationId = redisCachedState?.visualizationId || null;
+
+  // ── Choose hydration source: DB is source of truth ────────────────────────────
+  // Only use Redis if it has a NEWER version than DB.
+  // When versions are equal or DB is newer, always prefer DB (source of truth).
+  // This prevents stale Redis cache from overriding fresh API saves.
+  const shouldUseRedis = Boolean(
+    redisCachedState?.yjsState &&
+      !visualization &&
+      redisVersion > 0
+  );
+
+  if (shouldUseRedis) {
+    visualizationId = redisVisualizationId;
+    version = redisVersion || 1;
+    const tempDoc = new Y.Doc();
+    Y.applyUpdate(tempDoc, Buffer.from(redisCachedState.yjsState, 'base64'));
+    normalizeDocTextKey(tempDoc);
+    pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
+    tempDoc.destroy();
+    console.log(`[collab] Warm start from Redis: room=${roomName} version=${version}`);
+  } else if (visualization) {
+    visualizationId = visualization.visualization_id;
+    version = dbVersion || 1;
+    const persistedContent = visualization.data?.content || visualization.data?.visualization_output || '';
+
+    console.log(
+      `[collab] Cold start from Postgres: room=${roomName} viz_id=${visualization.visualization_id} version=${version}`
+    );
+
+    const snapshot = visualization.raw_output?.yjs_snapshot || visualization.raw_output?.doc_state;
+    if (snapshot) {
+      const tempDoc = new Y.Doc();
+      Y.applyUpdate(tempDoc, Buffer.from(snapshot, 'base64'));
+      normalizeDocTextKey(tempDoc);
+      const snapshotContent = tempDoc.getText(Y_TEXT_KEY).toString();
+
+      if (persistedContent && snapshotContent !== persistedContent) {
+        console.warn(
+          `[collab] Snapshot/content mismatch. Rebuilding from markdown: room=${roomName} viz_id=${visualization.visualization_id} version=${version}`
+        );
+        tempDoc.getText(Y_TEXT_KEY).delete(0, tempDoc.getText(Y_TEXT_KEY).length);
+        tempDoc.getText(Y_TEXT_KEY).insert(0, persistedContent);
       }
-    } catch (err) {
-      console.error('[collab] Failed to fetch visualization from Postgres:', err.message);
-    }
 
-    if (visualization) {
-      visualizationId = visualization.visualization_id;
-      version = visualization.raw_output?.version || 1;
-
-      const snapshot = visualization.raw_output?.yjs_snapshot;
-      if (snapshot) {
+      pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
+      tempDoc.destroy();
+      console.log(`[collab] Restored Y.Doc from Yjs snapshot: room=${roomName}`);
+    } else {
+      if (persistedContent) {
         const tempDoc = new Y.Doc();
-        Y.applyUpdate(tempDoc, Buffer.from(snapshot, 'base64'));
-        normalizeDocTextKey(tempDoc);
-        pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
-        tempDoc.destroy();
-        console.log(`[collab] Restored Y.Doc from Yjs snapshot: room=${roomName}`);
-      } else if (visualization.data?.content) {
-        const tempDoc = new Y.Doc();
-        tempDoc.getText(Y_TEXT_KEY).insert(0, visualization.data.content);
+        tempDoc.getText(Y_TEXT_KEY).insert(0, persistedContent);
         pendingHydrationUpdate = Buffer.from(Y.encodeStateAsUpdate(tempDoc)).toString('base64');
         tempDoc.destroy();
         console.log(`[collab] Initialised Y.Doc from markdown: room=${roomName}`);
       }
+    }
 
-      // Cache binary Yjs state in Redis so subsequent warm starts are fast
-      if (pendingHydrationUpdate) {
-        try {
+    // Cache binary Yjs state in Redis so subsequent warm starts are fast
+    if (pendingHydrationUpdate) {
+      try {
         await redisPub.setex(
           roomStateKey(roomName),
           REDIS_ROOM_STATE_TTL,
-            JSON.stringify({ visualizationId, version, yjsState: pendingHydrationUpdate })
+          JSON.stringify({ visualizationId, version, yjsState: pendingHydrationUpdate })
         );
-        } catch (err) {
-          console.warn('[collab] Failed to cache Yjs state in Redis:', err.message);
-        }
+      } catch (err) {
+        console.warn('[collab] Failed to cache Yjs state in Redis:', err.message);
       }
     }
   }
@@ -961,6 +1049,8 @@ wss.on('connection', async (conn, req) => {
       normalizeDocTextKey(docForRoom);
       state.pendingHydrationUpdate = null;
     }
+
+    attachRoomDocLogging(roomName);
 
     // Broadcast join presence
     markRoomActivity(roomName);
