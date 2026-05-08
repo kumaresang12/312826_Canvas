@@ -37,6 +37,7 @@ from app.services.bff_auth import (
     keycloak_authorize_endpoint,
     keycloak_logout_endpoint,
     keycloak_userinfo_endpoint,
+    infer_frontend_base_from_request,
     load_session,
     normalize_return_to,
     save_session,
@@ -113,6 +114,9 @@ async def login(request: Request, return_to: str | None = None) -> RedirectRespo
         session = AuthSession(session_id=generate_session_id())
 
     session.return_to = normalize_return_to(return_to)
+    inferred_frontend_base = infer_frontend_base_from_request(request)
+    if inferred_frontend_base:
+        session.frontend_base = inferred_frontend_base
     session.state = generate_state()
     session.code_verifier = generate_code_verifier()
 
@@ -141,13 +145,19 @@ async def auth_callback(
 
     if error:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
+        redirect = RedirectResponse(
+            url=frontend_redirect_url("/", request=request, preferred_base=session.frontend_base),
+            status_code=302,
+        )
         clear_session_cookie(redirect)
         return redirect
 
     if not code or not state or not session.state or state != session.state or not session.code_verifier:
         await delete_session(session.session_id)
-        redirect = RedirectResponse(url=frontend_redirect_url("/", request=request), status_code=302)
+        redirect = RedirectResponse(
+            url=frontend_redirect_url("/", request=request, preferred_base=session.frontend_base),
+            status_code=302,
+        )
         clear_session_cookie(redirect)
         return redirect
 
@@ -160,7 +170,7 @@ async def auth_callback(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     redirect = RedirectResponse(
-        url=frontend_redirect_url(session.return_to, request=request),
+        url=frontend_redirect_url(session.return_to, request=request, preferred_base=session.frontend_base),
         status_code=302,
     )
     set_session_cookie(redirect, session.session_id, session.ttl_seconds())
@@ -177,9 +187,13 @@ async def logout(request: Request, return_to: str | None = None) -> RedirectResp
     redirect_target = return_to or "/"
     # Respect explicit return_to (including "/") so callers can avoid stale config fallbacks.
     post_logout_redirect_uri = (
-        frontend_redirect_url(redirect_target, request=request)
+        frontend_redirect_url(redirect_target, request=request, preferred_base=session.frontend_base if session else None)
         if return_to is not None
-        else get_post_logout_redirect_uri(request=request)
+        else (
+            frontend_redirect_url("/", request=request, preferred_base=session.frontend_base)
+            if session and session.frontend_base
+            else get_post_logout_redirect_uri(request=request)
+        )
     )
     params = {"post_logout_redirect_uri": post_logout_redirect_uri}
     if session and session.id_token:

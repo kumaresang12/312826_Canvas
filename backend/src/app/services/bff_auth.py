@@ -102,6 +102,7 @@ class AuthSession(BaseModel):
     session_id: str
     state: str | None = None
     code_verifier: str | None = None
+    frontend_base: str | None = None
     return_to: str = "/home"
     access_token: str | None = None
     refresh_token: str | None = None
@@ -325,9 +326,18 @@ def _infer_frontend_base_from_request(request: Request) -> str | None:
     return None
 
 
-def frontend_redirect_url(return_to: str | None, request: Request | None = None) -> str:
-    base = settings.frontend_app_url.strip().rstrip("/")
-    if request:
+def infer_frontend_base_from_request(request: Request) -> str | None:
+    """Public wrapper for inferring frontend base from request headers."""
+    return _infer_frontend_base_from_request(request)
+
+
+def frontend_redirect_url(
+    return_to: str | None,
+    request: Request | None = None,
+    preferred_base: str | None = None,
+) -> str:
+    base = (preferred_base or settings.frontend_app_url).strip().rstrip("/")
+    if request and not preferred_base:
         inferred_base = _infer_frontend_base_from_request(request)
         allowed_override_prefixes = [
             item.strip() for item in settings.frontend_redirect_override_prefixes.split(",") if item.strip()
