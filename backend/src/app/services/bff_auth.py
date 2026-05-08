@@ -327,9 +327,21 @@ def _infer_frontend_base_from_request(request: Request) -> str | None:
 
 def frontend_redirect_url(return_to: str | None, request: Request | None = None) -> str:
     base = settings.frontend_app_url.strip().rstrip("/")
-    if request and (not base or base == "http://localhost:3000"):
+    if request:
         inferred_base = _infer_frontend_base_from_request(request)
-        if inferred_base:
+        allowed_override_prefixes = [
+            item.strip() for item in settings.frontend_redirect_override_prefixes.split(",") if item.strip()
+        ]
+        is_allowed_override = bool(
+            inferred_base and any(inferred_base.startswith(prefix) for prefix in allowed_override_prefixes)
+        )
+        # Keep existing behavior for local defaults, and also allow localhost
+        # callers to override a deployed FRONTEND_APP_URL during FE local dev.
+        if inferred_base and (
+            not base
+            or base == "http://localhost:3000"
+            or is_allowed_override
+        ):
             base = inferred_base.rstrip("/")
 
     if not base:

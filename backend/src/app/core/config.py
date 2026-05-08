@@ -91,6 +91,13 @@ class Settings(BaseSettings):
         default="http://localhost:3000",
         description="Frontend base URL used after successful login/logout redirects",
     )
+    frontend_redirect_override_prefixes: str = Field(
+        default="http://localhost,https://localhost,http://127.0.0.1,https://127.0.0.1",
+        description=(
+            "Comma-separated URL prefixes allowed to override FRONTEND_APP_URL "
+            "when inferred from request headers (e.g. local FE dev with deployed backend)"
+        ),
+    )
     redis_url: str = Field(
         default="",
         description="Optional Redis URL for server-side auth session storage",
