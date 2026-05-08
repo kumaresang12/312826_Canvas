@@ -115,6 +115,9 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   /** Handles "No, Thanks" (action=refresh): sends to stream so the AI responds */
   const handleNoThanks = useCallback(
     (value: string) => {
+      if (chatSessionId) {
+        emitAssistantThinkingStop(chatSessionId);
+      }
       const messageText = value.trim() || "No, Thanks";
       if (onConfirmSubmit) {
         void Promise.resolve(onConfirmSubmit(messageText));
@@ -122,7 +125,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         void postCustomMessage(messageText, { addToChat: true });
       }
     },
-    [onConfirmSubmit, postCustomMessage],
+    [onConfirmSubmit, postCustomMessage, chatSessionId],
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
@@ -137,7 +140,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       void postCustomMessage(label, { addToChat: false });
     }
 
-    emitAssistantThinkingStart(chatSessionId);
+    emitAssistantThinkingStart(chatSessionId, { toolName });
     try {
       const params = new URLSearchParams();
       params.set("tool_name", toolName ?? "generate-ppt");
@@ -168,7 +171,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     } catch {
       onGeneratePPTFailed?.();
     } finally {
-      emitAssistantThinkingStop(chatSessionId);
+      emitAssistantThinkingStop(chatSessionId, { toolName });
     }
   }, [
     chatSessionId,

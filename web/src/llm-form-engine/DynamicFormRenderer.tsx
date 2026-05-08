@@ -264,6 +264,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
           if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) {
             onReleaseToolLock?.();
+            if (isGeneratePPT && chatSessionId) {
+              emitAssistantThinkingStop(chatSessionId, { toolName: 'generate-ppt' });
+            }
             return;
           }
 
@@ -274,7 +277,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           onReleaseToolLock?.();
 
           // 3) Then: trigger tools API directly (no stream)
-          emitAssistantThinkingStart(chatSessionId);
+          emitAssistantThinkingStart(chatSessionId, { toolName: 'generate-ppt' });
           try {
             const params = new URLSearchParams();
             params.set('tool_name', 'generate-ppt');
@@ -305,7 +308,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           } catch {
             onGeneratePPTFailed?.();
           } finally {
-            emitAssistantThinkingStop(chatSessionId);
+            emitAssistantThinkingStop(chatSessionId, { toolName: 'generate-ppt' });
           }
         };
 
