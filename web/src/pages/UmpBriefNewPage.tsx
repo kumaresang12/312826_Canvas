@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { createBrief } from '../api/ump-api';
+import type { Brief } from '../types/brief';
+
 const SUGGESTIONS = [
   'Spring Brand1 skincare campaign',
   'Q3 retainer renewal brief',
@@ -8,19 +11,39 @@ const SUGGESTIONS = [
   'Trade event activation',
 ];
 
+type ClassifyState = 'idle' | 'classifying' | 'classified';
+
 export default function UmpBriefNewPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [prompt, setPrompt] = useState('');
+  const [classifyState, setClassifyState] = useState<ClassifyState>('idle');
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [classifyError, setClassifyError] = useState<string | null>(null);
+  const [clarifyAnswer, setClarifyAnswer] = useState('');
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
+  const LOW_CONFIDENCE = (brief?.typeConfidence ?? 1) < 0.70;
 
-  // Navigate immediately — the API call happens during the shimmer on the edit page
-  function handleSubmit() {
-    if (!prompt.trim()) return;
+  async function handleSubmit() {
+    if (!prompt.trim() || classifyState === 'classifying') return;
+    setClassifyState('classifying');
+    setClassifyError(null);
+    try {
+      const result = await createBrief(prompt, resolvedProjectId);
+      setBrief(result);
+      setClassifyState('classified');
+    } catch (err) {
+      setClassifyError(err instanceof Error ? err.message : 'Classification failed');
+      setClassifyState('idle');
+    }
+  }
+
+  function handleProceed() {
+    if (!brief) return;
     navigate(
-      `/home/projects/${resolvedProjectId}/brief/pending?prompt=${encodeURIComponent(prompt)}`,
+      `/home/projects/${resolvedProjectId}/brief/${brief.id}?prompt=${encodeURIComponent(prompt)}`,
     );
   }
 
@@ -106,31 +129,130 @@ export default function UmpBriefNewPage() {
                 <button
                   type="button"
                   onClick={handleSubmit}
-                  disabled={!prompt.trim()}
+                  disabled={!prompt.trim() || classifyState !== 'idle'}
                   className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1b203c] text-white text-[12px] font-medium rounded-full hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
                 >
-                  <>
-                    Draft Brief
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-                  </>
+                  {classifyState === 'classifying' ? (
+                    <>Classifying…</>
+                  ) : (
+                    <>
+                      Draft Brief
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Suggestion chips — left-aligned */}
-          <div className="flex flex-wrap gap-2 mt-6">
-            {SUGGESTIONS.map((s) => (
+          {/* Error banner */}
+          {classifyError && (
+            <div className="mt-4 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-[12px] text-rose-700">
+              {classifyError}
+            </div>
+          )}
+
+          {/* Classification result panel */}
+          {classifyState === 'classifying' && (
+            <div className="mt-4 px-5 py-4 bg-white border border-[#e1e6ea] rounded-2xl shadow-sm">
+              <div className="flex items-center gap-2 text-[13px] text-[#1b203c]">
+                <svg className="animate-spin w-4 h-4 text-violet-500" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+                </svg>
+                Classifying brief…
+              </div>
+            </div>
+          )}
+
+          {classifyState === 'classified' && brief && (
+            <div className="mt-4 px-5 py-4 bg-white border border-[#e1e6ea] rounded-2xl shadow-sm space-y-3">
+              {/* Brief type + confidence */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-semibold text-[#1b203c]">{brief.type}</span>
+                  <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-violet-50 text-violet-700 border border-violet-200">
+                    NLP
+                  </span>
+                </div>
+                <span className="text-[11px] text-[#75787a]">
+                  {Math.round((brief.typeConfidence ?? 0.87) * 100)}% confidence
+                </span>
+              </div>
+
+              {/* Confidence bar */}
+              <div className="space-y-1">
+                <div className="h-1.5 bg-[#f0f2f4] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-700 ${
+                      LOW_CONFIDENCE ? 'bg-amber-400' : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.round((brief.typeConfidence ?? 0.87) * 100)}%` }}
+                  />
+                </div>
+                {LOW_CONFIDENCE && (
+                  <p className="text-[11px] text-amber-600">
+                    Low confidence — please clarify the brief type below.
+                  </p>
+                )}
+              </div>
+
+              {/* Canon status */}
+              <div className="flex items-center gap-1.5 text-[11px] text-[#75787a]">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Canon available · fields pre-populated
+              </div>
+
+              {/* Clarifying question (low confidence only) */}
+              {LOW_CONFIDENCE && (
+                <div className="pt-2 border-t border-[#f0f2f4] space-y-2">
+                  <p className="text-[12px] text-[#1b203c] font-medium">
+                    Is this brief primarily about campaign strategy, creative assets, or paid media?
+                  </p>
+                  {['Campaign strategy (full brief)', 'Creative assets only', 'Paid media only'].map((opt) => (
+                    <label key={opt} className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="clarify"
+                        value={opt}
+                        checked={clarifyAnswer === opt}
+                        onChange={() => setClarifyAnswer(opt)}
+                        className="accent-violet-600"
+                      />
+                      <span className="text-[12px] text-[#1b203c]">{opt}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {/* Proceed button */}
               <button
-                key={s}
                 type="button"
-                onClick={() => setPrompt(s)}
-                className="px-3 py-1.5 bg-white border border-[#e1e6ea] rounded-full text-[12px] text-[#75787a] hover:text-[#1b203c] hover:bg-[#f6f8fa] transition"
+                onClick={handleProceed}
+                disabled={LOW_CONFIDENCE && !clarifyAnswer}
+                className="w-full flex items-center justify-center gap-1.5 px-4 py-2 bg-[#1b203c] text-white text-[12px] font-medium rounded-full hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
               >
-                {s}
+                Continue with this Brief
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
               </button>
-            ))}
-          </div>
+            </div>
+          )}
+
+          {/* Suggestion chips — hidden once classified */}
+          {classifyState === 'idle' && (
+            <div className="flex flex-wrap gap-2 mt-6">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setPrompt(s)}
+                  className="px-3 py-1.5 bg-white border border-[#e1e6ea] rounded-full text-[12px] text-[#75787a] hover:text-[#1b203c] hover:bg-[#f6f8fa] transition"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </main>
     </div>

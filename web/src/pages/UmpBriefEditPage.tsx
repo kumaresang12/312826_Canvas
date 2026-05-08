@@ -8,6 +8,7 @@ import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import type { Brief } from '../types/brief';
 
+
 type Phase =
   | 'generating'
   | 'selectAudience'
@@ -369,6 +370,13 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
+      {/* Canon degraded banner */}
+      {brief && brief.typeConfidence < 0.70 && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 rounded-full text-xs border border-amber-300 shadow">
+          ⚠ Low confidence ({Math.round(brief.typeConfidence * 100)}%) · NLP-only pre-population
+        </div>
+      )}
+
       {phase === 'complete' && !bannerDismissed && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-ink-900 text-white rounded-full text-xs shadow-lg">
           <LuBell size={14} strokeWidth={1.75} />
@@ -405,6 +413,24 @@ export default function UmpBriefEditPage() {
                   {brief ? `${brief.type} · ${brief.projectId}` : 'Brand 1 Campaign Brief'}
                 </h1>
                 <div className="text-[11px] text-ink-500 mt-1">Brief ID: {briefId}</div>
+                {/* NLP confidence + pre-population bar */}
+                {brief && !isGenerating && (
+                  <div className="flex items-center gap-3 mt-2">
+                    <div className="flex items-center gap-1.5 text-[11px] text-ink-500">
+                      <div className="w-24 h-1 bg-ink-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-violet-400 transition-all"
+                          style={{ width: `${Math.round((brief.typeConfidence ?? 0.87) * 100)}%` }}
+                        />
+                      </div>
+                      <span>{Math.round((brief.typeConfidence ?? 0.87) * 100)}% NLP confidence</span>
+                    </div>
+                    <span className="text-ink-300">·</span>
+                    <span className="text-[11px] text-ink-500">
+                      {brief.orchestrationLog?.filter(e => e.status === 'completed').length ?? 0} of 4 agents completed
+                    </span>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -417,7 +443,7 @@ export default function UmpBriefEditPage() {
             {/* Objective */}
             {(!isGenerating || genStep >= 2) ? (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Objective" status="complete" />
+                <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
                 <p className="text-sm text-ink-700 leading-relaxed">
                   {brief?.objective || <span className="text-ink-400 italic">Objective not yet extracted — check UMP API logs.</span>}
                 </p>
@@ -427,7 +453,7 @@ export default function UmpBriefEditPage() {
             {/* Budget */}
             {(!isGenerating || genStep >= 3) ? (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Budget" status="complete" />
+                <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
                 <div>
                   <div className="text-base font-medium text-ink-900">
                     {brief?.budget.currency ?? 'GBP'} £{brief?.budget.amount?.toLocaleString() ?? '400,000'}
@@ -448,7 +474,7 @@ export default function UmpBriefEditPage() {
             {/* Audience */}
             {!isGenerating || genStep >= 4 ? (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} />
+                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} source="canon_enriched" />
                 <div className="space-y-2">
                   {isGenerating && genStep < 5 ? (
                     <><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /></>
@@ -543,7 +569,7 @@ export default function UmpBriefEditPage() {
             {/* KPIs */}
             {!isGenerating && messaging.length > 0 && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="KPI" status={selectedKpis.length >= 2 ? 'complete' : 'active'} hint="Suggested from your stated objective" />
+                <SectionLabel label="KPI" status={selectedKpis.length >= 2 ? 'complete' : 'active'} hint="Suggested from your stated objective" source="nlp_extracted" />
                 <div>
                   <div className="grid grid-cols-3 gap-3">
                     {(brief?.kpiSuggestions ?? []).map((k) => {
@@ -604,6 +630,8 @@ export default function UmpBriefEditPage() {
           </div>
         </div>
       </div>
+
+
     </div>
   );
 }
