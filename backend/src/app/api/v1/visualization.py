@@ -17,6 +17,7 @@ from app.models.visualization import (
 )
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
+    get_journey_status_for_step,
     get_project_id_linked_to_step,
     get_step_collaborators,
     get_step_name_from_draft,
@@ -64,6 +65,19 @@ async def api_can_edit_visualization(
         [CollaboratorInfo(**c) for c in raw_collabs] if raw_collabs else None
     )
     collab_user_ids = {c["user_id"] for c in raw_collabs}
+
+    journey_status = (get_journey_status_for_step(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    ) or "").strip().lower()
+    if journey_status == "execution_completed":
+        return VisualizationEditPermissionResponse(
+            step_id=step_uuid,
+            can_edit=False,
+            reason="Journey execution is already completed.",
+            collaborators=collaborators,
+        )
 
     # --- determine can_edit ---------------------------------------------------
     # 1. journey owner → always allowed

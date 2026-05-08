@@ -230,6 +230,38 @@ def get_journey_id_linked_to_step(
     return getattr(journey, "journey_id", None)
 
 
+def get_journey_status_for_step(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+) -> str | None:
+    """Return journey.status for the journey linked to the given step in tenant scope."""
+    journey_id = get_journey_id_linked_to_step(
+        db,
+        step_id=step_id,
+        tenant_id=tenant_id,
+    )
+    if journey_id is None:
+        return None
+
+    journey = db.exec(
+        select(Journey).where(
+            Journey.journey_id == journey_id,
+            Journey.tenant_id == tenant_id,
+        )
+    ).first()
+    if journey is None:
+        return None
+
+    status_value = getattr(journey, "status", None)
+    if status_value is None:
+        return None
+
+    text = str(status_value).strip()
+    return text or None
+
+
 def is_user_journey_owner(
     db: Session,
     *,
