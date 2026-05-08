@@ -516,6 +516,124 @@ def _extract_reverse_eng_sections(payload: dict) -> str:
     return "\n".join(lines)
 
 
+_URL_CREDENTIALS_RE = re.compile(
+    r"(https?://)([^:@\s]+:[^@\s]+@)",  # scheme + user:password@
+    re.IGNORECASE,
+)
+
+
+def _redact_url_credentials(text: str) -> str:
+    """Replace embedded credentials in URLs (https://user:token@host) with [REDACTED].
+
+    Prevents PATs that git embeds in clone URLs from reaching the frontend or
+    being stored in queryable fields.
+    """
+    return _URL_CREDENTIALS_RE.sub(r"\1[REDACTED]@", text)
+
+
+def _redact_errors_in_payload(payload: dict) -> dict:
+    """Return a shallow-copied payload with URL credentials stripped from error/message strings.
+
+    Walks ``steps[].error`` and ``errors[].message`` — the two places IH embeds
+    git-clone URLs that carry PATs.
+    """
+    result = dict(payload)
+
+    if isinstance(result.get("steps"), list):
+        redacted_steps = []
+        for s in result["steps"]:
+            if isinstance(s, dict) and s.get("error"):
+                s = dict(s)
+                s["error"] = _redact_url_credentials(str(s["error"]))
+            redacted_steps.append(s)
+        result["steps"] = redacted_steps
+
+    if isinstance(result.get("errors"), list):
+        redacted_errors = []
+        for e in result["errors"]:
+            if isinstance(e, dict) and e.get("message"):
+                e = dict(e)
+                e["message"] = _redact_url_credentials(str(e["message"]))
+            redacted_errors.append(e)
+        result["errors"] = redacted_errors
+
+    return result
+
+
+def _build_failure_markdown(full_payload: dict) -> str:
+    """Return a structured Markdown report for a failed reverse-engineering run.
+
+    Called instead of the LLM when the IH payload carries ``status=failed`` so
+    the frontend always receives a readable report rather than raw JSON.
+    PAT tokens are stripped from all error/message strings before rendering.
+    """
+    # Redact before any text is rendered into the report
+    full_payload = _redact_errors_in_payload(full_payload)
+
+    source_obj = full_payload.get("source") or {}
+    repo_url = source_obj.get("repoUrl") or full_payload.get("repoUrl") or "N/A"
+    branch = source_obj.get("branch") or full_payload.get("branch") or "N/A"
+    source_type = (
+        source_obj.get("type")
+        or full_payload.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    ).upper()
+    run_id = full_payload.get("runId") or "N/A"
+    started_at = full_payload.get("startedAt") or "N/A"
+    completed_at = full_payload.get("completedAt") or "N/A"
+
+    lines: list[str] = [
+        "## Reverse Engineering Run — Failed",
+        "",
+        f"| Field | Value |",
+        f"|-------|-------|",
+        f"| Repository | `{repo_url}` |",
+        f"| Branch | `{branch}` |",
+        f"| Source | {source_type} |",
+        f"| Run ID | `{run_id}` |",
+        f"| Started | {started_at} |",
+        f"| Completed | {completed_at} |",
+        "",
+        "## Step Results",
+        "",
+    ]
+
+    steps = full_payload.get("steps") or []
+    if steps:
+        lines += ["| Step | Status | Error |", "|------|--------|-------|"]
+        for s in steps:
+            step_name = s.get("step") or "unknown"
+            step_status = s.get("status") or "unknown"
+            err = (s.get("error") or "").replace("\n", " ").strip()
+            # Trim long error messages for the table cell
+            if len(err) > 120:
+                err = err[:117] + "..."
+            err_cell = f"`{err}`" if err else "—"
+            lines.append(f"| {step_name} | {step_status} | {err_cell} |")
+        lines.append("")
+
+    errors = full_payload.get("errors") or []
+    if errors:
+        lines += ["## Errors", ""]
+        for e in errors:
+            agent = e.get("agent") or e.get("step") or "unknown"
+            msg = (e.get("message") or "").strip()
+            at = e.get("at") or ""
+            lines.append(f"**{agent}**{f' ({at})' if at else ''}")
+            lines.append(f"> {msg}")
+            lines.append("")
+
+    lines += [
+        "## Next Steps",
+        "",
+        "- Verify the branch name exists in the remote repository.",
+        "- Confirm the PAT token has read access to the repository.",
+        "- Re-trigger the reverse engineering step once the issue is resolved.",
+    ]
+
+    return "\n".join(lines)
+
+
 async def _llm_enhance_reverse_viz(
     step_id: uuid.UUID,
     journey_id,
@@ -582,6 +700,8 @@ async def _llm_enhance_reverse_viz(
             src = dict(full_response["source"])
             src.pop("patToken", None)
             full_response["source"] = src
+        # Redact PATs embedded in git-clone URLs inside error/message strings
+        full_response = _redact_errors_in_payload(full_response)
 
         with Session(engine) as db:
             vis_service = VisualizationService(db)
@@ -803,10 +923,55 @@ async def save_visualization_for_step(
                                 journey_id=journey_id_val,
                             )
 
-                        # Await LLM — blocks here until markdown visualization is saved.
-                        # The caller emits the step-completed SSE only after we return,
-                        # so the FE never sees the step as done before both rows exist.
-                        await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
+                        _run_status = (_full_payload.get("status") or "").strip().lower()
+                        if _run_status == "failed":
+                            # IH run failed — skip LLM, save a structured failure report directly.
+                            logger.info(
+                                "Reverse-engineering run failed for step %s; saving failure report without LLM.",
+                                uuid_step,
+                            )
+                            _failure_md = _build_failure_markdown(_full_payload)
+                            source_obj = _full_payload.get("source") or {}
+                            _pat_token = source_obj.get("patToken") or _full_payload.get("pat_token")
+                            _repo_url = source_obj.get("repoUrl") or _full_payload.get("repoUrl") or ""
+                            _src_type = (
+                                source_obj.get("type")
+                                or _full_payload.get("source_type")
+                                or ("github" if "github.com" in _repo_url else "gitlab")
+                            )
+                            _safe_payload = {k: v for k, v in _full_payload.items() if k != "pat_token"}
+                            if isinstance(_safe_payload.get("source"), dict):
+                                _safe_src = dict(_safe_payload["source"])
+                                _safe_src.pop("patToken", None)
+                                _safe_payload["source"] = _safe_src
+                            # Redact PATs embedded in git-clone error messages
+                            _safe_payload = _redact_errors_in_payload(_safe_payload)
+                            with Session(engine) as _db:
+                                _fail_vis = VisualizationService(_db)
+                                _fail_vis.store_visual_output(
+                                    step_id=uuid_step,
+                                    message_id=message_uuid,
+                                    visualization_output={"visualization_output": _failure_md},
+                                    visualization_type="markdown",
+                                    raw_output={
+                                        "reverse_metadata": {
+                                            "source_type": _src_type,
+                                            "repoUrl": _repo_url,
+                                            "runId": _full_payload.get("runId"),
+                                            "status": "failed",
+                                        },
+                                        "full_response": _safe_payload,
+                                        "client_version": 0,
+                                        "pat_token": _pat_token,
+                                    },
+                                    journey_id=journey_id_val,
+                                )
+                        else:
+                            # Await LLM — blocks here until markdown visualization is saved.
+                            # The caller emits the step-completed SSE only after we return,
+                            # so the FE never sees the step as done before both rows exist.
+                            await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
+
                         visualization_saved = True
 
                     # --- Source-code build result detection ---

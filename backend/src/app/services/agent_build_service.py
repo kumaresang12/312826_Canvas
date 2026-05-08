@@ -72,6 +72,35 @@ async def run_build_deploy_test_pipeline(
         await sdk_agent_service.run_bedrock_build_pipeline(agent_id, payload)
 
 
+def set_build_progress(agent_id: str, step: str, message: str) -> None:
+    """
+    Persist the current build step into runtime_config.build_progress so that
+    DB-polling clients (e.g. after an SSE reconnect) know exactly which step
+    is running — not just that the status is 'CREATING'.
+
+    The field is stored as a sub-key of the existing runtime_config JSONB column
+    so no schema change is needed.  It is automatically cleared when the pipeline
+    writes the final runtime_config on success, or explicitly on reset/rebuild.
+    """
+    try:
+        with Session(engine) as session:
+            agent = session.get(Agent, uuid.UUID(agent_id))
+            if agent:
+                rc = dict(agent.runtime_config or {})
+                rc["build_progress"] = {
+                    "step": step,
+                    "message": message,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                agent.runtime_config = rc
+                agent.updated_at = datetime.now(timezone.utc)
+                session.add(agent)
+                session.commit()
+    except Exception as exc:
+        # Non-fatal — progress tracking must never break the build pipeline
+        logger.warning("set_build_progress failed for %s: %s", agent_id, exc)
+
+
 def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentBuildRequest]:
     """
     Reset an existing agent back to CREATING status and reconstruct its AgentBuildRequest
@@ -88,19 +117,26 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
 
         agent.status = "CREATING"
         agent.build_error = None
+        # Clear stale build_progress so polling clients start fresh.
+        rc = dict(agent.runtime_config or {})
+        rc.pop("build_progress", None)
+        agent.runtime_config = rc or None
         agent.updated_at = datetime.now(timezone.utc)
         session.add(agent)
         session.commit()
         session.refresh(agent)
         agent_dict = agent.model_dump(mode="json")
 
-    # Reconstruct AgentBuildRequest from stored agent data
+    # Clear cached terminal event for this build so SSE late-joiners don't get stale results.
+    from app.services import build_events
+    build_events.clear(agent_id)
+
     from app.models.agent import AgentToolInput, AgentKnowledgeFileMetadata, EnterpriseMemoryConfig
     from app.core.config import settings
 
     tools = [AgentToolInput(**t) for t in (agent_dict.get("tools") or []) if isinstance(t, dict)]
 
-    # Only pass fields that AgentKnowledgeFileMetadata knows about to avoid Pydantic errors
+    # Exclude unknown keys to avoid Pydantic validation errors.
     knowledge_files_metadata = [
         AgentKnowledgeFileMetadata(
             ingestion_id=kf.get("ingestion_id"),
@@ -112,13 +148,12 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
         if isinstance(kf, dict) and kf.get("ingestion_id")
     ]
 
-    # Try runtime_config.em_config first (set on successful builds)
     em_config = None
     em_config_data = (agent_dict.get("runtime_config") or {}).get("em_config")
     if em_config_data and isinstance(em_config_data, dict):
         em_config = EnterpriseMemoryConfig(**em_config_data)
 
-    # Fallback: reconstruct from knowledge_files + app settings
+    # Fallback: reconstruct em_config from stored knowledge files.
     if em_config is None and knowledge_files_metadata:
         ingestion_ids = [kf.ingestion_id for kf in knowledge_files_metadata if kf.ingestion_id]
         if ingestion_ids:
@@ -223,8 +258,7 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
             protocol = agent.protocol or "sdk"
             rc = agent.runtime_config or {}
 
-            # Soft-delete now — do this before the AWS call so the record is
-            # gone from the user's perspective even if AWS cleanup is slow.
+            # Soft-delete first so the record is gone even if AWS cleanup is slow.
             agent.is_deleted = True
             agent.deleted_at = datetime.now(timezone.utc)
             agent.updated_at = datetime.now(timezone.utc)
@@ -234,12 +268,10 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         logger.error("Failed to soft-delete agent %s: %s", agent_id, exc)
         raise
 
-    # Stop the local HTTP server subprocess if one is running for this agent
     if protocol == "http":
         http_agent_service.delete_http_server(agent_id)
         return True
 
-    # For SDK/Bedrock agents, clean up AWS resources
     bedrock_agent_id = agent.build_id if hasattr(agent, 'build_id') else None
     if not bedrock_agent_id:
         logger.info("Delete [%s]: no build_id, skipping AWS cleanup", agent_id)
@@ -349,7 +381,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
                         data["status"] = "PREPARED"
                         data["runtime_config"] = runtime_config
                 except Exception as sync_exc:
-                    # Non-fatal — return whatever is in DB; polling will retry next tick
+                    # Non-fatal — DB value returned as-is; polling will retry.
                     logger.debug("Auto-sync check skipped for %s: %s", agent_id, sync_exc)
 
             return data

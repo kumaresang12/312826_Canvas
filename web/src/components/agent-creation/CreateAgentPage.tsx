@@ -159,8 +159,12 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     initialAgent ? buildStatusFromAgent(initialAgent) : "idle",
   );
   const [previewBuildError, setPreviewBuildError] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [buildStep, setBuildStep] = useState<string | null>(null);
+  const [buildMessage, setBuildMessage] = useState<string | null>(null);
+  const [buildTimedOut, setBuildTimedOut] = useState(false);
   const buildStreamRef = useRef<AbortController | null>(null);
-  const buildStartedRef = useRef(false);       // guard against double-invoke (StrictMode)
+  const buildStartedRef = useRef(false);       // guard against double-invoke
   const buildTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Save state
@@ -219,6 +223,51 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
   }, []);
+
+  // Start build when entering preview step, covers both Next button and sidebar navigation.
+  useEffect(() => {
+    if (currentStep === "preview" && previewBuildStatus === "idle") {
+      void startBuild();
+    }
+  }, [currentStep]);
+
+  // Poll when the agent was opened mid-build (no SSE stream running).
+  // Covers: opening an in-progress agent from the agent list.
+  useEffect(() => {
+    if (previewBuildStatus !== "building" || !previewAgentId) return;
+    if (buildStreamRef.current) return; // SSE already active — no need to poll
+    if (buildTimedOut) return;          // user-driven Check Status button handles this
+
+    const poll = setInterval(async () => {
+      try {
+        const agentStatus = await getAgentStatus(previewAgentId);
+
+        const bp = (agentStatus?.runtime_config as Record<string, unknown> | undefined)
+          ?.build_progress as { step?: string; message?: string } | undefined;
+        if (bp?.step) setBuildStep(bp.step);
+        if (bp?.message) setBuildMessage(bp.message);
+
+        if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
+          setBuildTimedOut(false);
+          setPreviewBuildStatus("ready");
+          setLatestAgentResponse(agentStatus);
+          setBuildStep(null);
+          setBuildMessage(null);
+          if (agentStatus.deploy_url) {
+            setAgentState((prev) => ({ ...prev, deployUrl: agentStatus.deploy_url }));
+          }
+        } else if (agentStatus?.status === "FAILED") {
+          setBuildTimedOut(false);
+          setPreviewBuildError(agentStatus.build_error ?? "Build failed.");
+          setPreviewBuildStatus("failed");
+          setBuildStep(null);
+          setBuildMessage(null);
+        }
+      } catch { /* ignore transient errors */ }
+    }, 5_000);
+
+    return () => clearInterval(poll);
+  }, [previewBuildStatus, previewAgentId, buildTimedOut]);
 
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
@@ -285,15 +334,13 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   };
 
   const startBuild = async () => {
-    // Guard: don't start a second build if one is already running
     if (buildStartedRef.current) return;
     buildStartedRef.current = true;
-
+    setBuildTimedOut(false);
     setPreviewBuildStatus("building");
     setPreviewBuildError(null);
 
     try {
-      // Build em_config if knowledge files were uploaded
       let em_config: EnterpriseMemoryConfig | undefined;
       const knowledgeFiles = agentState.knowledgeFiles || [];
       const successfulFiles = knowledgeFiles.filter(
@@ -358,38 +405,50 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
       setPreviewAgentId(agent_id);
 
-      // Hard timeout — abort stream after 10 minutes regardless
+      // SSE timeout — stay in "building" so the mid-build useEffect keeps polling.
       buildTimeoutRef.current = setTimeout(() => {
         stopStream();
-        setPreviewBuildError("Build timed out after 10 minutes. Please retry.");
-        setPreviewBuildStatus("failed");
-        buildStartedRef.current = false;
+        setBuildTimedOut(true);
+        setBuildStep(null);
+        setBuildMessage(null);
       }, BUILD_TIMEOUT_MS);
 
       buildStreamRef.current = streamBuildStatus(
         agent_id,
         (event: BuildStatusEvent) => {
-          if (event.type === "ready") {
+          if (event.type === "status") {
+            if (event.step) setBuildStep(event.step);
+            if (event.message) setBuildMessage(event.message);
+          } else if (event.type === "ready") {
             stopStream();
             setPreviewBuildStatus("ready");
+            setBuildStep(null);
+            setBuildMessage(null);
             if (event.deploy_url) {
               setAgentState((prev) => ({ ...prev, deployUrl: event.deploy_url }));
             }
-            // Fetch full agent record once for ReviewAndPublish
             void getAgentStatus(agent_id).then(setLatestAgentResponse).catch(() => {});
           } else if (event.type === "failed") {
             stopStream();
             setPreviewBuildError(event.error ?? "Build failed");
             setPreviewBuildStatus("failed");
+            setBuildStep(null);
+            setBuildMessage(null);
             buildStartedRef.current = false;
           }
         },
-        () => { /* stream closed normally */ },
+        () => { /* terminal event received */ },
         (err) => {
           stopStream();
-          setPreviewBuildError(err);
-          setPreviewBuildStatus("failed");
-          buildStartedRef.current = false;
+          if (err === "Connection lost — build status unknown") {
+            // Don't auto-poll or show Retry Build — user must Check Status first.
+            setBuildTimedOut(true);
+            setBuildMessage(null);
+          } else {
+            setPreviewBuildError(err);
+            setPreviewBuildStatus("failed");
+            buildStartedRef.current = false;
+          }
         },
       );
     } catch (err) {
@@ -403,13 +462,15 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const handlePublish = async () => {
     if (!previewAgentId) return;
     setPublishStatus("publishing");
+    setPublishError(null);
     try {
       await publishAgent(previewAgentId);
       onPublish?.(agentState);
       setPublishStatus("published");
     } catch (err) {
-      // Revert on failure so user can retry
       setPublishStatus("idle");
+      const msg = err instanceof Error ? err.message : "Publish failed. Please try again.";
+      setPublishError(msg);
       console.error("Publish failed:", err);
     }
   };
@@ -436,7 +497,6 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       void handlePublish();
     } else {
       setCurrentStep(nextStep);
-      // Entering preview step → kick off Build → Prepare → Alias
       if (nextStep === "preview" && previewBuildStatus === "idle") {
         void startBuild();
       }
@@ -456,7 +516,8 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
     // Existing agent — rebuild in place (same build_id / Lambda / GitHub branch)
     stopStream();
-    buildStartedRef.current = true; // guard against double-click
+    buildStartedRef.current = true;
+    setBuildTimedOut(false);
     setPreviewBuildStatus("building");
     setPreviewBuildError(null);
 
@@ -465,20 +526,24 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         lastBuiltStateRef.current = agentState;
         await rebuildAgent(previewAgentId);
 
-        // Hard timeout
         buildTimeoutRef.current = setTimeout(() => {
           stopStream();
-          setPreviewBuildError("Build timed out after 10 minutes. Please retry.");
-          setPreviewBuildStatus("failed");
-          buildStartedRef.current = false;
+          setBuildTimedOut(true);
+          setBuildStep(null);
+          setBuildMessage(null);
         }, BUILD_TIMEOUT_MS);
 
         buildStreamRef.current = streamBuildStatus(
           previewAgentId,
           (event: BuildStatusEvent) => {
-            if (event.type === "ready") {
+            if (event.type === "status") {
+              if (event.step) setBuildStep(event.step);
+              if (event.message) setBuildMessage(event.message);
+            } else if (event.type === "ready") {
               stopStream();
               setPreviewBuildStatus("ready");
+              setBuildStep(null);
+              setBuildMessage(null);
               if (event.deploy_url) {
                 setAgentState((prev) => ({ ...prev, deployUrl: event.deploy_url }));
               }
@@ -487,15 +552,22 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
               stopStream();
               setPreviewBuildStatus("failed");
               setPreviewBuildError(event.error ?? "Build failed. Please retry.");
+              setBuildStep(null);
+              setBuildMessage(null);
               buildStartedRef.current = false;
             }
           },
-          () => { /* stream closed normally */ },
+          () => { /* terminal event received */ },
           (err) => {
             stopStream();
-            setPreviewBuildStatus("failed");
-            setPreviewBuildError(err);
-            buildStartedRef.current = false;
+            if (err === "Connection lost — build status unknown") {
+              // useEffect mid-build poll (5s) takes over automatically after stopStream().
+              setBuildMessage("Connection lost — reconnecting…");
+            } else {
+              setPreviewBuildStatus("failed");
+              setPreviewBuildError(err);
+              buildStartedRef.current = false;
+            }
           },
         );
       } catch (err) {
@@ -506,9 +578,40 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     })();
   };
 
+  const handleCheckStatus = async () => {
+    if (!previewAgentId) return;
+    setBuildTimedOut(false);
+    setPreviewBuildStatus("building");
+    setBuildMessage("Checking build status…");
+    try {
+      const agentStatus = await getAgentStatus(previewAgentId);
+      if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
+        setPreviewBuildStatus("ready");
+        setLatestAgentResponse(agentStatus);
+        setBuildStep(null);
+        setBuildMessage(null);
+      } else if (agentStatus?.status === "FAILED") {
+        setPreviewBuildError(agentStatus.build_error ?? "Build failed.");
+        setPreviewBuildStatus("failed");
+        buildStartedRef.current = false;
+        setBuildStep(null);
+        setBuildMessage(null);
+      } else {
+        // Still running — re-raise the flag so the Check Status button reappears
+        // and the background poll stays off.
+        setBuildTimedOut(true);
+        setBuildMessage(null);
+      }
+    } catch {
+      // Network error — restore the Check Status button rather than failing the build.
+      setBuildTimedOut(true);
+    }
+  };
+
   const handleCreateAnother = () => {
     stopStream();
     buildStartedRef.current = false;
+    setBuildTimedOut(false);
     setPreviewAgentId(null);
     setPreviewBuildStatus("idle");
     setPreviewBuildError(null);
@@ -582,7 +685,11 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                 agentId={previewAgentId}
                 buildStatus={previewBuildStatus}
                 buildError={previewBuildError}
+                buildStep={buildStep}
+                buildMessage={buildMessage}
+                buildTimedOut={buildTimedOut}
                 onRebuild={handleRetryBuild}
+                onCheckStatus={handleCheckStatus}
                 hasChanges={
                   lastBuiltStateRef.current !== null &&
                   JSON.stringify(agentState) !== JSON.stringify(lastBuiltStateRef.current)
@@ -597,6 +704,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                 agentId={previewAgentId ?? undefined}
                 agentResponse={latestAgentResponse ?? undefined}
                 onNavigateTo={handleStepClick}
+                publishError={publishError}
               />
             )}
           </div>
