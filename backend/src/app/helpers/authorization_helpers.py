@@ -371,6 +371,77 @@ def get_step_collaborators(
     ]
 
 
+def get_uninvited_project_members(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    invited_user_ids: set[str],
+) -> list[dict]:
+    """Return project team members for the step's project who are not already collaborators.
+
+    Each entry: {user_id, user_name, collab_status: 'uninvited'}
+    """
+    project_id = get_project_id_linked_to_step(
+        db,
+        step_id=step_id,
+        tenant_id=tenant_id,
+    )
+    if project_id is None:
+        return []
+
+    project_stmt = select(Project).where(
+        Project.project_id == project_id,
+        Project.tenant_id == tenant_id,
+        Project.is_deleted == False,  # noqa: E712
+    )
+    project = db.exec(project_stmt).first()
+    if project is None:
+        return []
+
+    # Collect all project member IDs from JSONB team_members + dedicated table
+    member_ids = _extract_project_member_ids(project)
+
+    team_member_stmt = select(ProjectTeamMember).where(
+        ProjectTeamMember.project_id == project_id,
+        ProjectTeamMember.tenant_id == tenant_id,
+    )
+    team_member_rows = db.exec(team_member_stmt).all()
+    member_ids.update(
+        str(getattr(row, "user_id", "") or "").strip()
+        for row in team_member_rows
+        if str(getattr(row, "user_id", "") or "").strip()
+    )
+
+    uninvited_ids = [uid for uid in member_ids if uid and uid not in invited_user_ids]
+    if not uninvited_ids:
+        return []
+
+    user_name_map: dict[str, str] = {}
+    user_rows = db.exec(
+        select(User).where(User.user_id.in_(uninvited_ids))  # type: ignore[attr-defined]
+    ).all()
+    for u in user_rows:
+        uid = str(u.user_id)
+        name = (
+            u.display_name
+            or u.name
+            or u.preferred_username
+            or u.email
+            or uid
+        )
+        user_name_map[uid] = name
+
+    return [
+        {
+            "user_id": uid,
+            "user_name": user_name_map.get(uid, uid),
+            "collab_status": "uninvited",
+        }
+        for uid in uninvited_ids
+    ]
+
+
 def evaluate_step_edit_permission(
     *,
     step_id: UUID | str,

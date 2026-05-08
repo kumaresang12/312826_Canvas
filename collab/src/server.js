@@ -429,22 +429,21 @@ async function hydrateRoom(roomName, stepId) {
   const dbVisualizationId = visualization?.visualization_id || null;
   const redisVisualizationId = redisCachedState?.visualizationId || null;
 
-  // ── Choose hydration source: keep warm-room state while avoiding stale-cache regressions ──
+  // ── Choose hydration source with DB authority and safe continuity ─────────
   // Use Redis when:
-  //  - DB row does not exist (new room), or
-  //  - Redis has strictly newer version than DB, or
-  //  - versions are equal and they refer to the same visualization row.
-  // This preserves unsaved collaborative state while still preferring fresher DB snapshots.
+  //  - DB row does not exist, or
+  //  - Redis is strictly newer AND points to the same visualization row.
+  // This prevents stale Redis state from overriding a new append-only DB row.
+  const sameVisualizationRow = Boolean(
+    dbVisualizationId &&
+    redisVisualizationId &&
+    redisVisualizationId === dbVisualizationId
+  );
+  const redisStrictlyNewerForSameRow = sameVisualizationRow && redisVersion > dbVersion;
+
   const shouldUseRedis = Boolean(
     redisCachedState?.yjsState &&
-      (
-        !visualization ||
-        redisVersion > dbVersion ||
-        (
-          redisVersion === dbVersion &&
-          (!dbVisualizationId || redisVisualizationId === dbVisualizationId)
-        )
-      )
+      (!visualization || redisStrictlyNewerForSameRow)
   );
 
   if (shouldUseRedis) {

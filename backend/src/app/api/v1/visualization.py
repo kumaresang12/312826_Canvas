@@ -20,6 +20,7 @@ from app.helpers.authorization_helpers import (
     get_project_id_linked_to_step,
     get_step_collaborators,
     get_step_name_from_draft,
+    get_uninvited_project_members,
 )
 from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
@@ -29,7 +30,7 @@ from app.db.engine import engine
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
 router = APIRouter()
-
+global_settings = None
 def get_db():
     with Session(engine) as session:
         yield session
@@ -58,10 +59,17 @@ async def api_can_edit_visualization(
 
     # --- fetch collaborators for this step -----------------------------------
     raw_collabs = get_step_collaborators(db, step_id=step_uuid)
-    collaborators = (
-        [CollaboratorInfo(**c) for c in raw_collabs] if raw_collabs else None
-    )
     collab_user_ids = {c["user_id"] for c in raw_collabs}
+
+    # Augment with uninvited project members
+    uninvited = get_uninvited_project_members(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        invited_user_ids=collab_user_ids,
+    )
+    all_members = raw_collabs + uninvited
+    collaborators = [CollaboratorInfo(**c) for c in all_members] if all_members else None
 
     # --- determine can_edit ---------------------------------------------------
     # 1. journey owner → always allowed
@@ -153,10 +161,13 @@ async def api_get_visualization(
                 logger.error("Visualization data missing or invalid for step_id: %s", step_id)
                 continue
             
-            # Prepare response
+            # Prepare response — strip sensitive fields from raw_output before returning
             response_data = visualization.model_dump()
             response_data["step_id"] = result.get("step_id")
             response_data["journey_id"] = result.get("journey_id")
+            raw = response_data.get("raw_output") or {}
+            raw.pop("pat_token", None)
+            response_data["raw_output"] = raw
             visualizations.append(VisualizationResponse.model_validate(response_data))
         
         if not visualizations:
