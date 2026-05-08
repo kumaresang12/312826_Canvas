@@ -189,7 +189,7 @@ export const AuthCallback: React.FC = () => {
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-gray-50">
-      {error && (
+      {error ? (
         <div className="text-center">
           <div className="mb-4 inline-block rounded-full bg-red-100 p-3">
             <svg
@@ -213,6 +213,11 @@ export const AuthCallback: React.FC = () => {
           </h2>
           <p className="mb-4 text-gray-600">{error}</p>
           <p className="text-sm text-gray-500">Redirecting to login page...</p>
+        </div>
+      ) : (
+        <div className="text-center">
+          <div className="mb-4 inline-block animate-spin rounded-full border-4 border-gray-200 border-t-blue-600 h-10 w-10" />
+          <p className="text-gray-600 text-sm">Completing sign-in…</p>
         </div>
       )}
     </div>
