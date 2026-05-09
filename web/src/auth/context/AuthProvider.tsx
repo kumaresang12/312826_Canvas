@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from '../authUtils';
 import { buildLogoutUrl, getCurrentSessionUser, redirectToSsoLogin } from '../services/BffAuthAPI';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
+import AuthSkeletonScreen from '../components/AuthSkeletonScreen';
 
 export interface AuthContextValue extends AuthState {
   login: () => void;
@@ -139,7 +140,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         userInfo: authState.user,
       }}
     >
-      {children}
+      {authState.status === 'loading' ? <AuthSkeletonScreen /> : children}
     </AuthContext.Provider>
   );
 };
