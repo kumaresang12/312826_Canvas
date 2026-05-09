@@ -10,13 +10,16 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   // BFF flow keeps tokens server-side. Ignore stale Bearer headers in legacy calls.
   headers.delete('Authorization');
 
+  const skipSsoRedirect = headers.get('X-Skip-Sso-Redirect') === '1';
+  headers.delete('X-Skip-Sso-Redirect');
+
   const response = await fetch(input, {
     ...init,
     credentials: 'include',
     headers,
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !skipSsoRedirect) {
     const alreadyRedirecting = sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1';
     if (!alreadyRedirecting) {
       sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
