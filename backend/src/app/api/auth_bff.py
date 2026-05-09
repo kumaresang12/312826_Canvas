@@ -93,11 +93,13 @@ async def ensure_bff_session_via_userinfo(request: Request, response: Response) 
             response,
             downstream_call.session.session_id,
             downstream_call.session.ttl_seconds(),
+            request=request,
+            frontend_origin=downstream_call.session.frontend_origin,
         )
 
     if downstream_call.response.status_code == status.HTTP_401_UNAUTHORIZED:
         await delete_session(downstream_call.session.session_id)
-        clear_session_cookie(response)
+        clear_session_cookie(response, request=request, frontend_origin=downstream_call.session.frontend_origin)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session expired",
@@ -141,7 +143,13 @@ async def login(
         url=_authorization_url(request, session.state, generate_code_challenge(session.code_verifier)),
         status_code=302,
     )
-    set_session_cookie(response, session.session_id, settings.auth_pre_auth_ttl_seconds)
+    set_session_cookie(
+        response,
+        session.session_id,
+        settings.auth_pre_auth_ttl_seconds,
+        request=request,
+        frontend_origin=session.frontend_origin,
+    )
     return response
 
 
@@ -163,14 +171,14 @@ async def auth_callback(
         await delete_session(session.session_id)
         redirect_url = _frontend_redirect_to_origin(session.frontend_origin, "/")
         redirect = RedirectResponse(url=redirect_url, status_code=302)
-        clear_session_cookie(redirect)
+        clear_session_cookie(redirect, request=request, frontend_origin=session.frontend_origin)
         return redirect
 
     if not code or not state or not session.state or state != session.state or not session.code_verifier:
         await delete_session(session.session_id)
         redirect_url = _frontend_redirect_to_origin(session.frontend_origin, "/")
         redirect = RedirectResponse(url=redirect_url, status_code=302)
-        clear_session_cookie(redirect)
+        clear_session_cookie(redirect, request=request, frontend_origin=session.frontend_origin)
         return redirect
 
     try:
@@ -183,7 +191,13 @@ async def auth_callback(
 
     redirect_url = _frontend_redirect_to_origin(session.frontend_origin, session.return_to)
     redirect = RedirectResponse(url=redirect_url, status_code=302)
-    set_session_cookie(redirect, session.session_id, session.ttl_seconds())
+    set_session_cookie(
+        redirect,
+        session.session_id,
+        session.ttl_seconds(),
+        request=request,
+        frontend_origin=session.frontend_origin,
+    )
     return redirect
 
 
@@ -229,10 +243,16 @@ async def auth_me(request: Request, response: Response) -> AuthMeResponse:
         session = await ensure_fresh_session(session)
     except BFFAuthError as exc:
         await delete_session(session.session_id)
-        clear_session_cookie(response)
+        clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    set_session_cookie(response, session.session_id, session.ttl_seconds())
+    set_session_cookie(
+        response,
+        session.session_id,
+        session.ttl_seconds(),
+        request=request,
+        frontend_origin=session.frontend_origin,
+    )
     user_payload = session.user.model_dump() if session.user else None
     if user_payload:
         user_payload.setdefault("id", user_payload.get("sub"))

@@ -12,13 +12,23 @@ type AuthMeUserWire = Partial<User> & { sub?: string; preferred_username?: strin
 const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 const APP_ORIGIN_SESSION_KEY = 'canvas.app.origin';
 
+function getAppBaseUrl(): string {
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  return new URL(normalizedBase, window.location.origin).toString().replace(/\/$/, '');
+}
+
+function getAppHomeUrl(): string {
+  return `${getAppBaseUrl()}/home`;
+}
+
 function buildUrl(path: string): string {
   return `${API_BASE_URL}${path}`;
 }
 
 export function redirectToSsoLogin(returnTo: string): void {
   const savedOrigin = sessionStorage.getItem(APP_ORIGIN_SESSION_KEY);
-  const appOrigin = savedOrigin ?? window.location.origin;
+  const appOrigin = savedOrigin ?? getAppBaseUrl();
   if (!savedOrigin) {
     sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, appOrigin);
   }
@@ -26,7 +36,7 @@ export function redirectToSsoLogin(returnTo: string): void {
 }
 
 export async function getCurrentSessionUser(): Promise<User | null> {
-  const appOrigin = sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? window.location.origin;
+  const appOrigin = sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? getAppBaseUrl();
   if (!sessionStorage.getItem(APP_ORIGIN_SESSION_KEY)) {
     sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, appOrigin);
   }
@@ -57,8 +67,8 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 
   sessionStorage.removeItem('sso_redirect_in_progress');
 
-  if (window.location.origin !== appOrigin || window.location.pathname !== '/home') {
-    window.location.assign(`${appOrigin}/home`);
+  if (window.location.href !== getAppHomeUrl()) {
+    window.location.assign(getAppHomeUrl());
   }
 
   return {
@@ -71,7 +81,7 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 }
 
 export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string {
-  const resolvedOrigin = frontendOrigin ?? sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? window.location.origin;
+  const resolvedOrigin = frontendOrigin ?? sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? getAppBaseUrl();
   return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}&frontend_origin=${encodeURIComponent(resolvedOrigin)}`);
 }
 
