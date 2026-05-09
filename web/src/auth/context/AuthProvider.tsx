@@ -77,7 +77,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * Explicit login
    */
   const login = useCallback(() => {
-    const currentPath = window.location.pathname;
+    // Strip the Vite base path from window.location.pathname so the returnTo value
+    // is router-relative (e.g. "/" not "/riai/canvas-web/"). Without this, the
+    // backend appends it to frontend_origin (which already includes the base path)
+    // and produces a doubled path like "/riai/canvas-web/riai/canvas-web/".
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    const basename = baseUrl === '/' ? '' : baseUrl.replace(/\/$/, '');
+    const fullPath = window.location.pathname;
+    const currentPath =
+      basename && fullPath.startsWith(basename) ? fullPath.slice(basename.length) || '/' : fullPath;
     const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
     const returnTo =
       savedPath && savedPath !== ROUTE_PATHS.LOGIN
