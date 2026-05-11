@@ -110,6 +110,7 @@ export interface AgentUpdatePayload {
   instructions?: string;
   instruction_template?: string;
   model?: string;
+  protocol?: string;
   catalog_config?: Record<string, unknown>;
   knowledge_files?: AgentKnowledgeFileMetadata[];
 }

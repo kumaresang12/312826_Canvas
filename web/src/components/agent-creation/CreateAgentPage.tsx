@@ -352,6 +352,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         instructions: agentState.instructions,
         instruction_template: agentState.instruction_template,
         model: agentState.intelligenceModel,
+        protocol: agentState.protocol,
         knowledge_files: successfulFiles.map((kf) => ({
           ingestion_id: kf.ingestion_id as string,
           filename: kf.file.name,
@@ -581,6 +582,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     void (async () => {
       try {
         lastBuiltStateRef.current = agentState;
+        await updateAgent(previewAgentId, { protocol: agentState.protocol });
         await rebuildAgent(previewAgentId);
 
         buildTimeoutRef.current = setTimeout(() => {
