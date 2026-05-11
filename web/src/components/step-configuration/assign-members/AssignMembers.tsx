@@ -68,15 +68,15 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
       <div className="flex flex-col">
         {isProjectMissing && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-[8px] border border-border-default bg-[var(--color-reassignment-banner-bg)] px-3 py-2.5">
-            <div className="flex items-center gap-2 text-body-sm text-[var(--color-reassignment-banner-text)]">
-              <FiAlertCircle className="h-4 w-4 text-[var(--color-reassignment-banner-icon)]" />
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-3 py-2.5">
+            <div className="flex items-center gap-2 text-body-sm text-[color:var(--color-text-primary)]">
+              <FiAlertCircle className="h-4 w-4 text-[color:var(--color-text-secondary)]" />
               <span>Project creation is required to enable reassignment</span>
             </div>
             <button
               type="button"
               onClick={openCreateProjectConfiguration}
-              className="inline-flex h-8 items-center gap-1 rounded-sm border border-border-focus bg-bg-white px-3 text-helper font-medium text-text-primary transition hover:bg-bg-hover-light"
+              className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
             >
               Create Project
               <span aria-hidden>→</span>
