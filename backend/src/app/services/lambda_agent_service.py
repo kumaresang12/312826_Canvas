@@ -47,6 +47,21 @@ _codebuild_client = None
 _s3_client = None
 
 
+def _reset_aws_clients() -> None:
+    """Invalidate cached boto3 clients so the next call gets fresh credentials."""
+    global _ecr_client, _lambda_client, _codebuild_client, _s3_client
+    _ecr_client = _lambda_client = _codebuild_client = _s3_client = None
+
+
+def _is_aws_credential_error(exc: Exception) -> bool:
+    """Return True if the exception is an AWS credential/auth failure."""
+    exc_type = type(exc).__name__
+    msg = str(exc)
+    return exc_type in ("LoginRefreshRequired", "NoCredentialsError", "PartialCredentialsError") or (
+        exc_type == "AccessDeniedException" and "refresh token" in msg.lower()
+    ) or "LoginRefreshRequired" in msg or "Please reauthenticate" in msg
+
+
 def _get_ecr_client():
     """Return a cached boto3 ECR client."""
     global _ecr_client

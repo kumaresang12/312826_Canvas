@@ -24,6 +24,8 @@ from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
     deploy_http_agent_to_lambda,
     delete_lambda_function,
+    _is_aws_credential_error,
+    _reset_aws_clients,
 )
 
 logger = logging.getLogger(__name__)
@@ -705,6 +707,8 @@ def _friendly_build_error(exc: Exception) -> str:
     msg = str(exc)
     exc_type = type(exc).__name__
 
+    if _is_aws_credential_error(exc):
+        return "AWS session expired. Please re-authenticate (aws sso login) and retry the build."
     if "did not become Active" in msg:
         return "Lambda function took too long to start. Please retry — this can happen on first deploy."
     if "timeout" in msg.lower() or "timed out" in msg.lower():
@@ -832,9 +836,11 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         build_events.emit(agent_id, {"type": "ready", "status": "PREPARED", "deploy_url": function_url})
 
     except Exception as exc:
+        if _is_aws_credential_error(exc):
+            _reset_aws_clients()
         logger.error("HTTP build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
         user_error = _friendly_build_error(exc)
-        failed_payload: dict = {"status": "FAILED", "build_error": str(exc)}
+        failed_payload: dict = {"status": "FAILED", "build_error": user_error}
         if source_meta:
             failed_payload["source_config"] = source_meta
         _update_agent(agent_id, failed_payload)
@@ -1065,9 +1071,11 @@ async def run_a2a_build_pipeline(
         build_events.emit(agent_id, {"type": "ready", "status": "PREPARED", "deploy_url": function_url})
 
     except Exception as exc:
+        if _is_aws_credential_error(exc):
+            _reset_aws_clients()
         logger.error("A2A build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
         user_error = _friendly_build_error(exc)
-        failed_payload: dict = {"status": "FAILED", "build_error": str(exc)}
+        failed_payload: dict = {"status": "FAILED", "build_error": user_error}
         if source_meta:
             failed_payload["source_config"] = source_meta
         _update_agent(agent_id, failed_payload)
