@@ -520,9 +520,36 @@ def _wait_for_server_ready(health_url: str, timeout: int = 90) -> bool:
     return False
 
 
+def _friendly_build_error(exc: Exception) -> str:
+    """Convert raw exceptions into user-friendly error messages."""
+    msg = str(exc)
+    exc_type = type(exc).__name__
+
+    if "did not become Active" in msg:
+        return "Lambda function took too long to start. Please retry — this can happen on first deploy."
+    if "timeout" in msg.lower() or "timed out" in msg.lower():
+        return "Build timed out. This can happen with large images — please retry."
+    if "AccessDenied" in msg or "NotAuthorized" in msg:
+        return "AWS permissions error. Contact your administrator to check IAM role permissions."
+    if "RepositoryNotFoundException" in msg or "does not exist" in msg.lower():
+        return "ECR repository not found. Please check your AWS configuration."
+    if "InvalidParameterValue" in msg:
+        return "Invalid Lambda configuration. Please check your agent settings and retry."
+    if "ResourceConflict" in msg:
+        return "Lambda is currently updating. Please wait a moment and retry."
+    if "docker" in msg.lower() or "build" in msg.lower():
+        return f"Docker build failed. Check your agent configuration. Detail: {msg[:200]}"
+    if "CodeBuild" in msg or "codebuild" in msg.lower():
+        return f"CodeBuild failed. Detail: {msg[:200]}"
+    if exc_type == "RuntimeError":
+        return msg  # our own RuntimeErrors are already user-friendly
+    return f"Build failed: {msg[:300]}"
+
+
 async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, access_token: str | None = None) -> None:
     """Build and deploy an HTTP agent: generate source files, push to GitHub, build via CodeBuild, deploy to Lambda."""
     source_meta: dict | None = None
+    build_dir: Path | None = None
     try:
         logger.info("HTTP build pipeline starting — agent: %s, name: %s, model: %s",
                     agent_id, payload.name, payload.model or "gpt-4")
@@ -566,11 +593,12 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             None, lambda: _generate_build_files(build_id, agent_id, payload, port)
         )
         logger.info("Build files generated — dir: %s, port: %d", build_dir, port)
+        build_dir = Path(build_dir)
 
         _update_agent(agent_id, {"build_id": f"build-{build_id}", "status": "PREPARING"})
         logger.info("Agent %s: build_id saved, status -> PREPARING", agent_id)
         from app.services import build_events
-        build_events.emit(agent_id, {"type": "status", "status": "PREPARING", "message": "Building and deploying Docker image…"})
+        build_events.emit(agent_id, {"type": "status", "status": "PREPARING", "message": "Setting up your agent…"})
 
         from uuid import UUID
         tenant_id = ""
@@ -624,12 +652,23 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
 
     except Exception as exc:
         logger.error("HTTP build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
+        user_error = _friendly_build_error(exc)
         failed_payload: dict = {"status": "FAILED", "build_error": str(exc)}
         if source_meta:
             failed_payload["source_config"] = source_meta
         _update_agent(agent_id, failed_payload)
         from app.services import build_events
-        build_events.emit(agent_id, {"type": "failed", "status": "FAILED", "error": str(exc)})
+        build_events.emit(agent_id, {"type": "failed", "status": "FAILED", "error": user_error})
+
+    finally:
+        # Remove build directory — prevents .env secrets from persisting on disk.
+        if build_dir and build_dir.exists():
+            try:
+                import shutil
+                shutil.rmtree(build_dir, ignore_errors=True)
+                logger.info("Build dir cleaned up: %s", build_dir)
+            except Exception as exc:
+                logger.warning("Failed to clean up build dir %s: %s", build_dir, exc)
 
 
 def create_agent_http(

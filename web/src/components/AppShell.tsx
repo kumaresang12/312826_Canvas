@@ -20,7 +20,7 @@ import {
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/paths';
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
@@ -33,6 +33,7 @@ import { useCanvasRuntimeStore } from "../stores/useCanvasRuntimeStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
+import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
 import { CUSTOM_MESSAGE_EVENT_NAME } from "../utils/customMessageUtils";
@@ -994,6 +995,47 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     return () => window.removeEventListener(CUSTOM_MESSAGE_EVENT_NAME, handler);
   }, [postCustomMessageImpl]);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          payload?: unknown;
+          chatSessionId?: string;
+        }>
+      ).detail;
+
+      const payload = detail?.payload;
+      if (payload == null || typeof payload !== "object") {
+        console.warn(
+          "[AppShell] inject-mcp-ui ignored: payload must be an object",
+        );
+        return;
+      }
+
+      if (
+        detail?.chatSessionId != null &&
+        currentChatIDState != null &&
+        detail.chatSessionId !== currentChatIDState
+      ) {
+        return;
+      }
+
+      const process = activeWorkerActions?.processSSEMessage;
+      if (!process) {
+        console.warn("[AppShell] inject-mcp-ui ignored: no active chat worker");
+        return;
+      }
+
+      process({
+        type: "mcp-ui",
+        content: JSON.stringify(payload),
+      });
+    };
+
+    window.addEventListener("inject-mcp-ui", handler);
+    return () => window.removeEventListener("inject-mcp-ui", handler);
+  }, [activeWorkerActions, currentChatIDState]);
+
   // Resume/hydrate is handled only by useSession's effect (when sessionId in URL/state and not new-chat-from-home).
   // Do not call resumeSession here — it caused duplicate GET /chat-sessions and /history calls.
 
@@ -1086,9 +1128,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const hasGradientBackground = isPlaygroundRoute;
   const isExpanded = useNotificationStore((s) => s.isExpanded);
 
+  const isDocViewerTabActive = useCanvasTabStore((s) => {
+    const tabs = effectiveActiveChatId
+      ? (s.tabsByChatId[effectiveActiveChatId] ?? [])
+      : [];
+    return tabs.some((t) => t.active && t.uiKind === "documentViewer");
+  });
+
   const rightPanelWrapperWidth =
     !isCanvasFullscreen &&
     !isChatPanelCollapsed &&
+    !isDocViewerTabActive &&
     isJourneyTabActive &&
     (() => {
       const containerW =
@@ -1135,25 +1185,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             className="app-shell__main"
             style={isExpanded ? { display: "none" } : undefined}
           >
-            <Canvas
-              isLoading={isChatLoading}
-              error={error}
-              onRetry={retry}
-              onFullscreenToggle={handleFullscreenToggle}
-              canvasState={session?.canvasState}
-              sessionTitle={session?.title ?? undefined}
-              sessionJourneyId={session?.journeyId}
-              sessionProjectId={session?.projectId}
-              activeChatSessionId={effectiveActiveChatId}
-              onRequestNewChatTabStart={handleStartNewChatTab}
-              onRequestNewChatTab={() => {
-                void handleCreateNewChatTab();
-              }}
-              onSelectChatTab={handleSelectChatTab}
-              onCloseChatTab={handleCloseChatTab}
-              journeyStatus={session?.journeyStatus}
-              onActiveTabChange={handleActiveTabChange}
-            />
+            <div
+              className="app-canvas-wrapper"
+              style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
+            >
+              <Canvas
+                isLoading={isChatLoading}
+                error={error}
+                onRetry={retry}
+                onFullscreenToggle={handleFullscreenToggle}
+                canvasState={session?.canvasState}
+                sessionTitle={session?.title ?? undefined}
+                sessionJourneyId={session?.journeyId}
+                sessionProjectId={session?.projectId}
+                activeChatSessionId={effectiveActiveChatId}
+                onRequestNewChatTabStart={handleStartNewChatTab}
+                onRequestNewChatTab={() => {
+                  void handleCreateNewChatTab();
+                }}
+                onSelectChatTab={handleSelectChatTab}
+                onCloseChatTab={handleCloseChatTab}
+                journeyStatus={session?.journeyStatus}
+                onActiveTabChange={handleActiveTabChange}
+              />
+            </div>
             {typeof rightPanelWrapperWidth === "number" && (
               <div
                 className="app-right-panel-resize-wrapper"

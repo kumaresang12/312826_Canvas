@@ -282,13 +282,460 @@ def build_type_specific_raw_output(
     return raw_output
 
 
-def save_visualization_for_step(
+def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
+    """If parsed contains mode='reverse', return a reverse-engineering visualization dict.
+
+    Extracts documentationMarkdown as the immediate visualization content.
+    Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``, ``_full_payload``,
+    or None if the payload is not a reverse-engineering result.
+    """
+    if not isinstance(parsed, dict):
+        return None
+    if parsed.get("mode") != "reverse":
+        return None
+
+    markdown = None
+    result = parsed.get("result")
+    if isinstance(result, dict):
+        documentation = result.get("documentation")
+        if isinstance(documentation, dict):
+            markdown = documentation.get("documentationMarkdown")
+
+    if not markdown or not isinstance(markdown, str) or not markdown.strip():
+        return None
+
+    # Source info may be nested under `source` object (new format) or top-level (old format)
+    source_obj = parsed.get("source") or {}
+    repo_url = source_obj.get("repoUrl") or parsed.get("repoUrl") or ""
+    branch = source_obj.get("branch") or parsed.get("branch")
+    pat_token = source_obj.get("patToken") or parsed.get("pat_token")
+    source_type = (
+        source_obj.get("type")
+        or parsed.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    )
+
+    metadata = {
+        "source_type": source_type,
+        "repo_id": parsed.get("repo_id"),
+        "branch": branch,
+        "repoUrl": repo_url,
+        "runId": parsed.get("runId"),
+    }
+
+    # Exclude both old and new PAT fields from full_response
+    full_response = {k: v for k, v in parsed.items() if k not in ("pat_token",)}
+    if isinstance(full_response.get("source"), dict):
+        src = dict(full_response["source"])
+        src.pop("patToken", None)
+        full_response["source"] = src
+
+    raw_output = {
+        "reverse_metadata": metadata,
+        "full_response": full_response,
+        "client_version": 0,
+        "pat_token": pat_token,
+    }
+
+    return {
+        "visualization_type": "markdown",
+        "data": {"visualization_output": markdown.strip()},
+        "raw_output": raw_output,
+        "_full_payload": parsed,  # kept internally for LLM enhancement; not persisted directly
+    }
+
+
+def extract_reverse_source_code_visualization(parsed: dict) -> dict | None:
+    """Build a source-code visualization row from a reverse engineering payload.
+
+    Mirrors the shape saved by forward engineering so the FE code-editor component
+    works identically.  Returns None if the payload is not mode=reverse or has no
+    source info.
+    """
+    if not isinstance(parsed, dict) or parsed.get("mode") != "reverse":
+        return None
+
+    source_obj = parsed.get("source") or {}
+    repo_url = (source_obj.get("repoUrl") or parsed.get("repoUrl") or "").rstrip("/")
+    branch = source_obj.get("branch") or parsed.get("branch") or ""
+    source_type = (
+        source_obj.get("type")
+        or parsed.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    )
+    pat_token = source_obj.get("patToken") or parsed.get("pat_token")
+
+    if not repo_url:
+        return None
+
+    # Extract namespace and repo name from URL
+    clean_url = repo_url.replace(".git", "")
+    url_parts = [p for p in clean_url.split("/") if p]
+    repo_name = url_parts[-1] if url_parts else ""
+    namespace = url_parts[-2] if len(url_parts) >= 2 else ""
+    # repo_id for API calls: use namespace/repo-name path (GitLab accepts this as project id)
+    repo_id = parsed.get("repo_id") or (f"{namespace}/{repo_name}" if namespace else repo_name)
+
+    if source_type == "github":
+        data = {
+            "gitlab_enabled": False,
+            "github_enabled": True,
+            "project_name": repo_name,
+            "github_repo_url": clean_url,
+            "github_branch": branch,
+            "github_namespace": namespace,
+            "github_project_id": repo_id,
+            "github_project_url": f"{clean_url}/tree/{branch}" if branch else clean_url,
+        }
+    else:  # gitlab (default)
+        resolved_project_id: str = repo_id
+        if pat_token:
+            try:
+                from app.utils.gitlab_client import GitLabClient  # local import to avoid circular
+                _gl = GitLabClient(private_token=pat_token)
+                numeric_id = _gl.get_project_id(repo_id)
+                if numeric_id is not None:
+                    resolved_project_id = str(numeric_id)
+                    logger.info(
+                        "Resolved GitLab numeric project ID %s for path '%s'",
+                        numeric_id,
+                        repo_id,
+                    )
+            except Exception as _exc:
+                logger.warning("Could not resolve GitLab numeric project ID for '%s': %s", repo_id, _exc)
+
+        data = {
+            "gitlab_enabled": True,
+            "project_name": repo_name,
+            "gitlab_repo_url": clean_url,
+            "gitlab_branch": branch,
+            "gitlab_namespace": namespace,
+            "gitlab_project_id": resolved_project_id,
+            "gitlab_project_url": f"{clean_url}/-/tree/{branch}" if branch else clean_url,
+        }
+
+    # raw_output mirrors forward engineering shape; PAT stored separately
+    raw_output = copy.deepcopy(data)
+    raw_output["pat_token"] = pat_token
+    raw_output["source_type"] = source_type
+    raw_output["runId"] = parsed.get("runId")
+
+    return {
+        "visualization_type": "source-code",
+        "data": data,
+        "raw_output": raw_output,
+    }
+
+
+def _extract_reverse_eng_sections(payload: dict) -> str:
+    """Pre-extract key sections from the IH JSON into labeled text blocks for the LLM prompt."""
+    lines = []
+
+    # --- repo context (source object takes priority over top-level fields) ---
+    source_obj = payload.get("source") or {}
+    repo_url = source_obj.get("repoUrl") or payload.get("repoUrl") or ""
+    branch = source_obj.get("branch") or payload.get("branch") or "N/A"
+    source_type = source_obj.get("type") or payload.get("source_type") or ("github" if "github.com" in repo_url else "gitlab")
+    repo_name = repo_url.rstrip("/").split("/")[-1].replace(".git", "") or "Repository"
+    lines.append(f"REPO_NAME: {repo_name}")
+    lines.append(f"REPO_URL: {repo_url}")
+    lines.append(f"BRANCH: {branch}")
+    lines.append(f"SOURCE_TYPE: {source_type}")
+    lines.append(f"RUN_ID: {payload.get('runId', '')}")
+    lines.append(f"INTENT: {payload.get('intent', '')}")
+    lines.append(f"STATUS: {payload.get('status', '')}")
+    lines.append("")
+
+    # --- critic ---
+    critic = payload.get("critic") or {}
+    lines.append(f"CONFIDENCE_SCORE: {critic.get('confidenceScore', 'N/A')} / 100")
+    for label, key in [
+        ("UNSUPPORTED_CLAIMS", "unsupportedClaims"),
+        ("MISSING_COVERAGE", "missingCoverage"),
+        ("ISSUES", "issues"),
+        ("CONTRADICTIONS", "contradictions"),
+    ]:
+        items = critic.get(key) or []
+        lines.append(f"{label}:")
+        lines.extend(f"  - {item}" for item in items) if items else lines.append("  None")
+    lines.append("")
+
+    # --- functional sections ---
+    result = payload.get("result") or {}
+    doc = result.get("documentation") or {}
+    lines.append("FUNCTIONAL_SECTIONS:")
+    for section in doc.get("sections") or []:
+        lines.append(f"  ## {section.get('title', '')}")
+        lines.append(f"  {section.get('body', '')}")
+        lines.append("")
+
+    # --- architectural patterns ---
+    static = (result.get("technicalAppendix") or {}).get("staticAnalysis") or {}
+    patterns = static.get("architecturalPatterns") or []
+    lines.append("ARCHITECTURAL_PATTERNS:")
+    lines.append("  Pattern | Detected | Confidence | Evidence")
+    for p in patterns:
+        evidence = "; ".join(p.get("evidence") or []) or "None"
+        lines.append(f"  {p.get('pattern')} | {p.get('detected')} | {p.get('confidence')} | {evidence}")
+    lines.append("")
+
+    # --- static analysis gaps ---
+    static_gaps = static.get("missingOrWeakAreas") or []
+    lines.append("STATIC_ANALYSIS_GAPS:")
+    lines.append("  Issue | Why It Matters | Confidence | Suggested Refinement")
+    for g in static_gaps:
+        lines.append(
+            f"  {g.get('issue')} | {g.get('whyItMatters')} | {g.get('confidence')} | {g.get('suggestedNextRefinement')}"
+        )
+    conf_notes = static.get("confidenceNotes") or {}
+    lines.append(f"  Overall static confidence: {conf_notes.get('overall', 'N/A')}")
+    ev = conf_notes.get("evidenceCoverage") or {}
+    lines.append(f"  Files analyzed: {ev.get('filesAnalyzed', 0)}, Key modules: {ev.get('keyModules', 0)}, API signals: {ev.get('apiSignals', 0)}")
+    lines.append("")
+
+    # --- runtime inference gaps ---
+    runtime = (result.get("technicalAppendix") or {}).get("runtimeInference") or {}
+    runtime_gaps = runtime.get("missingOrWeakAreas") or []
+    lines.append("RUNTIME_INFERENCE_GAPS:")
+    lines.append("  Issue | Why It Matters | Confidence | Suggested Refinement")
+    for g in runtime_gaps:
+        lines.append(
+            f"  {g.get('issue')} | {g.get('whyItMatters')} | {g.get('confidence')} | {g.get('suggestedNextRefinement')}"
+        )
+    remediation = runtime.get("remediationNotes") or []
+    lines.append("  REMEDIATION_NOTES:")
+    for r in remediation:
+        files = ", ".join(r.get("filesToInspect") or []) or "None"
+        lines.append(f"    - [{r.get('issueType')}] {r.get('reason')} — Files: {files}")
+    runtime_conf = runtime.get("confidenceNotes") or []
+    lines.append("  RUNTIME_CONFIDENCE_NOTES:")
+    for note in runtime_conf:
+        lines.append(f"    - {note}")
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+_URL_CREDENTIALS_RE = re.compile(
+    r"(https?://)([^:@\s]+:[^@\s]+@)",  # scheme + user:password@
+    re.IGNORECASE,
+)
+
+
+def _redact_url_credentials(text: str) -> str:
+    """Replace embedded credentials in URLs (https://user:token@host) with [REDACTED].
+
+    Prevents PATs that git embeds in clone URLs from reaching the frontend or
+    being stored in queryable fields.
+    """
+    return _URL_CREDENTIALS_RE.sub(r"\1[REDACTED]@", text)
+
+
+def _redact_errors_in_payload(payload: dict) -> dict:
+    """Return a shallow-copied payload with URL credentials stripped from error/message strings.
+
+    Walks ``steps[].error`` and ``errors[].message`` — the two places IH embeds
+    git-clone URLs that carry PATs.
+    """
+    result = dict(payload)
+
+    if isinstance(result.get("steps"), list):
+        redacted_steps = []
+        for s in result["steps"]:
+            if isinstance(s, dict) and s.get("error"):
+                s = dict(s)
+                s["error"] = _redact_url_credentials(str(s["error"]))
+            redacted_steps.append(s)
+        result["steps"] = redacted_steps
+
+    if isinstance(result.get("errors"), list):
+        redacted_errors = []
+        for e in result["errors"]:
+            if isinstance(e, dict) and e.get("message"):
+                e = dict(e)
+                e["message"] = _redact_url_credentials(str(e["message"]))
+            redacted_errors.append(e)
+        result["errors"] = redacted_errors
+
+    return result
+
+
+def _build_failure_markdown(full_payload: dict) -> str:
+    """Return a structured Markdown report for a failed reverse-engineering run.
+
+    Called instead of the LLM when the IH payload carries ``status=failed`` so
+    the frontend always receives a readable report rather than raw JSON.
+    PAT tokens are stripped from all error/message strings before rendering.
+    """
+    # Redact before any text is rendered into the report
+    full_payload = _redact_errors_in_payload(full_payload)
+
+    source_obj = full_payload.get("source") or {}
+    repo_url = source_obj.get("repoUrl") or full_payload.get("repoUrl") or "N/A"
+    branch = source_obj.get("branch") or full_payload.get("branch") or "N/A"
+    source_type = (
+        source_obj.get("type")
+        or full_payload.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    ).upper()
+    run_id = full_payload.get("runId") or "N/A"
+    started_at = full_payload.get("startedAt") or "N/A"
+    completed_at = full_payload.get("completedAt") or "N/A"
+
+    lines: list[str] = [
+        "## Reverse Engineering Run — Failed",
+        "",
+        f"| Field | Value |",
+        f"|-------|-------|",
+        f"| Repository | `{repo_url}` |",
+        f"| Branch | `{branch}` |",
+        f"| Source | {source_type} |",
+        f"| Run ID | `{run_id}` |",
+        f"| Started | {started_at} |",
+        f"| Completed | {completed_at} |",
+        "",
+        "## Step Results",
+        "",
+    ]
+
+    steps = full_payload.get("steps") or []
+    if steps:
+        lines += ["| Step | Status | Error |", "|------|--------|-------|"]
+        for s in steps:
+            step_name = s.get("step") or "unknown"
+            step_status = s.get("status") or "unknown"
+            err = (s.get("error") or "").replace("\n", " ").strip()
+            # Trim long error messages for the table cell
+            if len(err) > 120:
+                err = err[:117] + "..."
+            err_cell = f"`{err}`" if err else "—"
+            lines.append(f"| {step_name} | {step_status} | {err_cell} |")
+        lines.append("")
+
+    errors = full_payload.get("errors") or []
+    if errors:
+        lines += ["## Errors", ""]
+        for e in errors:
+            agent = e.get("agent") or e.get("step") or "unknown"
+            msg = (e.get("message") or "").strip()
+            at = e.get("at") or ""
+            lines.append(f"**{agent}**{f' ({at})' if at else ''}")
+            lines.append(f"> {msg}")
+            lines.append("")
+
+    lines += [
+        "## Next Steps",
+        "",
+        "- Verify the branch name exists in the remote repository.",
+        "- Confirm the PAT token has read access to the repository.",
+        "- Re-trigger the reverse engineering step once the issue is resolved.",
+    ]
+
+    return "\n".join(lines)
+
+
+async def _llm_enhance_reverse_viz(
+    step_id: uuid.UUID,
+    journey_id,
+    full_payload: dict,
+    message_id: uuid.UUID | None = None,
+) -> None:
+    """Build pre-extracted sections, send to LLM for rich markdown, save as the single visualization record."""
+    from app.core.llm_client import LLMClient  # local import to avoid circular deps
+
+    try:
+        llm_client = LLMClient()
+        system_prompt = (
+            "You are a technical documentation expert. "
+            "You will receive pre-extracted sections from a codebase reverse engineering analysis. "
+            "Produce a SINGLE complete, well-structured Markdown report that includes ALL of the following sections — "
+            "every section must appear even if the data says 'None':\n\n"
+            "1. **Report Header** — H1 repo name, repo URL, run ID, intent, status\n"
+            "2. **Analysis Confidence** — confidence score prominently, then unsupported claims, missing coverage, issues, contradictions as bullet lists\n"
+            "3. **Functional Documentation** — all FUNCTIONAL_SECTIONS rendered as proper ## subsections with their content\n"
+            "4. **Architectural Patterns** — Markdown table with columns: Pattern | Detected | Confidence | Evidence\n"
+            "5. **Static Analysis Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
+            "followed by overall confidence and coverage stats\n"
+            "6. **Runtime Inference Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
+            "followed by remediation notes and runtime confidence notes as bullet lists\n\n"
+            "Formatting rules:\n"
+            "- Use ## for top-level sections, ### for subsections\n"
+            "- Use Markdown tables, bullet lists, and **bold** for key terms\n"
+            "- Output ONLY the Markdown — no JSON, no code fences wrapping JSON, no explanatory text before or after"
+        )
+        user_prompt = _extract_reverse_eng_sections(full_payload)
+
+        markdown = await llm_client.complete(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ]
+        )
+
+        if not markdown or not markdown.strip():
+            logger.warning("LLM returned empty markdown for reverse-engineering step %s", step_id)
+            return
+
+        # Resolve source fields — new format uses nested `source` object
+        source_obj = full_payload.get("source") or {}
+        repo_url = source_obj.get("repoUrl") or full_payload.get("repoUrl") or ""
+        branch = source_obj.get("branch") or full_payload.get("branch")
+        pat_token = source_obj.get("patToken") or full_payload.get("pat_token")
+        source_type = (
+            source_obj.get("type")
+            or full_payload.get("source_type")
+            or ("github" if "github.com" in repo_url else "gitlab")
+        )
+        metadata = {
+            "source_type": source_type,
+            "repo_id": full_payload.get("repo_id"),
+            "branch": branch,
+            "repoUrl": repo_url,
+            "runId": full_payload.get("runId"),
+        }
+
+        # Strip PAT from full_response before persisting
+        full_response = {k: v for k, v in full_payload.items() if k not in ("pat_token",)}
+        if isinstance(full_response.get("source"), dict):
+            src = dict(full_response["source"])
+            src.pop("patToken", None)
+            full_response["source"] = src
+        # Redact PATs embedded in git-clone URLs inside error/message strings
+        full_response = _redact_errors_in_payload(full_response)
+
+        with Session(engine) as db:
+            vis_service = VisualizationService(db)
+            vis_service.store_visual_output(
+                step_id=step_id,
+                message_id=message_id,
+                visualization_output={"visualization_output": markdown.strip()},
+                visualization_type="markdown",
+                raw_output={
+                    "reverse_metadata": metadata,
+                    "full_response": full_response,
+                    "client_version": 0,
+                    "pat_token": pat_token,
+                },
+                journey_id=journey_id,
+            )
+        logger.info("Reverse-engineering LLM markdown saved for step %s", step_id)
+    except Exception as exc:
+        logger.error(
+            "LLM enhancement failed for reverse-engineering step %s: %s", step_id, exc, exc_info=True
+        )
+
+
+
+async def save_visualization_for_step(
     message_id: str,
     project_id,
     event_data: dict,
     chat_id: str | None = None,
 ) -> Tuple[bool, UUID | None]:
     """Find matching step in latest JourneyDraft for project_id and persist visualization outputs.
+
+    For reverse-engineering payloads (mode=reverse), awaits the LLM call before returning
+    so the caller can emit the step-completed SSE only after the visualization is saved.
 
     Returns (saved_flag, uuid_step)
     """
@@ -443,20 +890,97 @@ def save_visualization_for_step(
                 image_url = normalize_image_url(image_url)
 
                 if uuid_step is not None:
-                    # --- Source-code build result detection ---
-                    # Check top-level step_output (or output) for a build_number key.
                     _raw_step_output = event_data.get("step_output") or event_data.get("output")
-                    _source_code_viz = None
+
+                    # --- Reverse-engineering detection (mode=reverse from IH) ---
+                    _parsed_step_output = None
                     if isinstance(_raw_step_output, str):
                         try:
-                            _parsed_step = json.loads(_raw_step_output)
-                            _source_code_viz = extract_source_code_visualization(_parsed_step)
+                            _parsed_step_output = json.loads(_raw_step_output)
                         except Exception:
                             pass
                     elif isinstance(_raw_step_output, dict):
-                        _source_code_viz = extract_source_code_visualization(_raw_step_output)
+                        _parsed_step_output = _raw_step_output
 
-                    if _source_code_viz is not None:
+                    _reverse_viz = (
+                        extract_reverse_engineering_visualization(_parsed_step_output)
+                        if _parsed_step_output
+                        else None
+                    )
+                    if _reverse_viz is not None:
+                        _full_payload = _reverse_viz.pop("_full_payload", {})
+
+                        # Save source-code row immediately (no LLM needed) so the
+                        # code-editor component is available as soon as the step completes.
+                        _sc_viz = extract_reverse_source_code_visualization(_full_payload)
+                        if _sc_viz is not None:
+                            vis_service.store_visual_output(
+                                message_id=message_uuid,
+                                visualization_type="source-code",
+                                visualization_output=_sc_viz["data"],
+                                raw_output=_sc_viz["raw_output"],
+                                step_id=uuid_step,
+                                journey_id=journey_id_val,
+                            )
+
+                        _run_status = (_full_payload.get("status") or "").strip().lower()
+                        if _run_status == "failed":
+                            # IH run failed — skip LLM, save a structured failure report directly.
+                            logger.info(
+                                "Reverse-engineering run failed for step %s; saving failure report without LLM.",
+                                uuid_step,
+                            )
+                            _failure_md = _build_failure_markdown(_full_payload)
+                            source_obj = _full_payload.get("source") or {}
+                            _pat_token = source_obj.get("patToken") or _full_payload.get("pat_token")
+                            _repo_url = source_obj.get("repoUrl") or _full_payload.get("repoUrl") or ""
+                            _src_type = (
+                                source_obj.get("type")
+                                or _full_payload.get("source_type")
+                                or ("github" if "github.com" in _repo_url else "gitlab")
+                            )
+                            _safe_payload = {k: v for k, v in _full_payload.items() if k != "pat_token"}
+                            if isinstance(_safe_payload.get("source"), dict):
+                                _safe_src = dict(_safe_payload["source"])
+                                _safe_src.pop("patToken", None)
+                                _safe_payload["source"] = _safe_src
+                            # Redact PATs embedded in git-clone error messages
+                            _safe_payload = _redact_errors_in_payload(_safe_payload)
+                            with Session(engine) as _db:
+                                _fail_vis = VisualizationService(_db)
+                                _fail_vis.store_visual_output(
+                                    step_id=uuid_step,
+                                    message_id=message_uuid,
+                                    visualization_output={"visualization_output": _failure_md},
+                                    visualization_type="markdown",
+                                    raw_output={
+                                        "reverse_metadata": {
+                                            "source_type": _src_type,
+                                            "repoUrl": _repo_url,
+                                            "runId": _full_payload.get("runId"),
+                                            "status": "failed",
+                                        },
+                                        "full_response": _safe_payload,
+                                        "client_version": 0,
+                                        "pat_token": _pat_token,
+                                    },
+                                    journey_id=journey_id_val,
+                                )
+                        else:
+                            # Await LLM — blocks here until markdown visualization is saved.
+                            # The caller emits the step-completed SSE only after we return,
+                            # so the FE never sees the step as done before both rows exist.
+                            await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
+
+                        visualization_saved = True
+
+                    # --- Source-code build result detection ---
+                    elif _parsed_step_output is not None:
+                        _source_code_viz = extract_source_code_visualization(_parsed_step_output)
+                    else:
+                        _source_code_viz = None
+
+                    if _reverse_viz is None and _source_code_viz is not None:
                         vis_service.store_visual_output(
                             message_id=message_uuid,
                             visualization_type="source-code",
@@ -466,17 +990,13 @@ def save_visualization_for_step(
                             journey_id=journey_id_val,
                         )
                         visualization_saved = True
-                    else:
-                        # Check for app-url payload
-                        _app_url_viz = None
-                        if isinstance(_raw_step_output, str):
-                            try:
-                                _parsed_app = json.loads(_raw_step_output)
-                                _app_url_viz = extract_app_url_visualization(_parsed_app)
-                            except Exception:
-                                pass
-                        elif isinstance(_raw_step_output, dict):
-                            _app_url_viz = extract_app_url_visualization(_raw_step_output)
+                    elif _reverse_viz is None:
+                        # Check for app-url payload (reuse already-parsed output)
+                        _app_url_viz = (
+                            extract_app_url_visualization(_parsed_step_output)
+                            if _parsed_step_output
+                            else None
+                        )
 
                         if _app_url_viz is not None:
                             vis_service.store_visual_output(

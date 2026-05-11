@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { exportAndDownloadArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';

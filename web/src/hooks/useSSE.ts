@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
 
 export interface SSEMessage {
@@ -96,14 +95,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         return;
       }
 
-      const token = getAccessToken();
-      if (!token) {
-        const authError = new Error('User not authenticated');
-        setError(authError);
-        onError?.(authError);
-        return;
-      }
-
       setIsStreaming(true);
       setError(null);
 
@@ -137,8 +128,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'text/event-stream',
-            Authorization: `Bearer ${token}`,
           },
+          credentials: 'include',
           body: requestBody,
           signal: controller.signal,
         });

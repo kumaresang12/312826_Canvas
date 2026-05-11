@@ -3,7 +3,6 @@
  * Handles PPT downloads and other document exports.
  */
 
-import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
 import { downloadFile } from '../utils/downloadFile';
 
@@ -41,17 +40,6 @@ function getToolsBaseUrl(): string {
     return '';
   }
   return toolsUrl;
-}
-
-function authHeaders(): Record<string, string> {
-  const token = getAccessToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
 }
 
 /**
@@ -100,7 +88,10 @@ export async function exportArtifact(
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: authHeaders(),
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include',
     body: JSON.stringify(payload),
   });
 

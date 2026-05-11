@@ -1,7 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 
 import { API_BASE_URL } from "../../api/session-api";
-import { getAccessToken } from "../../auth/authUtils";
 import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
 import {
@@ -11,6 +10,8 @@ import {
 import { useMcpParser } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
 import { McpForm } from "./McpForm";
+import { McpImageRenderer } from "./McpImageRenderer";
+import { McpVideoRenderer } from "./McpVideoRenderer";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
@@ -114,6 +115,9 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   /** Handles "No, Thanks" (action=refresh): sends to stream so the AI responds */
   const handleNoThanks = useCallback(
     (value: string) => {
+      if (chatSessionId) {
+        emitAssistantThinkingStop(chatSessionId);
+      }
       const messageText = value.trim() || "No, Thanks";
       if (onConfirmSubmit) {
         void Promise.resolve(onConfirmSubmit(messageText));
@@ -121,7 +125,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         void postCustomMessage(messageText, { addToChat: true });
       }
     },
-    [onConfirmSubmit, postCustomMessage],
+    [onConfirmSubmit, postCustomMessage, chatSessionId],
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
@@ -136,13 +140,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       void postCustomMessage(label, { addToChat: false });
     }
 
-    const token = getAccessToken();
-    if (!token) {
-      onGeneratePPTFailed?.();
-      return;
-    }
-
-    emitAssistantThinkingStart(chatSessionId);
+    emitAssistantThinkingStart(chatSessionId, { toolName });
     try {
       const params = new URLSearchParams();
       params.set("tool_name", toolName ?? "generate-ppt");
@@ -151,7 +149,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       });
       if (!res.ok) {
         onGeneratePPTFailed?.();
@@ -173,7 +171,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     } catch {
       onGeneratePPTFailed?.();
     } finally {
-      emitAssistantThinkingStop(chatSessionId);
+      emitAssistantThinkingStop(chatSessionId, { toolName });
     }
   }, [
     chatSessionId,
@@ -196,6 +194,18 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const isInputForm = uiKind === "inputForm";
   const isButtonOnly = uiKind === "button";
   const isMarkdownForm = uiKind === "mdRenderer";
+  const isVideoRenderer = uiKind === "videoRenderer";
+  const isImageRenderer = uiKind === "imageRenderer";
+
+  if (isVideoRenderer) {
+    const videos = (parsed as { videos?: Array<{ heading?: string; url: string }> }).videos ?? [];
+    return <McpVideoRenderer title={parsed.title as string | undefined} videos={videos} />;
+  }
+
+  if (isImageRenderer) {
+    const images = (parsed as { images?: Array<{ heading?: string; url: string; alt?: string }> }).images ?? [];
+    return <McpImageRenderer title={parsed.title as string | undefined} images={images} />;
+  }
 
   if (isMarkdownForm) {
     const markdown = (parsed as { markdown?: string }).markdown ?? "";

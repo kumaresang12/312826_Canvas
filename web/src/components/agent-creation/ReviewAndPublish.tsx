@@ -13,6 +13,7 @@ interface ReviewAndPublishProps {
   agentId?: string;
   agentResponse?: AgentStatusResponse;
   onNavigateTo: (step: AgentCreationStep) => void;
+  publishError?: string | null;
 }
 
 const SectionCard: React.FC<{
@@ -69,6 +70,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   agentId: _agentId,
   agentResponse: _agentResponse,
   onNavigateTo,
+  publishError,
 }) => {
   const selectedModel = MODEL_OPTIONS.find(m => m.value === agentState.intelligenceModel);
   const knowledgeFiles = agentState.knowledgeFiles?.filter(f => f.status === 'success') ?? [];
@@ -76,6 +78,16 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-4 bg-[var(--color-bg-canvas)]">
       <div className="w-full px-2 flex flex-col gap-3">
+
+        {/* Publish error banner */}
+        {publishError && (
+          <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800">
+            <svg className="flex-shrink-0 mt-0.5 w-4 h-4 text-red-500 dark:text-red-400" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+            </svg>
+            <p className="text-red-700 dark:text-red-300 text-xs font-['Inter'] leading-relaxed">{publishError}</p>
+          </div>
+        )}
 
         {/* Header */}
         <div className="flex items-start justify-between gap-4">

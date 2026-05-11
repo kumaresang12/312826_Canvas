@@ -285,4 +285,57 @@ class VisualizationService:
 
         return latest_per_type
 
- 
+    def save_reverse_engineering_visualization(
+        self,
+        *,
+        step_id: UUID,
+        markdown_content: str,
+        source_type: str,
+        repo_id: Optional[str],
+        branch: str,
+        repo_url: str,
+        run_id: str,
+        tenant_id: str,
+        journey_id: Optional[UUID] = None,
+    ) -> "Visualization":
+        """Save reverse engineering markdown with metadata.
+
+        Args:
+            step_id: The step UUID to attach visualization to
+            markdown_content: LLM-converted markdown content
+            source_type: "gitlab" or "github"
+            repo_id: Repository ID or namespace/project
+            branch: Branch/ref name
+            repo_url: Full repository URL
+            run_id: Reverse engineering run ID for traceability
+            tenant_id: Tenant ID for audit metadata
+            journey_id: Optional journey ID
+
+        Returns:
+            Visualization: Saved visualization object
+        """
+        metadata = {
+            "source_type": source_type,
+            "repo_id": repo_id,
+            "branch": branch,
+            "repoUrl": repo_url,
+            "runId": run_id,
+        }
+
+        visualization = Visualization(
+            step_id=step_id,
+            journey_id=journey_id,
+            doc_id=self.build_doc_id(step_id),
+            visualization_type="reverse-engineering",
+            version=1,
+            data={"visualization_output": markdown_content},
+            raw_output={
+                "reverse_metadata": metadata,
+                "tenant_id": tenant_id,
+                "client_version": 0,
+            },
+        )
+        self.db.add(visualization)
+        self.db.commit()
+        self.db.refresh(visualization)
+        return visualization

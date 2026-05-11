@@ -2,7 +2,7 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useNotificationStore } from "../stores/notificationStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";

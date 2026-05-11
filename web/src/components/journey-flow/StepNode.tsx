@@ -272,7 +272,11 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               >
                 <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
               </button>
-              <span className="journey-flow-step-node__move-icon nodrag" title="Move">
+              <span
+                className="journey-flow-step-node__move-icon"
+                title="Move"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <img src={img('move.svg')} alt="Move" width={16} height={16} />
               </span>
             </div>
