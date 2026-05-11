@@ -825,6 +825,7 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${token}`,
+    "X-Skip-Sso-Redirect": "1",
   };
 
   const response = await authFetch(`${API_BASE_URL}/v1/ih-models`, {
