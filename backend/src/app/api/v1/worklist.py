@@ -387,7 +387,7 @@ async def create_worklists_handler(
                 event_helper.fire_journey_step_team_member_added(
                     tenant_id=tenant_id,
                     project_id=_project_id_audit,
-                    project_name=_project_name,
+                    project_name=project_name,
                     journey_id=_journey_id_audit,
                     phase_id=persisted_meta.get("phase_id") or request.phase.phase_id,
                     phase_name=persisted_meta.get("phase_name") or request.phase.phase_name,
