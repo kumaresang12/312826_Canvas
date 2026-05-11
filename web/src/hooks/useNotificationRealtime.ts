@@ -165,7 +165,21 @@ function resolveWsUrl(): string {
 }
 
 function resolveApiBaseUrl(): string {
-  return getConfig('VITE_API_BASE_URL').trim().replace(/\/$/, '');
+  const configured = getConfig('VITE_API_BASE_URL').trim();
+  if (!configured) {
+    return window.location.origin.replace(/\/$/, '');
+  }
+
+  try {
+    return new URL(configured, window.location.origin).toString().replace(/\/$/, '');
+  } catch {
+    return configured.replace(/\/$/, '');
+  }
+}
+
+function buildWebSocketUrl(baseUrl: string): URL {
+  const wsOrigin = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+  return new URL(baseUrl, wsOrigin);
 }
 
 function normalizeSocketToken(value: string): string {
@@ -298,7 +312,7 @@ export function useNotificationRealtime() {
 
       setStatus('connecting');
       const shouldUseTokenFallback = useTokenFallbackRef.current;
-      const url = new URL(wsUrl);
+      const url = buildWebSocketUrl(wsUrl);
 
       if (shouldUseTokenFallback) {
         const token = await getSessionAccessToken();
@@ -345,8 +359,8 @@ export function useNotificationRealtime() {
         });
 
         // First try cookie-based auth, then fallback to bearer token retrieval.
-        // Browsers may surface WS handshake 403 as code 1006, so fallback on first failed attempt.
-        if (!shouldUseTokenFallback && (event.code === 1008 || event.code === 1006)) {
+        // Handshake/auth failures can surface as different close codes across browsers/proxies.
+        if (!shouldUseTokenFallback && event.code !== 1000) {
           useTokenFallbackRef.current = true;
           reconnectTimerRef.current = setTimeout(connect, 250);
           return;
