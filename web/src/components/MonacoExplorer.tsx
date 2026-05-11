@@ -8,6 +8,11 @@ import {
   MdKeyboardArrowDown,
   MdKeyboardArrowRight,
 } from 'react-icons/md';
+import ReactMarkdown from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
+import remarkGfm from 'remark-gfm';
 
 loader.config({ monaco });
 
@@ -337,11 +342,14 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   const [isLoadingTree, setIsLoadingTree] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingTree ?? false : false);
   const [isLoadingFile, setIsLoadingFile] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingFile ?? false : false);
   const [statusText, setStatusText] = useState(shouldRestoreSnapshot ? snapshot?.statusText ?? 'Choose a folder to begin' : 'Choose a folder to begin');
+  const [previewModeByPath, setPreviewModeByPath] = useState<Record<string, boolean>>({});
 
   const hasFolder = folderTree.length > 0;
   const activeFile = activePath ? openFiles[activePath] : null;
   const openFileTabs = useMemo(() => Object.values(openFiles), [openFiles]);
   const { mode } = useTheme();
+  const isMarkdownFile = activeFile?.language === 'markdown';
+  const isPreviewMode = activePath ? previewModeByPath[activePath] ?? false : false;
 
   const handleEditorBeforeMount = () => {
     // Monaco is configured via loader.config({ monaco }) at module scope.
@@ -803,34 +811,58 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                 <div className="flex min-h-0 flex-1 flex-col">
                   <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-2 text-xs text-[var(--color-text-secondary)]">
                     <span className="truncate">{activeFile.path}</span>
-                    <span>{explorerSource === 'published' ? 'preview' : activeFile.language}</span>
+                    {isMarkdownFile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewModeByPath((prev) => ({
+                            ...prev,
+                            [activePath!]: !prev[activePath!],
+                          }));
+                        }}
+                        className={`rounded-md border border-[var(--color-border-default)] px-2 py-1 text-xs hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] ${isPreviewMode ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : ''}`}
+                      >
+                        {isPreviewMode ? 'Markdown' : 'Preview'}
+                      </button>
+                    )}
                   </div>
-                  <div className="relative min-h-0 flex-1">
+                  <div className="relative min-h-0 flex-1 overflow-auto">
                     {isLoadingFile ? (
                       <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--color-bg-default)]/80 text-[var(--color-text-primary)]">
                         Opening file...
                       </div>
                     ) : null}
-                    <Editor
-                      key={activeFile.path}
-                      beforeMount={handleEditorBeforeMount}
-                      path={activeFile.path}
-                      height="100%"
-                      theme={mode === 'dark' ? 'vs-dark' : 'vs'}
-                      language={activeFile.language}
-                      value={activeFile.content}
-                      onChange={handleContentChange}
-                      options={{
-                        minimap: { enabled: true },
-                        fontSize: 14,
-                        wordWrap: 'off',
-                        automaticLayout: true,
-                        tabSize: 2,
-                        smoothScrolling: true,
-                        scrollBeyondLastLine: false,
-                        readOnly: explorerSource === 'published',
-                      }}
-                    />
+                    {isPreviewMode && isMarkdownFile ? (
+                      <div className="markdown-body h-full overflow-auto bg-[var(--color-bg-default)] p-6 text-[var(--color-text-primary)]">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          rehypePlugins={[rehypeRaw, rehypeHighlight, rehypeSanitize]}
+                        >
+                          {activeFile.content}
+                        </ReactMarkdown>
+                      </div>
+                    ) : (
+                      <Editor
+                        key={activeFile.path}
+                        beforeMount={handleEditorBeforeMount}
+                        path={activeFile.path}
+                        height="100%"
+                        theme={mode === 'dark' ? 'vs-dark' : 'vs'}
+                        language={activeFile.language}
+                        value={activeFile.content}
+                        onChange={handleContentChange}
+                        options={{
+                          minimap: { enabled: true },
+                          fontSize: 14,
+                          wordWrap: 'off',
+                          automaticLayout: true,
+                          tabSize: 2,
+                          smoothScrolling: true,
+                          scrollBeyondLastLine: false,
+                          readOnly: explorerSource === 'published',
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               )}
