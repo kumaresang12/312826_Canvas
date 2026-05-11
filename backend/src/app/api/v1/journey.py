@@ -49,6 +49,7 @@ from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
+from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -229,6 +230,7 @@ def _emit_step_phase_audits(
     journey_id: UUID,
     current_flow: dict,
     incoming_flow: dict,
+    access_token: str | None = None,
 ) -> None:
     """Emit granular step/phase audit events from a current->incoming flow diff."""
     try:
@@ -272,6 +274,20 @@ def _emit_step_phase_audits(
                     "message": f"The step has been successfully added",
                 },
             )
+            event_helper.fire_journey_step_added(
+                tenant_id=tenant_id,
+                project_id=str(project_id or ""),
+                project_name=str(project_id or ""),
+                journey_id=str(journey_id),
+                phase_id=str(step.get("phaseId") or ""),
+                phase_name=str(step.get("phaseTitle") or ""),
+                step_id=str(step.get("id") or ""),
+                step_name=str(step_name),
+                step_index=step.get("stepIndex", step.get("order")),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=access_token,
+            )
 
         for step_key, step in current_steps.items():
             if step_key in incoming_steps:
@@ -293,6 +309,19 @@ def _emit_step_phase_audits(
                     },
                     "message": f"The step has been successfully deleted",
                 },
+            )
+            event_helper.fire_journey_step_removed(
+                tenant_id=tenant_id,
+                project_id=str(project_id or ""),
+                project_name=str(project_id or ""),
+                journey_id=str(journey_id),
+                phase_id=str(step.get("phaseId") or ""),
+                phase_name=str(step.get("phaseTitle") or ""),
+                step_id=str(step.get("id") or ""),
+                step_name=str(step_name),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=access_token,
             )
 
         for step_id, old_step in current_steps_by_id.items():
@@ -333,6 +362,21 @@ def _emit_step_phase_audits(
                         "message": summary,
                     },
                 )
+                event_helper.fire_journey_step_updated(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id or ""),
+                    project_name=str(project_id or ""),
+                    journey_id=str(journey_id),
+                    phase_id=str(new_step.get("phaseId") or old_step.get("phaseId") or ""),
+                    phase_name=str(new_step.get("phaseTitle") or old_step.get("phaseTitle") or ""),
+                    step_id=str(step_id),
+                    step_name=str(step_name),
+                    changed_fields=list(section_changes.keys()),
+                    changes=section_changes,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    access_token=access_token,
+                )
 
         current_phases_raw = [p for p in current_flow.get("phases", []) if isinstance(p, dict)]
         incoming_phases_raw = [p for p in incoming_flow.get("phases", []) if isinstance(p, dict)]
@@ -372,6 +416,18 @@ def _emit_step_phase_audits(
                     "message": f"The phase has been successfully added",
                 },
             )
+            event_helper.fire_journey_phase_added(
+                tenant_id=tenant_id,
+                project_id=str(project_id or ""),
+                project_name=str(project_id or ""),
+                journey_id=str(journey_id),
+                phase_id=str(phase.get("id") or ""),
+                phase_name=str(phase_name),
+                phase_order=phase.get("phaseIndex", phase.get("order")),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=access_token,
+            )
 
         for phase_id, old_phase in current_phases_by_id.items():
             new_phase = incoming_phases_by_id.get(phase_id)
@@ -409,6 +465,19 @@ def _emit_step_phase_audits(
                         "summary": summary,
                         "message": summary,
                     },
+                )
+                event_helper.fire_journey_phase_updated(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id or ""),
+                    project_name=str(project_id or ""),
+                    journey_id=str(journey_id),
+                    phase_id=str(phase_id),
+                    phase_name=str(phase_name),
+                    changed_fields=list(section_changes.keys()),
+                    changes=section_changes,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    access_token=access_token,
                 )
     except Exception:
         logger.exception("Failed to emit granular step/phase audit events for journey_id=%s", journey_id)
@@ -453,6 +522,8 @@ async def api_create_journey(
 
         journey_id = journey.get("journey_id") if isinstance(journey, dict) else None
         if journey_id is not None:
+            step_count = len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0
+            phase_count = len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0
             emit_audit_event(
                 event_type="journey.created",
                 resource_type="journey",
@@ -464,11 +535,23 @@ async def api_create_journey(
                 event_data={
                     "fields_audited": {
                         "chat_id": str(request.chat_id),
-                        "step_count": len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0,
-                        "phase_count": len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0,
+                        "step_count": step_count,
+                        "phase_count": phase_count,
                     },
                     "message": f"The journey has been successfully created",
                 },
+            )
+            event_helper.fire_journey_created(
+                tenant_id=tenant_id,
+                project_id=str(journey.get("project_id") or ""),
+                project_name=str(journey.get("project_id") or ""),
+                journey_id=str(journey_id),
+                chat_id=str(request.chat_id),
+                phase_count=phase_count,
+                step_count=step_count,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
             )
         
         return journey
@@ -741,6 +824,7 @@ async def api_update_journey_draft(
                 journey_id=journey_id,
                 current_flow=current_flow,
                 incoming_flow=request.flow_json,
+                access_token=credentials.credentials if credentials else None,
             )
 
             removed_step_ids = _extract_removed_step_ids(current_flow, request.flow_json)
