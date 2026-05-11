@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { createBrief } from '../api/ump-api';
+import { clarifyBrief, createBrief } from '../api/ump-api';
 import type { Brief } from '../types/brief';
 
 const SUGGESTIONS = [
@@ -10,6 +10,17 @@ const SUGGESTIONS = [
   'Paid social test — new SKU',
   'Trade event activation',
 ];
+
+// SC-6: localStorage keys for session recovery
+const DRAFT_BRIEF_KEY = 'ump_draft_brief_id';
+const DRAFT_PROJECT_KEY = 'ump_draft_project_id';
+
+// SC-2: maps the human-readable clarify option → canonical BriefType sent to the API
+const CLARIFY_TYPE_MAP: Record<string, 'Campaign Brief' | 'Creative Brief' | 'Media Brief'> = {
+  'Campaign strategy (full brief)': 'Campaign Brief',
+  'Creative assets only': 'Creative Brief',
+  'Paid media only': 'Media Brief',
+};
 
 type ClassifyState = 'idle' | 'classifying' | 'classified';
 
@@ -22,8 +33,15 @@ export default function UmpBriefNewPage() {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [classifyError, setClassifyError] = useState<string | null>(null);
   const [clarifyAnswer, setClarifyAnswer] = useState('');
+  // SC-6: draft recovery
+  const [draftRecovery, setDraftRecovery] = useState<{ briefId: string; projectId: string } | null>(null);
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
+
+  // SC-3: Canon offline — honour ?canon=down URL param OR API response flag
+  const canonDownParam = searchParams.get('canon') === 'down';
+  const canonAvailable = !canonDownParam && (brief?.canonAvailable ?? true);
+
   const LOW_CONFIDENCE = (brief?.typeConfidence ?? 1) < 0.70;
 
   async function handleSubmit() {
@@ -40,11 +58,46 @@ export default function UmpBriefNewPage() {
     }
   }
 
-  function handleProceed() {
+  async function handleProceed() {
     if (!brief) return;
+
+    // SC-2: if low confidence and user picked an answer, persist it via the clarify API
+    if (LOW_CONFIDENCE && clarifyAnswer) {
+      const selectedType = CLARIFY_TYPE_MAP[clarifyAnswer] ?? 'Campaign Brief';
+      try {
+        await clarifyBrief(brief.id, clarifyAnswer, selectedType);
+      } catch (err) {
+        // Non-fatal: log and continue — the brief was still created
+        console.warn('[Brief] clarify API failed, continuing anyway', err);
+      }
+    }
+
+    // SC-6: persist draft so a disconnect can be recovered
+    localStorage.setItem(DRAFT_BRIEF_KEY, brief.id);
+    localStorage.setItem(DRAFT_PROJECT_KEY, resolvedProjectId);
     navigate(
       `/home/projects/${resolvedProjectId}/brief/${brief.id}?prompt=${encodeURIComponent(prompt)}`,
     );
+  }
+
+  // SC-6: on mount, check for an unfinished draft from a previous session
+  useEffect(() => {
+    const savedBriefId = localStorage.getItem(DRAFT_BRIEF_KEY);
+    const savedProjectId = localStorage.getItem(DRAFT_PROJECT_KEY);
+    if (savedBriefId && savedProjectId) {
+      setDraftRecovery({ briefId: savedBriefId, projectId: savedProjectId });
+    }
+  }, []);
+
+  function resumeDraft() {
+    if (!draftRecovery) return;
+    navigate(`/home/projects/${draftRecovery.projectId}/brief/${draftRecovery.briefId}`);
+  }
+
+  function dismissDraft() {
+    localStorage.removeItem(DRAFT_BRIEF_KEY);
+    localStorage.removeItem(DRAFT_PROJECT_KEY);
+    setDraftRecovery(null);
   }
 
   useEffect(() => {
@@ -93,6 +146,42 @@ export default function UmpBriefNewPage() {
       {/* Main content — left-aligned, vertically centred, matching prototype */}
       <main className="flex-1 flex items-center justify-center px-6">
         <div className="w-full max-w-2xl">
+
+          {/* SC-6: Draft recovery banner */}
+          {draftRecovery && (
+            <div className="mb-5 flex items-center justify-between px-4 py-3 bg-violet-50 border border-violet-200 rounded-xl text-[12px]">
+              <div className="flex items-center gap-2 text-violet-800">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                You have an unfinished brief draft from a previous session.
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={resumeDraft}
+                  className="font-medium text-violet-700 hover:text-violet-900 underline underline-offset-2 transition"
+                >
+                  Resume draft
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissDraft}
+                  className="text-violet-400 hover:text-violet-700 transition"
+                  aria-label="Dismiss"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* SC-3: Canon offline banner — shown when ?canon=down or API flags canonAvailable=false */}
+          {canonDownParam && (
+            <div className="mb-5 flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-800">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              Canon is offline — brief will be initiated with NLP-only pre-population. Canon-sourced fields will be unavailable.
+            </div>
+          )}
+
           <p className="text-[12px] text-[#75787a] mb-2">Briefing</p>
           <h1 className="text-[30px] font-semibold text-[#1b203c] tracking-tight mb-3">
             What are we briefing?
@@ -197,10 +286,12 @@ export default function UmpBriefNewPage() {
                 )}
               </div>
 
-              {/* Canon status */}
+              {/* SC-3: Canon status — green when available, amber when offline */}
               <div className="flex items-center gap-1.5 text-[11px] text-[#75787a]">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Canon available · fields pre-populated
+                <div className={`w-1.5 h-1.5 rounded-full ${canonAvailable ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                {canonAvailable
+                  ? 'Canon available · fields pre-populated'
+                  : 'Canon offline · NLP-only pre-population'}
               </div>
 
               {/* Clarifying question (low confidence only) */}
@@ -228,7 +319,7 @@ export default function UmpBriefNewPage() {
               {/* Proceed button */}
               <button
                 type="button"
-                onClick={handleProceed}
+                onClick={() => void handleProceed()}
                 disabled={LOW_CONFIDENCE && !clarifyAnswer}
                 className="w-full flex items-center justify-center gap-1.5 px-4 py-2 bg-[#1b203c] text-white text-[12px] font-medium rounded-full hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
               >

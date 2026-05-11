@@ -249,6 +249,9 @@ export default function UmpBriefEditPage() {
     await submitBrief(briefId);
     // Mark project brief as In Review so homepage + project page can show the badge
     if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
+    // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
+    localStorage.removeItem('ump_draft_brief_id');
+    localStorage.removeItem('ump_draft_project_id');
     setPhase('submitted');
     setTimeout(() => navigate('/home/briefs'), 1500);
   }

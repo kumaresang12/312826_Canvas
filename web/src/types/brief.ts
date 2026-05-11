@@ -52,4 +52,5 @@ export interface Brief {
   approver: { name: string; role: string };
   objective: string;
   orchestrationLog?: { step_name: string; status: string; timestamp: string }[];
+  canonAvailable?: boolean;  // SC-3: false when Canon service is offline
 }

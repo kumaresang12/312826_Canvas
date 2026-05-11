@@ -167,7 +167,8 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
     element: (
-      <ProtectedRoute>
+      // SC-4: only users with briefing:create role may initiate a brief
+      <ProtectedRoute requiredRoles={['briefing:create']}>
         <UmpBriefNewPage />
       </ProtectedRoute>
     ),
@@ -176,7 +177,8 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
     element: (
-      <ProtectedRoute>
+      // SC-4: same gate on the edit canvas
+      <ProtectedRoute requiredRoles={['briefing:create']}>
         <UmpBriefEditPage />
       </ProtectedRoute>
     ),

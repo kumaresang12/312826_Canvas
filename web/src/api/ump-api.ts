@@ -70,3 +70,18 @@ export async function listProjectBriefs(projectId: string): Promise<Brief[]> {
   const res = await umpFetch(`/v1/projects/${projectId}/briefs`);
   return res.json() as Promise<Brief[]>;
 }
+
+/** SC-2: Submit clarifying answer when NLP confidence < 0.70.
+ *  Updates brief.type to the confirmed type and raises typeConfidence to 0.95.
+ */
+export async function clarifyBrief(
+  id: string,
+  answer: string,
+  selectedType: Brief['type'],
+): Promise<Brief> {
+  const res = await umpFetch(`/v1/briefs/${id}/clarify`, {
+    method: 'POST',
+    body: JSON.stringify({ answer, selectedType }),
+  });
+  return res.json() as Promise<Brief>;
+}
