@@ -3858,6 +3858,86 @@ export function useGetAllVisualizationsByStepId() {
   );
 }
 
+/* ── Invite step collaborators ── */
+
+export interface CollabInvitee {
+  /** User ID of the person to invite. */
+  user_id: string;
+  /** Role granted to the invitee. Defaults to "viewer". */
+  collab_role?: string;
+}
+
+export interface CollabInviteResult {
+  user_id: string;
+  collab_role: string;
+  /** "invited" | "already_invited" | "error" */
+  status: string;
+  detail?: string | null;
+}
+
+export interface CollabInviteResponse {
+  step_id: string;
+  results: CollabInviteResult[];
+}
+
+/**
+ * Invite one or more users as collaborators for a step visualization.
+ * POST /v1/visualization/{step_id}/collab/invite
+ *
+ * Body: { invitees: [{ user_id, collab_role? }] }
+ * Response: { step_id, results: [{ user_id, collab_role, status, detail }] }
+ *
+ * - "invited"         → user successfully added as collaborator.
+ * - "already_invited" → user was already a collaborator (not an error).
+ * - "error"           → unexpected failure for that specific user.
+ *
+ * Authorization: the caller must be the journey owner or an existing collaborator.
+ */
+export function useInviteStepCollaborators() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (stepId: string, invitees: CollabInvitee[]): Promise<CollabInviteResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/invite`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            invitees: invitees.map((i) => ({
+              user_id: i.user_id,
+              collab_role: i.collab_role ?? 'viewer',
+            })),
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail?.message || errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabInviteResponse;
+    },
+    [user],
+  );
+}
+
 export function useCanEditVisualization() {
   const { user } = useAuth();
 
@@ -3868,7 +3948,7 @@ export function useCanEditVisualization() {
     }
 
     const response = await authFetch(
-      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
       {
         method: 'GET',
         headers: {

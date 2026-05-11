@@ -3,6 +3,7 @@ import {
   useCreateCollabChatSession,
   useGetProject,
   useUpdateProject,
+  useInviteStepCollaborators,
   type UpdateProjectRequest,
 } from '../api/session-api';
 import type { GetProjectTeamMember } from '../api/session-api';
@@ -53,6 +54,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const createCollabChatSession = useCreateCollabChatSession();
+  const inviteStepCollaborators = useInviteStepCollaborators();
 
   const isCollaboratorsMode = collaborators.length > 0;
 
@@ -200,16 +202,25 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
         });
       }
 
-      await Promise.all(
-        selectedUserIds.map((invitedUserId) =>
-          createCollabChatSession({
-            project_id: projectId,
-            journey_id: journeyId,
-            step_id: stepId,
-            invited_user_id: invitedUserId,
-          })
-        )
-      );
+      if (isCollaboratorsMode) {
+        // Use the dedicated collab invite endpoint which batch-invites all
+        // selected users and handles already-invited cases gracefully.
+        await inviteStepCollaborators(
+          stepId,
+          selectedUserIds.map((uid) => ({ user_id: uid, collab_role: 'viewer' })),
+        );
+      } else {
+        await Promise.all(
+          selectedUserIds.map((invitedUserId) =>
+            createCollabChatSession({
+              project_id: projectId,
+              journey_id: journeyId,
+              step_id: stepId,
+              invited_user_id: invitedUserId,
+            })
+          )
+        );
+      }
 
       setSelectedMembers(new Set());
       setSearchQuery('');
@@ -232,6 +243,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     getProject,
     filteredTeamMembers,
     updateProject,
+    inviteStepCollaborators,
     createCollabChatSession,
     onInviteSent,
     onClose,
