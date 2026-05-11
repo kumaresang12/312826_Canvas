@@ -10,6 +10,8 @@ from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 from app.services.hitl_service import register_request, attach_workflow_id_to_pending
+from app.helpers.conversation_helpers import log_conversation_message
+from app.helpers.response_formatter import generate_hitl_mcp_ui
 
 logger = logging.getLogger(__name__)
 
@@ -1879,8 +1881,9 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
-def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
-    """Normalize IH hitl_request events into a consistent SSE payload and
+async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Normalize IH hitl_request events into a consistent SSE payload,
+    generate an MCP UI via LLM, persist to conversation history, and
     register the pending request so frontend responses can be correlated.
     """
     events: List[str] = []
@@ -1891,7 +1894,7 @@ def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) 
         except Exception:
             logger.exception("Failed to log handle_hitl_request event")
         try:
-            workflow_id = _extract_workflow_id_from_state_or_event(state, event_data)
+            workflow_id = _extract_journey_id_from_state_or_event(state, event_data)
             if workflow_id:
                 try:
                     state["workflow_id"] = workflow_id
@@ -1902,6 +1905,53 @@ def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) 
             except Exception:
                 logger.exception("Failed to register HITL pending request")
 
+            # Generate MCP UI via LLM and persist to conversation history
+            mcp_ui_json: str | None = None
+            try:
+                emit_mcp, mcp_ui_json = await generate_hitl_mcp_ui(event_data if isinstance(event_data, dict) else {})
+                if not emit_mcp:
+                    mcp_ui_json = None
+            except Exception:
+                logger.exception("handle_hitl_request: MCP UI generation failed")
+                mcp_ui_json = None
+
+            if mcp_ui_json:
+                try:
+                    chat_id = context.get("chat_id")
+                    tenant_id = context.get("tenant_id")
+                    user_id = context.get("user_id")
+                    if chat_id and tenant_id and user_id:
+                        log_conversation_message(
+                            chat_id=_to_uuid(chat_id) or chat_id,
+                            project_id=context.get("project_id"),
+                            tenant_id=str(tenant_id),
+                            user_id=str(user_id),
+                            message="",
+                            raw_message=json.dumps(event_data) if isinstance(event_data, dict) else str(event_data),
+                            role="assistant",
+                            message_type="hitl_request",
+                            mcp_ui=mcp_ui_json,
+                        )
+                except Exception:
+                    logger.exception("handle_hitl_request: failed to persist HITL MCP UI to conversation history")
+
+            # Emit hitl-mcp-ui SSE so the frontend can render the MCP UI inline
+            if mcp_ui_json:
+                try:
+                    hitl_mcp_payload: Dict[str, Any] = {
+                        "type": "hitl-mcp-ui",
+                        "content": mcp_ui_json,
+                        "request_id": req_id,
+                        "workflow_id": workflow_id,
+                        "step_id": event_data.get("step_id") if isinstance(event_data, dict) else None,
+                        "step_name": event_data.get("step_name") if isinstance(event_data, dict) else None,
+                        "scenario": event_data.get("scenario") if isinstance(event_data, dict) else None,
+                    }
+                    events.append(_make_sse(hitl_mcp_payload))
+                except Exception:
+                    logger.exception("handle_hitl_request: failed to emit hitl-mcp-ui SSE")
+
+            # Also emit the original HITL request event with request_id (fallback / debug)
             try:
                 if isinstance(event_data, dict):
                     emitted = dict(event_data)
@@ -1986,7 +2036,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                 return handle_step_failed(work_data, state, context, event_name=canon)
 
         if ih_en == "hitl_request":
-            return handle_hitl_request(work_data, state, context)
+            return await handle_hitl_request(work_data, state, context)
 
         # Buffer tool_result outputs so HITL handlers can use the preceding tool call.
         if ih_en == "tool_result":

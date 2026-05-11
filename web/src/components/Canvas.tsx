@@ -433,6 +433,7 @@ const Canvas: React.FC<CanvasProps> = ({
     (s) => s.resetActivityLogState,
   );
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const persistedChatId = useCanvasSessionStore((s) => s.chatId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
   const { resetProgress } = useStepProgress();
@@ -483,8 +484,17 @@ const Canvas: React.FC<CanvasProps> = ({
   const locationStateTargetsActiveChat =
     !requestedSidebarChatId || requestedSidebarChatId === activeChatSessionId;
 
+  // Only use persistedJourneyId when it belongs to the active session (same chatId).
+  // Prevents stale journey from a previous session appearing in a new chat.
+  const ownedPersistedJourneyId =
+    persistedChatId && activeChatSessionId && persistedChatId === activeChatSessionId
+      ? (persistedJourneyId || undefined)
+      : undefined;
+
   const resolvedJourneyId =
-    sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? undefined;
+    sessionJourneyId ??
+    activeTabSessionSnapshot?.journeyId ??
+    ownedPersistedJourneyId;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
   useEffect(() => {
@@ -496,7 +506,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // Load hierarchical journey data (V3) from /drafts API only
   // Don't show anything until API response is received
-  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
+  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading, reload: reloadHierarchicalDraft } =
     useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
       contextKey: activeChatSessionId,
@@ -1633,8 +1643,14 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
+    const ownedJourneyIdFallback =
+      persistedChatId && activeChatSessionId && persistedChatId === activeChatSessionId
+        ? (persistedJourneyId || null)
+        : null;
     const journeyIdForActiveTab =
-      sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? null;
+      sessionJourneyId ??
+      activeTabSessionSnapshot?.journeyId ??
+      ownedJourneyIdFallback;
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -1688,6 +1704,8 @@ const Canvas: React.FC<CanvasProps> = ({
     activeChatSessionId,
     sessionJourneyId,
     activeTabSessionSnapshot,
+    persistedJourneyId,
+    persistedChatId,
     sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
@@ -2629,6 +2647,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               openProjectConfigurationForActiveChat("view")
                             }
                             onSaveJourney={handleJourneySave}
+                            onDraftUpdated={reloadHierarchicalDraft}
                             onOpenPublishedCode={
                               openPublishedCodeInPreviewPanel
                             }

@@ -17,6 +17,9 @@ export interface StepProgressStore {
   stepUuidByStepKey: Record<string, string>;
   currentStepId: string | null;
   currentStartedStepKey: string | null;
+  /** True when an execute stream ended without journey_run_completed — resume is available. */
+  journeyInterrupted: boolean;
+  setJourneyInterrupted: (value: boolean) => void;
   /** Reset progress and optionally set new session ID */
   resetProgress: (sessionId?: string | null) => void;
   /**
@@ -44,6 +47,9 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
   stepUuidByStepKey: {},
   currentStepId: null,
   currentStartedStepKey: null,
+  journeyInterrupted: false,
+
+  setJourneyInterrupted: (value) => set({ journeyInterrupted: value }),
 
   resetProgress: (sessionId = null) => {
     const normalizedSessionId = sessionId ? String(sessionId).trim() : null;
@@ -55,6 +61,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
       stepUuidByStepKey: {},
       currentStepId: null,
       currentStartedStepKey: null,
+      journeyInterrupted: false,
     });
   },
 
@@ -175,6 +182,8 @@ export function useStepProgress(): Pick<
   | 'currentStepId'
   | 'currentStartedStepKey'
   | 'resetProgress'
+  | 'journeyInterrupted'
+  | 'setJourneyInterrupted'
 > {
   return useStepProgressStore(
     useShallow((s) => ({
@@ -185,6 +194,8 @@ export function useStepProgress(): Pick<
       currentStepId: s.currentStepId,
       currentStartedStepKey: s.currentStartedStepKey,
       resetProgress: s.resetProgress,
+      journeyInterrupted: s.journeyInterrupted,
+      setJourneyInterrupted: s.setJourneyInterrupted,
     }))
   );
 }

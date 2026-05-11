@@ -134,4 +134,22 @@ class PromptTemplateSeedResponse(BaseModel):
 class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID
     journey_id: UUID
-    steps: list[str]    
+    steps: list[str]
+
+
+class IHJourneyStatusResponse(BaseModel):
+    journey_id: str
+    status: str
+    current_step: Optional[str] = None
+    steps_completed: int = 0
+    steps_failed: int = 0
+    steps_skipped: int = 0
+    total_steps: int = 0
+    awaiting_selection: bool = False
+    awaiting_approval_for: Optional[str] = None
+
+
+class BackfillCompletedStepsResponse(BaseModel):
+    backfilled_steps: list[str] = Field(default_factory=list)
+    remaining_steps: list[str] = Field(default_factory=list)
+    ih_status: str

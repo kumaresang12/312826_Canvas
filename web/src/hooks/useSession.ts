@@ -403,6 +403,33 @@ export const useSession = (
     };
   }, []);
 
+  // Inject HITL MCP UI messages into the chat when the execute-steps stream fires them
+  useEffect(() => {
+    const handleHitlMcpMessage = (e: Event) => {
+      const content = (e as CustomEvent<{ content: string }>).detail?.content;
+      if (!content) return;
+      const mcpMessage: ChatMessage = {
+        id: `hitl-mcp-${Date.now()}`,
+        role: "assistant",
+        type: "MCP_UI",
+        content: content.trim(),
+        timestamp: new Date(),
+        isStreaming: false,
+        isFinal: true,
+      };
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+    window.addEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    return () => {
+      window.removeEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    };
+  }, []);
+
   // Cancel in-flight requests
   const cancelRequest = useCallback(() => {
     if (abortControllerRef.current) {

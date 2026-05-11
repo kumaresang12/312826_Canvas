@@ -16,12 +16,14 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  postHitlResponse,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { useHitlStore } from "../stores/useHitlStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
   isEventForActiveChat,
@@ -1653,7 +1655,29 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
               if (isReadOnly) return;
-              if (onSendMessage && responseText.trim()) {
+              if (!responseText.trim()) return;
+
+              // If there is a pending HITL request, route the decision to the HITL endpoint
+              const pendingHitl = useHitlStore.getState().pending;
+              if (pendingHitl?.request_id) {
+                try {
+                  await postHitlResponse({
+                    request_id: pendingHitl.request_id,
+                    workflow_id: pendingHitl.workflow_id ?? undefined,
+                    step_id: pendingHitl.step_id ?? undefined,
+                    tool_name: pendingHitl.tool_name ?? undefined,
+                    scenario: pendingHitl.scenario || undefined,
+                    decision: responseText.trim(),
+                    usecase: "ams",
+                  });
+                  useHitlStore.getState().setPending(null);
+                } catch (error) {
+                  console.error("Failed to send HITL decision:", error);
+                }
+                return;
+              }
+
+              if (onSendMessage) {
                 try {
                   await onSendMessage(
                     responseText,

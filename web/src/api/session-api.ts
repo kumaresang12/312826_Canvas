@@ -4611,4 +4611,73 @@ export async function postHitlResponse(body: HitlResponsePayload, file?: File): 
   }
 }
 
+// ---------------------------------------------------------------------------
+// Journey resume / backfill types and hooks
+// ---------------------------------------------------------------------------
+
+export interface IHJourneyStatusResponse {
+  journey_id: string;
+  status: string;
+  current_step: string | null;
+  steps_completed: number;
+  steps_failed: number;
+  steps_skipped: number;
+  total_steps: number;
+  awaiting_selection: boolean;
+  awaiting_approval_for: string | null;
+}
+
+export interface BackfillCompletedStepsResponse {
+  backfilled_steps: string[];
+  remaining_steps: string[];
+  ih_status: string;
+}
+
+export function useGetJourneyIHStatus() {
+  return async (journeyId: string): Promise<IHJourneyStatusResponse> => {
+    const res = await authFetch(`${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/ih-status`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    if (!res.ok) {
+      let errorMessage = `Failed to fetch IH journey status: HTTP ${res.status}`;
+      try {
+        const err = await res.json() as { detail?: string; message?: string };
+        errorMessage = err.detail ?? err.message ?? errorMessage;
+      } catch {
+        errorMessage = res.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return res.json() as Promise<IHJourneyStatusResponse>;
+  };
+}
+
+export function useBackfillCompletedSteps() {
+  return async (journeyId: string): Promise<BackfillCompletedStepsResponse> => {
+    const res = await authFetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/backfill-completed-steps`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
+
+    if (!res.ok) {
+      let errorMessage = `Failed to backfill completed steps: HTTP ${res.status}`;
+      try {
+        const err = await res.json() as { detail?: string; message?: string };
+        errorMessage = err.detail ?? err.message ?? errorMessage;
+      } catch {
+        errorMessage = res.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return res.json() as Promise<BackfillCompletedStepsResponse>;
+  };
+}
+
 

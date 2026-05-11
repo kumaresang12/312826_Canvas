@@ -49,16 +49,19 @@ import draftIcon from "../../icons/edit-02.svg";
 import readyForExecutionIcon from "../../icons/ready-for-execution.svg";
 import reviewIcon from "../../icons/review.svg";
 import xCloseIcon from "../../icons/x-close.svg";
-import { useStepProgress } from "../../stores/stepProgressStore";
+import { useStepProgress, useStepProgressStore } from "../../stores/stepProgressStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
+import { useHitlStore } from "../../stores/useHitlStore";
+import { HitlActionModal } from "./HitlActionModal";
 import { getAccessToken } from "../../auth/authUtils";
 import {
   API_BASE_URL,
   PublishedCodeSource,
   useGetJourneyDraft,
   useUpdateJourneyDraft,
+  postHitlResponse,
 } from "@/api/session-api";
 
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
@@ -178,6 +181,8 @@ interface HierarchicalJourneyFlowViewProps {
   ) => void;
   onFileExplorerClick?: () => void;
   onSaveJourney?: () => void;
+  /** Called after a draft PUT+GET completes so the parent can reload the authoritative document. */
+  onDraftUpdated?: () => void;
   isReadOnly?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
@@ -1006,99 +1011,109 @@ function parseApiErrorDetail(payload: unknown): string | null {
   return null;
 }
 
-async function parseExecuteStepsErrorMessageFromSse(
+interface ExecuteStepsSseResult {
+  errorMessage: string | null;
+  journeyCompleted: boolean;
+}
+
+async function consumeExecuteStepsSse(
   response: Response,
-): Promise<string | null> {
+  onHitlRequest: (payload: Record<string, unknown>) => void,
+): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
-    return null;
+    return { errorMessage: null, journeyCompleted: false };
   }
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
+  let journeyCompleted = false;
+  let hitlMcpHandled = false;
 
-  const processDataLine = (line: string): string | null | undefined => {
-    const trimmedLine = line.trim();
-    if (!trimmedLine.startsWith("data:")) {
-      return undefined;
-    }
+  const processLine = (line: string): { errorMessage?: string; done?: boolean } => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) return {};
 
-    const data = trimmedLine.slice(5).trim();
-    if (!data || data === "[DONE]") {
-      return null;
-    }
+    const data = trimmed.slice(5).trim();
+    if (!data || data === "[DONE]") return { done: true };
 
+    let payload: Record<string, unknown>;
     try {
-      const payload = JSON.parse(data) as Record<string, unknown>;
-      const eventType = payload.type;
-      if (eventType === "stream_end") {
-        return null;
-      }
-
-      if (eventType !== "error") {
-        return undefined;
-      }
-
-      const metadata = payload.metadata;
-      if (!metadata || typeof metadata !== "object") {
-        return undefined;
-      }
-
-      const metadataRecord = metadata as Record<string, unknown>;
-      if (metadataRecord.event !== "execute_steps_error") {
-        return undefined;
-      }
-
-      const message = metadataRecord.message;
-      if (typeof message === "string" && message.trim().length > 0) {
-        return message.trim();
-      }
-
-      return "Unable to run selected steps.";
+      payload = JSON.parse(data) as Record<string, unknown>;
     } catch {
-      return undefined;
+      return {};
     }
+
+    const eventType = String(payload.type ?? "");
+
+    if (eventType === "stream_end") return { done: true };
+
+    // HITL MCP UI — BFF generated an MCP UI payload; takes priority over legacy event
+    if (eventType === "hitl-mcp-ui") {
+      hitlMcpHandled = true;
+      onHitlRequest(payload);
+      return {};
+    }
+
+    // Legacy HITL request fallback — only fire if no hitl-mcp-ui was already handled
+    const eventName = String(payload.eventName ?? "").toLowerCase();
+    if (eventName === "hitl_request" && !hitlMcpHandled) {
+      onHitlRequest(payload);
+      return {};
+    }
+
+    // Journey completed
+    if (
+      eventType === "event" &&
+      (payload.eventStatus === "journey_run_completed" ||
+        (payload.data as Record<string, unknown> | undefined)?.status === "completed")
+    ) {
+      journeyCompleted = true;
+      return {};
+    }
+
+    // Execute error
+    if (eventType === "error") {
+      const metadata = payload.metadata as Record<string, unknown> | undefined;
+      if (metadata?.event === "execute_steps_error") {
+        const msg = String(metadata.message ?? "").trim();
+        return { errorMessage: msg || "Unable to run selected steps." };
+      }
+    }
+
+    return {};
   };
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
+      if (done) break;
 
       buffered += decoder.decode(value, { stream: true });
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
 
       for (const line of lines) {
-        const parsedMessage = processDataLine(line);
-        if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
-          try {
-            await reader.cancel();
-          } catch {
-            // Ignore cancel errors; we've already extracted the message.
-          }
-          return parsedMessage;
+        const result = processLine(line);
+        if (result.errorMessage) {
+          try { await reader.cancel(); } catch { /* ignore */ }
+          return { errorMessage: result.errorMessage, journeyCompleted };
         }
-
-        if (parsedMessage === null) {
-          return null;
+        if (result.done) {
+          return { errorMessage: null, journeyCompleted };
         }
       }
     }
 
-    if (buffered.length > 0) {
-      const parsedMessage = processDataLine(buffered);
-      if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
-        return parsedMessage;
-      }
+    if (buffered) {
+      const result = processLine(buffered);
+      if (result.errorMessage) return { errorMessage: result.errorMessage, journeyCompleted };
     }
 
-    return null;
+    return { errorMessage: null, journeyCompleted };
   } catch {
-    return null;
+    return { errorMessage: null, journeyCompleted: false };
   } finally {
     reader.releaseLock();
   }
@@ -3656,6 +3671,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onSubStepClick,
   onFileExplorerClick,
   onSaveJourney,
+  onDraftUpdated,
   isReadOnly: _isReadOnly = false,
   journeyRunStarted = false,
   chatSessionId,
@@ -3673,33 +3689,42 @@ const HierarchicalJourneyFlowView: React.FC<
     [],
   );
   const [isExecutingRun, setIsExecutingRun] = useState(false);
+  const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
+  const pendingHitl = useHitlStore((s) => s.pending);
+  const setPendingHitl = useHitlStore((s) => s.setPending);
   const location = useLocation();
 
-  // Sync local state with prop (initial load)
+  // Sync local state with prop (initial load).
+  // Guard against transient empty prop overwriting a richer currentDocument.
+  // When journeyId becomes briefly undefined (during stream / location change),
+  // the parent hook resets `document` to EMPTY_V3_DOCUMENT; we don't want that
+  // empty doc to blank a canvas that's already populated.
+  // Sync local state with prop — skip if incoming document has no phases
+  // (prevents transient EMPTY_V3_DOCUMENT from blanking an already-populated canvas).
   useEffect(() => {
+    if (!document || (document.phases?.length ?? 0) === 0) return;
     setCurrentDocument(document);
   }, [document]);
 
-  // After PUT API stream completes, useUpdateJourneyDraft calls GET /draft and updates useStrategyFlowStore.
-  // Subscribe to store changes and refresh the view with the latest draft from server.
   useEffect(() => {
     if (!storeDocument) return;
+    if ((storeDocument.phases?.length ?? 0) === 0) return;
 
-    // Only sync if document has content (avoid overwriting with empty docs)
-    if (storeDocument.phases && storeDocument.phases.length > 0) {
-      // Migrate flat store document to hierarchical V3 format for rendering
-      const migratedDoc = migrateToV3({
+    setCurrentDocument((prev) => {
+      // Only apply if the canvas is currently empty — never overwrite existing phases.
+      if ((prev?.phases?.length ?? 0) > 0) return prev;
+
+      return migrateToV3({
         phases: storeDocument.phases?.map((phase) => ({ ...phase })),
         steps: storeDocument.steps?.map((step) => ({ ...step })),
         edges: storeDocument.edges,
         workflow: storeDocument.workflow,
-        execution:
-          storeDocument.execution as StrategyFlowDocumentV3["execution"],
+        execution: storeDocument.execution as StrategyFlowDocumentV3["execution"],
         journey_description: storeDocument.journey_description,
       });
-      setCurrentDocument(migratedDoc);
-    }
+    });
   }, [storeDocument]);
+
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
   const targetStepId =
@@ -3856,13 +3881,8 @@ const HierarchicalJourneyFlowView: React.FC<
     [selectedGroupedStepIds, selectedStepNumberById],
   );
 
-  const handleRunSelectedSteps = useCallback(async () => {
-    if (
-      isExecutingRun ||
-      selectedGroupedStepNumbers.length === 0 ||
-      !chatSessionId ||
-      !journeyId
-    ) {
+  const executeStepsById = useCallback(async (stepIds: string[]) => {
+    if (isExecutingRun || stepIds.length === 0 || !chatSessionId || !journeyId) {
       return;
     }
 
@@ -3883,7 +3903,7 @@ const HierarchicalJourneyFlowView: React.FC<
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
-            steps: selectedGroupedStepNumbers,
+            steps: stepIds,
           }),
         },
       );
@@ -3914,8 +3934,44 @@ const HierarchicalJourneyFlowView: React.FC<
         );
       }
 
-      const executeStepsErrorMessage =
-        await parseExecuteStepsErrorMessageFromSse(response);
+      const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+        await consumeExecuteStepsSse(response, (payload) => {
+          const mcpContent =
+            payload.type === "hitl-mcp-ui" && payload.content
+              ? String(payload.content)
+              : null;
+          const pending = {
+            request_id: String(payload.request_id ?? ""),
+            message: String(payload.message ?? "An action is required to continue."),
+            options: Array.isArray(payload.options)
+              ? (payload.options as string[])
+              : ["retry", "skip", "abort"],
+            input_type: String(payload.input_type ?? ""),
+            scenario: String(payload.scenario ?? ""),
+            step_id: payload.step_id != null ? String(payload.step_id) : null,
+            step_name: payload.stepName != null ? String(payload.stepName) : null,
+            tool_name: payload.tool_name != null ? String(payload.tool_name) : null,
+            workflow_id: payload.workflow_id != null ? String(payload.workflow_id) : null,
+            mcpContent,
+          };
+          setPendingHitl(pending);
+
+          // If the BFF provided a MCP UI payload, inject it into the chat as an MCP_UI message
+          if (mcpContent) {
+            window.dispatchEvent(
+              new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+            );
+          }
+        });
+
+      if (journeyCompleted) {
+        setJourneyInterrupted(false);
+      } else if (!executeStepsErrorMessage) {
+        // Stream ended without completion event and without an explicit error —
+        // the connection was likely dropped.
+        setJourneyInterrupted(true);
+      }
+
       if (executeStepsErrorMessage) {
         onShowNotificationToast?.({
           title: "Run failed",
@@ -3925,6 +3981,7 @@ const HierarchicalJourneyFlowView: React.FC<
       }
     } catch (error) {
       console.error("[HierarchicalJourneyFlowView] Failed to execute selected steps", error);
+      setJourneyInterrupted(true);
       onShowNotificationToast?.({
         title: "Run failed",
         message:
@@ -3941,6 +3998,49 @@ const HierarchicalJourneyFlowView: React.FC<
     isExecutingRun,
     journeyId,
     onShowNotificationToast,
+    setJourneyInterrupted,
+    setPendingHitl,
+  ]);
+
+  const handleHitlDecision = useCallback(async (decision: string) => {
+    if (!pendingHitl) return;
+    try {
+      await postHitlResponse({
+        request_id: pendingHitl.request_id,
+        workflow_id: pendingHitl.workflow_id ?? undefined,
+        step_id: pendingHitl.step_id ?? undefined,
+        tool_name: pendingHitl.tool_name ?? undefined,
+        scenario: pendingHitl.scenario || undefined,
+        decision,
+        usecase: "ams",
+      });
+    } catch (err) {
+      console.error("[HierarchicalJourneyFlowView] HITL response failed", err);
+      onShowNotificationToast?.({
+        title: "Action failed",
+        message: err instanceof Error ? err.message : "Failed to send your decision.",
+        variant: "error",
+      });
+    } finally {
+      setPendingHitl(null);
+    }
+  }, [onShowNotificationToast, pendingHitl, setPendingHitl]);
+
+  const handleRunSelectedSteps = useCallback(async () => {
+    if (
+      isExecutingRun ||
+      selectedGroupedStepNumbers.length === 0 ||
+      !chatSessionId ||
+      !journeyId
+    ) {
+      return;
+    }
+    await executeStepsById(selectedGroupedStepNumbers);
+  }, [
+    chatSessionId,
+    executeStepsById,
+    isExecutingRun,
+    journeyId,
     selectedGroupedStepNumbers,
   ]);
 
@@ -3955,6 +4055,17 @@ const HierarchicalJourneyFlowView: React.FC<
       return next;
     });
   }, []);
+
+  // Listen for resume requests dispatched by PreviewMarkdown after backfill completes
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ step_ids: string[] }>).detail;
+      if (!detail?.step_ids?.length) return;
+      void executeStepsById(detail.step_ids);
+    };
+    window.addEventListener("journey-resume-requested", handler);
+    return () => window.removeEventListener("journey-resume-requested", handler);
+  }, [executeStepsById]);
 
   const isSectionAllCollapsed = expandedPhases.size === 0;
   const isAllCollapsed = isJourneyModeView
@@ -4182,6 +4293,7 @@ const HierarchicalJourneyFlowView: React.FC<
           undefined,
           draftStreamHandlers ?? undefined,
         );
+        onDraftUpdated?.();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -4197,6 +4309,7 @@ const HierarchicalJourneyFlowView: React.FC<
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
+      onDraftUpdated,
     ],
   );
 
@@ -4249,6 +4362,7 @@ const HierarchicalJourneyFlowView: React.FC<
           undefined,
           draftStreamHandlers ?? undefined,
         );
+        onDraftUpdated?.();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -4264,6 +4378,7 @@ const HierarchicalJourneyFlowView: React.FC<
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
+      onDraftUpdated,
     ],
   );
 
@@ -4691,6 +4806,14 @@ const HierarchicalJourneyFlowView: React.FC<
             />
           </div>
         </>
+      )}
+
+      {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
+      {pendingHitl && !pendingHitl.mcpContent && (
+        <HitlActionModal
+          request={pendingHitl}
+          onDecision={handleHitlDecision}
+        />
       )}
     </div>
   );

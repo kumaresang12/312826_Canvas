@@ -283,6 +283,14 @@ export async function runResumeSession(
     } else {
       useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
+
+    // If the journey was started but never completed, mark it as interrupted so
+    // the Resume banner appears in PreviewMarkdown on page reload.
+    const journeyStatus = sessionResponse?.journey_status;
+    const isInterrupted =
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+    useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
+
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
     useTabContentStore
       .getState()

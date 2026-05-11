@@ -231,6 +231,9 @@ export function useHierarchicalJourneyFlow(
         : undefined;
       setDocument(prev => {
         if (cachedForContext) return cachedForContext;
+        // Keep the previous document when the context is the same (journeyId briefly undefined during session load).
+        // Only reset to empty when the context changed AND there is no previous document.
+        if (!contextChanged && prev) return prev;
         return contextChanged ? EMPTY_V3_DOCUMENT : (prev ?? EMPTY_V3_DOCUMENT);
       });
       setIsLoading(false);
@@ -265,9 +268,8 @@ export function useHierarchicalJourneyFlow(
           Array.isArray(flowDocument.phases);
         
         if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
-          console.warn('[useHierarchicalJourneyFlow] No phases in response, using sample data');
-          setDocument(SAMPLE_V3_JOURNEY.flow_json);
-          cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
+          console.warn('[useHierarchicalJourneyFlow] No phases in response, preserving previous document');
+          // Keep whatever was previously rendered rather than flashing sample/empty data.
           setIsLoading(false);
           return;
         }
