@@ -133,7 +133,7 @@ function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
 function getDocExportThinkingText(toolName?: string): string {
   const exportTool = resolveDocExportTool(toolName);
   if (exportTool === "word") {
-    return "Your WORD is getting ready. Once it's done, we'll notify you.";
+    return "Your Document is getting ready. Once it's done, we'll notify you.";
   }
   return "Your PPT is getting ready. Once it's done, we'll notify you.";
 }
