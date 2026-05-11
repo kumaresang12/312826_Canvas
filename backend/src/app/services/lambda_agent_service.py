@@ -299,40 +299,13 @@ def _get_or_create_ecr_repository(repo_name: str) -> str:
 
 
 def _get_docker_command() -> list[str] | None:
-    """
-    Return the Docker CLI command prefix, or None if Docker is unavailable.
-
-    Checks native Docker first, then WSL Docker for Windows machines
-    where Docker Desktop runs inside WSL2.
-    """
-    if shutil.which("docker"):
-        return ["docker"]
-    try:
-        result = subprocess.run(
-            ["wsl", "docker", "--version"],
-            capture_output=True,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            logger.debug("WSL Docker detected")
-            return ["wsl", "docker"]
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        pass
-    return None
+    """Return the Docker CLI command prefix, or None if Docker is unavailable."""
+    return ["docker"] if shutil.which("docker") else None
 
 
 def _docker_available() -> bool:
-    """Return True if Docker is reachable via native CLI or WSL."""
+    """Return True if Docker is reachable via the native CLI."""
     return _get_docker_command() is not None
-
-
-def _to_wsl_path(path: Path) -> str:
-    """Convert a Windows absolute path to a WSL /mnt/... path."""
-    drive, rest = os.path.splitdrive(str(path))
-    if drive:
-        drive_letter = drive[0].lower()
-        return f"/mnt/{drive_letter}{rest.replace(chr(92), '/')}"
-    return str(path).replace("\\", "/")
 
 
 def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str:
@@ -342,10 +315,9 @@ def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str
 
     docker_cmd = _get_docker_command()
     if not docker_cmd:
-        raise RuntimeError("Docker is not available (checked native CLI and WSL)")
+        raise RuntimeError("Docker is not available")
 
-    is_wsl = docker_cmd[0] == "wsl"
-    build_context = _to_wsl_path(build_dir) if is_wsl else str(build_dir)
+    build_context = str(build_dir)
 
     ecr_response = _get_ecr_client().get_authorization_token()
     auth_data = ecr_response["authorizationData"][0]
@@ -507,8 +479,8 @@ def _build_and_push_to_ecr(
     """
     Build and push the agent Docker image to ECR.
 
-    Uses local Docker (native or WSL) when available, otherwise falls back
-    to AWS CodeBuild. Returns (image_uri, build_method).
+    Uses local Docker when available, otherwise falls back to AWS CodeBuild.
+    Returns (image_uri, build_method).
 
     image_tag must be unique per build (e.g. build-<id>-<epoch>) so that
     rebuilds after code changes always produce a fresh image.
@@ -524,13 +496,9 @@ def _build_and_push_to_ecr(
 
     docker_cmd = _get_docker_command()
     if docker_cmd:
-        method = "wsl-docker" if docker_cmd[0] == "wsl" else "local"
-        logger.info(
-            "%s detected — building image locally",
-            "WSL Docker" if method == "wsl-docker" else "Docker",
-        )
+        logger.info("Docker detected — building image locally")
         image_uri = _build_and_push_local(build_dir, repo_uri, image_tag)
-        return image_uri, method
+        return image_uri, "local"
 
     logger.info("Docker not available — falling back to AWS CodeBuild")
     image_uri = _build_and_push_via_codebuild(build_dir, repo_uri, image_tag, agent_id, env_vars)
@@ -706,11 +674,7 @@ async def deploy_http_agent_to_lambda(
     loop = asyncio.get_event_loop()
     is_update = _is_agent_already_deployed(agent_id)
     docker_cmd = _get_docker_command()
-    build_label = (
-        "wsl-docker" if (docker_cmd and docker_cmd[0] == "wsl")
-        else "local-docker" if docker_cmd
-        else "codebuild"
-    )
+    build_label = "local-docker" if docker_cmd else "codebuild"
     # Unique per-build tag — ensures rebuilds after code changes never reuse a stale ECR image.
     image_tag = f"build-{agent_id[:8]}-{int(time.time())}"
 

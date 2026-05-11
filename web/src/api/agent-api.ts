@@ -62,6 +62,7 @@ export interface AgentStatusResponse {
   description?: string;
   icon?: string;
   model?: string;
+  protocol?: string;
   instructions?: string;
   instruction_template?: string;
   build_id?: string;

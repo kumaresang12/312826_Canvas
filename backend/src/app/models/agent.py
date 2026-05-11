@@ -148,6 +148,7 @@ class AgentUpdateRequest(BaseModel):
     instructions: str | None = None
     instruction_template: str | None = None
     model: str | None = None
+    protocol: str | None = None
     catalog_config: dict | None = None
     knowledge_files: list[AgentKnowledgeFileMetadata] | None = None
 

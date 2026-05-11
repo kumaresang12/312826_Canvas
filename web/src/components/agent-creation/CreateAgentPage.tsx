@@ -83,7 +83,7 @@ function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
     agentName: agent.name,
     agentIcon: agent.icon ?? "😊",
     agentDescription: agent.description ?? "",
-    protocol: "http",
+    protocol: (agent.protocol as AgentCreationState["protocol"]) ?? "http",
     instructions: agent.instructions,
     instruction_template: agent.instruction_template,
     intelligenceModel: agent.model,
