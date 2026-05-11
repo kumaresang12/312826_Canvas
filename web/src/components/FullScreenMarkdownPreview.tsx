@@ -16,7 +16,6 @@ import {
   useCanEditVisualization,
   useGetVisualizationByStepId,
   useGetMarkdownVisualizationByStepId,
-  useGetProject,
   type PublishedCodeSource,
 } from "../api/session-api";
 import {
@@ -620,39 +619,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Invite dropdown state ────────────────────────────────────────────────
   const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
-  const [projectTeamMembers, setProjectTeamMembers] = useState<
-    import("../api/session-api").GetProjectTeamMember[]
-  >([]);
   const [stepCollaborators, setStepCollaborators] = useState<StepCollaborator[]>([]);
-  const [isLoadingTeamMembers, setIsLoadingTeamMembers] = useState(false);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
-  const getProject = useGetProject();
-
-  // Store collaborators from the permission response and fetch project team members if no collaborators
-  useEffect(() => {
-    if (stepCollaborators.length > 0) {
-      setProjectTeamMembers([]);
-      return;
-    }
-
-    if (!isInviteDropdownOpen || !projectId) return;
-    if (!isInviteDropdownOpen || !projectId) return;
-
-    const loadTeamMembers = async () => {
-      try {
-        setIsLoadingTeamMembers(true);
-        const project = await getProject(projectId);
-        setProjectTeamMembers(project.team_members ?? []);
-      } catch (error) {
-        console.error("Failed to load project team members:", error);
-        setProjectTeamMembers([]);
-      } finally {
-        setIsLoadingTeamMembers(false);
-      }
-    };
-
-    void loadTeamMembers();
-  }, [isInviteDropdownOpen, projectId, getProject, stepCollaborators]);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -1441,21 +1409,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
       {/* ── Invite team/collaborators dropdown ────────────────────────────────────────── */}
       <InviteTeamDropdown
-        teamMembers={projectTeamMembers}
         collaborators={stepCollaborators}
         isOpen={isInviteDropdownOpen}
         onClose={() => setIsInviteDropdownOpen(false)}
         triggerRef={inviteButtonRef}
-        isLoading={isLoadingTeamMembers}
         projectId={projectId}
         journeyId={typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined}
         stepId={selectedStepUuid ?? undefined}
-        onInviteSent={() => {
-          // Refresh team members after successful invitation
-          if (projectId && stepCollaborators.length === 0) {
-            setProjectTeamMembers([]);
-          }
-        }}
       />
 
       {/* ── Body ────────────────────────────────────────────────────────── */}
@@ -1615,32 +1575,24 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         <section className="fmp-main-pane" aria-label="Step preview panel">
           {shouldShowEditButton ? (
             <div className="fmp-main-actions">
-              {stepCollaborators.length >= 0 && (
-                <button
-                  ref={inviteButtonRef}
-                  type="button"
-                  className="fmp-edit-toggle"
-                  onClick={() => {
-                    if (!canEditSelectedStep) return;
-                    setIsInviteDropdownOpen((v) => !v);
-                  }}
-                  title={
-                    canEditSelectedStep
-                      ? "Manage collaborators"
-                      : "Manage is enabled only after the step is completed"
-                  }
-                  disabled={!canEditSelectedStep}
-                >
-                  Manage
-                </button>
-              )}
+              <button
+                ref={inviteButtonRef}
+                type="button"
+                className="fmp-edit-toggle"
+                onClick={() => setIsInviteDropdownOpen((v) => !v)}
+                title={
+                  canEditSelectedStep
+                    ? "Manage collaborators"
+                    : "Manage is enabled only after the step is completed"
+                }
+                disabled={!canEditSelectedStep}
+              >
+                Manage
+              </button>
               <button
                 type="button"
                 className="fmp-edit-toggle"
-                onClick={() => {
-                  if (!canEditSelectedStep) return;
-                  setIsEditMode((v) => !v);
-                }}
+                onClick={() => setIsEditMode((v) => !v)}
                 aria-pressed={isEditMode}
                 title={
                   canEditSelectedStep
