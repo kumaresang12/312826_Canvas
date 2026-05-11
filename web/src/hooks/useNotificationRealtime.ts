@@ -345,7 +345,8 @@ export function useNotificationRealtime() {
         });
 
         // First try cookie-based auth, then fallback to bearer token retrieval.
-        if (event.code === 1008 && !shouldUseTokenFallback) {
+        // Browsers may surface WS handshake 403 as code 1006, so fallback on first failed attempt.
+        if (!shouldUseTokenFallback && (event.code === 1008 || event.code === 1006)) {
           useTokenFallbackRef.current = true;
           reconnectTimerRef.current = setTimeout(connect, 250);
           return;
