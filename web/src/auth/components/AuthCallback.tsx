@@ -36,14 +36,12 @@ export const AuthCallback: React.FC = () => {
         return;
       }
 
-      const hasAppAccess = !!currentUser.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+      // Allow any authenticated user through — KC roles may not be assigned yet.
+      // Role-specific page access is still enforced by ProtectedRoute when requiredRoles is set.
+      const hasAppAccess = true; // !!currentUser.resource_access?.[keycloakConfig.clientId]?.roles?.length;
 
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-
-      if (!hasAppAccess) {
-        clearTokens();
-      }
 
       window.location.replace(getRouteUrl(hasAppAccess ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED));
       return;
@@ -146,7 +144,9 @@ export const AuthCallback: React.FC = () => {
         idToken: tokenResponse.id_token,
         expiresIn: tokenResponse.expires_in,
       });
-      const hasAppAccess = !!claims?.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+      // Allow any authenticated user through — KC roles may not be assigned yet.
+      // Role-specific page access is still enforced by ProtectedRoute when requiredRoles is set.
+      const hasAppAccess = !!claims; // was: !!claims?.resource_access?.[keycloakConfig.clientId]?.roles?.length
 
       // Clear PKCE params
       clearPKCEParams();
@@ -189,7 +189,7 @@ export const AuthCallback: React.FC = () => {
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-gray-50">
-      {error && (
+      {error ? (
         <div className="text-center">
           <div className="mb-4 inline-block rounded-full bg-red-100 p-3">
             <svg
@@ -213,6 +213,11 @@ export const AuthCallback: React.FC = () => {
           </h2>
           <p className="mb-4 text-gray-600">{error}</p>
           <p className="text-sm text-gray-500">Redirecting to login page...</p>
+        </div>
+      ) : (
+        <div className="text-center">
+          <div className="mb-4 inline-block animate-spin rounded-full border-4 border-gray-200 border-t-blue-600 h-10 w-10" />
+          <p className="text-gray-600 text-sm">Completing sign-in…</p>
         </div>
       )}
     </div>

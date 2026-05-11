@@ -27,11 +27,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     return <Navigate to={ROUTE_PATHS.LOGIN} replace />;
   }
 
-  if (!user?.roles?.length) {
-    return <Navigate to={ROUTE_PATHS.UNAUTHORIZED} replace />;
-  }
-
-  // Check role-based access
+  // Only enforce roles when specific requiredRoles are declared.
+  // Allows any authenticated user through by default — KC role assignment
+  // may lag behind authentication during early onboarding (Sergio, 2026-05-08).
   if (requiredRoles && requiredRoles.length > 0) {
     const hasRequiredRole = requiredRoles.some((role) => user?.roles?.includes(role));
 
