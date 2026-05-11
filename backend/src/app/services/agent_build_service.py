@@ -63,12 +63,15 @@ async def run_build_deploy_test_pipeline(
     access_token: str | None = None,
 ) -> None:
     """
-    Build pipeline dispatcher — routes to HTTP or SDK (Bedrock) pipeline by protocol.
+    Build pipeline dispatcher — routes to HTTP, A2A, or SDK (Bedrock) pipeline by protocol.
     Runs via asyncio.create_task() — never blocks the request thread.
     """
-    if payload.protocol == "http":
+    if payload.protocol == "a2a":
+        await http_agent_service.run_a2a_build_pipeline(agent_id, payload, access_token)
+    elif payload.protocol == "http":
         await http_agent_service.run_http_build_pipeline(agent_id, payload, access_token)
     else:
+        # Legacy "sdk" / Bedrock Agent SDK path — kept for existing agents
         await sdk_agent_service.run_bedrock_build_pipeline(agent_id, payload)
 
 
@@ -205,13 +208,19 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
     rc = agent.get("runtime_config") or {}
     protocol = rc.get("protocol", "sdk")
 
+    if protocol == "a2a":
+        a2a_config = rc.get("a2a_config") or {}
+        if not a2a_config.get("url"):
+            return None
+        return {"protocol": "a2a", "a2a_config": a2a_config}
+
     if protocol == "http":
         http_config = rc.get("http_config")
         if not http_config or not http_config.get("url"):
             return None
         return {"protocol": "http", "http_config": http_config}
 
-    # Default: SDK / Bedrock
+    # Default: SDK / Bedrock (legacy)
     sdk = rc.get("sdk_config") or {}
     if not sdk.get("agent_id") or not sdk.get("agent_alias_id"):
         return None
@@ -268,8 +277,8 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         logger.error("Failed to soft-delete agent %s: %s", agent_id, exc)
         raise
 
-    if protocol == "http":
-        http_agent_service.delete_http_server(agent_id)
+    if protocol in ("http", "a2a"):
+        http_agent_service.delete_http_server(agent_id, protocol=protocol)
         return True
 
     bedrock_agent_id = agent.build_id if hasattr(agent, 'build_id') else None
@@ -312,6 +321,8 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
             agent.catalog_config = payload.catalog_config
         if payload.knowledge_files is not None:
             agent.knowledge_files = [kf.model_dump() for kf in payload.knowledge_files]
+        if payload.protocol is not None:
+            agent.protocol = payload.protocol
 
         agent.updated_at = datetime.now(timezone.utc)
         session.add(agent)

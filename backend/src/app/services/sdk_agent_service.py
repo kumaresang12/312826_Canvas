@@ -278,6 +278,13 @@ async def run_bedrock_build_pipeline(
       3. Create 'live' alias and wait until it is PREPARED
       4. Mark PREPARED in DB
     """
+    from app.services import build_events as _build_events
+    from app.services.agent_build_service import set_build_progress
+
+    def _emit(step: str, message: str) -> None:
+        _build_events.emit(agent_id, {"type": "status", "step": step, "message": message})
+        set_build_progress(agent_id, step, message)
+
     try:
         region = payload.aws_region or settings.aws_region
         model_id = _MODEL_MAP.get(payload.model, payload.model)
@@ -289,14 +296,18 @@ async def run_bedrock_build_pipeline(
         # Resolve or auto-create the IAM execution role
         role_arn = payload.bedrock_agent_role_arn or settings.bedrock_agent_role_arn
         if not role_arn:
+            _emit("1/4", "Setting up environment…")
             logger.info("Pipeline [%s]: no role ARN configured — auto-creating IAM role", agent_id)
             role_arn = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: _ensure_agent_execution_role(region, model_id),
             )
             logger.info("Pipeline [%s]: using role %s", agent_id, role_arn)
+        else:
+            _emit("1/4", "Preparing your agent…")
 
         # Step 1: Create or reuse Bedrock agent
+        _emit("2/4", "Creating Bedrock agent…")
         logger.info("Pipeline [%s]: creating Bedrock agent '%s'", agent_id, agent_slug)
         bedrock_agent_id = await asyncio.get_event_loop().run_in_executor(
             None,
@@ -307,6 +318,7 @@ async def run_bedrock_build_pipeline(
         _update_agent(agent_id, {"build_id": bedrock_agent_id})
 
         # Step 2: Prepare agent and wait until PREPARED
+        _emit("3/4", "Preparing agent — this takes a moment…")
         logger.info("Pipeline [%s]: preparing Bedrock agent %s", agent_id, bedrock_agent_id)
         await asyncio.get_event_loop().run_in_executor(
             None,
@@ -314,6 +326,7 @@ async def run_bedrock_build_pipeline(
         )
 
         # Step 3: Create 'live' alias and wait until it is PREPARED
+        _emit("4/4", "Finalising alias…")
         logger.info("Pipeline [%s]: creating alias", agent_id)
         alias_id = await asyncio.get_event_loop().run_in_executor(
             None,
@@ -325,6 +338,12 @@ async def run_bedrock_build_pipeline(
         _update_agent(agent_id, {"status": "PREPARED", "runtime_config": runtime_config})
         logger.info("Pipeline [%s]: PREPARED — ready for testing", agent_id)
 
+        # Emit terminal "ready" event so the SSE stream terminates cleanly
+        _build_events.emit(
+            agent_id,
+            {"type": "ready", "status": "PREPARED", "sdk_config": runtime_config.get("sdk_config", {})},
+        )
+
         # Wait for alias PREPARED (non-blocking to DB; done after marking ready)
         await asyncio.get_event_loop().run_in_executor(
             None,
@@ -334,6 +353,11 @@ async def run_bedrock_build_pipeline(
     except Exception as exc:
         logger.error("SDK pipeline [%s] failed: %s", agent_id, exc, exc_info=True)
         _update_agent(agent_id, {"status": "FAILED", "build_error": str(exc)})
+        # Emit terminal "failed" event so the SSE stream terminates cleanly
+        _build_events.emit(
+            agent_id,
+            {"type": "failed", "status": "FAILED", "error": str(exc)},
+        )
 
 
 def invoke_bedrock_agent_sync(
