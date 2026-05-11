@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  useCreateCollabChatSession,
   useGetProject,
   useUpdateProject,
   useInviteStepCollaborators,
@@ -53,7 +52,6 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
-  const createCollabChatSession = useCreateCollabChatSession();
   const inviteStepCollaborators = useInviteStepCollaborators();
 
   const isCollaboratorsMode = collaborators.length > 0;
@@ -209,17 +207,6 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
           stepId,
           selectedUserIds.map((uid) => ({ user_id: uid, collab_role: 'viewer' })),
         );
-      } else {
-        await Promise.all(
-          selectedUserIds.map((invitedUserId) =>
-            createCollabChatSession({
-              project_id: projectId,
-              journey_id: journeyId,
-              step_id: stepId,
-              invited_user_id: invitedUserId,
-            })
-          )
-        );
       }
 
       setSelectedMembers(new Set());
@@ -244,7 +231,6 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     filteredTeamMembers,
     updateProject,
     inviteStepCollaborators,
-    createCollabChatSession,
     onInviteSent,
     onClose,
   ]);

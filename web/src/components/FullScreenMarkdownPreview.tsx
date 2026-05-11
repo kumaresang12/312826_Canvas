@@ -17,6 +17,7 @@ import {
   useGetAllVisualizationsByStepId,
   type PublishedCodeSource,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import {
   useRightPanel,
   useStepProgress,
@@ -635,6 +636,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   projectId,
   onOpenPublishedCode,
 }) => {
+  const { user: currentUser } = useAuth();
   const { document: journeyDocument } = useStrategyFlowStore();
   const rawProgress = useStepProgress();
   const progressSessionId = useStepProgressStore((s) => s.currentSessionId);
@@ -1424,7 +1426,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const shouldShowEditButton =
     isEditableVisualization && canEditSelectedStep === true;
-  const shouldUseCollaborativeRealtime = stepCollaborators.length > 0;
+  const hasCollaboratorPeers = useMemo(() => {
+    if (stepCollaborators.length === 0) return false;
+
+    const currentUserId = String(currentUser?.id ?? "");
+    if (!currentUserId) return false;
+
+    return stepCollaborators.some((collaborator) => {
+      const collaboratorId = String(collaborator.user_id ?? "");
+      return collaboratorId.length > 0 && collaboratorId !== currentUserId;
+    });
+  }, [currentUser?.id, stepCollaborators]);
+
+  const shouldUseCollaborativeRealtime = hasCollaboratorPeers;
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
@@ -1667,20 +1681,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
               {shouldShowEditButton && (
                 <>
                   <button
-                    ref={inviteButtonRef}
-                    type="button"
-                    className="fmp-edit-toggle"
-                    onClick={() => setIsInviteDropdownOpen((v) => !v)}
-                    title={
-                      canEditSelectedStep
-                        ? 'Manage collaborators'
-                        : 'Manage is enabled only after the step is completed'
-                    }
-                    disabled={!canEditSelectedStep}
-                  >
-                    Manage
-                  </button>
-                  <button
                     type="button"
                     className="fmp-edit-toggle"
                     onClick={() => setIsEditMode((v) => !v)}
@@ -1698,6 +1698,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   >
                     {isEditMode ? 'View' : 'Edit'}
                   </button>
+                  {hasCollaboratorPeers ? (
+                    <button
+                      ref={inviteButtonRef}
+                      type="button"
+                      className="fmp-edit-toggle"
+                      onClick={() => setIsInviteDropdownOpen((v) => !v)}
+                      title="Manage collaborators"
+                      disabled={!canEditSelectedStep}
+                    >
+                      Manage
+                    </button>
+                  ) : null}
                 </>
               )}
             </div>
