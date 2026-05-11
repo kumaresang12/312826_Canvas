@@ -314,14 +314,17 @@ export function useNotificationRealtime() {
       const shouldUseTokenFallback = useTokenFallbackRef.current;
       const url = buildWebSocketUrl(wsUrl);
 
+      // Use Sec-WebSocket-Protocol subprotocol trick to pass token without exposing it in the URL.
+      // Tokens in query strings appear in server access logs, browser history, and Referer headers.
+      let wsProtocols: string[] | undefined;
       if (shouldUseTokenFallback) {
         const token = await getSessionAccessToken();
         if (token) {
-          url.searchParams.set('access_token', token);
+          wsProtocols = ['bearer', token];
         }
       }
 
-      const ws = new WebSocket(url.toString());
+      const ws = wsProtocols ? new WebSocket(url.toString(), wsProtocols) : new WebSocket(url.toString());
       wsRef.current = ws;
 
       ws.onopen = () => {
