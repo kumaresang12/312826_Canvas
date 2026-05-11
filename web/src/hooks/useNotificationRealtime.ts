@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
+import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
 import type {
@@ -164,11 +164,8 @@ function resolveWsUrl(): string {
   return 'ws://localhost:8001/ws/v1/notifications';
 }
 
-function normalizeSocketToken(value: string): string {
-  return value.replace(/^Bearer\s+/i, '').trim();
-}
-
 export function useNotificationRealtime() {
+  const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState<NotificationSocketStatus>('idle');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -262,17 +259,13 @@ export function useNotificationRealtime() {
       clearReconnectTimer();
       closeSocket();
 
-      const rawToken = getAccessToken();
-      const token = rawToken ? normalizeSocketToken(rawToken) : '';
-      if (!token) {
+      if (!isAuthenticated) {
         setStatus('idle');
         return;
       }
 
       setStatus('connecting');
-      const url = new URL(wsUrl);
-      url.searchParams.set('access_token', token);
-      const ws = new WebSocket(url.toString());
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -318,7 +311,7 @@ export function useNotificationRealtime() {
       clearReconnectTimer();
       closeSocket();
     };
-  }, [wsUrl]);
+  }, [wsUrl, isAuthenticated]);
 
   return { status };
 }
