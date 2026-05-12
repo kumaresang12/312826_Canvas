@@ -1,10 +1,18 @@
 
 import logging
+from datetime import datetime, timezone
 from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
 from sqlalchemy import desc, text
-from app.db.models import Visualization, ConversationHistory, Journey
+from app.db.models import (
+    Visualization,
+    ConversationHistory,
+    Journey,
+    JourneyCollaborator,
+    ChatSession,
+    JourneyChatSession,
+)
 from app.helpers.authorization_helpers import (
     get_journey_id_linked_to_step,
     get_project_id_linked_to_step,
@@ -24,6 +32,118 @@ logger = logging.getLogger(__name__)
 class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
+
+    def _ensure_collab_chat_session(
+        self,
+        *,
+        tenant_id: str,
+        project_id: UUID | None,
+        journey_id: UUID,
+        invited_user_id: str,
+    ) -> UUID | None:
+        """Ensure an active collab-chat exists for journey/user and return chat_id."""
+        existing_statement = (
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == invited_user_id,
+                ChatSession.type == "collab-chat",
+                ChatSession.is_deleted == False,
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == invited_user_id,
+            )
+            .order_by(desc(ChatSession.created_at))
+        )
+        existing_chat_id = self.db.exec(existing_statement).first()
+        if existing_chat_id is not None:
+            return existing_chat_id
+
+        now = datetime.now(timezone.utc)
+        chat_session = ChatSession(
+            tenant_id=tenant_id,
+            user_id=invited_user_id,
+            title="",
+            status="Active",
+            type="collab-chat",
+            project_id=project_id,
+            created_at=now,
+            last_activity_at=now,
+        )
+        self.db.add(chat_session)
+        self.db.flush()
+
+        self.db.add(
+            JourneyChatSession(
+                journey_id=journey_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=invited_user_id,
+                chat_id=chat_session.chat_id,
+                status="LINKED",
+                created_at=now,
+                last_activity_at=now,
+            )
+        )
+        return chat_session.chat_id
+
+    def respond_to_collab_invite(
+        self,
+        *,
+        step_id: UUID,
+        collab_id: UUID,
+        tenant_id: str,
+        user_id: str,
+        response: str,
+    ) -> dict[str, Any]:
+        normalized = str(response or "").strip().lower()
+        if normalized not in {"accept", "decline"}:
+            raise ValueError("Invalid response. Use 'accept' or 'decline'.")
+
+        statement = (
+            select(JourneyCollaborator)
+            .join(Journey, JourneyCollaborator.journey_id == Journey.journey_id)
+            .where(
+                JourneyCollaborator.id == collab_id,
+                JourneyCollaborator.step_id == step_id,
+                Journey.tenant_id == tenant_id,
+            )
+        )
+        collaborator = self.db.exec(statement).first()
+        if collaborator is None:
+            raise LookupError("Collaborator invite not found for the provided step and collab_id.")
+
+        if str(collaborator.user_id) != str(user_id):
+            raise PermissionError("You can only respond to your own collaboration invite.")
+
+        target_status = "accepted" if normalized == "accept" else "declined"
+        collaborator.collab_status = target_status
+        if target_status == "accepted":
+            if collaborator.journey_id is not None:
+                self._ensure_collab_chat_session(
+                    tenant_id=tenant_id,
+                    project_id=collaborator.project_id,
+                    journey_id=collaborator.journey_id,
+                    invited_user_id=collaborator.user_id,
+                )
+            else:
+                logger.warning(
+                    "Accepted collab invite has no journey_id; chat session creation skipped for collab_id=%s",
+                    collab_id,
+                )
+        self.db.add(collaborator)
+        self.db.commit()
+        self.db.refresh(collaborator)
+
+        return {
+            "collab_id": collaborator.id,
+            "step_id": collaborator.step_id,
+            "journey_id": collaborator.journey_id,
+            "project_id": collaborator.project_id,
+            "user_id": collaborator.user_id,
+            "collab_status": collaborator.collab_status,
+            "message": "Invite accepted." if target_status == "accepted" else "Invite declined.",
+        }
 
     def invite_step_collaborators(
         self,

@@ -17,6 +17,8 @@ from app.models.visualization import (
     CollabInviteRequest,
     CollabInviteResponse,
     CollabInviteResult,
+    CollabInviteDecisionRequest,
+    CollabInviteDecisionResponse,
 )
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
@@ -95,6 +97,51 @@ async def api_invite_collaborators(
         project_id=invite_payload.get("project_id"),
         invitees=[CollabInviteResult(**r) for r in invite_payload.get("invitees", [])],
     )
+
+
+@router.post(
+    "/visualization/{step_id}/collab/{collab_id}/invite/response",
+    response_model=CollabInviteDecisionResponse,
+)
+async def api_respond_to_collab_invite(
+    step_id: str,
+    collab_id: str,
+    payload: CollabInviteDecisionRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for collab invite response: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    try:
+        result = service.respond_to_collab_invite(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            response=payload.response,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabInviteDecisionResponse(**result)
 
 
 @router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)

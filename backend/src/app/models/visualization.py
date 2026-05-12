@@ -2,6 +2,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel
+from typing import Literal
 from typing import Optional, Dict, List
 
 class VisualizationResponse(BaseModel):
@@ -74,3 +75,17 @@ class CollabInviteResponse(BaseModel):
     journey_id: Optional[UUID] = None
     project_id: Optional[UUID] = None
     invitees: List[CollabInviteResult]
+
+
+class CollabInviteDecisionRequest(BaseModel):
+    response: Literal["accept", "decline"]
+
+
+class CollabInviteDecisionResponse(BaseModel):
+    collab_id: UUID
+    step_id: Optional[UUID] = None
+    journey_id: Optional[UUID] = None
+    project_id: Optional[UUID] = None
+    user_id: str
+    collab_status: str
+    message: str
