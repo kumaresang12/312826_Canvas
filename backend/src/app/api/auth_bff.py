@@ -236,16 +236,23 @@ async def logout(request: Request, return_to: str | None = None) -> RedirectResp
 
 @router.get("/v1/auth/me", response_model=AuthMeResponse)
 async def auth_me(request: Request, response: Response) -> AuthMeResponse:
-    session = await load_session(request)
+    # Prefer the session already refreshed by BFFSessionRefreshMiddleware to avoid
+    # a second Keycloak token-refresh call on the same request.
+    session = getattr(request.state, "auth_session", None)
+    if not session:
+        session = await load_session(request)
     if not session or not session.is_authenticated():
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
-    try:
-        session = await ensure_fresh_session(session)
-    except BFFAuthError as exc:
-        await delete_session(session.session_id)
-        clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    # Only call ensure_fresh_session when middleware did NOT already refresh
+    # (i.e. the session was not attached via request.state.auth_session).
+    if not getattr(request.state, "auth_session", None):
+        try:
+            session = await ensure_fresh_session(session)
+        except BFFAuthError as exc:
+            await delete_session(session.session_id)
+            clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     set_session_cookie(
         response,

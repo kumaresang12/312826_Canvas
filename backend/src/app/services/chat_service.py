@@ -49,6 +49,7 @@ from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, buil
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
+from app.utils.http_client import get_http_client
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
 
@@ -1708,10 +1709,10 @@ async def get_ih_models(access_token: str | None) -> Any:
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/models"
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.get(url, headers=headers)
-        response.raise_for_status()
-        return response.json()
+    client = get_http_client()
+    response = await client.get(url, headers=headers)
+    response.raise_for_status()
+    return response.json()
 
 
 async def stream_and_log_chat_completion(
