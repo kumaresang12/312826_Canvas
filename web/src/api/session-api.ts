@@ -1706,22 +1706,6 @@ export interface CreateChatSessionRequest {
   created_from?: string;
 }
 
-export interface CreateCollabChatSessionRequest {
-  project_id: string;
-  journey_id: string;
-  step_id: string;
-  invited_user_id?: string;
-}
-
-export interface CreateCollabChatSessionResponse {
-  collab_id: string;
-  user_id: string;
-  project_id: string;
-  chat_id: string;
-  journey_id: string;
-  step_id: string;
-}
-
 /** Step execution status from GET /v1/chat-sessions (per-session). */
 export interface JourneyStepStatusFromApi {
   step_uuid: string;
@@ -1801,51 +1785,6 @@ export function useCreateChatSession() {
   };
 }
 
-/**
- * Create a collaboration chat session for a step.
- * POST /v1/chat-sessions/collab
- */
-export function useCreateCollabChatSession() {
-  const { user } = useAuth();
-
-  return async (
-    payload: CreateCollabChatSessionRequest,
-  ): Promise<CreateCollabChatSessionResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      throw new Error("User not authenticated");
-    }
-
-    const url = `${API_BASE_URL}/v1/chat-sessions/collab`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      console.error("[API] POST /v1/chat-sessions/collab -> failed", {
-        status: response.status,
-        message: errorMessage,
-      });
-      throw new Error(errorMessage);
-    }
-
-    const data: CreateCollabChatSessionResponse = await response.json();
-    return data;
-  };
-}
 
 /**
  * Get chat session by id (validates session exists). Returns full chat session details.
@@ -3868,16 +3807,33 @@ export interface CollabInvitee {
 }
 
 export interface CollabInviteResult {
+  collab_id?: string | null;
   user_id: string;
   collab_role: string;
   /** "invited" | "already_invited" | "error" */
-  status: string;
+  collab_status: string;
   detail?: string | null;
 }
 
 export interface CollabInviteResponse {
   step_id: string;
-  results: CollabInviteResult[];
+  journey_id?: string | null;
+  project_id?: string | null;
+  invitees: CollabInviteResult[];
+}
+
+export interface CollabInviteDecisionRequest {
+  response: "accept" | "decline";
+}
+
+export interface CollabInviteDecisionResponse {
+  collab_id: string;
+  step_id?: string | null;
+  journey_id?: string | null;
+  project_id?: string | null;
+  user_id: string;
+  collab_status: string;
+  message: string;
 }
 
 /**
@@ -3933,6 +3889,54 @@ export function useInviteStepCollaborators() {
       }
 
       return (await response.json()) as CollabInviteResponse;
+    },
+    [user],
+  );
+}
+
+/**
+ * Respond to an existing collaboration invite.
+ * POST /v1/visualization/{step_id}/collab/{collab_id}/invite/response
+ */
+export function useRespondToCollabInvite() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+      responseValue: CollabInviteDecisionRequest["response"],
+    ): Promise<CollabInviteDecisionResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/invite/response`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ response: responseValue }),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail?.message || errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabInviteDecisionResponse;
     },
     [user],
   );

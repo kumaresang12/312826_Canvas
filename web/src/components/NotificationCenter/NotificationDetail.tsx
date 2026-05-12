@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { exportAndDownloadArtifact } from '../../api/artifacts-api';
-import { useCreateChatSession, useCreateCollabChatSession, useUpdateWorklistTask } from '../../api/session-api';
+import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
@@ -37,7 +37,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
-  const createCollabChatSession = useCreateCollabChatSession();
+  const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
   const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -72,9 +72,13 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     keyDetailValue('Step ID') ||
     keyDetailValue('Step') ||
     String(notification.relatedObject?.id ?? '').trim();
+  const collabInviteCollabId =
+    String(notification.raw?.collab_id ?? '').trim() ||
+    keyDetailValue('Collaboration') ||
+    keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteProjectId && collabInviteJourneyId && collabInviteStepId);
+    Boolean(collabInviteProjectId && collabInviteJourneyId && collabInviteStepId && collabInviteCollabId);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -155,11 +159,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
     try {
       setIsSubmittingInviteResponse(true);
-      await createCollabChatSession({
-        project_id: collabInviteProjectId,
-        journey_id: collabInviteJourneyId,
-        step_id: collabInviteStepId,
-      });
+      await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
       if (notification.status === 'unread') {
         markAsRead(notification.id);
       }
