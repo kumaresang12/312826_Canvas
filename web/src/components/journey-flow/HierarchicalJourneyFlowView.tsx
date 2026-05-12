@@ -4234,18 +4234,14 @@ const HierarchicalJourneyFlowView: React.FC<
 
     try {
       setIsExecutingRun(true);
-      const token = getAccessToken();
-      if (!token) {
-        throw new Error("Missing access token");
-      }
       const response = await fetch(
         `${API_BASE_URL}/v1/journeys/execute/step`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
+          credentials: "include",
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
