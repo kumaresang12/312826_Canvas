@@ -1,5 +1,5 @@
 name: Canvas Collab Build and Deploy
-run-name: Canvas COllab Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
+run-name: Canvas Collab Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
 on:
   workflow_dispatch:
     inputs:
@@ -61,7 +61,7 @@ jobs:
       # This determines which GitHub Environment secrets/variables are used
       # and which AWS account/region the deployment targets
       # Needs to be defined in the calling workflow repository and contain properties AWS_ACCOUNT_ID and AWS_REGION
-      # This is a temporal workaround that will not be needed in the future
+      # This is a temporary workaround that will not be needed in the future
       environment: ${{ inputs.environment }}
       #environment: devops11
 
