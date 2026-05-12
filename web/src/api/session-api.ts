@@ -4039,6 +4039,7 @@ export interface JourneyTemplateItem {
   template_id: string;
   title: string;
   template_prompt: string;
+  mode?: "ask" | "agent";
   template_type?: "journey" | "prompt";
   role: string[];
   buyer_persona: Array<{
@@ -4150,10 +4151,11 @@ export async function fetchJourneyTemplates(
     };
   }
 
-  // Normalize template_type based on filter if not present in response
+  // Normalize template fields if not present in response
   const items = (data.items ?? []).map((item) => ({
     ...item,
     template_type: item.template_type ?? params?.templateType,
+    mode: item.mode ?? "agent",
   }));
 
   return {
