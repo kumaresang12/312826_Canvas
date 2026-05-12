@@ -30,7 +30,7 @@ spec:
             - configMapRef:
                 name: canvas-collab-config
             - secretRef:
-                name: canvas-backend-secrets
+                name: canvas-collab-secrets
           readinessProbe:
             tcpSocket:
               port: ws
