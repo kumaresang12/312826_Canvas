@@ -995,6 +995,10 @@ class JourneyTemplate(SQLModel, table=True):
     template_prompt: str = Field(
         sa_column=Column(Text, nullable=False, server_default=text("''::text"))
     )
+    mode: str = Field(
+        default="ask",
+        sa_column=Column(String(20), nullable=False, server_default=text("'ask'")),
+    )
     flow_json: dict = Field(
         sa_column=Column(
             JSONB,

@@ -245,6 +245,7 @@ type PromptLibraryCardItem = {
   templateId?: string;
   promptName: string;
   prompt: string;
+  mode: "ask" | "agent";
   industry: IndustryFilter;
   reinventionPartner: ReinventionPartnerFilter;
   sellerRole: SellerRoleFilter;
@@ -292,12 +293,15 @@ const mapJourneyTemplateToCardItem = (
   const sellerRole = item.role[0];
   const cxoPersonas = buyerPersonaData?.cxo_level || [];
   const vpPersonas = buyerPersonaData?.vp_level || [];
+  const variant = item.template_type === "prompt" ? "prompt" : "journey";
+  const mode = item.mode === "ask" ? "ask" : "agent";
 
   return {
     promptId: resolveStringValue(item.template_id, ""),
     templateId: resolveStringValue(item.template_id, ""),
     promptName: item.title,
     prompt: item.template_prompt,
+    mode,
     industry: industry && isIndustryFilter(industry) ? industry : "Others",
     reinventionPartner:
       reinventionPartner && isReinventionPartnerFilter(reinventionPartner)
@@ -307,7 +311,7 @@ const mapJourneyTemplateToCardItem = (
       sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
     cxoPersonas: cxoPersonas,
     vpPersonas: vpPersonas,
-    variant: item.template_type === "prompt" ? "prompt" : "journey",
+    variant,
   };
 };
 
@@ -844,7 +848,7 @@ const PromptLibrary: React.FC = () => {
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
-        askMode: false,
+        askMode: prompt.mode === "ask",
         ...(prompt.variant === "journey" &&
           prompt.templateId && { templateId: prompt.templateId }),
       };
