@@ -486,7 +486,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                 role="dialog"
                 aria-label="Filter"
               >
-                <p className="mb-[10px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[#8A8FA3]">
+                <p className="mb-[10px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[color:var(--color-text-tertiary)]">
                   Select Filters
                 </p>
 
@@ -527,11 +527,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         >
                           <CheckIcon />
                         </span>
-                        <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52]">
+                        <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
                           Section ({sectionCount})
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#8A8FA3]">
+                      <div className="text-[12px] text-[color:var(--color-text-secondary)]">
                         {isSectionExpanded ? "▾" : "▸"}
                       </div>
                     </button>
@@ -557,7 +557,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                               >
                                 <CheckIcon />
                               </span>
-                              <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52]">
+                              <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)]">
                                 {category}
                               </span>
                             </button>
@@ -605,11 +605,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         >
                           <CheckIcon />
                         </span>
-                        <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52]">
+                        <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
                           Users ({usersCount})
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#8A8FA3]">
+                      <div className="text-[12px] text-[color:var(--color-text-secondary)]">
                         {isUsersExpanded ? "▾" : "▸"}
                       </div>
                     </button>
@@ -637,14 +637,14 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                                 <CheckIcon />
                               </span>
                               <div className="flex min-w-0 items-center gap-2">
-                                <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[12px] font-medium text-[#2A2E52]">
+                                <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[12px] font-medium text-[color:var(--color-text-primary)]">
                                   {String(u.username).trim().charAt(0) ?? ""}
                                 </div>
-                                <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52] truncate max-w-[150px]">
+                                <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)] truncate max-w-[150px]">
                                   {u.username}
                                 </span>
                                 {!u.active ? (
-                                  <span className="ml-2 rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">
+                                  <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-secondary)]">
                                     Inactive
                                   </span>
                                 ) : null}
@@ -696,11 +696,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           >
                             <CheckIcon />
                           </span>
-                          <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52]">
+                          <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
                             Activity Type ({activityTypeCount})
                           </span>
                         </div>
-                        <div className="text-[12px] text-[#8A8FA3]">
+                        <div className="text-[12px] text-[color:var(--color-text-secondary)]">
                           {isActivityTypeExpanded ? "▾" : "▸"}
                         </div>
                       </button>
@@ -731,7 +731,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                                 >
                                   <CheckIcon />
                                 </span>
-                                <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#2A2E52]">
+                                <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)]">
                                   {activityType.label}
                                 </span>
                               </button>
@@ -747,14 +747,14 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                   <button
                     type="button"
                     onClick={handleClearAllFilters}
-                    className="inline-flex h-8 w-[80px] items-center justify-center gap-[6px] rounded-[6px] px-2 py-[6px] font-['Graphik'] text-[14px] font-medium leading-5 text-[#2A2E52] transition-opacity hover:opacity-80"
+                    className="inline-flex h-8 w-[80px] items-center justify-center gap-[6px] rounded-md border border-[var(--color-border-default)] px-2 py-[6px] font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)] transition-colors hover:bg-bg-muted"
                   >
                     Clear All
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyFilters}
-                    className="inline-flex h-8 w-[69px] items-center justify-center gap-[6px] rounded-[6px] bg-[#4CB7C5] px-2 py-[6px] font-['Graphik'] text-[15px] font-medium leading-5 text-white transition-colors hover:bg-[#41aab7]"
+                    className="inline-flex h-8 w-[69px] items-center justify-center gap-[6px] rounded-md bg-primary px-2 py-[6px] font-['Graphik'] text-[14px] font-medium leading-5 text-white transition-opacity hover:opacity-90"
                   >
                     Apply
                   </button>

@@ -130,13 +130,13 @@ const ActivityLogMetadata: FC<ActivityLogMetadataProps> = ({
 }) => (
   <p
     className={`font-['Graphik'] text-[12px] leading-4 ${
-      tone === 'muted' ? 'text-[#A4ACB9]' : 'text-[color:var(--color-text-secondary)]'
+      tone === 'muted' ? 'text-[color:var(--color-text-tertiary)]' : 'text-[color:var(--color-text-secondary)]'
     }`}
   >
     {dateOnly ? formatActivityDateOnly(timestamp) : formatDateLabel(timestamp)}
     <span
       className={`mx-2 inline-block h-1 w-1 rounded-full align-middle ${
-        tone === 'muted' ? 'bg-[#D7DCEA]' : 'bg-[#CBD5E1]'
+        tone === 'muted' ? 'bg-[var(--color-border-default)]' : 'bg-[var(--color-border-default)]'
       }`}
     />
     {getDisplayUsername(username)}
@@ -144,7 +144,7 @@ const ActivityLogMetadata: FC<ActivityLogMetadataProps> = ({
 );
 
 const ActivityLogTypeBadge: FC<{ label: string }> = ({ label }) => (
-  <span className="inline-flex items-center rounded-[6px] bg-[#E8F0FF] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] text-[#35508A]">
+  <span className="inline-flex items-center rounded-[6px] bg-[var(--color-bg-muted)] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] text-[color:var(--color-text-primary)]">
     {label}
   </span>
 );
@@ -192,7 +192,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} />
             {!isUserActive && entry.username ? (
-              <span className="rounded-[6px] bg-[#F3F4F6] px-2 py-0.5 text-[12px] text-[#6B7280]">
+              <span className="rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-secondary)]">
                 Inactive
               </span>
             ) : null}
