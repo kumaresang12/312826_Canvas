@@ -3850,13 +3850,11 @@ export interface CollabInviteDecisionResponse {
  * Authorization: the caller must be the journey owner or an existing collaborator.
  */
 export function useInviteStepCollaborators() {
-  const { user } = useAuth();
-
   return useCallback(
     async (stepId: string, invitees: CollabInvitee[]): Promise<CollabInviteResponse> => {
       const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error('User not authenticated');
+      if (!token) {
+        console.warn('[API] POST /v1/visualization/:stepId/collab/invite -> missing access token; request will rely on backend session auth');
       }
 
       const response = await authFetch(
@@ -3890,7 +3888,7 @@ export function useInviteStepCollaborators() {
 
       return (await response.json()) as CollabInviteResponse;
     },
-    [user],
+    [],
   );
 }
 
@@ -3899,8 +3897,6 @@ export function useInviteStepCollaborators() {
  * POST /v1/visualization/{step_id}/collab/{collab_id}/invite/response
  */
 export function useRespondToCollabInvite() {
-  const { user } = useAuth();
-
   return useCallback(
     async (
       stepId: string,
@@ -3908,8 +3904,8 @@ export function useRespondToCollabInvite() {
       responseValue: CollabInviteDecisionRequest["response"],
     ): Promise<CollabInviteDecisionResponse> => {
       const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error('User not authenticated');
+      if (!token) {
+        console.warn('[API] POST /v1/visualization/:stepId/collab/:collabId/invite/response -> missing access token; request will rely on backend session auth');
       }
 
       const response = await authFetch(
@@ -3938,7 +3934,7 @@ export function useRespondToCollabInvite() {
 
       return (await response.json()) as CollabInviteDecisionResponse;
     },
-    [user],
+    [],
   );
 }
 

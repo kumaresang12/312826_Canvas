@@ -141,27 +141,17 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       return;
     }
 
-    if (!projectId) {
-      alert('Project ID is missing');
-      return;
-    }
-
-    if (!journeyId) {
-      alert('Journey ID is missing');
-      return;
-    }
-
-    if (!stepId) {
-      alert('Step ID is missing');
-      return;
-    }
-
     try {
       setIsSending(true);
 
       const selectedUserIds = Array.from(selectedMembers).filter((id) => id.trim().length > 0);
 
       if (!isCollaboratorsMode) {
+        if (!projectId) {
+          alert('Project ID is missing');
+          return;
+        }
+
         const currentProject = await getProject(projectId);
         const invitedMembers = filteredTeamMembers.filter((m) => {
           const tm = m as GetProjectTeamMember;
@@ -201,6 +191,11 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       }
 
       if (isCollaboratorsMode) {
+        if (!stepId) {
+          alert('Step ID is missing');
+          return;
+        }
+
         // Use the dedicated collab invite endpoint which batch-invites all
         // selected users and handles already-invited cases gracefully.
         await inviteStepCollaborators(
