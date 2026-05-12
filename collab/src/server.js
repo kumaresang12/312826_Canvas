@@ -12,9 +12,8 @@ const { setupWSConnection, docs: yjsDocs } = require('y-websocket/bin/utils');
 const pg = require('pg');
 const Y = require('yjs');
 const { Buffer } = require('buffer');
-
-const HOST = process.env.CANVAS_COLLAB_HOST || '0.0.0.0';
-const PORT = Number(process.env.CANVAS_COLLAB_PORT || 1234);
+const HOST = process.env.CANVAS_COLLAB_HOST || '127.0.0.1';
+const PORT = Number(process.env.CANVAS_COLLAB_PORT || 8002);
 const JWT_ALGORITHMS = (process.env.CANVAS_COLLAB_JWT_ALGORITHMS || 'RS256')
   .split(',')
   .map((s) => s.trim())
