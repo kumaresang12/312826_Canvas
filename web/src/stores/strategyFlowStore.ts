@@ -45,7 +45,10 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
     set((state) => {
       if (state.document == null) return state;
       try {
-        return { document: updater(state.document) };
+        return {
+          document: updater(state.document),
+          flowRevision: state.flowRevision + 1,
+        };
       } catch {
         return state;
       }

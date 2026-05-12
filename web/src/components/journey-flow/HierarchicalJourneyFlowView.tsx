@@ -3710,7 +3710,7 @@ const HierarchicalJourneyFlowView: React.FC<
         setCurrentDocument(migratedDoc);
       }
     }
-  }, [storeDocument]);
+  }, [storeDocument, flowRevision]);
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
   const targetStepId =
@@ -3754,13 +3754,27 @@ const HierarchicalJourneyFlowView: React.FC<
   );
 
   useEffect(() => {
-    if (hasHydratedInitialExpandedPhases.current) return;
     if ((currentDocument.phases?.length ?? 0) === 0) return;
 
-    const ids = new Set<string>();
-    currentDocument.phases.forEach((phase) => ids.add(phase.id));
-    setExpandedPhases(ids);
-    hasHydratedInitialExpandedPhases.current = true;
+    if (!hasHydratedInitialExpandedPhases.current) {
+      // First hydration: expand all phases
+      const ids = new Set<string>();
+      currentDocument.phases.forEach((phase) => ids.add(phase.id));
+      setExpandedPhases(ids);
+      hasHydratedInitialExpandedPhases.current = true;
+      return;
+    }
+
+    // After stream updates: ensure any new phase IDs from the refreshed document
+    // are added to expandedPhases so they render visible (not collapsed/blank).
+    setExpandedPhases((previous) => {
+      const incomingIds = new Set(currentDocument.phases.map((p) => p.id));
+      const newIds = [...incomingIds].filter((id) => !previous.has(id));
+      if (newIds.length === 0) return previous;
+      const next = new Set(previous);
+      newIds.forEach((id) => next.add(id));
+      return next;
+    });
   }, [currentDocument.phases]);
 
   // Description expand/collapse state
