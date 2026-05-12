@@ -175,7 +175,7 @@ async function forceDownloadFromUrl(
   url: string,
   fileName: string,
 ): Promise<void> {
-  const res = await fetch(url, { mode: "cors" });
+  const res = await fetch(url, { mode: "cors", credentials: "include" });
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
