@@ -26,8 +26,6 @@ from app.helpers.authorization_helpers import (
     get_step_name_from_draft,
     get_uninvited_project_members,
 )
-from app.helpers.journey_helpers import invite_step_collaborators
-from app.helpers.notification_helper import fire_collaboration_invited
 from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
 from sqlmodel import Session
@@ -50,6 +48,7 @@ async def api_invite_collaborators(
     step_id: str,
     payload: CollabInviteRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
     db: Session = Depends(get_db),
 ):
     """Invite one or more users as collaborators for a step visualization.
@@ -83,44 +82,18 @@ async def api_invite_collaborators(
                     "reason": deny_reason},
         )
 
-    raw_results = invite_step_collaborators(
-        db,
+    invite_payload = service.invite_step_collaborators(
         step_id=step_uuid,
         tenant_id=tenant_id,
         invited_by=user_id,
         invitees=[{"user_id": i.user_id, "collab_role": i.collab_role} for i in payload.invitees],
     )
 
-    journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
-    project_id = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
-
-    if journey_id is not None and project_id is not None:
-        for result in raw_results:
-            if result.get("status") != "invited":
-                continue
-
-            invited_user_id = str(result.get("user_id") or "").strip()
-            if not invited_user_id:
-                continue
-
-            fire_collaboration_invited(
-                tenant_id=tenant_id,
-                project_id=str(project_id),
-                journey_id=str(journey_id),
-                step_id=str(step_uuid),
-                invited_user_id=invited_user_id,
-                inviter_user_id=user_id,
-                inviter_name=user_id,
-            )
-    else:
-        logger.warning(
-            "Collab invite notification skipped because journey/project could not be resolved for step_id=%s",
-            step_uuid,
-        )
-
     return CollabInviteResponse(
         step_id=step_uuid,
-        results=[CollabInviteResult(**r) for r in raw_results],
+        journey_id=invite_payload.get("journey_id"),
+        project_id=invite_payload.get("project_id"),
+        invitees=[CollabInviteResult(**r) for r in invite_payload.get("invitees", [])],
     )
 
 

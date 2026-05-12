@@ -103,11 +103,11 @@ def invite_step_collaborators(
     invited_by: str,
     invitees: list[dict],
 ) -> list[dict]:
-    """Add journey_collaborator rows for each invitee with collab_status='invited'.
+    """Upsert invite state for each invitee in journey_collaborator.
 
     Each invitee dict must contain 'user_id' and optionally 'collab_role' (default 'viewer').
-    Returns a list of result dicts: {user_id, collab_role, status, detail}.
-    Status values: 'invited' | 'already_invited' | 'error'.
+    Returns a list of result dicts: {user_id, collab_role, collab_status, detail, action}.
+    Action values: invited_new | already_invited | already_accepted | reinvited | error.
     """
     from app.helpers.authorization_helpers import (
         get_journey_id_linked_to_step,
@@ -116,14 +116,14 @@ def invite_step_collaborators(
 
     step_id_text = str(step_id or "").strip()
     if not step_id_text:
-        return [{"user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
-                 "status": "error", "detail": "Invalid step_id"} for i in invitees]
+        return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "collab_status": "error", "detail": "Invalid step_id", "action": "error"} for i in invitees]
 
     try:
         step_uuid = UUID(step_id_text)
     except Exception:
-        return [{"user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
-                 "status": "error", "detail": "Invalid step_id format"} for i in invitees]
+        return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "collab_status": "error", "detail": "Invalid step_id format", "action": "error"} for i in invitees]
 
     journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
     project_id: Optional[UUID] = None
@@ -135,12 +135,12 @@ def invite_step_collaborators(
         user_id = str(invitee.get("user_id") or "").strip()
         collab_role = str(invitee.get("collab_role") or "viewer").strip()
         if not user_id:
-            results.append({"user_id": user_id, "collab_role": collab_role,
-                             "status": "error", "detail": "user_id is required"})
+            results.append({"collab_id": None, "user_id": user_id, "collab_role": collab_role,
+                             "collab_status": "error", "detail": "user_id is required", "action": "error"})
             continue
         if journey_id is None:
-            results.append({"user_id": user_id, "collab_role": collab_role,
-                             "status": "error", "detail": "Could not resolve journey for step"})
+            results.append({"collab_id": None, "user_id": user_id, "collab_role": collab_role,
+                             "collab_status": "error", "detail": "Could not resolve journey for step", "action": "error"})
             continue
 
         existing = db.exec(
@@ -152,24 +152,62 @@ def invite_step_collaborators(
         ).first()
 
         if existing is not None:
-            results.append({"user_id": user_id, "collab_role": collab_role,
-                             "status": "already_invited", "detail": None})
+            existing_status = str(getattr(existing, "collab_status", "") or "").strip().lower()
+
+            if existing_status == "accepted":
+                results.append(
+                    {
+                        "collab_id": getattr(existing, "id", None),
+                        "user_id": user_id,
+                        "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                        "collab_status": "accepted",
+                        "detail": "User is already invited and has accepted the invitation.",
+                        "action": "already_accepted",
+                    }
+                )
+                continue
+
+            if existing_status == "invited":
+                results.append(
+                    {
+                        "collab_id": getattr(existing, "id", None),
+                        "user_id": user_id,
+                        "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                        "collab_status": "invited",
+                        "detail": "User is already invited.",
+                        "action": "already_invited",
+                    }
+                )
+                continue
+
+            existing.collab_status = "invited"
+            existing.invited_by = invited_by
+            existing.invited_at = datetime.now(timezone.utc)
+            results.append(
+                {
+                    "collab_id": getattr(existing, "id", None),
+                    "user_id": user_id,
+                    "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                    "collab_status": "invited",
+                    "detail": f"Existing collaborator status changed from '{existing_status or 'unknown'}' to 'invited'.",
+                    "action": "reinvited",
+                }
+            )
             continue
 
-        db.add(
-            JourneyCollaborator(
-                journey_id=journey_id,
-                step_id=step_uuid,
-                user_id=user_id,
-                project_id=project_id,
-                collab_role=collab_role,
-                collab_status="invited",
-                invited_by=invited_by,
-                invited_at=datetime.now(timezone.utc),
-            )
+        collaborator = JourneyCollaborator(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            user_id=user_id,
+            project_id=project_id,
+            collab_role=collab_role,
+            collab_status="invited",
+            invited_by=invited_by,
+            invited_at=datetime.now(timezone.utc),
         )
-        results.append({"user_id": user_id, "collab_role": collab_role,
-                         "status": "invited", "detail": None})
+        db.add(collaborator)
+        results.append({"collab_id": getattr(collaborator, "id", None), "user_id": user_id, "collab_role": collab_role,
+                         "collab_status": "invited", "detail": None, "action": "invited_new"})
 
     db.commit()
     return results

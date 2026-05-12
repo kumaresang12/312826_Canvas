@@ -660,6 +660,7 @@ async def _notify_collaboration_invited(
     project_id: str,
     journey_id: str,
     step_id: str,
+    collab_id: str | None = None,
     invited_user_id: str,
     inviter_user_id: str,
     inviter_name: str,
@@ -671,6 +672,8 @@ async def _notify_collaboration_invited(
             action_params.append(f"journey_id={journey_id}")
         if step_id:
             action_params.append(f"step_id={step_id}")
+        if collab_id:
+            action_params.append(f"collab_id={collab_id}")
 
         notif = Notification(
             title="Collaboration invite",
@@ -690,6 +693,7 @@ async def _notify_collaboration_invited(
                 KeyDetail(label="Project", value=project_id),
                 KeyDetail(label="Journey", value=journey_id),
                 KeyDetail(label="Step", value=step_id),
+                KeyDetail(label="Collaboration", value=collab_id or ""),
                 KeyDetail(label="Invited by", value=inviter_name),
             ],
             actor_name=inviter_name,
@@ -709,6 +713,7 @@ def fire_collaboration_invited(
     project_id: str,
     journey_id: str,
     step_id: str,
+    collab_id: str | None = None,
     invited_user_id: str,
     inviter_user_id: str,
     inviter_name: str,
@@ -728,6 +733,7 @@ def fire_collaboration_invited(
             project_id=project_id,
             journey_id=journey_id,
             step_id=step_id,
+            collab_id=collab_id,
             invited_user_id=invited_user_id,
             inviter_user_id=inviter_user_id,
             inviter_name=resolved_inviter_name,

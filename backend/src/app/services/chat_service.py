@@ -1121,6 +1121,7 @@ def create_collab_chat_session(
                     project_id=str(resolved_project_id),
                     journey_id=str(resolved_journey_id),
                     step_id=str(resolved_step_id),
+                    collab_id=str(journey_collaborator.id),
                     invited_user_id=invited_user_id,
                     inviter_user_id=user_id,
                     inviter_name=user_id,

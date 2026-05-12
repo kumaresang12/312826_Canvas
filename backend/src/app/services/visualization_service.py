@@ -1,4 +1,5 @@
 
+import logging
 from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
@@ -10,12 +11,78 @@ from app.helpers.authorization_helpers import (
     is_user_journey_owner,
     is_user_in_project_team,
 )
-from app.helpers.journey_helpers import ensure_owner_registered_as_step_collaborator
+from app.helpers.journey_helpers import (
+    ensure_owner_registered_as_step_collaborator,
+    invite_step_collaborators as invite_journey_step_collaborators,
+)
+from app.helpers.notification_helper import fire_collaboration_invited
+
+
+logger = logging.getLogger(__name__)
 
 
 class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
+
+    def invite_step_collaborators(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        invited_by: str,
+        invitees: list[dict],
+    ) -> dict[str, Any]:
+        raw_results = invite_journey_step_collaborators(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+            invited_by=invited_by,
+            invitees=invitees,
+        )
+
+        journey_id = get_journey_id_linked_to_step(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+        project_id = get_project_id_linked_to_step(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+
+        if journey_id is not None and project_id is not None:
+            for result in raw_results:
+                if result.get("action") not in {"invited_new", "reinvited"}:
+                    continue
+
+                invited_user_id = str(result.get("user_id") or "").strip()
+                if not invited_user_id:
+                    continue
+
+                fire_collaboration_invited(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id),
+                    journey_id=str(journey_id),
+                    step_id=str(step_id),
+                    collab_id=str(result.get("collab_id")) if result.get("collab_id") else None,
+                    invited_user_id=invited_user_id,
+                    inviter_user_id=invited_by,
+                    inviter_name=invited_by,
+                )
+        else:
+            logger.warning(
+                "Collab invite notification skipped because journey/project could not be resolved for step_id=%s",
+                step_id,
+            )
+
+        return {
+            "step_id": step_id,
+            "journey_id": journey_id,
+            "project_id": project_id,
+            "invitees": raw_results,
+        }
 
     @staticmethod
     def build_doc_id(step_id: UUID | str | None) -> Optional[str]:

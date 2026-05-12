@@ -62,12 +62,15 @@ class CollabInviteRequest(BaseModel):
 
 
 class CollabInviteResult(BaseModel):
+    collab_id: Optional[UUID] = None
     user_id: str
     collab_role: str
-    status: str  # "invited" | "already_invited" | "error"
+    collab_status: str
     detail: Optional[str] = None
 
 
 class CollabInviteResponse(BaseModel):
     step_id: UUID
-    results: List[CollabInviteResult]
+    journey_id: Optional[UUID] = None
+    project_id: Optional[UUID] = None
+    invitees: List[CollabInviteResult]
