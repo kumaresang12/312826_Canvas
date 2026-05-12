@@ -32,6 +32,7 @@ async function submitEarlyPreviewRequest(payload: EarlyPreviewFormState): Promis
       headers: {
         'Content-Type': 'application/json',
       },
+      credentials: 'include',
       body: JSON.stringify(requestPayload),
     });
 
