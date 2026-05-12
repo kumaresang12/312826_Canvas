@@ -10,7 +10,7 @@ spec:
   type: ClusterIP
   ports:
     - name: ws
-      port: 1234
+      port: 8002
       targetPort: ws
       protocol: TCP
   selector:

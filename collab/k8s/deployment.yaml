@@ -18,13 +18,14 @@ spec:
         app.kubernetes.io/name: canvas-collab
         app.kubernetes.io/component: websocket
     spec:
+      enableServiceLinks: false
       containers:
         - name: collab
           image: reinvention-ai/canvas-collab:latest
           imagePullPolicy: Always
           ports:
             - name: ws
-              containerPort: 1234
+              containerPort: 8002
               protocol: TCP
           envFrom:
             - configMapRef:

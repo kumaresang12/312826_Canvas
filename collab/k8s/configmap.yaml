@@ -6,6 +6,8 @@ metadata:
   labels:
     app.kubernetes.io/name: canvas-collab
 data:
+  CANVAS_COLLAB_HOST: "0.0.0.0"
+  CANVAS_COLLAB_PORT: "8002"
   CANVAS_COLLAB_REDIS_URL: "${REDIS_URL}"
   ENVIRONMENT_URL: "${ENVIRONMENT_URL}"
   KEYCLOAK_URL: "${KEYCLOAK_URL}"
