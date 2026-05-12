@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getAccessToken, getCurrentUser } from '../auth/authUtils';
+import { useAuth } from '../auth/hooks/useAuth';
 import type { CollabConnectionStatus, CollabParticipant } from '../collaboration/types';
 import { getCollabWsBaseUrl } from '../config/runtime';
 import { IndexeddbPersistence } from 'y-indexeddb';
@@ -26,10 +26,6 @@ function setStoredRoomVersion(roomName: string, version: number): void {
   } catch {
     // ignore storage errors (private mode, quota, etc.)
   }
-}
-
-function normalizeSocketToken(value: string): string {
-  return value.replace(/^Bearer\s+/i, '').trim();
 }
 
 function colorFromId(userId: string): string {
@@ -111,6 +107,7 @@ export function useVisualizationCollaboration(
   options: UseVisualizationCollaborationOptions
 ): UseVisualizationCollaborationResult {
   const { stepId, enabled, initialContent = '' } = options;
+  const { user: currentUser } = useAuth();
 
   const [connectionStatus, setConnectionStatus] = useState<CollabConnectionStatus>('disconnected');
   const [participants, setParticipants] = useState<CollabParticipant[]>([]);
@@ -135,16 +132,12 @@ export function useVisualizationCollaboration(
       return;
     }
 
-    const token = getAccessToken();
     const wsBaseUrl = getCollabWsBaseUrl();
-    if (!token || !wsBaseUrl) {
+    if (!wsBaseUrl) {
       setConnectionStatus('disconnected');
       setParticipants([]);
       return;
     }
-
-    const normalizedToken = normalizeSocketToken(token);
-    const currentUser = getCurrentUser();
 
     const yDoc = new Y.Doc();
     // Must match the canonical server Y.Text key (`content`).
@@ -153,7 +146,6 @@ export function useVisualizationCollaboration(
     const indexedDb = new IndexeddbPersistence(roomName, yDoc);
     const provider = new WebsocketProvider(wsBaseUrl, roomName, yDoc, {
       connect: true,
-      params: { token: normalizedToken },
       resyncInterval: 15_000,
     });
 

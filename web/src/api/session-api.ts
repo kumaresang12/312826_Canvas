@@ -3852,10 +3852,6 @@ export interface CollabInviteDecisionResponse {
 export function useInviteStepCollaborators() {
   return useCallback(
     async (stepId: string, invitees: CollabInvitee[]): Promise<CollabInviteResponse> => {
-      const token = getAccessToken();
-      if (!token) {
-        console.warn('[API] POST /v1/visualization/:stepId/collab/invite -> missing access token; request will rely on backend session auth');
-      }
 
       const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/invite`,
@@ -3864,7 +3860,6 @@ export function useInviteStepCollaborators() {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             invitees: invitees.map((i) => ({
@@ -3903,10 +3898,6 @@ export function useRespondToCollabInvite() {
       collabId: string,
       responseValue: CollabInviteDecisionRequest["response"],
     ): Promise<CollabInviteDecisionResponse> => {
-      const token = getAccessToken();
-      if (!token) {
-        console.warn('[API] POST /v1/visualization/:stepId/collab/:collabId/invite/response -> missing access token; request will rely on backend session auth');
-      }
 
       const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/invite/response`,
@@ -3915,7 +3906,6 @@ export function useRespondToCollabInvite() {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ response: responseValue }),
         },
@@ -3942,18 +3932,13 @@ export function useCanEditVisualization() {
   const { user } = useAuth();
 
   return useCallback(async (stepId: string): Promise<VisualizationEditPermissionResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
 
     const response = await authFetch(
       `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
       {
         method: 'GET',
         headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
+          Accept: 'application/json'
         },
       }
     );
