@@ -3,6 +3,7 @@ export const ASSISTANT_THINKING_STOP_EVENT = 'assistant-thinking-stop';
 
 export interface ChatScopedEventDetail {
   chatSessionId?: string;
+  toolName?: string;
 }
 
 export const isEventForActiveChat = (
@@ -13,18 +14,24 @@ export const isEventForActiveChat = (
   return targetChatSessionId === activeChatSessionId;
 };
 
-export const emitAssistantThinkingStart = (chatSessionId?: string): void => {
+export const emitAssistantThinkingStart = (
+  chatSessionId?: string,
+  options?: { toolName?: string }
+): void => {
   window.dispatchEvent(
     new CustomEvent<ChatScopedEventDetail>(ASSISTANT_THINKING_START_EVENT, {
-      detail: { chatSessionId },
+      detail: { chatSessionId, toolName: options?.toolName },
     })
   );
 };
 
-export const emitAssistantThinkingStop = (chatSessionId?: string): void => {
+export const emitAssistantThinkingStop = (
+  chatSessionId?: string,
+  options?: { toolName?: string }
+): void => {
   window.dispatchEvent(
     new CustomEvent<ChatScopedEventDetail>(ASSISTANT_THINKING_STOP_EVENT, {
-      detail: { chatSessionId },
+      detail: { chatSessionId, toolName: options?.toolName },
     })
   );
 };

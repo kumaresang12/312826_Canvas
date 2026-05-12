@@ -16,7 +16,7 @@ import {
   useCreateChatSession,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/routes';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -845,7 +845,8 @@ const PromptLibrary: React.FC = () => {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
         askMode: false,
-        ...(prompt.templateId && { templateId: prompt.templateId }),
+        ...(prompt.variant === "journey" &&
+          prompt.templateId && { templateId: prompt.templateId }),
       };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: navState,

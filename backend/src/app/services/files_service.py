@@ -15,6 +15,7 @@ import requests
 from app.core.config import settings
 from app.models.files import FileContentResponse, UploadFilesResponse
 from app.utils.gitlab_client import GitLabClient
+from app.utils.github_client import GitHubClient
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ class FilesService:
 		".sh": "shell",
 	}
 
-	def __init__(self):
+	def __init__(self, pat_token: str | None = None):
 		self.minio_client = MinioClient(
 			endpoint=settings.minio_endpoint,
 			access_key=settings.minio_access_key,
@@ -52,8 +53,12 @@ class FilesService:
 			secure=settings.minio_secure,
 		)
 		self.bucket_name = settings.minio_bucket_name
+		# PAT token from Bearer header takes precedence over env var (forward engineering fallback)
 		self.gitlab_client = GitLabClient(
-			private_token=settings.gitlab_private_token,
+			private_token=pat_token or settings.gitlab_private_token,
+		)
+		self.github_client = GitHubClient(
+			access_token=pat_token or "",
 		)
 
 	def _download_from_presigned_url(self, url: str) -> bytes:
@@ -347,6 +352,69 @@ class FilesService:
 		response_file_path = str(entry.get("file_path") or normalized_file_path)
 		return FileContentResponse(
 			file_name=str(entry.get("file_name") or Path(response_file_path).name),
+			file_path=f"/{response_file_path.lstrip('/')}",
+			encoding="base64",
+			content=content,
+			language=self._language_for_path(response_file_path, "blob"),
+		)
+
+	async def list_files_from_github(self, repo_id: str, ref: str) -> list[dict]:
+		"""List repository tree entries from GitHub and map to tree response format."""
+		normalized_repo_id = (repo_id or "").strip().strip('"').strip("'")
+		if not normalized_repo_id:
+			raise ValueError("repo_id is required when source=github")
+
+		entries = self.github_client.list_repository_tree(
+			repo_id=normalized_repo_id,
+			ref=ref,
+			recursive=True,
+		)
+
+		mapped_entries: list[dict] = []
+		for entry in entries:
+			entry_type = str(entry.get("type") or "")
+			entry_path = str(entry.get("path") or "")
+			if not entry_type or not entry_path:
+				continue
+
+			mapped_entries.append(
+				{
+					"name": Path(entry_path).name,
+					"path": f"/{entry_path.lstrip('/')}",
+					"type": entry_type,
+					"language": self._language_for_path(entry_path, entry_type),
+				},
+			)
+
+		return mapped_entries
+
+	async def get_file_content_from_github(self, repo_id: str, file_path: str, ref: str) -> FileContentResponse:
+		"""Return file content from GitHub and map to API response format."""
+		normalized_repo_id = (repo_id or "").strip().strip('"').strip("'")
+		if not normalized_repo_id:
+			raise ValueError("repo_id is required when source=github")
+
+		normalized_file_path = (file_path or "").strip().strip('"').strip("'").lstrip("/")
+		if not normalized_file_path:
+			raise ValueError("file_path is required")
+
+		entry = self.github_client.get_repository_file(
+			repo_id=normalized_repo_id,
+			file_path=normalized_file_path,
+			ref=ref,
+		)
+
+		raw_content = str(entry.get("content") or "")
+		raw_encoding = str(entry.get("encoding") or "utf-8")
+
+		if raw_encoding.lower() == "base64":
+			content = "".join(raw_content.split())
+		else:
+			content = base64.b64encode(raw_content.encode("utf-8")).decode("ascii")
+
+		response_file_path = str(entry.get("path") or normalized_file_path)
+		return FileContentResponse(
+			file_name=str(entry.get("name") or Path(response_file_path).name),
 			file_path=f"/{response_file_path.lstrip('/')}",
 			encoding="base64",
 			content=content,

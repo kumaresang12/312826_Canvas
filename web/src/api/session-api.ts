@@ -1,4 +1,4 @@
-/**
+﻿/**
  * API Service Layer
  * Handles all backend API calls for projects and chat sessions
  */
@@ -8,6 +8,7 @@ import { useCallback } from "react";
 import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
+import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
@@ -26,9 +27,7 @@ import {
   wrapPublishedCodeTreeUnderTopLevelDirectory,
 } from "../utils/publishedCodeExplorer";
 
-// Get API base URL from runtime config (supports environment-specific deployment)
-// If unset, requests use relative /v1/* (Vite proxy can forward to backend).
-export const API_BASE_URL = getConfig("VITE_API_BASE_URL");
+export { API_BASE_URL };
 
 const publishedCodeTreeResponseCache = new Map<
   string,
@@ -39,13 +38,15 @@ const publishedCodeTreeRequestCache = new Map<
   Promise<ReturnType<typeof buildPublishedCodeTree>>
 >();
 
-export type PublishedCodeSource = "minio" | "gitlab";
+export type PublishedCodeSource = "minio" | "gitlab" | "github";
 
 export interface PublishedCodeTreeRequest {
   source: PublishedCodeSource;
   folderPath?: string;
   repoId?: string;
   ref?: string;
+  /** step_id used by the backend to resolve PAT for GitHub repos */
+  stepId?: string;
 }
 
 export interface PublishedCodeFileContentRequest {
@@ -53,6 +54,8 @@ export interface PublishedCodeFileContentRequest {
   filePath: string;
   repoId?: string;
   ref?: string;
+  /** step_id used by the backend to resolve PAT for GitHub repos */
+  stepId?: string;
 }
 
 const decodeBase64ToText = (value: string): string => {
@@ -113,7 +116,7 @@ export async function fetchPublishedCodeTree(
 ) {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const requestConfig: PublishedCodeTreeRequest =
@@ -137,11 +140,21 @@ export async function fetchPublishedCodeTree(
   if (normalizedSource === "gitlab" && !normalizedRef) {
     throw new Error("ref is required when source=gitlab");
   }
+  if (normalizedSource === "github" && !normalizedRepoId) {
+    throw new Error("repoId is required when source=github");
+  }
+  if (normalizedSource === "github" && !normalizedRef) {
+    throw new Error("ref is required when source=github");
+  }
+
+  const normalizedStepId = requestConfig.stepId?.trim() ?? "";
 
   const cacheKey =
     normalizedSource === "minio"
       ? `minio:${normalizedFolderPath}`
-      : `gitlab:${normalizedRepoId}:${normalizedRef}`;
+      : normalizedSource === "github"
+        ? `github:${normalizedRepoId}:${normalizedRef}`
+        : `gitlab:${normalizedRepoId}:${normalizedRef}`;
 
   const cachedResponse = publishedCodeTreeResponseCache.get(cacheKey);
   if (cachedResponse) {
@@ -157,23 +170,26 @@ export async function fetchPublishedCodeTree(
   params.set("source", normalizedSource);
   if (normalizedSource === "minio") {
     params.set("folder_path", normalizedFolderPath);
-  } else {
+  } else if (normalizedSource === "github") {
     params.set("repo_id", normalizedRepoId);
     params.set("ref", normalizedRef);
+    if (normalizedStepId) params.set("step_id", normalizedStepId);
+  } else {
+    // gitlab
+    params.set("repo_id", normalizedRepoId);
+    params.set("ref", normalizedRef);
+    if (normalizedStepId) params.set("step_id", normalizedStepId);
   }
 
   const request = (async () => {
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/v1/files/tree?${params.toString()}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+      const response = await authFetch(`${API_BASE_URL}/v1/files/tree?${params.toString()}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
         },
-      );
+    });
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -198,7 +214,7 @@ export async function fetchPublishedCodeTree(
         files as PublishedCodeTreeFileRecord[],
       );
       const tree =
-        normalizedSource === "gitlab"
+        normalizedSource === "gitlab" || normalizedSource === "github"
           ? wrapPublishedCodeTreeUnderTopLevelDirectory(builtTree)
           : builtTree;
       publishedCodeTreeResponseCache.set(cacheKey, tree);
@@ -223,7 +239,7 @@ export async function fetchPublishedCodeFileContent(
 ): Promise<PublishedCodeFileContentResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const requestConfig: PublishedCodeFileContentRequest =
@@ -243,18 +259,30 @@ export async function fetchPublishedCodeFileContent(
     }
     params.set("repo_id", requestConfig.repoId.trim());
     params.set("ref", requestConfig.ref.trim());
+    if (requestConfig.stepId?.trim()) {
+      params.set("step_id", requestConfig.stepId.trim());
+    }
+  } else if (requestConfig.source === "github") {
+    if (!requestConfig.repoId?.trim()) {
+      throw new Error("repoId is required when source=github");
+    }
+    if (!requestConfig.ref?.trim()) {
+      throw new Error("ref is required when source=github");
+    }
+    params.set("repo_id", requestConfig.repoId.trim());
+    params.set("ref", requestConfig.ref.trim());
+    if (requestConfig.stepId?.trim()) {
+      params.set("step_id", requestConfig.stepId.trim());
+    }
   }
 
-  const response = await fetch(
-    `${API_BASE_URL}/v1/files/content?${params.toString()}`,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+  const response = await authFetch(`${API_BASE_URL}/v1/files/content?${params.toString()}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
     },
-  );
+  });
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -333,7 +361,7 @@ export function useCreateProject() {
   ): Promise<CreateProjectResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     const formData = new FormData();
@@ -357,7 +385,7 @@ export function useCreateProject() {
       body: formData,
     };
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects`, requestInit);
+    const response = await authFetch(`${API_BASE_URL}/v1/projects`, requestInit);
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -428,7 +456,7 @@ export interface ListProjectItem {
   classification?: string | null;
   project_start_date?: string | null;
   project_end_date?: string | null;
-  /** e.g. `Opportunity` — used to split dashboard lists from one GET /v1/projects/ response. */
+  /** e.g. `Opportunity` â€” used to split dashboard lists from one GET /v1/projects/ response. */
   project_type?: string | null;
   status?: string | null;
   current_version?: number;
@@ -509,11 +537,6 @@ export const PROJECT_TYPE_PRE_OPPORTUNITY = "Pre Opportunity";
 export async function fetchListProjects(options?: {
   projectType?: string | null;
 }): Promise<ListProjectsFetchResult> {
-  const token = getAccessToken();
-  if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
-  }
-
   const params = new URLSearchParams();
   if (options?.projectType) {
     params.set("project_type", options.projectType);
@@ -521,15 +544,18 @@ export async function fetchListProjects(options?: {
   const query = params.toString();
   const url = `${API_BASE_URL}/v1/projects/${query ? `?${query}` : ""}`;
 
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: "GET",
+    credentials: "include",
     headers: {
       Accept: "application/json",
-      Authorization: `Bearer ${token}`,
     },
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      // BFF auth: backend validates cookie-backed session.
+    }
     let errorMessage = `HTTP error ${response.status}`;
     try {
       const errorData = await response.json();
@@ -580,29 +606,26 @@ export function useListProjects() {
 
   return useCallback(async (): Promise<ListProjectsFetchResult> => {
     if (!user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
     return fetchListProjects();
   }, [user]);
 }
 
-/** Plain async fetch for GET /v1/projects/archived — usable from Zustand and hooks. */
+/** Plain async fetch for GET /v1/projects/archived â€” usable from Zustand and hooks. */
 export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
-  const token = getAccessToken();
-  const currentUser = getCurrentUser();
-  if (!token || !currentUser) {
-    throw new Error("User not authenticated");
-  }
-
-  const response = await fetch(`${API_BASE_URL}/v1/projects/archived`, {
+  const response = await authFetch(`${API_BASE_URL}/v1/projects/archived`, {
     method: "GET",
+    credentials: "include",
     headers: {
       Accept: "application/json",
-      Authorization: `Bearer ${token}`,
     },
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      // BFF auth: backend validates cookie-backed session.
+    }
     let errorMessage = `HTTP error ${response.status}`;
     try {
       const errorData = await response.json();
@@ -614,34 +637,7 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   }
 
   const data: ListProjectItem[] = await response.json();
-
-  const normalizedUserId = currentUser.id.trim().toLowerCase();
-
-  // Visibility rule: archived projects are only shown to team members and project owner.
-  const visibleArchivedProjects = data.filter((project) => {
-    const isTeamMember =
-      project.team_members?.some(
-        (member) => member.id?.trim().toLowerCase() === normalizedUserId,
-      ) ?? false;
-
-    const rawProject = project as ListProjectItem & {
-      user_id?: string | null;
-      created_by?: string | null;
-      owner_id?: string | null;
-    };
-    const ownerId =
-      rawProject.user_id ??
-      rawProject.created_by ??
-      rawProject.owner_id ??
-      null;
-    const isOwner =
-      typeof ownerId === "string" &&
-      ownerId.trim().toLowerCase() === normalizedUserId;
-
-    return isTeamMember || isOwner;
-  });
-
-  return visibleArchivedProjects;
+  return data;
 }
 
 /**
@@ -653,13 +649,13 @@ export function useGetArchiveProjects() {
 
   return useCallback(async (): Promise<ListProjectItem[]> => {
     if (!user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
     return fetchGetArchiveProjects();
   }, [user]);
 }
 /**
- * GET /v1/favorites — optional `entity_type` query: `project` | `chat_session` | `agent` | `tool`.
+ * GET /v1/favorites â€” optional `entity_type` query: `project` | `chat_session` | `agent` | `tool`.
  * Omit to return all favourites for the authenticated user (full enriched rows).
  *
  * If the JSON only contains id / entity_type / project_id / user_id / is_favorite / created_at,
@@ -671,7 +667,7 @@ export async function fetchFavorites(
 ): Promise<FavoriteResponse[]> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const params = new URLSearchParams();
@@ -680,7 +676,7 @@ export async function fetchFavorites(
   }
 
   const endpoint = `${API_BASE_URL}/v1/favorites${params.toString() ? `?${params.toString()}` : ""}`;
-  const response = await fetch(endpoint, {
+  const response = await authFetch(endpoint, {
     method: "GET",
     headers: {
       Accept: "application/json",
@@ -709,7 +705,7 @@ export function useListFavorites() {
   return useCallback(
     async (entityType?: FavoriteEntityType): Promise<FavoriteResponse[]> => {
       if (!user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
       return fetchFavorites(entityType);
     },
@@ -728,10 +724,10 @@ export function useSetFavorite() {
     async (body: SetFavoriteRequest): Promise<FavoriteResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/favorites`, {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -784,9 +780,9 @@ export function useListUsers() {
   return useCallback(async (): Promise<UserItem[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
-    const response = await fetch(`${API_BASE_URL}/v1/users`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/users`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -823,15 +819,16 @@ export type ModelItemFromApi =
 export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${token}`,
+    "X-Skip-Sso-Redirect": "1",
   };
 
-  const response = await fetch(`${API_BASE_URL}/v1/ih-models`, {
+  const response = await authFetch(`${API_BASE_URL}/v1/ih-models`, {
     method: "GET",
     headers,
   });
@@ -882,14 +879,14 @@ export interface ListWorklistTasksResponse {
 export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
-  /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] → ?project_ids=id1,id2 */
-  /** Use `project_titles` query param name (backend expects alias `project_titles`) — values are project names */
+  /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] â†’ ?project_ids=id1,id2 */
+  /** Use `project_titles` query param name (backend expects alias `project_titles`) â€” values are project names */
   project_titles?: string[];
-  /** Comma-separated client names to filter by, e.g. ["Acme","Globex"] → ?clients=Acme,Globex */
+  /** Comma-separated client names to filter by, e.g. ["Acme","Globex"] â†’ ?clients=Acme,Globex */
   clients?: string[];
-  /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
+  /** Comma-separated task types to filter by, e.g. ["Review","Approval"] â†’ ?task_types=Review,Approval */
   task_types?: string[];
-  /** Full-text search query → ?q=atlas */
+  /** Full-text search query â†’ ?q=atlas */
   q?: string;
   /** Field to sort by, e.g. client_name, project_name, step_name, task_type */
   sort_by?: string;
@@ -897,13 +894,13 @@ export interface ListWorklistTasksParams {
   sort_order?: "asc" | "desc";
 }
 
-/** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
+/** GET /v1/worklist/tasks â€” same contract as `useListWorklistTasks` (dashboard, etc.). */
 export async function fetchListWorklistTasks(
   params?: ListWorklistTasksParams,
 ): Promise<ListWorklistTasksResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const searchParams = new URLSearchParams();
@@ -936,7 +933,7 @@ export async function fetchListWorklistTasks(
   const query = searchParams.toString();
   const url = `${API_BASE_URL}/v1/worklist/tasks${query ? `?${query}` : ""}`;
 
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: "GET",
     headers: {
       Accept: "application/json",
@@ -971,7 +968,7 @@ export function useListWorklistTasks() {
       params?: ListWorklistTasksParams,
     ): Promise<ListWorklistTasksResponse> => {
       if (!user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
       return fetchListWorklistTasks(params);
     },
@@ -993,10 +990,10 @@ export function useUpdateWorklistTask() {
     ): Promise<Record<string, unknown>> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`,
         {
           method: "PATCH",
@@ -1027,7 +1024,7 @@ export function useUpdateWorklistTask() {
   );
 }
 
-/* ── Create Worklist Task ── */
+/* â”€â”€ Create Worklist Task â”€â”€ */
 
 export interface CreateWorklistTaskAssignee {
   user_id: string;
@@ -1070,10 +1067,10 @@ export function useCreateWorklistTask() {
     async (payload: CreateWorklistTaskRequest): Promise<unknown> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/worklist/tasks`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1117,10 +1114,10 @@ export function useGetWorklistFilters() {
   return useCallback(async (): Promise<WorklistFiltersResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/worklist/filters`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/worklist/filters`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1144,7 +1141,7 @@ export function useGetWorklistFilters() {
   }, [user]);
 }
 
-/* ── List Worklist Assignees ── */
+/* â”€â”€ List Worklist Assignees â”€â”€ */
 
 export interface WorklistAssigneeItem {
   user_id: string;
@@ -1166,10 +1163,10 @@ export function useListWorklistAssignees() {
     async (phase: string, step_id: string): Promise<WorklistAssigneeItem[]> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
       const params = new URLSearchParams({ phase, step_id });
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/worklist/assignee?${params.toString()}`,
         {
           method: "GET",
@@ -1261,7 +1258,7 @@ export function useCreateBatchContexts() {
     }): Promise<CreateBatchContextsResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
       if (!params.contexts.length || !params.files.length) {
         throw new Error("At least one context and one file are required");
@@ -1283,7 +1280,7 @@ export function useCreateBatchContexts() {
         headers["x-api-key"] = xApiKey;
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/projects/context`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/projects/context`, {
         method: "POST",
         headers,
         body: formData,
@@ -1327,7 +1324,7 @@ export function useEditProjectContext() {
     ): Promise<Record<string, unknown>> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
       const formData = new FormData();
@@ -1352,7 +1349,7 @@ export function useEditProjectContext() {
         headers["x-api-key"] = xApiKey;
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/projects/context/edit/${encodeURIComponent(
           contextId,
         )}`,
@@ -1396,7 +1393,7 @@ export function useCreateProjectCreate() {
     ): Promise<CreateProjectCreateResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
       const formData = new FormData();
@@ -1437,7 +1434,7 @@ export function useCreateProjectCreate() {
         body: formData,
       };
 
-      const response = await fetch(`${API_BASE_URL}/v1/projects`, requestInit);
+      const response = await authFetch(`${API_BASE_URL}/v1/projects`, requestInit);
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -1460,7 +1457,7 @@ export function useCreateProjectCreate() {
   );
 }
 
-// ── Project dropdown APIs ────────────────────────────────────────────
+// â”€â”€ Project dropdown APIs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export interface ProjectClientOption {
   client_id: number;
@@ -1490,10 +1487,10 @@ export function useGetProjectTypes() {
   return useCallback(async (): Promise<ProjectTypeOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/type`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/type`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1527,10 +1524,10 @@ export function useGetProjectClients() {
   return useCallback(async (): Promise<ProjectClientOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/clients`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/clients`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1573,10 +1570,10 @@ export function useGetProjectIndustries() {
   return useCallback(async (): Promise<ProjectIndustryOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/industries`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/industries`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1620,10 +1617,10 @@ export function useGetProjectModels() {
   return useCallback(async (): Promise<ProjectModelOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/models`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/models`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1664,10 +1661,10 @@ export function useGetAgentSelectionPolicies() {
   return useCallback(async (): Promise<ProjectAgentSelectionPolicyOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(
+    const response = await authFetch(
       `${API_BASE_URL}/v1/projects/agent_selection_policies`,
       {
         method: "GET",
@@ -1752,11 +1749,11 @@ export function useCreateChatSession() {
   ): Promise<CreateChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions`;
-    const response = await fetch(url, {
+    const response = await authFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1796,11 +1793,11 @@ export function useGetChatSessionById() {
   return async (chatSessionId: string): Promise<ChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
-    const response = await fetch(url, {
+    const response = await authFetch(url, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1839,11 +1836,11 @@ export function useGetArchivedChatSessionById() {
   return async (chatSessionId: string): Promise<ChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions/archived/${encodeURIComponent(chatSessionId)}`;
-    const response = await fetch(url, {
+    const response = await authFetch(url, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -1890,10 +1887,10 @@ export function useRenameChatSession() {
     ): Promise<ChatSessionResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/chat-sessions/rename/${encodeURIComponent(chatId)}`,
         {
           method: "PUT",
@@ -1938,10 +1935,10 @@ export function useDeleteChatSession() {
     async (chatId: string): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}`,
         {
           method: "DELETE",
@@ -2031,10 +2028,10 @@ export function useGetChatSessionHistory() {
     async (chatId: string): Promise<ChatSessionHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
         {
           method: "GET",
@@ -2074,10 +2071,10 @@ export function useGetArchivedChatSessionHistory() {
     async (chatId: string): Promise<ChatSessionHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/chat-sessions/archived/${encodeURIComponent(chatId)}/history`,
         {
           method: "GET",
@@ -2133,7 +2130,7 @@ export function useGetPresignedArtifactUrl() {
     ): Promise<PresignedArtifactUrlResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
       const searchParams = new URLSearchParams();
       searchParams.set("chat_id", params.chat_id);
@@ -2142,7 +2139,7 @@ export function useGetPresignedArtifactUrl() {
       if (params.project_id != null && params.project_id !== "") {
         searchParams.set("project_id", params.project_id);
       }
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/artifact/presigned-url?${searchParams.toString()}`,
         {
           method: "GET",
@@ -2190,9 +2187,9 @@ export function usePostCustomChatMessage() {
     ): Promise<CustomChatMessageResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/custom`,
         {
           method: "POST",
@@ -2269,10 +2266,10 @@ export function useGetProject() {
     async (projectId: string): Promise<GetProjectResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
         method: "GET",
         headers: {
           Accept: "application/json",
@@ -2301,12 +2298,12 @@ export function useGetProject() {
                 import.meta.env.DEV &&
                 text.length < 500
               ) {
-                errorMessage += ` — Server response: ${text}`;
+                errorMessage += ` â€” Server response: ${text}`;
               } else if (response.status === 500 && import.meta.env.DEV) {
-                errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
+                errorMessage += ` â€” Server response (first 500 chars): ${text.slice(0, 500)}`;
               }
             } catch {
-              errorMessage += ` — ${text.slice(0, 200)}`;
+              errorMessage += ` â€” ${text.slice(0, 200)}`;
             }
           }
         } catch {
@@ -2323,7 +2320,7 @@ export function useGetProject() {
   );
 }
 
-// ── Update project ────────────────────────────────────────────────────
+// â”€â”€ Update project â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export interface UpdateProjectRequest {
   project_name?: string;
   project_type?: string | null;
@@ -2351,7 +2348,7 @@ export interface UpdateProjectRequest {
 
 /**
  * Update an existing project.
- *  PUT /v1/projects/edit/{project_id}  (multipart/form-data — backend uses Form fields)
+ *  PUT /v1/projects/edit/{project_id}  (multipart/form-data â€” backend uses Form fields)
  */
 export function useUpdateProject() {
   const { user } = useAuth();
@@ -2360,7 +2357,7 @@ export function useUpdateProject() {
     async (projectId: string, body: UpdateProjectRequest): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
       const formData = new FormData();
@@ -2413,7 +2410,7 @@ export function useUpdateProject() {
         return;
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/projects/edit/${projectId}`,
         {
           method: "PUT",
@@ -2453,10 +2450,10 @@ export function useDeleteProject() {
     async (projectId: string): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
         method: "DELETE",
         headers: {
           Accept: "application/json",
@@ -2490,10 +2487,10 @@ export function useRestoreProject() {
     async (projectId: string): Promise<Record<string, unknown> | null> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/restore`,
         {
           method: "POST",
@@ -2536,10 +2533,10 @@ export function useGetArchivedProjectDetail() {
     async (projectId: string): Promise<GetProjectResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/projects/archived/${encodeURIComponent(projectId)}`,
         {
           method: "GET",
@@ -2629,10 +2626,10 @@ export function useGetChatSession() {
   return async (projectId: string): Promise<GetChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(
+    const response = await authFetch(
       `${API_BASE_URL}/v1/projects/${projectId}/chat-session`,
       {
         method: "GET",
@@ -2683,10 +2680,10 @@ export function addtoFavoriteChat() {
   }): Promise<unknown> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/favorites`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2733,10 +2730,10 @@ export function useUpdateProjectChatSession() {
   ): Promise<UpdateProjectChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(
+    const response = await authFetch(
       `${API_BASE_URL}/v1/projects/${projectId}/chat-session`,
       {
         method: "PUT",
@@ -2779,10 +2776,10 @@ export function useListChatSessions() {
   return useCallback(async (): Promise<ChatSessionListResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/chat-sessions`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -2806,14 +2803,14 @@ export function useListChatSessions() {
   }, [user]);
 }
 
-/** Plain async fetch for GET /v1/chat-sessions/archived — usable from Zustand and hooks. */
+/** Plain async fetch for GET /v1/chat-sessions/archived â€” usable from Zustand and hooks. */
 export async function fetchArchivedChatSessions(): Promise<ChatSessionListResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
-  const response = await fetch(`${API_BASE_URL}/v1/chat-sessions/archived`, {
+  const response = await authFetch(`${API_BASE_URL}/v1/chat-sessions/archived`, {
     method: "GET",
     headers: {
       Accept: "application/json",
@@ -2845,7 +2842,7 @@ export function useListArchivedChatSessions() {
 
   return useCallback(async (): Promise<ChatSessionListResponse> => {
     if (!user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     return fetchArchivedChatSessions();
@@ -2889,10 +2886,10 @@ export function useGetChatHistory() {
     async (chatId: string): Promise<ConversationHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
         {
           method: "GET",
@@ -2925,7 +2922,7 @@ export function useGetChatHistory() {
 }
 
 // ============================================================================
-// JOURNEY API (for chat → canvas: fetch journey details by id)
+// JOURNEY API (for chat â†’ canvas: fetch journey details by id)
 // ============================================================================
 
 export interface AgentSkillResponse {
@@ -3001,7 +2998,7 @@ export async function fetchAgentById(
 ): Promise<AgentDetailsResponse> {
   const token = getAccessToken();
   if (!token) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const trimmedAgentId = agentId.trim();
@@ -3009,7 +3006,7 @@ export async function fetchAgentById(
     throw new Error("Agent id is required");
   }
 
-  const response = await fetch(
+  const response = await authFetch(
     `${API_BASE_URL}/v1/integration-hub/agents/${encodeURIComponent(trimmedAgentId)}`,
     {
       method: "GET",
@@ -3040,7 +3037,7 @@ export function useGetAgentById() {
   return useCallback(
     async (agentId: string): Promise<AgentDetailsResponse> => {
       if (!user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
       return fetchAgentById(agentId);
     },
@@ -3138,21 +3135,21 @@ export function useGetJourneyDraft() {
         return existingRequest;
       }
 
-      const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error("User not authenticated");
-      }
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
 
       const request = (async () => {
         const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
 
-        const response = await fetch(endpoint, {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
+      const response = await authFetch(endpoint, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
         if (!response.ok) {
           let errorMessage = `HTTP error ${response.status}`;
@@ -3310,7 +3307,7 @@ export function useUpdateJourneyDraft() {
   ): Promise<void> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     const body: UpdateJourneyDraftRequest = {
@@ -3318,7 +3315,7 @@ export function useUpdateJourneyDraft() {
       flow_metadata: flowMetadata ?? {},
     };
 
-    const response = await fetch(
+    const response = await authFetch(
       `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
       {
         method: "PUT",
@@ -3405,10 +3402,10 @@ export function useGetJourneyVersions() {
     async (journeyId: string): Promise<JourneyVersionsResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions`,
         {
           method: "GET",
@@ -3460,10 +3457,10 @@ export function useCreateJourneyVersion() {
     ): Promise<JourneyVersionItem> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions`,
         {
           method: "POST",
@@ -3508,10 +3505,10 @@ export function useGetJourneyVersion() {
     ): Promise<JourneyVersionItem> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}`,
         {
           method: "GET",
@@ -3541,7 +3538,7 @@ export function useGetJourneyVersion() {
 }
 
 // ============================================================================
-// VISUALIZATION API (step_uuid → GET /v1/visualization/{step_id})
+// VISUALIZATION API (step_uuid â†’ GET /v1/visualization/{step_id})
 // ============================================================================
 
 /** Response shape from GET /v1/visualization/{step_id} - single visualization object */
@@ -3551,10 +3548,25 @@ export interface VisualizationApiResponse {
   journey_id?: string | null;
   step_id?: string | null;
   visualization_type: string;
+  /** Version counter — incremented on each PUT /v1/visualization/{step_id} save */
+  version?: number;
+  edited_by?: string | null;
   data: Record<string, unknown>;
   raw_output: Record<string, unknown>;
   created_at: string;
   [key: string]: unknown;
+}
+
+export interface VisualizationEditPermissionResponse {
+  step_id: string;
+  can_edit: boolean;
+  reason?: string | null;
+  collaborators?: Array<{
+    user_id?: string;
+    name?: string;
+    collab_status?: string;
+    [key: string]: unknown;
+  }> | null;
 }
 
 /** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
@@ -3618,32 +3630,31 @@ function selectVisualizationFromResponse(
 export function useGetVisualizationByStepId(preferredType: string = "html") {
   const { user } = useAuth();
 
-  return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error("User not authenticated");
-      }
+  return useCallback(async (stepId: string): Promise<VisualizationApiResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
 
-      const response = await fetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+    const response = await authFetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
         },
-      );
+      },
+    );
 
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
         throw new Error(errorMessage);
       }
 
@@ -3676,18 +3687,13 @@ export function useGetMarkdownVisualizationByStepId() {
 
   return useCallback(
     async (stepId: string): Promise<VisualizationApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        throw new Error("User not authenticated");
-      }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
             Accept: "application/json",
-            Authorization: `Bearer ${token}`,
           },
         },
       );
@@ -3725,6 +3731,142 @@ export function useGetMarkdownVisualizationByStepId() {
       return data as VisualizationApiResponse;
     },
     [user],
+  );
+}
+
+/**
+ * Fetch ALL visualization types for a step in one call.
+ * Returns the raw VisualizationListApiResponse so callers can check which
+ * visualization types are present (e.g. both "markdown" and "source-code"
+ * for reverse-engineering steps).
+ */
+export function useGetAllVisualizationsByStepId() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (stepId: string): Promise<VisualizationListApiResponse> => {
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data = (await response.json()) as
+        | VisualizationApiResponse
+        | VisualizationListApiResponse;
+
+      // Normalise legacy single-object responses into the list wrapper shape.
+      if ("visualizations" in data && Array.isArray(data.visualizations)) {
+        return data as VisualizationListApiResponse;
+      }
+      return { visualizations: [data as VisualizationApiResponse] };
+    },
+    [user],
+  );
+}
+
+export function useCanEditVisualization() {
+  const { user } = useAuth();
+
+  return useCallback(async (stepId: string): Promise<VisualizationEditPermissionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+
+    const response = await authFetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return (await response.json()) as VisualizationEditPermissionResponse;
+  }, [user]);
+}
+
+export interface SaveVisualizationRequest {
+  content: string;
+  version: number;
+  journey_id?: string | null;
+  message_id?: string | null;
+  doc_state?: string | null;
+}
+
+export interface SaveVisualizationResponse {
+  visualization_id: string;
+  step_id: string;
+  version?: number;
+  edited_by?: string | null;
+  created_at: string;
+}
+
+export function useSaveVisualization() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
+
+      const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          content: payload.content,
+          version: payload.version,
+          journey_id: payload.journey_id ?? null,
+          message_id: payload.message_id ?? null,
+          doc_state: payload.doc_state ?? null,
+        }),
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as SaveVisualizationResponse;
+    },
+    [user]
   );
 }
 
@@ -3772,7 +3914,7 @@ export async function fetchJourneyTemplates(
 ): Promise<JourneyTemplatesResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    // BFF auth: backend validates cookie-backed session.
   }
 
   const searchParams = new URLSearchParams();
@@ -3809,7 +3951,7 @@ export async function fetchJourneyTemplates(
 
   const query = searchParams.toString();
 
-  const response = await fetch(
+  const response = await authFetch(
     `${API_BASE_URL}/v1/journeys/template${query ? `?${query}` : ""}`,
     {
       method: "GET",
@@ -3869,7 +4011,7 @@ export interface CreateDraftFromTemplateRequest {
 }
 
 /**
- * POST /v1/journeys/draft — Create a journey draft from a saved template.
+ * POST /v1/journeys/draft â€” Create a journey draft from a saved template.
  * Returns an SSE stream (same format as /stream).
  */
 export function getDraftFromTemplateUrl(): string {
@@ -3898,14 +4040,14 @@ export function useCreateSession() {
   return async (context: string): Promise<CreateSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
     const requestBody: CreateSessionRequest = {
       context,
     };
 
-    const response = await fetch(`${API_BASE_URL}/v1/chat/session`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/chat/session`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -3936,12 +4078,12 @@ export function useCreateSession() {
               import.meta.env.DEV &&
               text.length < 500
             ) {
-              errorMessage += ` — Server response: ${text}`;
+              errorMessage += ` â€” Server response: ${text}`;
             } else if (response.status === 500 && import.meta.env.DEV) {
-              errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
+              errorMessage += ` â€” Server response (first 500 chars): ${text.slice(0, 500)}`;
             }
           } catch {
-            errorMessage += ` — ${text.slice(0, 200)}`;
+            errorMessage += ` â€” ${text.slice(0, 200)}`;
           }
         }
       } catch {
@@ -3959,7 +4101,7 @@ export function useCreateSession() {
 // AGENT PREVIEW API
 // ============================================================================
 
-/** Agent preview response – same shape as VisualizationApiResponse for GET /v1/visualization/{step_id} */
+/** Agent preview response â€“ same shape as VisualizationApiResponse for GET /v1/visualization/{step_id} */
 export type AgentPreviewResponse = VisualizationApiResponse;
 
 /**
@@ -4032,7 +4174,7 @@ export interface MarketplaceAgentResponse {
   cost: string;
   Inputs: MarketplaceIOItem[];
   Outputs: MarketplaceIOItem[];
-  /** When present, used for “new in last 30 days” on the dashboard. */
+  /** When present, used for â€œnew in last 30 daysâ€ on the dashboard. */
   updated_at?: string | null;
   updatedAt?: string | null;
 }
@@ -4051,10 +4193,10 @@ export function useGetMarketplaceAgents() {
   return useCallback(async (): Promise<GetMarketplaceAgentsResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(
+    const response = await authFetch(
       `${API_BASE_URL}/v1/marketplace/get-marketplace-agents`,
       {
         method: "GET",
@@ -4135,10 +4277,10 @@ export function useGetFavorites() {
   return useCallback(async (): Promise<GetFavoritesResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      // BFF auth: backend validates cookie-backed session.
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
+    const response = await authFetch(`${API_BASE_URL}/v1/favorites`, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -4184,10 +4326,10 @@ export function useUnfavorite() {
     async (payload: UnfavoritePayload): Promise<UnfavoriteResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
+      const response = await authFetch(`${API_BASE_URL}/v1/favorites`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -4335,13 +4477,13 @@ export function useGetAuditLog() {
     async (projectId: string): Promise<AuditLogResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
       // const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
       const url = `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/audit-events`;
 
-      const response = await fetch(url, {
+      const response = await authFetch(url, {
         method: "GET",
         headers: {
           Accept: "application/json",
@@ -4378,10 +4520,10 @@ export function useGetStepAuditLog() {
     async (stepId: string): Promise<StepAuditLogResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error("User not authenticated");
+        // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/steps/${encodeURIComponent(stepId)}/audit-events`,
         {
           method: "GET",
@@ -4412,3 +4554,4 @@ export function useGetStepAuditLog() {
     [user],
   );
 }
+

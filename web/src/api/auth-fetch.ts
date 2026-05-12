@@ -1,0 +1,48 @@
+import { redirectToSsoLogin } from '../auth/services/BffAuthAPI';
+import { getConfig } from '../config/runtime';
+
+export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
+
+const SSO_REDIRECT_GUARD_KEY = 'sso_redirect_in_progress';
+
+function isAuthMeRequest(input: RequestInfo | URL): boolean {
+  const rawUrl =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+
+  try {
+    const resolved = new URL(rawUrl, window.location.origin);
+    return resolved.pathname.endsWith('/v1/auth/me') || resolved.pathname.endsWith('/auth/me');
+  } catch {
+    return rawUrl.includes('/v1/auth/me') || rawUrl.includes('/auth/me');
+  }
+}
+
+export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers ?? undefined);
+  // BFF flow keeps tokens server-side. Ignore stale Bearer headers in legacy calls.
+  headers.delete('Authorization');
+
+  const skipSsoRedirect = headers.get('X-Skip-Sso-Redirect') === '1';
+  headers.delete('X-Skip-Sso-Redirect');
+
+  const response = await fetch(input, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
+
+  if (response.status === 401 && !skipSsoRedirect && isAuthMeRequest(input)) {
+    const alreadyRedirecting = sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1';
+    if (!alreadyRedirecting) {
+      sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
+      const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      redirectToSsoLogin(returnTo || '/home');
+    }
+  }
+
+  return response;
+}

@@ -37,7 +37,8 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {
-    exclude: ['@reinvention-ai/canvas-core'],
+    exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+    include: ['yjs'],
   },
   server: {
     port: 3000,
@@ -47,13 +48,21 @@ export default defineConfig({
       usePolling: false,
       ignored: ['**/node_modules/**', '**/dist/**'],
     },
-    // Proxy /v1 and /api to backend (backend must be running on port 8000)
+    // Proxy BFF/API routes to backend (backend must be running on port 8000)
     proxy: {
       '/v1': {
         target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
         changeOrigin: true,
       },
       '/api': {
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/login': {
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/logout': {
         target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
         changeOrigin: true,
       },

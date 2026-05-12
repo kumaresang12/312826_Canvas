@@ -11,6 +11,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.exceptions import AppException, DatabaseError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
+    CollabChatCreateRequest,
+    CollabChatCreateResponse,
     ChatSessionRequest,
     ChatSessionResponse,
     ChatSessionTitleUpdateRequest,
@@ -20,6 +22,7 @@ from app.models.chat import (
     ConversationMessage,
 )
 from app.services.chat_service import (
+    create_collab_chat_session,
     delete_chat_session,
     get_chat_session_by_id,
     get_archived_chat_session_by_id,
@@ -37,12 +40,69 @@ from app.services.chat_service import (
     _format_message_with_project_context,
 )
 from app.services.project_service_new import get_project_context_for_ih
+from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
+from app.helpers import event_helper
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+
+
+@router.post(
+    "/collab",
+    response_model=CollabChatCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_collab_chat_session_handler(
+    payload: CollabChatCreateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Create a collab chat session and persist linkage in collaboration_status."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        row = create_collab_chat_session(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=str(payload.project_id),
+            journey_id=str(payload.journey_id),
+            step_id=str(payload.step_id),
+        )
+
+        return CollabChatCreateResponse(
+            collab_id=row["collab_id"],
+            user_id=row["user_id"],
+            project_id=row["project_id"],
+            chat_id=row["chat_id"],
+            journey_id=row["journey_id"],
+            step_id=row["step_id"],
+        )
+
+    except HTTPException:
+        raise
+
+    except AppException as exc:
+        logger.warning("Failed to create collab chat session: %s", exc.message)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to create collab chat session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Collab chat session creation failed: {exc!s}",
+        ) from exc
 
 
 def _require_tenant_and_user(
@@ -134,6 +194,8 @@ async def create_chat_session_handler(
     Accepts an optional payload with project_id and journey_ids.
     When journey_ids are provided, the new session is linked to those journeys.
     """
+    tenant_id = ""
+    user_id = ""
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
@@ -165,6 +227,16 @@ async def create_chat_session_handler(
                 else "Chat session created.",
             },
         )
+        event_helper.fire_session_created(
+            tenant_id=tenant_id,
+            chat_id=str(row["chat_id"]),
+            project_id=str(row.get("project_id") or ""),
+            project_name=str(row.get("project_id") or ""),
+            session_type=str(row.get("type") or "standard-chat"),
+            actor_id=str(user_id),
+            actor_name=str(user_id),
+            access_token=credentials.credentials if credentials else None,
+        )
 
         # Return the created record as JSON (new sessions have no journey links)
         return ChatSessionResponse(
@@ -174,6 +246,7 @@ async def create_chat_session_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
@@ -203,6 +276,20 @@ async def create_chat_session_handler(
 
     except Exception as exc:
         logger.error("Failed to create chat session: %s", exc)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_session_create_failed(
+                    tenant_id=tenant_id,
+                    project_id=str(payload.project_id) if payload and payload.project_id else "",
+                    project_name=str(payload.project_id) if payload and payload.project_id else "",
+                    session_type="standard-chat",
+                    actor_id=str(user_id),
+                    actor_name=str(user_id),
+                    error_message=str(exc),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire session.create_failed event", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat session creation failed: {exc!s}",
@@ -290,6 +377,17 @@ async def update_chat_session_handler(
                 else "Chat session updated.",
             },
         )
+        event_helper.fire_session_updated(
+            tenant_id=tenant_id,
+            chat_id=str(chat_id),
+            project_id=str(row.get("project_id") or ""),
+            project_name=str(row.get("project_id") or ""),
+            session_type=str(row.get("type") or "standard-chat"),
+            changed_fields=changed_fields,
+            actor_id=str(user_id),
+            actor_name=str(user_id),
+            access_token=credentials.credentials if credentials else None,
+        )
 
         # Return the updated record as JSON
         return ChatSessionResponse(
@@ -299,6 +397,7 @@ async def update_chat_session_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             journey_ids=row.get("journey_ids", []),
             journey_status=row.get("journey_status"),
@@ -348,6 +447,7 @@ async def list_chat_sessions_handler(
                 user_id=row["user_id"],
                 title=row.get("title"),
                 status=row["status"],
+                type=row["type"],
                 created_from=row.get("created_from"),
                 memory_id=row["memory_id"],
                 journey_ids=row.get("journey_ids", []),
@@ -393,6 +493,7 @@ async def list_archived_chat_sessions_handler(
                 user_id=row["user_id"],
                 title=row.get("title"),
                 status=row["status"],
+                type=row["type"],
                 created_from=row.get("created_from"),
                 memory_id=row["memory_id"],
                 journey_ids=row.get("journey_ids", []),
@@ -451,6 +552,7 @@ async def get_archived_chat_session_by_id_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
@@ -618,6 +720,7 @@ async def get_chat_session_by_id_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
@@ -733,6 +836,16 @@ async def stream_chat_handler(
             ask_mode=ask_mode,
         )
 
+        # Retrieve all ingestion_ids previously uploaded under this chat so the
+        # IH request can reference every uploaded document for context.
+        chat_documents = ArtifactService.get_documents_for_chat(chat_id)
+        if chat_documents:
+            logger.info(
+                "Including %d ingestion_id(s) as documents for chat %s",
+                len(chat_documents),
+                chat_id,
+            )
+
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(
             stream_and_log_chat_completion(
@@ -745,6 +858,7 @@ async def stream_chat_handler(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 user_message_id=user_message_id,
+                documents=chat_documents or None,
             ),
             media_type="text/event-stream",
         )
@@ -995,6 +1109,7 @@ async def rename_chat_session_title_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            type=row["type"],
             created_from=row.get("created_from"),
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),

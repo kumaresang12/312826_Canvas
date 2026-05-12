@@ -95,15 +95,20 @@ const PreviewEmptyState: React.FC<{
   </div>
 );
 
-const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
-  <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
-    {/* Gradient spinner */}
+const BuildingState: React.FC<{
+  agentName: string;
+  buildStep?: string | null;
+  buildMessage?: string | null;
+  timedOut?: boolean;
+  onCheckStatus?: () => void;
+  onRebuild?: () => void;
+}> = ({ agentName, buildMessage, timedOut, onCheckStatus, onRebuild }) => (
+  <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
     <div
       className="w-14 h-14 rounded-full animate-spin"
       style={{
         background: "conic-gradient(from 0deg, #46AFB8, #D9A439, #46AFB8)",
-        WebkitMask:
-          "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+        WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
         mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
       }}
     />
@@ -111,10 +116,36 @@ const BuildingState: React.FC<{ agentName: string }> = ({ agentName }) => (
       <p className="text-sm font-medium text-text-primary">
         Setting up <span className="font-semibold">{agentName || "your agent"}</span>…
       </p>
-      <p className="text-xs text-text-secondary mt-2">
-        This usually takes about 1–2 minutes.
+      <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
+        {timedOut
+          ? "Taking longer than expected — still checking…"
+          : (buildMessage ?? "This usually takes 5–10 minutes.")}
       </p>
     </div>
+    {timedOut && (
+      <div className="flex gap-2">
+        {onCheckStatus && (
+          <button
+            type="button"
+            onClick={onCheckStatus}
+            className="h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
+            style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
+          >
+            Check Status
+          </button>
+        )}
+        {onRebuild && (
+          <button
+            type="button"
+            onClick={onRebuild}
+            className="h-9 px-4 rounded-lg text-sm font-medium transition hover:opacity-90"
+            style={{ background: "transparent", border: "1px solid #46AFB8", color: "#46AFB8" }}
+          >
+            Retry Build
+          </button>
+        )}
+      </div>
+    )}
   </div>
 );
 
@@ -318,7 +349,13 @@ interface CreateAgentPreviewProps {
   agentId: string | null;
   buildStatus: PreviewBuildStatus;
   buildError?: string | null;
+  buildStep?: string | null;
+  buildMessage?: string | null;
+  buildTimedOut?: boolean;
   onRebuild?: () => void;
+  onCheckStatus?: () => void;
+  hasChanges?: boolean;
+  onRebuildWithChanges?: () => void;
 }
 
 const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
@@ -326,7 +363,13 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   agentId,
   buildStatus,
   buildError,
+  buildStep,
+  buildMessage,
+  buildTimedOut,
   onRebuild,
+  onCheckStatus,
+  hasChanges,
+  onRebuildWithChanges,
 }) => {
   const [messages, setMessages] = useState<PreviewMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -364,22 +407,45 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
             {agentName} - Live Test
           </span>
           {buildStatus === "ready" && (
-            <button
-              type="button"
-              className="agent-preview__clear-btn"
-              onClick={handleClearChat}
-              disabled={isStreaming || messages.length === 0}
-              aria-label="Clear chat"
-            >
-              <LuRefreshCw size={14} aria-hidden />
-              Clear Chat
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              {hasChanges && onRebuildWithChanges && (
+                <button
+                  type="button"
+                  className="agent-preview__clear-btn"
+                  onClick={onRebuildWithChanges}
+                  disabled={isStreaming}
+                  aria-label="Rebuild agent with latest changes"
+                  style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)", color: "#fff", border: "none" }}
+                  title="You have unsaved changes — rebuild to apply them"
+                >
+                  <LuRefreshCw size={14} aria-hidden />
+                  Rebuild
+                </button>
+              )}
+              <button
+                type="button"
+                className="agent-preview__clear-btn"
+                onClick={handleClearChat}
+                disabled={isStreaming || messages.length === 0}
+                aria-label="Clear chat"
+              >
+                <LuRefreshCw size={14} aria-hidden />
+                Clear Chat
+              </button>
+            </div>
           )}
         </div>
 
         <div className="agent-preview__chat-body">
           {buildStatus === "building" && (
-            <BuildingState agentName={agentName} />
+            <BuildingState
+              agentName={agentName}
+              buildStep={buildStep}
+              buildMessage={buildMessage}
+              timedOut={buildTimedOut}
+              onCheckStatus={onCheckStatus}
+              onRebuild={onRebuild}
+            />
           )}
           {buildStatus === "failed" && (
             <FailedState

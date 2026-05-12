@@ -10,11 +10,7 @@ import {
   markNotificationRead as apiMarkRead,
   markNotificationUnread as apiMarkUnread,
 } from '../api/notifications-api';
-import { getCurrentUser } from '../auth/authUtils';
-
-function currentUserId(): string | undefined {
-  return getCurrentUser()?.id ?? undefined;
-}
+import type { User } from '../auth/types';
 import type {
   Notification,
   NotificationPriority,
@@ -56,6 +52,7 @@ export interface NotificationStore {
   filters: NotificationFiltersState;
   sortBy: NotificationSortOption;
   projectOptions: { id: string; name: string }[];
+  currentUser: User | null;
 
   openPanel: () => void;
   closePanel: () => void;
@@ -63,6 +60,7 @@ export interface NotificationStore {
   setExpanded: (expanded: boolean) => void;
   setFilters: (patch: Partial<NotificationFiltersState>) => void;
   setSortBy: (sort: NotificationSortOption) => void;
+  setCurrentUser: (user: User | null) => void;
   markAsRead: (id: string) => void;
   markAsUnread: (id: string) => void;
   markAllAsRead: () => Promise<void>;
@@ -86,6 +84,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   filters: DEFAULT_FILTERS,
   sortBy: 'newest_first',
   projectOptions: [],
+  currentUser: null,
 
   openPanel: () => set({ isOpen: true }),
   closePanel: () => set({ isOpen: false, isExpanded: false }),
@@ -100,9 +99,13 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     set({ sortBy: sort, nextPage: 1, nextCursor: null });
   },
 
+  setCurrentUser: (user) => set({ currentUser: user }),
+
   markAsRead: (id) => {
+    const state = get();
+    const userId = state.currentUser?.id;
     // Fire-and-forget with error handling; local state updates immediately
-    apiMarkRead(id, currentUserId()).catch((err) => {
+    apiMarkRead(id, userId).catch((err) => {
       console.warn(`Failed to mark notification ${id} as read on server:`, err);
       // Revert local state on failure
       set((s) => {
@@ -131,8 +134,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAsUnread: (id) => {
+    const state = get();
+    const userId = state.currentUser?.id;
     // Fire-and-forget with error handling; local state updates immediately
-    apiMarkUnread(id, currentUserId()).catch((err) => {
+    apiMarkUnread(id, userId).catch((err) => {
       console.warn(`Failed to mark notification ${id} as unread on server:`, err);
       // Revert local state on failure
       set((s) => {
@@ -161,8 +166,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAllAsRead: async () => {
+    const state = get();
+    const userId = state.currentUser?.id;
     try {
-      await apiMarkAllRead(currentUserId());
+      await apiMarkAllRead(userId);
       set((s) => ({
         notifications: s.notifications.map((n) => ({ ...n, status: 'read' as const })),
         unreadCount: 0,
@@ -174,8 +181,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   hideNotification: async (id) => {
+    const state = get();
+    const userId = state.currentUser?.id;
     try {
-      await apiHideNotification(id, currentUserId());
+      await apiHideNotification(id, userId);
       set((s) => {
         const item = s.notifications.find((n) => n.id === id);
         const wasUnread = item?.status === 'unread';
@@ -191,8 +200,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   deleteNotification: async (id) => {
+    const state = get();
+    const userId = state.currentUser?.id;
     try {
-      await apiDeleteNotification(id, currentUserId());
+      await apiDeleteNotification(id, userId);
       set((s) => {
         const item = s.notifications.find((n) => n.id === id);
         const wasUnread = item?.status === 'unread';
@@ -216,7 +227,14 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   loadNotifications: async (append, pageSize) => {
     const state = get();
-    const { filters, sortBy, nextPage, nextCursor, isExpanded } = state;
+    const { filters, sortBy, nextPage, nextCursor, isExpanded, currentUser } = state;
+    const userId = currentUser?.id;
+
+    if (!userId) {
+      console.warn('Cannot load notifications: user not authenticated');
+      return;
+    }
+
     if (append) {
       set({ loadingMore: true });
     } else {
@@ -238,11 +256,11 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         pageSize: effectivePageSize,
         page: pageToFetch,
         cursor,
-      }, currentUserId());
+      }, userId);
 
       const shouldRefreshProjectOptions = !append && state.projectOptions.length === 0;
       const projectOptions = shouldRefreshProjectOptions
-        ? await fetchNotificationProjectOptions(currentUserId())
+        ? await fetchNotificationProjectOptions(userId)
         : state.projectOptions;
 
       const hasMore = Boolean(res.nextPage ?? res.nextCursor);
@@ -270,7 +288,13 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   refreshUnreadCount: async () => {
-    const count = await fetchUnreadCount(currentUserId());
+    const state = get();
+    const userId = state.currentUser?.id;
+    if (!userId) {
+      console.warn('Cannot refresh unread count: user not authenticated');
+      return;
+    }
+    const count = await fetchUnreadCount(userId);
     set({ unreadCount: count });
   },
 }));

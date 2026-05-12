@@ -1,3 +1,23 @@
+@keyframes text-shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+.shimmer-text {
+  background: linear-gradient(
+    90deg,
+    #46AFB8 0%,
+    #D9A439 40%,
+    #46AFB8 60%,
+    #46AFB8 100%
+  );
+  background-size: 200% auto;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer 2.4s linear infinite;
+}
+
 .agent-creation-page {
   display: flex;
   flex-direction: column;

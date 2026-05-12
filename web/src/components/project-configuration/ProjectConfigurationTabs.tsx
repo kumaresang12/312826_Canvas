@@ -1,4 +1,3 @@
-import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdCheck } from 'react-icons/md';
@@ -72,9 +71,33 @@ interface ProjectConfigurationTabsProps {
   chatSessionId?: string;
   /** When set, the panel fetches existing project details and opens in edit mode. */
   existingProjectId?: string;
-  /** Toggles canvas-area loading overlay during save (create: POST /projects + /contexts; edit: PUT project). */
-  onProjectSaveLoadingChange?: (loading: boolean, mode?: 'create' | 'edit') => void;
 }
+
+/** Save-state loader: 52px conic-gradient ring with a centered label below. */
+const SaveLoader: FC<{ text?: string }> = ({ text = 'Saving Project...' }) => (
+  <div className="flex flex-col items-center justify-center gap-5">
+    <div
+      className="relative rounded-full animate-spin"
+      style={{
+        width: 52,
+        height: 52,
+        background:
+          'conic-gradient(from 0deg, #46AFB8 0deg, #D9A439 180deg, transparent 360deg)',
+      }}
+    >
+      <div
+        className="absolute rounded-full bg-white"
+        style={{ top: 5, left: 5, right: 5, bottom: 5 }}
+      />
+    </div>
+    <span
+      className="text-sm font-normal"
+      style={{ color: '#74777A', letterSpacing: '0.01em' }}
+    >
+      {text}
+    </span>
+  </div>
+);
 
 function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
   const raw = ddmmyyyy.trim();
@@ -288,9 +311,6 @@ function buildUniqueProjectName(baseName: string, takenNames: string[]): string 
   return candidate;
 }
 
-/** Minimum canvas overlay duration on project update (edit mode) so the spinner is visible. */
-const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
-
 const VALID_TEAM_MEMBER_ROLES = new Set([
   'Sub Journey Owner',
   'Journey Orchestrator',
@@ -321,8 +341,11 @@ function teamMemberFromAuthUser(user: User): TeamMember {
     first = (user.email?.split('@')[0] ?? 'User').trim() || 'User';
   }
   const displayName = raw || `${first} ${last}`.trim() || user.email || user.id;
+  const resolvedId =
+    user.id?.trim() ||
+    (user.email ? `email:${user.email.trim().toLowerCase()}` : 'current-user');
   return {
-    id: user.id,
+    id: resolvedId,
     name: displayName,
     first_name: first,
     last_name: last,
@@ -384,7 +407,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   onClose,
   chatSessionId,
   existingProjectId,
-  onProjectSaveLoadingChange,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const DEFAULT_HEIGHT_PX = 340;
@@ -918,16 +940,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       }
     }
 
-    let endCanvasSaveLoading = false;
-    let enforceMinLoadingForEdit = false;
-    let saveStartedAt = 0;
     try {
       setIsSaving(true);
-      saveStartedAt = Date.now();
       if (isEditMode && editProjectId) {
-        enforceMinLoadingForEdit = true;
-        endCanvasSaveLoading = true;
-        onProjectSaveLoadingChange?.(true, 'edit');
         // --- Update existing project ---
         const industryArray = formData.industry
           ? formData.industry
@@ -992,8 +1007,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           })
         );
       } else {
-        endCanvasSaveLoading = true;
-        onProjectSaveLoadingChange?.(true, 'create');
         // --- Create new project ---
         const resolvedChatSessionId = chatSessionId ?? chatId ?? null;
         const industryArray = formData.industry
@@ -1075,17 +1088,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       setSaveError(message);
       console.error('[ProjectConfigurationTabs] Failed to save project', err);
     } finally {
-      if (enforceMinLoadingForEdit) {
-        const elapsed = Date.now() - saveStartedAt;
-        const remaining = Math.max(0, MIN_PROJECT_UPDATE_LOADING_MS - elapsed);
-        if (remaining > 0) {
-          await new Promise((resolve) => setTimeout(resolve, remaining));
-        }
-      }
       setIsSaving(false);
-      if (endCanvasSaveLoading) {
-        onProjectSaveLoadingChange?.(false);
-      }
     }
     resetActivityLogState();
     console.info(JSON.stringify(formData, null, 2));
@@ -1360,7 +1363,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       {/* Loading Overlay */}
       {isSaving && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/20 bg-bg-default rounded-md z-50">
-          <EllipseLoader size={80} speed={1.5} />
+          <SaveLoader text={isEditMode ? 'Updating Project...' : 'Saving Project...'} />
         </div>
       )}
     </div>

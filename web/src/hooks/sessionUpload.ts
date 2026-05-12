@@ -1,7 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { API_BASE_URL } from "../api/session-api";
-import { getAccessToken } from "../auth/authUtils";
 import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
 import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
 
@@ -39,8 +38,14 @@ export interface SessionUploadActions {
   ) => void;
   startUploadStream: () => void;
   clearUploadStreaming: () => void;
-  uploadSingleFile: (
-    file: File,
+  /**
+   * Upload one or more files in a single multipart/form-data request.
+   * The backend processes the batch as a single ingestion and streams a
+   * unified SSE response (one ``upload_complete`` event per file followed
+   * by the IH chat completion).
+   */
+  uploadFiles: (
+    files: File[],
     chatSessionIdParam: string,
     projectIdParam?: string,
     message?: string,
@@ -150,17 +155,20 @@ export function createSessionUploadActions(
     setIsUploadStreaming(false);
   }
 
-  async function uploadSingleFile(
-    file: File,
+  async function uploadFiles(
+    files: File[],
     chatSessionIdParam: string,
     projectIdParam?: string,
     message?: string,
     askMode?: boolean,
     model?: string,
   ): Promise<void> {
+    if (files.length === 0) return;
     const formData = new FormData();
-    formData.append("file", file);
-    const token = getAccessToken();
+    // Backend expects repeated "files" parts; one per file in the batch.
+    for (const file of files) {
+      formData.append("files", file);
+    }
     const params = new URLSearchParams();
     params.set("chat_id", chatSessionIdParam);
     if (projectIdParam) params.set("project_id", projectIdParam);
@@ -171,7 +179,7 @@ export function createSessionUploadActions(
     const res = await fetch(url, {
       method: "POST",
       body: formData,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
     });
     if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
     if (!res.body) return;
@@ -258,7 +266,7 @@ export function createSessionUploadActions(
     addFileUploadMessages,
     startUploadStream,
     clearUploadStreaming,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     appendPPTArtifactMessage,
   };

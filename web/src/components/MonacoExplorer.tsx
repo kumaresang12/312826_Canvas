@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
+import * as monaco from 'monaco-editor';
 import {
   MdFolder,
   MdFolderOpen,
@@ -7,12 +8,13 @@ import {
   MdKeyboardArrowDown,
   MdKeyboardArrowRight,
 } from 'react-icons/md';
+import ReactMarkdown from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
+import remarkGfm from 'remark-gfm';
 
-const monacoBaseUrl = (() => {
-  const baseUrl = import.meta.env.BASE_URL;
-  return baseUrl.endsWith('/') ? `${baseUrl}vs` : `${baseUrl}/vs`;
-})();
-loader.config({ paths: { vs: monacoBaseUrl } });
+loader.config({ monaco });
 
 import type { UseCanvasReturn } from '../hooks/use-canvas';
 import {
@@ -61,6 +63,8 @@ interface MonacoExplorerProps {
   publishedSource?: PublishedCodeSource;
   publishedRepoId?: string;
   publishedRef?: string;
+  /** step_id used by the backend to resolve PAT for GitHub repos */
+  publishedStepId?: string;
   publishedHeaderTitle?: string;
   publishedHeaderSubtitle?: string;
 }
@@ -304,12 +308,16 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   publishedSource = 'minio',
   publishedRepoId,
   publishedRef,
+  publishedStepId,
   publishedHeaderTitle,
   publishedHeaderSubtitle,
 }) => {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
-  const publishedResourceId = publishedSource === 'gitlab' ? publishedRepoId : publishedFolderPath;
+  const publishedResourceId =
+    publishedSource === 'gitlab' || publishedSource === 'github'
+      ? publishedRepoId
+      : publishedFolderPath;
   const sessionStorageKey = getExplorerSessionKey(
     sessionKey,
     explorerSource,
@@ -334,23 +342,17 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   const [isLoadingTree, setIsLoadingTree] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingTree ?? false : false);
   const [isLoadingFile, setIsLoadingFile] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingFile ?? false : false);
   const [statusText, setStatusText] = useState(shouldRestoreSnapshot ? snapshot?.statusText ?? 'Choose a folder to begin' : 'Choose a folder to begin');
+  const [previewModeByPath, setPreviewModeByPath] = useState<Record<string, boolean>>({});
 
   const hasFolder = folderTree.length > 0;
   const activeFile = activePath ? openFiles[activePath] : null;
   const openFileTabs = useMemo(() => Object.values(openFiles), [openFiles]);
   const { mode } = useTheme();
+  const isMarkdownFile = activeFile?.language === 'markdown';
+  const isPreviewMode = activePath ? previewModeByPath[activePath] ?? false : false;
 
   const handleEditorBeforeMount = () => {
-    (window as unknown as { MonacoEnvironment?: Record<string, unknown> }).MonacoEnvironment = {
-      baseUrl: monacoBaseUrl,
-      getWorkerUrl(_: string, label: string) {
-        if (label === 'json') return `${monacoBaseUrl}/json.worker.js`;
-        if (label === 'css' || label === 'scss' || label === 'less') return `${monacoBaseUrl}/css.worker.js`;
-        if (label === 'html' || label === 'handlebars' || label === 'razor') return `${monacoBaseUrl}/html.worker.js`;
-        if (label === 'typescript' || label === 'javascript') return `${monacoBaseUrl}/ts.worker.js`;
-        return `${monacoBaseUrl}/editor.worker.js`;
-      },
-    };
+    // Monaco is configured via loader.config({ monaco }) at module scope.
   };
 
   useEffect(() => {
@@ -418,13 +420,20 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           setStatusText('Published code repo is not available');
           return;
         }
+        if (publishedSource === 'github' && (!publishedRepoId || !publishedRef || !publishedStepId)) {
+          setIsLoadingTree(false);
+          setStatusText('Published code repo is not available');
+          return;
+        }
         setIsLoadingTree(true);
         setStatusText('Loading published code...');
         try {
           const tree = await fetchPublishedCodeTree(
-            publishedSource === 'gitlab'
-              ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef }
-              : { source: 'minio', folderPath: publishedFolderPath }
+            publishedSource === 'github'
+              ? { source: 'github', repoId: publishedRepoId, ref: publishedRef, stepId: publishedStepId }
+              : publishedSource === 'gitlab'
+                ? { source: 'gitlab', repoId: publishedRepoId, ref: publishedRef, stepId: publishedStepId }
+                : { source: 'minio', folderPath: publishedFolderPath }
           );
           if (cancelled) return;
 
@@ -463,7 +472,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     setIsLoadingTree(false);
     setIsLoadingFile(false);
     setStatusText('Choose a folder to begin');
-  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedRef, publishedSource, sessionStorageKey]);
+  }, [explorerSource, publishedFolderPath, publishedRepoId, publishedRef, publishedSource, publishedStepId, sessionStorageKey]);
 
   useEffect(() => {
     const input = folderInputRef.current;
@@ -577,19 +586,28 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       ).replace(/^\/+/, '');
       const publishedFile = explorerSource === 'published'
         ? await fetchPublishedCodeFileContent(
-            publishedSource === 'gitlab'
+            publishedSource === 'github'
               ? {
-                  source: 'gitlab',
+                  source: 'github',
                   filePath: publishedFilePath,
                   repoId: publishedRepoId,
                   ref: publishedRef,
+                  stepId: publishedStepId,
                 }
-              : {
-                  source: 'minio',
-                  filePath: normalizePublishedCodePath(
-                    node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path)
-                  ),
-                }
+              : publishedSource === 'gitlab'
+                ? {
+                    source: 'gitlab',
+                    filePath: publishedFilePath,
+                    repoId: publishedRepoId,
+                    ref: publishedRef,
+                    stepId: publishedStepId,
+                  }
+                : {
+                    source: 'minio',
+                    filePath: normalizePublishedCodePath(
+                      node.publishedPath ?? (publishedFolderPath ? `${publishedFolderPath}/${node.path}` : node.path)
+                    ),
+                  }
           )
         : null;
       const content = explorerSource === 'published' ? publishedFile?.content ?? '' : await file!.text();
@@ -793,34 +811,58 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                 <div className="flex min-h-0 flex-1 flex-col">
                   <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-2 text-xs text-[var(--color-text-secondary)]">
                     <span className="truncate">{activeFile.path}</span>
-                    <span>{explorerSource === 'published' ? 'preview' : activeFile.language}</span>
+                    {isMarkdownFile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewModeByPath((prev) => ({
+                            ...prev,
+                            [activePath!]: !prev[activePath!],
+                          }));
+                        }}
+                        className={`rounded-md border border-[var(--color-border-default)] px-2 py-1 text-xs hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] ${isPreviewMode ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : ''}`}
+                      >
+                        {isPreviewMode ? 'Markdown' : 'Preview'}
+                      </button>
+                    )}
                   </div>
-                  <div className="relative min-h-0 flex-1">
+                  <div className="relative min-h-0 flex-1 overflow-auto">
                     {isLoadingFile ? (
                       <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--color-bg-default)]/80 text-[var(--color-text-primary)]">
                         Opening file...
                       </div>
                     ) : null}
-                    <Editor
-                      key={activeFile.path}
-                      beforeMount={handleEditorBeforeMount}
-                      path={activeFile.path}
-                      height="100%"
-                      theme={mode === 'dark' ? 'vs-dark' : 'vs'}
-                      language={activeFile.language}
-                      value={activeFile.content}
-                      onChange={handleContentChange}
-                      options={{
-                        minimap: { enabled: true },
-                        fontSize: 14,
-                        wordWrap: 'off',
-                        automaticLayout: true,
-                        tabSize: 2,
-                        smoothScrolling: true,
-                        scrollBeyondLastLine: false,
-                        readOnly: explorerSource === 'published',
-                      }}
-                    />
+                    {isPreviewMode && isMarkdownFile ? (
+                      <div className="markdown-body h-full overflow-auto bg-[var(--color-bg-default)] p-6 text-[var(--color-text-primary)]">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          rehypePlugins={[rehypeRaw, rehypeHighlight, rehypeSanitize]}
+                        >
+                          {activeFile.content}
+                        </ReactMarkdown>
+                      </div>
+                    ) : (
+                      <Editor
+                        key={activeFile.path}
+                        beforeMount={handleEditorBeforeMount}
+                        path={activeFile.path}
+                        height="100%"
+                        theme={mode === 'dark' ? 'vs-dark' : 'vs'}
+                        language={activeFile.language}
+                        value={activeFile.content}
+                        onChange={handleContentChange}
+                        options={{
+                          minimap: { enabled: true },
+                          fontSize: 14,
+                          wordWrap: 'off',
+                          automaticLayout: true,
+                          tabSize: 2,
+                          smoothScrolling: true,
+                          scrollBeyondLastLine: false,
+                          readOnly: explorerSource === 'published',
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               )}

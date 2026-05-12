@@ -23,7 +23,6 @@ import {
   type JourneyVersionItem,
 } from "../api/session-api";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
-import { getAccessToken } from "../auth/authUtils";
 import {
   isEventForActiveChat,
   type ChatScopedEventDetail,
@@ -49,6 +48,7 @@ import { FormMessagePlugin } from "../llm-form-engine/FormMessagePlugin";
 import { GlobalMetadataSubmit } from "../llm-form-engine/GlobalMetadataSubmit";
 import { isMetadataSingleHiddenOnly } from "../llm-form-engine/streamMetadataDetector";
 import { useMetadataFormStore } from "../llm-form-engine/useMetadataFormStore";
+import { handleCanvasPayload } from "../mcp/utils/canvasOrchestrator";
 import { McpRenderer } from "../mcp/components/McpRenderer";
 import {
   useCanvasSessionStore,
@@ -122,6 +122,22 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
+function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
+  if (!toolName) return null;
+  const lower = toolName.toLowerCase();
+  if (/(word|docx|generate-word|generate-doc)/.test(lower)) return "word";
+  if (/(ppt|powerpoint|generate-ppt)/.test(lower)) return "ppt";
+  return null;
+}
+
+function getDocExportThinkingText(toolName?: string): string {
+  const exportTool = resolveDocExportTool(toolName);
+  if (exportTool === "word") {
+    return "Your Document is getting ready. Once it's done, we'll notify you.";
+  }
+  return "Your PPT is getting ready. Once it's done, we'll notify you.";
+}
+
 function getFileTypeLabel(ext: string): string {
   const lower = ext.toLowerCase();
   if (["pdf"].includes(lower)) return "PDF";
@@ -139,6 +155,11 @@ function getArtifactTypeLabel(artifactType: string): string {
   if (["pdf"].includes(lower)) return "PDF";
   if (["xlsx", "xls", "excel"].includes(lower)) return "Excel";
   return lower.toUpperCase();
+}
+
+function isWordArtifactType(artifactType: string): boolean {
+  const lower = artifactType.toLowerCase();
+  return ["doc", "docx", "word"].includes(lower);
 }
 
 /** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
@@ -182,31 +203,24 @@ const ArtifactCard: React.FC<{
 }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
+  const [openingViewer, setOpeningViewer] = useState(false);
 
   const displayName =
     fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
   const typeLabel = getArtifactTypeLabel(artifactType);
+  const canPreviewAsWord = isWordArtifactType(artifactType);
 
-  const handleDownload = useCallback(async () => {
-    setDownloading(true);
-    try {
-      let downloadUrl = url;
-      if (!downloadUrl && minioBucketName && documentPath && chatSessionId) {
-        const { presigned_url } = await getPresignedArtifactUrl({
-          chat_id: chatSessionId,
-          bucket_name: minioBucketName,
-          document_path: documentPath,
-          ...(projectId ? { project_id: projectId } : {}),
-        });
-        downloadUrl = presigned_url;
-      }
-      if (!downloadUrl) return;
-      window.open(downloadUrl, "_blank", "noopener,noreferrer");
-    } catch {
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-    } finally {
-      setDownloading(false);
-    }
+  const resolveArtifactUrl = useCallback(async (): Promise<string | null> => {
+    if (url) return url;
+    if (!minioBucketName || !documentPath || !chatSessionId) return null;
+
+    const { presigned_url } = await getPresignedArtifactUrl({
+      chat_id: chatSessionId,
+      bucket_name: minioBucketName,
+      document_path: documentPath,
+      ...(projectId ? { project_id: projectId } : {}),
+    });
+    return presigned_url;
   }, [
     url,
     minioBucketName,
@@ -216,13 +230,80 @@ const ArtifactCard: React.FC<{
     getPresignedArtifactUrl,
   ]);
 
+  const handleDownload = useCallback(async () => {
+    setDownloading(true);
+    try {
+      const downloadUrl = await resolveArtifactUrl();
+      if (!downloadUrl) return;
+      try {
+        await forceDownloadFromUrl(downloadUrl, displayName);
+      } catch {
+        window.open(downloadUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    } finally {
+      setDownloading(false);
+    }
+  }, [resolveArtifactUrl, url, displayName]);
+
+  const handleCardClick = useCallback(async () => {
+    if (!canPreviewAsWord) return;
+    setOpeningViewer(true);
+    try {
+      const resolvedUrl = await resolveArtifactUrl();
+      if (!resolvedUrl) return;
+      if (!chatSessionId) {
+        window.open(resolvedUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      handleCanvasPayload(chatSessionId, {
+        uiKind: "documentViewer",
+        id: `mcp-document-viewer-${messageId}`,
+        title: displayName,
+        tabMode: "new",
+        data: {
+          label: displayName,
+          url: resolvedUrl,
+          fileName: displayName,
+          fileType: "docx",
+          viewer: "office",
+          downloadUrl: resolvedUrl,
+          height: 560,
+        },
+      });
+    } finally {
+      setOpeningViewer(false);
+    }
+  }, [
+    canPreviewAsWord,
+    resolveArtifactUrl,
+    chatSessionId,
+    messageId,
+    displayName,
+  ]);
+
   return (
     <div
       className="app-chat__message app-chat__message--assistant"
       role="article"
       key={messageId}
     >
-      <div className="pptCard">
+      <div
+        className={`pptCard ${canPreviewAsWord ? "pptCard--clickable" : ""}`}
+        role={canPreviewAsWord ? "button" : undefined}
+        tabIndex={canPreviewAsWord ? 0 : undefined}
+        onClick={() => {
+          void handleCardClick();
+        }}
+        onKeyDown={(e) => {
+          if (!canPreviewAsWord) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            void handleCardClick();
+          }
+        }}
+      >
         <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
         <div className="pptCard__text">
           <div className="pptTitle">{displayName}</div>
@@ -235,7 +316,7 @@ const ArtifactCard: React.FC<{
             e.stopPropagation();
             void handleDownload();
           }}
-          disabled={downloading}
+          disabled={downloading || openingViewer}
         >
           {downloading ? (
             <div className="pptCard__download-loader">
@@ -273,11 +354,36 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
+  const [openingViewer, setOpeningViewer] = useState(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload = Boolean(
     f.minioBucketName && f.documentPath && chatSessionId,
   );
+  const fileExt = f.fileName.split(".").pop()?.toLowerCase() ?? "";
+  const isPdf = fileExt === "pdf";
+  const canViewInDocViewer =
+    !f.uploading && (hasDirectDownload || hasMinioDownload);
+
+  const resolveFileUrl = useCallback(async (): Promise<string | null> => {
+    if (f.downloadUrl) return f.downloadUrl;
+    if (!chatSessionId || !f.minioBucketName || !f.documentPath) return null;
+
+    const { presigned_url } = await getPresignedArtifactUrl({
+      chat_id: chatSessionId,
+      bucket_name: f.minioBucketName,
+      document_path: f.documentPath,
+      ...(projectId ? { project_id: projectId } : {}),
+    });
+    return presigned_url;
+  }, [
+    f.downloadUrl,
+    chatSessionId,
+    f.minioBucketName,
+    f.documentPath,
+    getPresignedArtifactUrl,
+    projectId,
+  ]);
 
   const runMinioDownload = useCallback(async () => {
     if (!chatSessionId || !f.minioBucketName || !f.documentPath) return;
@@ -307,8 +413,45 @@ const FileBubbleWithDownload: React.FC<{
     void runMinioDownload();
   }, [runMinioDownload]);
 
+  const handleViewFile = useCallback(async () => {
+    if (!isPdf || !canViewInDocViewer) return;
+
+    setOpeningViewer(true);
+    try {
+      const resolvedUrl = await resolveFileUrl();
+      if (!resolvedUrl) return;
+      if (!chatSessionId) {
+        window.open(resolvedUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      handleCanvasPayload(chatSessionId, {
+        uiKind: "documentViewer",
+        id: `mcp-document-viewer-upload-${Date.now()}`,
+        title: f.fileName,
+        tabMode: "new",
+        data: {
+          label: f.fileName,
+          url: resolvedUrl,
+          fileName: f.fileName,
+          fileType: "pdf",
+          viewer: "auto",
+          downloadUrl: resolvedUrl,
+          height: 560,
+        },
+      });
+    } catch (err) {
+      console.warn("[FileBubbleWithDownload] View failed:", err);
+    } finally {
+      setOpeningViewer(false);
+    }
+  }, [isPdf, canViewInDocViewer, resolveFileUrl, chatSessionId, f.fileName]);
+
   return (
-    <div className="fileBubble" key={`${f.fileName}`}>
+    <div
+      className={`fileBubble ${isPdf && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
+      key={`${f.fileName}`}
+    >
       <img
         className="fileBubble__icon"
         src={fileIcon}
@@ -325,6 +468,19 @@ const FileBubbleWithDownload: React.FC<{
           <span className="fileBubble__type">
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
           </span>
+        )}
+        {isPdf && canViewInDocViewer && (
+          <button
+            type="button"
+            className="fileBubble__link"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleViewFile();
+            }}
+            disabled={openingViewer}
+          >
+            {openingViewer ? "Opening..." : "View file"}
+          </button>
         )}
       </div>
       {hasDirectDownload && (
@@ -496,10 +652,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     messageId: string;
     toolName: string;
   } | null>(null);
-  const [downloadingPptMessageId, setDownloadingPptMessageId] = useState<
-    string | null
-  >(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
+  const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
@@ -698,12 +852,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const start = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      const docExportTool = resolveDocExportTool(detail?.toolName);
       setIsThinkingFromTools(true);
+      setIsDocExportThinking(docExportTool != null);
+      if (docExportTool) {
+        setThinkingLoaderText(getDocExportThinkingText(detail?.toolName));
+      }
     };
     const stop = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       setIsThinkingFromTools(false);
+      setIsDocExportThinking(false);
     };
     window.addEventListener("assistant-thinking-start", start);
     window.addEventListener("assistant-thinking-stop", stop);
@@ -754,19 +914,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return;
       }
       if (d.event !== "agent_activity") return;
+      if (isDocExportThinking) return;
       setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
 
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
-    if (prevActiveStreamsRef.current === 0 && activeStreamsProp > 0) {
+    if (
+      prevActiveStreamsRef.current === 0 &&
+      activeStreamsProp > 0 &&
+      !isDocExportThinking
+    ) {
       setThinkingLoaderText("Thinking...");
     }
     prevActiveStreamsRef.current = activeStreamsProp;
-  }, [activeStreamsProp]);
+  }, [activeStreamsProp, isDocExportThinking]);
 
   useEffect(() => {
     if (activeStreamsProp === 0 && !isThinkingFromTools) {
@@ -857,16 +1022,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isAskModeSelected = selectedAgent === "Ask";
 
-  const uploadSingleFile = useCallback(
-    async (file: File, message?: string) => {
+  const uploadFiles = useCallback(
+    async (files: File[], message?: string) => {
+      if (files.length === 0) return;
       if (!chatSessionId || !processSSEMessage) {
         throw new Error(
           "Upload unavailable: missing chat session or SSE handler",
         );
       }
       const formData = new FormData();
-      formData.append("file", file);
-      const token = getAccessToken();
+      // Backend expects repeated "files" multipart parts; one per file.
+      for (const file of files) {
+        formData.append("files", file);
+      }
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
@@ -877,7 +1045,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const res = await fetch(url, {
         method: "POST",
         body: formData,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
       });
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
       if (!res.body) return;
@@ -905,7 +1073,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
     },
-    [projectId, chatSessionId, processSSEMessage, isAskModeSelected],
+    [
+      projectId,
+      chatSessionId,
+      processSSEMessage,
+      isAskModeSelected,
+      selectedModel,
+    ],
   );
 
   const startFileUploadFlow = useCallback(async () => {
@@ -919,9 +1093,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setChatInputDraft(chatSessionId, "");
     onStartUploadStream();
     try {
-      for (const file of filesToUpload) {
-        await uploadSingleFile(file);
-      }
+      await uploadFiles(filesToUpload);
     } catch (error) {
       console.error("File upload failed", error);
       onFailUploadStream?.();
@@ -935,7 +1107,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     selectedFiles,
     onAddFileUploadMessages,
     onStartUploadStream,
-    uploadSingleFile,
+    uploadFiles,
     clearUploadStreaming,
     onFailUploadStream,
   ]);
@@ -1012,12 +1184,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
-          for (let i = 0; i < filesToUpload.length; i++) {
-            await uploadSingleFile(
-              filesToUpload[i],
-              i === 0 ? content || undefined : undefined,
-            );
-          }
+          await uploadFiles(filesToUpload, content || undefined);
         } catch (error) {
           console.error("File upload failed", error);
           onFailUploadStream?.();
@@ -1047,12 +1214,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         onStartUploadStream();
         (async () => {
           try {
-            for (let i = 0; i < filesToUpload.length; i++) {
-              await uploadSingleFile(
-                filesToUpload[i],
-                i === 0 ? content : undefined,
-              );
-            }
+            await uploadFiles(filesToUpload, content);
           } catch (error) {
             console.error("File upload failed", error);
             onFailUploadStream?.();
@@ -1390,34 +1552,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     shouldShowReactions(assistantMsg) &&
     !assistantIdsDeferMcpReactions.has(assistantMsg.id);
 
-  const handleDownloadArtifact = useCallback(
-    async (url: string, fileName: string, messageId: string) => {
-      setDownloadingPptMessageId(messageId);
-      try {
-        const res = await fetch(url, { mode: "cors" });
-        if (!res.ok) {
-          window.open(url, "_blank", "noopener,noreferrer");
-          return;
-        }
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = window.document.createElement("a");
-        a.href = blobUrl;
-        a.download = fileName;
-        a.rel = "noopener noreferrer";
-        window.document.body.appendChild(a);
-        a.click();
-        window.document.body.removeChild(a);
-        URL.revokeObjectURL(blobUrl);
-      } catch {
-        window.open(url, "_blank", "noopener,noreferrer");
-      } finally {
-        setDownloadingPptMessageId(null);
-      }
-    },
-    [],
-  );
-
   // Render the canvas reference button that appears below a message when it triggered a canvas update
   const renderCanvasButton = (message: ChatMessage) => {
     const cd = message.canvasData;
@@ -1548,68 +1682,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ? String(msgWithKey.key).split("/").pop()
         : message.fileName ||
           `Generated ${getArtifactTypeLabel(message.artifactType)}`;
-
-      // Live-generated artifact: url is already present — use inline renderer
-      if (message.url) {
-        const url = message.url;
-        const downloading = downloadingPptMessageId === message.id;
-        return (
-          <div
-            key={message.id}
-            className="app-chat__message app-chat__message--assistant"
-            role="article"
-          >
-            <div className="pptCard">
-              <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
-              <div className="pptCard__text">
-                <div className="pptTitle">{artifactName}</div>
-                <div className="pptSub">
-                  {getArtifactTypeLabel(message.artifactType)}
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`pptCard__download ${downloading ? "pptCard__download--loading" : ""}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDownloadArtifact(
-                    url,
-                    artifactName || "download",
-                    message.id,
-                  );
-                }}
-                disabled={downloading}
-              >
-                {downloading ? (
-                  <div className="pptCard__download-loader">
-                    <div
-                      className="pptCard__download-spinner"
-                      role="status"
-                      aria-label="Downloading"
-                    />
-                  </div>
-                ) : (
-                  <img
-                    src={downloadIcon}
-                    alt=""
-                    width={18}
-                    height={18}
-                    aria-hidden
-                  />
-                )}
-              </button>
-            </div>
-          </div>
-        );
-      }
-
-      // History artifact: no url, fetch presigned URL from MinIO on download
       return (
         <ArtifactCard
           key={message.id}
           messageId={message.id}
           fileName={artifactName || "download"}
           artifactType={message.artifactType}
+          url={message.url}
           minioBucketName={message.minioBucketName}
           documentPath={message.documentPath}
           chatSessionId={chatSessionId}

@@ -5,7 +5,7 @@
  * Falls back to in-memory mock data when the variable is absent (e.g. Storybook / unit tests).
  */
 
-import { getAccessToken } from '../auth/authUtils';
+import { authFetch } from './auth-fetch';
 import { getConfig } from '../config/runtime';
 import { MOCK_NOTIFICATIONS } from '../mocks/notificationFixtures';
 import type {
@@ -39,11 +39,9 @@ function isRealApiConfigured(): boolean {
 }
 
 function authHeaders(userId?: string): Record<string, string> {
-  const token = getAccessToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   if (userId) headers['X-User-ID'] = userId;
   return headers;
 }
@@ -253,7 +251,7 @@ async function fetchNotificationsPageFromRealApi(
   if (params.status) url.searchParams.set('status', params.status);
   if (params.search) url.searchParams.set('search', params.search);
 
-  const res = await fetch(url.toString(), { headers: authHeaders(userId) });
+  const res = await authFetch(url.toString(), { headers: authHeaders(userId) });
   if (!res.ok) throw new Error(`fetchNotifications: ${res.status} ${res.statusText}`);
 
   const json = await res.json() as {
@@ -441,7 +439,7 @@ export async function fetchNotificationProjectOptions(userId?: string): Promise<
     url.searchParams.set('page_size', '100');
     url.searchParams.set('sort', 'newest');
 
-    const res = await fetch(url.toString(), { headers: authHeaders(userId) });
+    const res = await authFetch(url.toString(), { headers: authHeaders(userId) });
     if (!res.ok) {
       throw new Error(`fetchNotificationProjectOptions: ${res.status} ${res.statusText}`);
     }
@@ -468,7 +466,7 @@ export async function markNotificationRead(id: string, userId?: string): Promise
   }
   const base = getNotifBaseUrl();
   try {
-    const res = await fetch(`${base}/api/v1/notifications/${id}/read`, {
+    const res = await authFetch(`${base}/api/v1/notifications/${id}/read`, {
       method: 'PATCH',
       headers: authHeaders(userId),
     });
@@ -490,7 +488,7 @@ export async function markNotificationUnread(id: string, userId?: string): Promi
   }
   const base = getNotifBaseUrl();
   try {
-    const res = await fetch(`${base}/api/v1/notifications/${id}/unread`, {
+    const res = await authFetch(`${base}/api/v1/notifications/${id}/unread`, {
       method: 'PATCH',
       headers: authHeaders(userId),
     });
@@ -511,7 +509,7 @@ export async function markAllNotificationsRead(userId?: string): Promise<void> {
   }
   const base = getNotifBaseUrl();
   try {
-    const res = await fetch(`${base}/api/v1/notifications/mark-all-read`, {
+    const res = await authFetch(`${base}/api/v1/notifications/mark-all-read`, {
       method: 'POST',
       headers: authHeaders(userId),
     });
@@ -531,7 +529,7 @@ export async function fetchUnreadCount(userId?: string): Promise<number> {
   }
   const base = getNotifBaseUrl();
   try {
-    const res = await fetch(`${base}/api/v1/notifications/unread-count`, {
+    const res = await authFetch(`${base}/api/v1/notifications/unread-count`, {
       headers: authHeaders(userId),
     });
     if (!res.ok) {
@@ -555,7 +553,7 @@ export async function hideNotification(id: string, userId?: string): Promise<voi
   }
   const base = getNotifBaseUrl();
   try {
-    const res = await fetch(`${base}/api/v1/notifications/${id}`, {
+    const res = await authFetch(`${base}/api/v1/notifications/${id}`, {
       method: 'DELETE',
       headers: authHeaders(userId),
     });

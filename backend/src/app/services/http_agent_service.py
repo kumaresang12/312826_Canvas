@@ -260,12 +260,12 @@ import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
 
 import os
-import uvicorn
 from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from mangum import Mangum
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
 
@@ -277,6 +277,9 @@ app = FastAPI(title="__AGENT_NAME__", description="Canvas agent: __DESCRIPTION__
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 _bearer = HTTPBearer(auto_error=False)
+
+# Lambda handler — Mangum translates API GW / Function URL events into ASGI
+handler = Mangum(app, lifespan="off")
 
 
 class AgentRequest(BaseModel):
@@ -314,25 +317,30 @@ async def health():
 
 
 if __name__ == "__main__":
+    import uvicorn
     port = int(os.environ.get("PORT", 8001))
     uvicorn.run(app, host="0.0.0.0", port=port)
 '''
 
 _DOCKERFILE_TEMPLATE = '''\
-FROM public.ecr.aws/docker/library/python:3.11-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-EXPOSE 8001
-CMD ["python", "server.py"]
+FROM public.ecr.aws/lambda/python:3.11 AS builder
+RUN yum install -y gcc gcc-c++ rust cargo && yum clean all
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --upgrade pip && pip install --no-cache-dir -r /tmp/requirements.txt -t /packages
+
+FROM public.ecr.aws/lambda/python:3.11
+COPY --from=builder /packages ${LAMBDA_TASK_ROOT}/
+COPY . ${LAMBDA_TASK_ROOT}/
+CMD ["server.handler"]
 '''
 
 _REQUIREMENTS_TEMPLATE = '''\
 python-dotenv>=1.0.0
 fastapi>=0.115.0
 uvicorn>=0.34.0
+mangum>=0.17.0
 pydantic>=2.0.0
+numpy>=1.26.2,<2.0.0
 langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
@@ -512,9 +520,36 @@ def _wait_for_server_ready(health_url: str, timeout: int = 90) -> bool:
     return False
 
 
+def _friendly_build_error(exc: Exception) -> str:
+    """Convert raw exceptions into user-friendly error messages."""
+    msg = str(exc)
+    exc_type = type(exc).__name__
+
+    if "did not become Active" in msg:
+        return "Lambda function took too long to start. Please retry — this can happen on first deploy."
+    if "timeout" in msg.lower() or "timed out" in msg.lower():
+        return "Build timed out. This can happen with large images — please retry."
+    if "AccessDenied" in msg or "NotAuthorized" in msg:
+        return "AWS permissions error. Contact your administrator to check IAM role permissions."
+    if "RepositoryNotFoundException" in msg or "does not exist" in msg.lower():
+        return "ECR repository not found. Please check your AWS configuration."
+    if "InvalidParameterValue" in msg:
+        return "Invalid Lambda configuration. Please check your agent settings and retry."
+    if "ResourceConflict" in msg:
+        return "Lambda is currently updating. Please wait a moment and retry."
+    if "docker" in msg.lower() or "build" in msg.lower():
+        return f"Docker build failed. Check your agent configuration. Detail: {msg[:200]}"
+    if "CodeBuild" in msg or "codebuild" in msg.lower():
+        return f"CodeBuild failed. Detail: {msg[:200]}"
+    if exc_type == "RuntimeError":
+        return msg  # our own RuntimeErrors are already user-friendly
+    return f"Build failed: {msg[:300]}"
+
+
 async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, access_token: str | None = None) -> None:
     """Build and deploy an HTTP agent: generate source files, push to GitHub, build via CodeBuild, deploy to Lambda."""
     source_meta: dict | None = None
+    build_dir: Path | None = None
     try:
         logger.info("HTTP build pipeline starting — agent: %s, name: %s, model: %s",
                     agent_id, payload.name, payload.model or "gpt-4")
@@ -558,9 +593,12 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             None, lambda: _generate_build_files(build_id, agent_id, payload, port)
         )
         logger.info("Build files generated — dir: %s, port: %d", build_dir, port)
+        build_dir = Path(build_dir)
 
         _update_agent(agent_id, {"build_id": f"build-{build_id}", "status": "PREPARING"})
         logger.info("Agent %s: build_id saved, status -> PREPARING", agent_id)
+        from app.services import build_events
+        build_events.emit(agent_id, {"type": "status", "status": "PREPARING", "message": "Setting up your agent…"})
 
         from uuid import UUID
         tenant_id = ""
@@ -609,13 +647,28 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             ]
         _update_agent(agent_id, update_payload)
         logger.info("HTTP build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
+        from app.services import build_events
+        build_events.emit(agent_id, {"type": "ready", "status": "PREPARED", "deploy_url": function_url})
 
     except Exception as exc:
         logger.error("HTTP build pipeline failed — agent: %s, error: %s", agent_id, exc, exc_info=True)
+        user_error = _friendly_build_error(exc)
         failed_payload: dict = {"status": "FAILED", "build_error": str(exc)}
         if source_meta:
             failed_payload["source_config"] = source_meta
         _update_agent(agent_id, failed_payload)
+        from app.services import build_events
+        build_events.emit(agent_id, {"type": "failed", "status": "FAILED", "error": user_error})
+
+    finally:
+        # Remove build directory — prevents .env secrets from persisting on disk.
+        if build_dir and build_dir.exists():
+            try:
+                import shutil
+                shutil.rmtree(build_dir, ignore_errors=True)
+                logger.info("Build dir cleaned up: %s", build_dir)
+            except Exception as exc:
+                logger.warning("Failed to clean up build dir %s: %s", build_dir, exc)
 
 
 def create_agent_http(
