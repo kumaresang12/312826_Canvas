@@ -164,7 +164,7 @@ export function useVisualizationCollaboration(
 
     let indexedDbSynced = false;
     let websocketSynced = false;
-    let hydrationMarkdownRef = { current: '' };
+    const hydrationMarkdownRef = { current: '' };
 
     const trySeedInitialContent = () => {
       if (hasSeededInitialContentRef.current) return;
