@@ -71,8 +71,6 @@ interface AddContextFormData {
 /** Shared input border style: thin light-grey border, rounded corners, matches reference design */
 const INPUT_STYLE =
   'w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 py-2 text-[15px] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
-const INPUT_READONLY_STYLE =
-  'w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted-alt)] px-3 py-2 text-[15px] text-[color:var(--color-text-tertiary)]';
 
 /** Minimum time the update overlay stays visible so the spinner is not a flash. */
 const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
@@ -325,6 +323,7 @@ interface AddContextDocumentInputProps {
   onFileChange: (file: File | null) => void;
   onFilesChange: (files: File[]) => void;
   multiple?: boolean;
+  hasError?: boolean;
 }
 
 function AddContextDocumentInput({
@@ -334,6 +333,7 @@ function AddContextDocumentInput({
   onFileChange,
   onFilesChange,
   multiple = false,
+  hasError = false,
 }: AddContextDocumentInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState('');
@@ -480,8 +480,8 @@ function AddContextDocumentInput({
           e.stopPropagation();
           setIsDragOver(false);
         }}
-        className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${
-          isDragOver ? 'border-primary bg-primary/5' : 'border-[var(--color-border-default)] bg-[var(--color-bg-white)]'
+        className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm text-[color:var(--color-text-secondary)] cursor-pointer transition-colors ${
+          isDragOver ? 'border-primary bg-[var(--color-bg-hover-light)]' : hasError ? 'border-[var(--color-danger)] bg-[var(--color-bg-muted)]' : 'border-[var(--color-border-default)] bg-[var(--color-bg-muted)]'
         }`}
         aria-label="Drag and drop document or click to browse"
       >
@@ -730,6 +730,7 @@ export default function ProjectDetailPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [contextFormErrors, setContextFormErrors] = useState<{ name?: string; file?: string }>({});
   const [activeProjectNameEntries, setActiveProjectNameEntries] = useState<
     { id: string; name: string }[]
   >([]);
@@ -761,6 +762,7 @@ export default function ProjectDetailPage() {
     setEditingContextId(null);
     setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
     setSaveError(null);
+    setContextFormErrors({});
   }, []);
 
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
@@ -1054,7 +1056,22 @@ export default function ProjectDetailPage() {
       return;
     }
 
-    const title = addContextForm.title || 'New Context';
+    // Validate inline: Context name and file
+    const title = addContextForm.title.trim();
+    const hasNewFile = addContextForm.files.length > 0 || addContextForm.attachment !== null;
+    const hasExistingFile = addContextForm.existingAttachments.length > 0;
+    const hasFile = hasNewFile || (!!contextId && hasExistingFile);
+
+    const errors: { name?: string; file?: string } = {};
+    if (!title) errors.name = 'Context name is required.';
+    if (!hasFile) errors.file = contextId ? 'At least one file is required.' : 'At least one file is required to create a context.';
+
+    if (errors.name || errors.file) {
+      setContextFormErrors(errors);
+      return;
+    }
+    setContextFormErrors({});
+
     const description = addContextForm.description || 'Context added';
      // Build attachment display string from files array (for editing) or single file (for new)
     let attachmentFromFile: string | null = null;
@@ -1203,6 +1220,18 @@ export default function ProjectDetailPage() {
         value: c.client_name,
       })),
     [clientOptions]
+  );
+
+  const industryDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      _industryOptions
+        .filter((i) => i.is_active)
+        .map((i) => ({
+          id: String(i.id),
+          label: i.value,
+          value: i.value,
+        })),
+    [_industryOptions]
   );
 
   const projectTypeDropdownOptions: DropdownOption[] = useMemo(() => {
@@ -1696,7 +1725,7 @@ export default function ProjectDetailPage() {
                     type="button"
                     role="menuitem"
                     disabled={isGeneralEditing}
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-muted-alt)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!isGeneralEditing) {
@@ -1709,7 +1738,7 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-muted-alt)] transition-colors"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
@@ -1807,7 +1836,9 @@ export default function ProjectDetailPage() {
                       ? 'Activity log'
                       : section === 'context'
                         ? isAddContextModalOpen
-                          ? 'Add New Context'
+                          ? editingContextId
+                            ? 'Update Context'
+                            : 'Add New Context'
                           : 'Context'
                         : 'Policies';
               const isOpen = expandedSections[section] ?? true;
@@ -1880,9 +1911,15 @@ export default function ProjectDetailPage() {
                                   Industry
                                 </label>
                                 {isGeneralEditing ? (
-                                  <div className={INPUT_READONLY_STYLE}>
-                                    {project.industry ?? 'Healthcare'}
-                                  </div>
+                                  <Dropdown
+                                    options={industryDropdownOptions}
+                                    value={editForm.industry}
+                                    onChange={(value) =>
+                                      setEditForm((prev) => ({ ...prev, industry: value }))
+                                    }
+                                    placeholder="Select industry"
+                                    className="w-full"
+                                  />
                                 ) : (
                                   <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.industry ?? 'Healthcare'}
@@ -1999,15 +2036,18 @@ export default function ProjectDetailPage() {
                                     <input
                                       type="text"
                                       value={addContextForm.title}
-                                      onChange={(e) =>
-                                        setAddContextForm((prev) => ({
-                                          ...prev,
-                                          title: e.target.value,
-                                        }))
-                                      }
+                                      onChange={(e) => {
+                                        setAddContextForm((prev) => ({ ...prev, title: e.target.value }));
+                                        if (contextFormErrors.name) setContextFormErrors((prev) => ({ ...prev, name: undefined }));
+                                      }}
                                       placeholder="Enter context name"
-                                      className={INPUT_STYLE}
+                                      className={`${INPUT_STYLE} ${contextFormErrors.name ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]' : ''}`}
                                     />
+                                    {contextFormErrors.name && (
+                                      <p className="mt-1 flex items-center gap-1 text-[12px] text-[color:var(--color-danger)]">
+                                        <span aria-hidden>⊙</span>{contextFormErrors.name}
+                                      </p>
+                                    )}
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
@@ -2092,8 +2132,10 @@ export default function ProjectDetailPage() {
                                                   (att) => !newFileNames.has(att.filename)
                                                 ),
                                               }));
+                                              if (newFiles.length > 0) setContextFormErrors((prev) => ({ ...prev, file: undefined }));
                                             }}
                                             multiple={true}
+                                            hasError={!!contextFormErrors.file}
                                           />
                                         </div>
                                       </div>
@@ -2102,23 +2144,29 @@ export default function ProjectDetailPage() {
                                         file={addContextForm.attachment}
                                         files={addContextForm.files}
                                         existingFileCount={0}
-                                        onFileChange={(file) =>
-                                          setAddContextForm((prev) => ({ ...prev, attachment: file }))
-                                        }
-                                        onFilesChange={(files) =>
-                                          setAddContextForm((prev) => ({ ...prev, files }))
-                                        }
+                                        onFileChange={(file) => {
+                                          setAddContextForm((prev) => ({ ...prev, attachment: file }));
+                                          if (file) setContextFormErrors((prev) => ({ ...prev, file: undefined }));
+                                        }}
+                                        onFilesChange={(files) => {
+                                          setAddContextForm((prev) => ({ ...prev, files }));
+                                          if (files.length > 0) setContextFormErrors((prev) => ({ ...prev, file: undefined }));
+                                        }}
                                         multiple={true}
+                                        hasError={!!contextFormErrors.file}
                                       />
+                                    )}
+                                    {contextFormErrors.file && (
+                                      <p className="mt-1 flex items-center gap-1 text-[12px] text-[color:var(--color-danger)]">
+                                        <span aria-hidden>⊙</span>{contextFormErrors.file}
+                                      </p>
                                     )}
                                   </div>
                                 </div>
                                 {saveError && (
-                                  <div className="mt-4 p-3 rounded-md bg-red-50 border border-red-200">
-                                    <p className="text-[13px] text-red-600" role="alert">
-                                      {saveError}
-                                    </p>
-                                  </div>
+                                  <p className="mt-3 text-[13px] text-[color:var(--color-danger)]" role="alert">
+                                    {saveError}
+                                  </p>
                                 )}
                                 <div className="flex justify-end gap-2 mt-4">
                                   <button

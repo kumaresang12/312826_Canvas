@@ -209,6 +209,19 @@ async def _publish(notifications: list, access_token: str | None = None) -> None
                         getattr(notif, "type", "?"),
                         getattr(notif, "recipient_user_id", "?"),
                     )
+                except httpx.HTTPStatusError as exc:
+                    logger.warning(
+                        "Notification publish failed with status type=%s status=%s url=%s",
+                        getattr(notif, "type", "?"),
+                        exc.response.status_code,
+                        str(exc.request.url),
+                    )
+                except httpx.RequestError as exc:
+                    logger.warning(
+                        "Notification publish request failed type=%s error=%s",
+                        getattr(notif, "type", "?"),
+                        str(exc),
+                    )
                 except Exception:
                     logger.exception(
                         "Failed to send notification type=%s",
