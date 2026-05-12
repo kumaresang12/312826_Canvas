@@ -24,25 +24,24 @@ const KEYCLOAK_URL = process.env.KEYCLOAK_URL || '';
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || '';
 const KEYCLOAK_CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID || '';
 const KEYCLOAK_CLIENT_AUDIENCE = process.env.KEYCLOAK_CLIENT_AUDIENCE || '';
-const KEYCLOAK_VERIFY_SSL = String(process.env.KEYCLOAK_VERIFY_SSL || 'true').toLowerCase() !== 'false';
+const KEYCLOAK_VERIFY_SSL = true;
 
 const REDIS_URL = process.env.CANVAS_COLLAB_REDIS_URL || 'redis://localhost:6379';
 const REDIS_CHANNEL_PREFIX = process.env.CANVAS_COLLAB_REDIS_PREFIX || 'canvas:collab';
 const REDIS_ROOM_STATE_TTL = Number(process.env.CANVAS_COLLAB_REDIS_TTL || 3600); // 1 hour
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
-const AUTHZ_URL_TEMPLATE =
-  process.env.CANVAS_COLLAB_AUTHZ_URL_TEMPLATE ||
-  'http://host.docker.internal:8000/v1/visualization/{step_id}/can-edit';
+const ENVIRONMENT_URL = process.env.ENVIRONMENT_URL || 'http://host.docker.internal:8000';
+const AUTHZ_URL_TEMPLATE = `${ENVIRONMENT_URL}/v1/visualization/{step_id}/can-edit`;
 const AUTOSAVE_DEBOUNCE_MS = Number(process.env.CANVAS_COLLAB_AUTOSAVE_MS || 5000);
-const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 3600000);
+const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 900000);
 
 // PostgreSQL connection
-const DB_HOST = process.env.CANVAS_DB_HOST || 'localhost';
-const DB_PORT = Number(process.env.CANVAS_DB_PORT || 5432);
-const DB_NAME = process.env.CANVAS_DB_NAME || 'canvas_db';
-const DB_USER = process.env.CANVAS_DB_USER || 'admin';
-const DB_PASSWORD = process.env.CANVAS_DB_PASSWORD || '';
+const DB_HOST = process.env.DB_HOST || 'localhost';
+const DB_PORT = Number(process.env.DB_PORT || 5432);
+const DB_NAME = process.env.DB_NAME || 'canvas_db';
+const DB_USER = process.env.DB_USER || 'admin';
+const DB_PASSWORD = process.env.DB_PASSWORD || '';
 const DB_SSLMODE = String(process.env.DB_SSLMODE || 'disable').toLowerCase();
 
 const REDIS_BATCH_MS = 50;

@@ -6,10 +6,20 @@ metadata:
   labels:
     app.kubernetes.io/name: canvas-collab
 data:
-  CANVAS_COLLAB_HOST: "0.0.0.0"
-  CANVAS_COLLAB_PORT: "1234"
-  CANVAS_COLLAB_REDIS_URL: "redis://redis:6379"
-  CANVAS_COLLAB_REDIS_PREFIX: "canvas:collab"
-  CANVAS_COLLAB_JWT_ALGORITHMS: "RS256"
-  CANVAS_COLLAB_HEARTBEAT_MS: "30000"
-  CANVAS_COLLAB_AUTHZ_URL_TEMPLATE: "http://canvas-backend.canvas.svc.cluster.local/v1/visualization/{step_id}/can-edit"
+  CANVAS_COLLAB_HOST= "localhost"
+  CANVAS_COLLAB_PORT= "8002"
+  CANVAS_COLLAB_REDIS_URL: "${REDIS_URL}"
+
+  ENVIRONMENT_URL: "${ENVIRONMENT_URL}"
+
+  KEYCLOAK_URL: "${KEYCLOAK_URL}"
+  KEYCLOAK_REALM: "${KEYCLOAK_REALM}"
+  KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID}"
+  KEYCLOAK_CLIENT_AUDIENCE: "${KEYCLOAK_CLIENT_AUDIENCE}"
+  
+  DB_HOST: "${DB_HOST}"
+  DB_NAME: "canvas-backend"
+  DB_PORT: "${DB_PORT}"
+  DB_USER: "${DB_USER}"
+  DB_PASSWORD: "${DB_PASSWORD}"
+  DB_SSLMODE: "require"
