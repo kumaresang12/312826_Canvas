@@ -7,7 +7,6 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import Settings
-from app.utils.http_client import get_http_client
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -56,12 +55,12 @@ async def get_agent_details(access_token: str, agent_id: str) -> Any:
     url = f"{base_url}/v1/agents/{agent_id}"
 
     try:
-        client = get_http_client()
-        response = await client.get(url, headers=headers)
-        response.raise_for_status()
-        data = response.json()
-        logger.info("Successfully fetched agent details for agent_id=%s", agent_id)
-        return data
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+            data = response.json()
+            logger.info("Successfully fetched agent details for agent_id=%s", agent_id)
+            return data
     except httpx.HTTPStatusError as exc:
         resp_status = exc.response.status_code if exc.response is not None else None
         resp_body = exc.response.text if exc.response is not None else str(exc)

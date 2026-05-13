@@ -19,7 +19,6 @@ from app.core.logging import init_logging
 from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
 from app.services.bff_auth import BFFSessionRefreshMiddleware
-from app.utils.http_client import close_http_client, init_http_client
 
 init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
@@ -46,8 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
-    init_http_client()
-
+    
     # try:
     #     # Incremental schema changes are handled by Alembic migrations
     #     await asyncio.to_thread(init_db)
@@ -63,7 +61,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         raise
     finally:
         # Shutdown
-        await close_http_client()
         logger.info(f"Shutting down {settings.app_name}")
 
 
