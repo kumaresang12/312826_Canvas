@@ -43,11 +43,48 @@ interface RenderedDocumentItem extends NormalizedDocumentItem {
   showPreview: boolean;
   frameTitle: string;
   effectiveDownloadUrl: string;
-  canEditInWord: boolean;
-  editInWordUrl: string;
+  canEditInOffice: boolean;
+  editInOfficeUrl: string;
+  editInOfficeLabel: string;
 }
 
 const WORD_EXTENSIONS = new Set(["doc", "docx", "dot", "dotx", "rtf"]);
+const EXCEL_EXTENSIONS = new Set(["xls", "xlsx", "xlsm", "xlsb", "csv"]);
+const POWERPOINT_EXTENSIONS = new Set(["ppt", "pptx"]);
+
+const OFFICE_VIEWER_EXTENSIONS = new Set([
+  ...WORD_EXTENSIONS,
+  ...EXCEL_EXTENSIONS,
+  ...POWERPOINT_EXTENSIONS,
+]);
+
+function resolveOfficeEditLink(
+  ext: string,
+  url: string,
+): {
+  href: string;
+  label: string;
+} | null {
+  if (WORD_EXTENSIONS.has(ext)) {
+    return {
+      href: `ms-word:ofe|u|${url}`,
+      label: "Edit in Word",
+    };
+  }
+  if (EXCEL_EXTENSIONS.has(ext)) {
+    return {
+      href: `ms-excel:ofe|u|${url}`,
+      label: "Edit in Excel",
+    };
+  }
+  if (POWERPOINT_EXTENSIONS.has(ext)) {
+    return {
+      href: `ms-powerpoint:ofe|u|${url}`,
+      label: "Edit in PowerPoint",
+    };
+  }
+  return null;
+}
 
 function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
@@ -79,7 +116,7 @@ function resolveViewerUrl(
   const selectedViewer =
     viewer === "office" || viewer === "google"
       ? viewer
-      : WORD_EXTENSIONS.has(ext)
+      : OFFICE_VIEWER_EXTENSIONS.has(ext)
         ? "office"
         : "google";
 
@@ -164,8 +201,9 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
           showPreview: false,
           frameTitle,
           effectiveDownloadUrl,
-          canEditInWord: false,
-          editInWordUrl: "",
+          canEditInOffice: false,
+          editInOfficeUrl: "",
+          editInOfficeLabel: "",
         };
       }
 
@@ -174,10 +212,10 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       const previewUrl = isPdf
         ? normalizedUrl
         : resolveViewerUrl(normalizedUrl, extension, doc.viewer ?? viewer);
-      const canEditInWord = WORD_EXTENSIONS.has(extension);
-      const editInWordUrl = canEditInWord
-        ? `ms-word:ofe|u|${effectiveDownloadUrl}`
-        : "";
+      const officeEditLink = resolveOfficeEditLink(
+        extension,
+        effectiveDownloadUrl,
+      );
 
       return {
         ...doc,
@@ -185,8 +223,9 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
         showPreview: true,
         frameTitle,
         effectiveDownloadUrl,
-        canEditInWord,
-        editInWordUrl,
+        canEditInOffice: officeEditLink != null,
+        editInOfficeUrl: officeEditLink?.href ?? "",
+        editInOfficeLabel: officeEditLink?.label ?? "",
         isPdf,
       };
     });
@@ -291,24 +330,16 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                     href={doc.effectiveDownloadUrl}
                     target="_blank"
                     rel="noreferrer"
-                  >
-                    Open document
-                  </a>
-                  <a
-                    className="mcp-document-viewer__link"
-                    href={doc.effectiveDownloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
                     download
                   >
                     Download
                   </a>
-                  {doc.canEditInWord && (
+                  {doc.canEditInOffice && (
                     <a
                       className="mcp-document-viewer__link"
-                      href={doc.editInWordUrl}
+                      href={doc.editInOfficeUrl}
                     >
-                      Edit in Word
+                      {doc.editInOfficeLabel}
                     </a>
                   )}
                 </div>
