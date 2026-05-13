@@ -31,8 +31,14 @@ const REDIS_ROOM_STATE_TTL = Number(process.env.CANVAS_COLLAB_REDIS_TTL || 3600)
 const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
 const ENVIRONMENT_URL = process.env.ENVIRONMENT_URL || 'http://host.docker.internal:8000';
-const AUTHZ_URL_TEMPLATE = `${ENVIRONMENT_URL}/v1/visualization/{step_id}/can-edit`;
-const AUTH_TOKEN_URL = `${ENVIRONMENT_URL.replace(/\/$/, '')}/v1/auth/token`;
+const BFF_SESSION_COOKIE_NAME = 'canvas_bff_session';
+const BACKEND_ROOT_PATH = '/riai/canvas-backend';
+const NORMALIZED_ENVIRONMENT_URL = ENVIRONMENT_URL.replace(/\/$/, '');
+const BACKEND_BASE_URL = NORMALIZED_ENVIRONMENT_URL.endsWith(BACKEND_ROOT_PATH)
+  ? NORMALIZED_ENVIRONMENT_URL
+  : `${NORMALIZED_ENVIRONMENT_URL}${BACKEND_ROOT_PATH}`;
+const AUTHZ_URL_TEMPLATE = `${BACKEND_BASE_URL}/v1/visualization/{step_id}/can-edit`;
+const AUTH_TOKEN_URL = `${BACKEND_BASE_URL}/v1/auth/token`;
 const AUTOSAVE_DEBOUNCE_MS = Number(process.env.CANVAS_COLLAB_AUTOSAVE_MS || 5000);
 const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 900000);
 
@@ -920,7 +926,7 @@ function getSessionIdFromCookieHeader(cookieHeader) {
   const entries = cookieHeader.split(';');
   for (const entry of entries) {
     const [rawKey, ...rawValueParts] = entry.trim().split('=');
-    if (rawKey === 'canvas_bff_session') {
+    if (rawKey === BFF_SESSION_COOKIE_NAME) {
       return rawValueParts.join('=').trim();
     }
   }
