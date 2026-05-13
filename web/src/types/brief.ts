@@ -52,5 +52,17 @@ export interface Brief {
   approver: { name: string; role: string };
   objective: string;
   orchestrationLog?: { step_name: string; status: string; timestamp: string }[];
-  canonAvailable?: boolean;  // SC-3: false when Canon service is offline
+  /**
+   * SC-3: set to false by UMP when the Canon enrichment service is offline.
+   *
+   * ⚠️  Backend dependency — no UMP branch currently returns this field
+   * (checked: dev, feat/RIAI-4389, feat/RIAI-4425, feat/RIAI-4131).
+   * When absent the field is undefined, which the UI treats as true (Canon available).
+   * The ?canon=down URL param provides a working local-test path in the meantime.
+   * Will auto-enable SC-3 API-path once UMP adds canonAvailable to the Brief model.
+   *
+   * UMP follow-up: add canonAvailable: bool to Brief model (models.py) and set it
+   * based on a Canon health-check at brief-creation time.
+   */
+  canonAvailable?: boolean;
 }

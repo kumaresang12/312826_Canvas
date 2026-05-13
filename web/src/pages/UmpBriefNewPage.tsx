@@ -38,9 +38,14 @@ export default function UmpBriefNewPage() {
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
 
-  // SC-3: Canon offline — honour ?canon=down URL param OR API response flag
+  // SC-3: Canon offline — honour ?canon=down URL param OR API response flag.
+  // brief.canonAvailable === false detection is pending UMP backend changes (field not
+  // yet returned by any deployed branch). Defaults to true when absent so the
+  // banner stays hidden. Will auto-enable once UMP adds canonAvailable to the Brief model.
   const canonDownParam = searchParams.get('canon') === 'down';
-  const canonAvailable = !canonDownParam && (brief?.canonAvailable ?? true);
+  const canonOfflineFromApi = brief?.canonAvailable === false; // false (not undefined) means explicitly offline
+  const canonAvailable = !canonDownParam && !canonOfflineFromApi;
+  const showCanonOfflineBanner = canonDownParam || canonOfflineFromApi;
 
   const LOW_CONFIDENCE = (brief?.typeConfidence ?? 1) < 0.70;
 
@@ -67,8 +72,10 @@ export default function UmpBriefNewPage() {
       try {
         await clarifyBrief(brief.id, clarifyAnswer, selectedType);
       } catch (err) {
-        // Non-fatal: log and continue — the brief was still created
-        console.warn('[Brief] clarify API failed, continuing anyway', err);
+        // Non-fatal: POST /v1/briefs/{id}/clarify not yet deployed on any UMP branch.
+        // A 404 here is expected until the UMP follow-up lands. The brief proceeds
+        // with the NLP-classified type (brief.type) — no data loss, no UI crash.
+        console.warn('[SC-2] clarify endpoint unavailable, proceeding with NLP type', err);
       }
     }
 
@@ -174,8 +181,9 @@ export default function UmpBriefNewPage() {
             </div>
           )}
 
-          {/* SC-3: Canon offline banner — shown when ?canon=down or API flags canonAvailable=false */}
-          {canonDownParam && (
+          {/* SC-3: Canon offline banner — shown when ?canon=down URL param is set, or when the
+              UMP API returns canonAvailable: false (pending backend implementation). */}
+          {showCanonOfflineBanner && (
             <div className="mb-5 flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-800">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               Canon is offline — brief will be initiated with NLP-only pre-population. Canon-sourced fields will be unavailable.

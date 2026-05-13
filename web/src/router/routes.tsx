@@ -167,7 +167,10 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
     element: (
-      // SC-4: only users with briefing:create role may initiate a brief
+      // SC-4: SPA route guard — ProtectedRoute checks briefing:create in the Keycloak token.
+      // ⚠️  Backend enforcement is pending: UMP /v1/briefs/* has no Depends(require_briefing_create)
+      // yet (briefing/auth.py not present on any deployed branch). Direct API calls with a
+      // valid token still succeed. Follow-up UMP ticket required to close SC-4 end-to-end.
       <ProtectedRoute requiredRoles={['briefing:create']}>
         <UmpBriefNewPage />
       </ProtectedRoute>
@@ -177,7 +180,7 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
     element: (
-      // SC-4: same gate on the edit canvas
+      // SC-4: same SPA gate on the edit canvas (see /brief/new comment above re: backend gap).
       <ProtectedRoute requiredRoles={['briefing:create']}>
         <UmpBriefEditPage />
       </ProtectedRoute>
