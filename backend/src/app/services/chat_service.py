@@ -1153,15 +1153,65 @@ def create_collab_chat_session(
             session.refresh(journey_collaborator)
 
             if invited_user_id and invited_user_id != user_id:
+                # Resolve names for notification (caller responsibility)
+                inviter_name = ""
+                project_name = ""
+                journey_name = ""
+                step_name = ""
+                
+                try:
+                    from app.db.models import User, Project, Journey, JourneyDraft
+                    
+                    # Get inviter name
+                    inviter_user = session.exec(
+                        select(User).where((User.user_id == user_id) & (User.tenant_id == tenant_id))
+                    ).first()
+                    if inviter_user:
+                        inviter_name = inviter_user.name or inviter_user.display_name or inviter_user.email or ""
+                    
+                    # Get project name
+                    project = session.exec(
+                        select(Project).where((Project.project_id == resolved_project_id) & (Project.tenant_id == tenant_id))
+                    ).first()
+                    if project:
+                        project_name = project.project_name or ""
+                    
+                    # Get journey and step names
+                    draft = session.exec(
+                        select(JourneyDraft)
+                        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
+                        .where(
+                            Journey.journey_id == resolved_journey_id,
+                            Journey.tenant_id == tenant_id,
+                        )
+                        .order_by(desc(JourneyDraft.updated_at))
+                    ).first()
+                    
+                    if draft:
+                        flow_json = draft.flow_json
+                        if isinstance(flow_json, dict):
+                            journey_name = flow_json.get("title") or flow_json.get("name") or ""
+                            
+                            for step in (flow_json.get("steps") or []):
+                                if isinstance(step, dict) and step.get("id") == str(resolved_step_id):
+                                    step_name = step.get("name") or step.get("title") or ""
+                                    break
+                except Exception as e:
+                    logger.warning(f"Failed to resolve names for collaboration invite notification: {e}")
+                
+                # Send notification with resolved names (empty strings if not found)
                 fire_collaboration_invited(
                     tenant_id=tenant_id,
                     project_id=str(resolved_project_id),
+                    project_name=project_name,
                     journey_id=str(resolved_journey_id),
+                    journey_name=journey_name,
                     step_id=str(resolved_step_id),
+                    step_name=step_name,
                     collab_id=str(journey_collaborator.id),
                     invited_user_id=invited_user_id,
                     inviter_user_id=user_id,
-                    inviter_name=user_id,
+                    inviter_name=inviter_name,
                 )
 
             return {
