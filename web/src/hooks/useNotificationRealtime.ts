@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
+import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
 import type {
@@ -164,15 +164,57 @@ function resolveWsUrl(): string {
   return 'ws://localhost:8001/ws/v1/notifications';
 }
 
+function resolveApiBaseUrl(): string {
+  const configured = getConfig('VITE_API_BASE_URL').trim();
+  if (!configured) {
+    return window.location.origin.replace(/\/$/, '');
+  }
+
+  try {
+    return new URL(configured, window.location.origin).toString().replace(/\/$/, '');
+  } catch {
+    return configured.replace(/\/$/, '');
+  }
+}
+
+function buildWebSocketUrl(baseUrl: string): URL {
+  const wsOrigin = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+  return new URL(baseUrl, wsOrigin);
+}
+
 function normalizeSocketToken(value: string): string {
   return value.replace(/^Bearer\s+/i, '').trim();
 }
 
+async function getSessionAccessToken(): Promise<string | null> {
+  const apiBase = resolveApiBaseUrl();
+  if (!apiBase) return null;
+
+  try {
+    const response = await fetch(`${apiBase}/v1/auth/token`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = await response.json() as { access_token?: string; token_type?: string };
+    const rawToken = payload.access_token ?? '';
+    const token = normalizeSocketToken(rawToken);
+    return token || null;
+  } catch {
+    return null;
+  }
+}
+
 export function useNotificationRealtime() {
+  const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState<NotificationSocketStatus>('idle');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptsRef = useRef(0);
+  const useTokenFallbackRef = useRef(false);
   const backfillRef = useRef(false);
   const maxReconnectAttempts = 10;
 
@@ -258,25 +300,36 @@ export function useNotificationRealtime() {
       reconnectTimerRef.current = setTimeout(connect, delay);
     };
 
-    const connect = () => {
+    const connect = async () => {
       clearReconnectTimer();
       closeSocket();
 
-      const rawToken = getAccessToken();
-      const token = rawToken ? normalizeSocketToken(rawToken) : '';
-      if (!token) {
+      if (!isAuthenticated) {
+        useTokenFallbackRef.current = false;
         setStatus('idle');
         return;
       }
 
       setStatus('connecting');
-      const url = new URL(wsUrl);
-      url.searchParams.set('access_token', token);
-      const ws = new WebSocket(url.toString());
+      const shouldUseTokenFallback = useTokenFallbackRef.current;
+      const url = buildWebSocketUrl(wsUrl);
+
+      // Use Sec-WebSocket-Protocol subprotocol trick to pass token without exposing it in the URL.
+      // Tokens in query strings appear in server access logs, browser history, and Referer headers.
+      let wsProtocols: string[] | undefined;
+      if (shouldUseTokenFallback) {
+        const token = await getSessionAccessToken();
+        if (token) {
+          wsProtocols = ['bearer', token];
+        }
+      }
+
+      const ws = wsProtocols ? new WebSocket(url.toString(), wsProtocols) : new WebSocket(url.toString());
       wsRef.current = ws;
 
       ws.onopen = () => {
         reconnectAttemptsRef.current = 0;
+        useTokenFallbackRef.current = false;
         setStatus('open');
         runBackfill().catch((err) => {
           console.error('Notification backfill failed after socket open', err);
@@ -299,8 +352,23 @@ export function useNotificationRealtime() {
         setStatus('error');
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         setStatus('closed');
+        console.warn('Notification websocket closed', {
+          code: event.code,
+          reason: event.reason,
+          wasClean: event.wasClean,
+          usedTokenFallback: shouldUseTokenFallback,
+        });
+
+        // First try cookie-based auth, then fallback to bearer token retrieval.
+        // Handshake/auth failures can surface as different close codes across browsers/proxies.
+        if (!shouldUseTokenFallback && event.code !== 1000) {
+          useTokenFallbackRef.current = true;
+          reconnectTimerRef.current = setTimeout(connect, 250);
+          return;
+        }
+
         scheduleReconnect();
       };
     };
@@ -318,7 +386,7 @@ export function useNotificationRealtime() {
       clearReconnectTimer();
       closeSocket();
     };
-  }, [wsUrl]);
+  }, [wsUrl, isAuthenticated]);
 
   return { status };
 }

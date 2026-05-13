@@ -55,7 +55,6 @@ import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { HitlActionModal } from "./HitlActionModal";
-import { getAccessToken } from "../../auth/authUtils";
 import {
   API_BASE_URL,
   PublishedCodeSource,
@@ -3684,6 +3683,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
+  const flowRevision = useStrategyFlowStore((s) => s.flowRevision);
   const [currentDocument, setCurrentDocument] = useState(document);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
@@ -3702,8 +3702,16 @@ const HierarchicalJourneyFlowView: React.FC<
   // Sync local state with prop — skip if incoming document has no phases
   // (prevents transient EMPTY_V3_DOCUMENT from blanking an already-populated canvas).
   useEffect(() => {
-    if (!document || (document.phases?.length ?? 0) === 0) return;
-    setCurrentDocument(document);
+    if ((document?.phases?.length ?? 0) > 0) {
+      setCurrentDocument(document);
+      return;
+    }
+    setCurrentDocument((previous) => {
+      if ((previous?.phases?.length ?? 0) > 0) {
+        return previous;
+      }
+      return document;
+    });
   }, [document]);
 
   useEffect(() => {
@@ -3722,7 +3730,10 @@ const HierarchicalJourneyFlowView: React.FC<
         execution: storeDocument.execution as StrategyFlowDocumentV3["execution"],
         journey_description: storeDocument.journey_description,
       });
-    });
+      if ((migratedDoc?.phases?.length ?? 0) > 0) {
+        setCurrentDocument(migratedDoc);
+      }
+    }
   }, [storeDocument]);
 
   const locationState = (location.state as JourneyLocationState | null) ?? null;
@@ -3881,25 +3892,30 @@ const HierarchicalJourneyFlowView: React.FC<
     [selectedGroupedStepIds, selectedStepNumberById],
   );
 
-  const executeStepsById = useCallback(async (stepIds: string[]) => {
-    if (isExecutingRun || stepIds.length === 0 || !chatSessionId || !journeyId) {
+  const handleRunSelectedSteps = useCallback(async () => {
+    if (isExecutingRun || selectedGroupedStepNumbers.length === 0) {
+      return;
+    }
+
+    if (!chatSessionId || !journeyId) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "Missing session context. Please refresh and open the journey again.",
+        variant: "error",
+      });
       return;
     }
 
     try {
       setIsExecutingRun(true);
-      const token = getAccessToken();
-      if (!token) {
-        throw new Error("Missing access token");
-      }
       const response = await fetch(
         `${API_BASE_URL}/v1/journeys/execute/step`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
+          credentials: "include",
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
@@ -4106,6 +4122,32 @@ const HierarchicalJourneyFlowView: React.FC<
     });
     return agentNames.size;
   }, [currentDocument.phases]);
+
+  const sectionViewRefreshKey = useMemo(() => {
+    const phaseSignature = (currentDocument.phases ?? [])
+      .map((phase) => {
+        const subPhaseSignature = (phase.subPhases ?? [])
+          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
+          .join(",");
+        return `${phase.id}[${subPhaseSignature}]`;
+      })
+      .join("|");
+
+    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
+  }, [currentDocument.phases]);
+
+  const [sectionViewRemountVersion, setSectionViewRemountVersion] = useState(0);
+
+  useEffect(() => {
+    setSectionViewRemountVersion((previous) => previous + 1);
+  }, [currentDocument]);
+
+  useEffect(() => {
+    if (activeTab !== "Journey" || isJourneyModeView) {
+      return;
+    }
+    setSectionFitViewRequest((previous) => previous + 1);
+  }, [activeTab, isJourneyModeView, flowRevision]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -4487,11 +4529,21 @@ const HierarchicalJourneyFlowView: React.FC<
           {/* Run Button - enabled only when steps are selected in grouping */}
           <button
             className="ml-3 flex items-center justify-center"
-            disabled={selectedGroupedStepNumbers.length === 0 || isExecutingRun}
-            aria-disabled={selectedGroupedStepNumbers.length === 0 || isExecutingRun}
+            disabled={
+              selectedGroupedStepNumbers.length === 0 ||
+              isExecutingRun ||
+              !chatSessionId ||
+              !journeyId
+            }
+            aria-disabled={
+              selectedGroupedStepNumbers.length === 0 ||
+              isExecutingRun ||
+              !chatSessionId ||
+              !journeyId
+            }
             style={{
               background:
-                selectedGroupedStepNumbers.length > 0
+                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
                   ? '#46AFB8'
                   : 'rgb(167, 216, 222)',
               color: 'rgb(255, 255, 255)',
@@ -4508,11 +4560,17 @@ const HierarchicalJourneyFlowView: React.FC<
               letterSpacing: 0,
               padding: 0,
               cursor:
-                selectedGroupedStepNumbers.length > 0 && !isExecutingRun
+                selectedGroupedStepNumbers.length > 0 &&
+                !isExecutingRun &&
+                !!chatSessionId &&
+                !!journeyId
                   ? 'pointer'
                   : 'not-allowed',
               transition: 'background 0.2s',
-              opacity: selectedGroupedStepNumbers.length > 0 ? 1 : 0.75,
+              opacity:
+                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
+                  ? 1
+                  : 0.75,
             }}
             onClick={handleRunSelectedSteps}
           >
@@ -4671,6 +4729,7 @@ const HierarchicalJourneyFlowView: React.FC<
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
+          key={`${sectionViewRefreshKey}:${sectionViewRemountVersion}:${flowRevision}`}
           document={currentDocument}
           expandedPhases={expandedPhases}
           focusedPhaseId={focusedPhaseId}

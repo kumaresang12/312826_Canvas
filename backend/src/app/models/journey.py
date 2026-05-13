@@ -101,10 +101,18 @@ class JourneyTemplateBuyerPersonaItem(BaseModel):
 class TemplateType(str, Enum):
     JOURNEY = "journey"
     PROMPT = "prompt"
+
+
+class TemplateMode(str, Enum):
+    ASK = "ask"
+    AGENT = "agent"
+
+
 class JourneyTemplateRequest(BaseModel):
     draft_id: Optional[UUID] = None
     template_title: str
     template_prompt: str
+    mode: TemplateMode = TemplateMode.ASK
     role: list[str]
     buyer_persona: list[JourneyTemplateBuyerPersonaItem]
     industry: list[str]

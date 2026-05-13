@@ -1,6 +1,9 @@
 import React, { useCallback, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
+import { maskSecrets } from "../../chat/utils/secretMasking";
+import { useSecureChatInput } from "../../chat/hooks/useSecureChatInput";
+import SecretMaskedNotification from "../chat/SecretMaskedNotification";
 import sendIcon from "../../icons/send.svg";
 import loaderIcon from "../../icons/loader.svg";
 import { img } from "../../utils/assets";
@@ -210,7 +213,14 @@ const ChatPanel: React.FC<{
   onNewMessages,
   onStreamingChange,
 }) => {
-  const [inputText, setInputText] = useState("");
+  const {
+    displayValue: inputText,
+    setDisplayValue: setInputText,
+    resolveBeforeSend: resolveInputForSend,
+    reset: resetInputText,
+    notification: secretNotification,
+    dismissNotification: dismissSecretNotification,
+  } = useSecureChatInput("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -225,24 +235,27 @@ const ChatPanel: React.FC<{
   };
 
   const sendMessage = useCallback(() => {
-    const text = inputText.trim();
-    if (!text || isStreaming) return;
+    const resolved = resolveInputForSend(inputText).trim();
+    if (!resolved || isStreaming) return;
 
     const assistantMsgId = crypto.randomUUID();
+    // Persist the masked (display) form in the chat history so the raw value
+    // is never re-rendered later; the resolved form is only what we send.
+    const userBubbleContent = inputText.trim();
 
     onNewMessages((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), role: "user", content: text },
+      { id: crypto.randomUUID(), role: "user", content: userBubbleContent },
       { id: assistantMsgId, role: "assistant", content: "", isStreaming: true },
     ]);
 
-    setInputText("");
+    resetInputText();
     if (textareaRef.current) textareaRef.current.style.height = "auto";
     onStreamingChange(true);
 
     const controller = streamAgentChat(
       agentId,
-      text,
+      resolved,
       sessionId.current,
       (chunk) => {
         onNewMessages((prev) =>
@@ -287,7 +300,15 @@ const ChatPanel: React.FC<{
 
     abortRef.current = controller;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [inputText, isStreaming, agentId, onNewMessages, onStreamingChange]);
+  }, [
+    inputText,
+    isStreaming,
+    agentId,
+    onNewMessages,
+    onStreamingChange,
+    resolveInputForSend,
+    resetInputText,
+  ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -317,7 +338,7 @@ const ChatPanel: React.FC<{
               }
             >
               {msg.role === "user" ? (
-                <div className="app-chat__message-text">{msg.content}</div>
+                <div className="app-chat__message-text">{maskSecrets(msg.content)}</div>
               ) : (
                 <div className="app-chat__message-content">
                   {msg.content ? (
@@ -383,6 +404,11 @@ const ChatPanel: React.FC<{
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
             disabled={isStreaming}
+          />
+          <SecretMaskedNotification
+            event={secretNotification}
+            onDismiss={dismissSecretNotification}
+            className="mx-3 mt-1 self-start"
           />
           <div className="chatUtilityRow">
             <div className="rightUtilities">

@@ -1049,6 +1049,13 @@
   box-sizing: border-box;
 }
 
+.pptCard--with-link {
+  height: auto;
+  min-height: 52px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 .pptCard--clickable {
   cursor: pointer;
 
