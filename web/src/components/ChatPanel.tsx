@@ -217,6 +217,8 @@ const ArtifactCard: React.FC<{
     fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
   const typeLabel = getArtifactTypeLabel(artifactType);
   const canPreviewAsWord = isWordArtifactType(artifactType);
+  const isPdf = artifactType.toLowerCase() === "pdf";
+  const canViewFile = canPreviewAsWord || isPdf;
 
   const resolveArtifactUrl = useCallback(async (): Promise<string | null> => {
     if (url) return url;
@@ -256,7 +258,7 @@ const ArtifactCard: React.FC<{
   }, [resolveArtifactUrl, url, displayName]);
 
   const handleCardClick = useCallback(async () => {
-    if (!canPreviewAsWord) return;
+    if (!canViewFile) return;
     setOpeningViewer(true);
     try {
       const resolvedUrl = await resolveArtifactUrl();
@@ -274,8 +276,8 @@ const ArtifactCard: React.FC<{
           label: displayName,
           url: resolvedUrl,
           fileName: displayName,
-          fileType: "docx",
-          viewer: "office",
+          fileType: isPdf ? "pdf" : "docx",
+          viewer: isPdf ? "auto" : "office",
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -284,11 +286,12 @@ const ArtifactCard: React.FC<{
       setOpeningViewer(false);
     }
   }, [
-    canPreviewAsWord,
+    canViewFile,
     resolveArtifactUrl,
     chatSessionId,
     messageId,
     displayName,
+    isPdf,
   ]);
 
   return (
@@ -297,25 +300,24 @@ const ArtifactCard: React.FC<{
       role="article"
       key={messageId}
     >
-      <div
-        className={`pptCard ${canPreviewAsWord ? "pptCard--clickable" : ""}`}
-        role={canPreviewAsWord ? "button" : undefined}
-        tabIndex={canPreviewAsWord ? 0 : undefined}
-        onClick={() => {
-          void handleCardClick();
-        }}
-        onKeyDown={(e) => {
-          if (!canPreviewAsWord) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            void handleCardClick();
-          }
-        }}
-      >
+      <div className={`pptCard ${canViewFile ? "pptCard--with-link" : ""}`}>
         <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
         <div className="pptCard__text">
           <div className="pptTitle">{displayName}</div>
           <div className="pptSub">{typeLabel}</div>
+          {canViewFile && (
+            <button
+              type="button"
+              className="fileBubble__link"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleCardClick();
+              }}
+              disabled={openingViewer}
+            >
+              {openingViewer ? "Opening..." : "View file"}
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -370,6 +372,7 @@ const FileBubbleWithDownload: React.FC<{
   );
   const fileExt = f.fileName.split(".").pop()?.toLowerCase() ?? "";
   const isPdf = fileExt === "pdf";
+  const isDocx = fileExt === "docx";
   const canViewInDocViewer =
     !f.uploading && (hasDirectDownload || hasMinioDownload);
 
@@ -422,7 +425,7 @@ const FileBubbleWithDownload: React.FC<{
   }, [runMinioDownload]);
 
   const handleViewFile = useCallback(async () => {
-    if (!isPdf || !canViewInDocViewer) return;
+    if (!canViewInDocViewer || (!isPdf && !isDocx)) return;
 
     setOpeningViewer(true);
     try {
@@ -442,8 +445,8 @@ const FileBubbleWithDownload: React.FC<{
           label: f.fileName,
           url: resolvedUrl,
           fileName: f.fileName,
-          fileType: "pdf",
-          viewer: "auto",
+          fileType: isPdf ? "pdf" : isDocx ? "docx" : "pdf",
+          viewer: isDocx ? "office" : "auto",
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -453,11 +456,18 @@ const FileBubbleWithDownload: React.FC<{
     } finally {
       setOpeningViewer(false);
     }
-  }, [isPdf, canViewInDocViewer, resolveFileUrl, chatSessionId, f.fileName]);
+  }, [
+    isPdf,
+    isDocx,
+    canViewInDocViewer,
+    resolveFileUrl,
+    chatSessionId,
+    f.fileName,
+  ]);
 
   return (
     <div
-      className={`fileBubble ${isPdf && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
+      className={`fileBubble ${(isPdf || isDocx) && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
       key={`${f.fileName}`}
     >
       <img
@@ -477,7 +487,7 @@ const FileBubbleWithDownload: React.FC<{
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
           </span>
         )}
-        {isPdf && canViewInDocViewer && (
+        {(isPdf || isDocx) && canViewInDocViewer && (
           <button
             type="button"
             className="fileBubble__link"
@@ -724,7 +734,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
-  }, [chatSessionId, ensureTabUi, getChatInputDraft, resetInputText, setInputText]);
+  }, [
+    chatSessionId,
+    ensureTabUi,
+    getChatInputDraft,
+    resetInputText,
+    setInputText,
+  ]);
 
   // Persist the masked draft, never the raw text. `inputText` is always the
   // post-mask string from the secure input hook.
@@ -1746,7 +1762,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className={`app-chat__message app-chat__message--${message.role}`}
         >
           {hasContent && (
-            <p className="app-chat__message-text">{maskSecrets(message.content)}</p>
+            <p className="app-chat__message-text">
+              {maskSecrets(message.content)}
+            </p>
           )}
           {hasFileUploads && (
             <div className="fileBubbles">
