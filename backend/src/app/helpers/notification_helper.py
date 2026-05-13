@@ -829,6 +829,30 @@ async def _notify_collaboration_invited(
         if collab_id:
             action_params.append(f"collab_id={collab_id}")
 
+        # Build detail body, handling empty strings gracefully
+        if inviter_name and project_name and journey_name and step_name:
+            detail_body = (
+                f'{inviter_name} invited you to collaborate on step "{step_name}" '
+                f'in journey "{journey_name}" for project "{project_name}". '
+            )
+        elif inviter_name:
+            detail_body = f'{inviter_name} invited you to collaborate on a canvas step.'
+        else:
+            detail_body = "You have been invited to collaborate on a canvas step."
+
+        # Build key details, only including non-empty values
+        key_details = []
+        if project_name:
+            key_details.append(KeyDetail(label="Project", value=project_name))
+        if journey_name:
+            key_details.append(KeyDetail(label="Journey", value=journey_name))
+        if step_name:
+            key_details.append(KeyDetail(label="Step", value=step_name))
+        if inviter_name:
+            key_details.append(KeyDetail(label="Invited by", value=inviter_name))
+        key_details.append(KeyDetail(label="Step ID", value=step_id or ""))
+        key_details.append(KeyDetail(label="Collab ID", value=collab_id or ""))
+
         notif = Notification(
             title="Collaboration invitation",
             description="You have been invited to collaborate on a canvas step.",
@@ -840,18 +864,9 @@ async def _notify_collaboration_invited(
             recipient_user_id=invited_user_id,
             action_url=f"/canvas/playground?{'&'.join(action_params)}",
             action_label="Open canvas",
-            detail_body=(
-                f'{inviter_name} invited you to collaborate on step "{step_name}" '
-                f'in journey "{journey_name}" for project "{project_name}". '
-            ),
-            key_details=[
-                KeyDetail(label="Project", value=project_name),
-                KeyDetail(label="Journey", value=journey_name),
-                KeyDetail(label="Step", value=step_name),
-                KeyDetail(label="Invited by", value=inviter_name),
-                *([KeyDetail(label="Invitation ID", value=collab_id)] if collab_id else []),
-            ],
-            actor_name=inviter_name,
+            detail_body=detail_body,
+            key_details=key_details,
+            actor_name=inviter_name if inviter_name else None,
             actor_id=inviter_user_id,
             entity_id=step_id,
             entity_type="journey_step",
@@ -866,27 +881,33 @@ def fire_collaboration_invited(
     *,
     tenant_id: str,
     project_id: str,
+    project_name: str,
     journey_id: str,
+    journey_name: str,
     step_id: str,
+    step_name: str,
     collab_id: str | None = None,
     invited_user_id: str,
     inviter_user_id: str,
     inviter_name: str,
     access_token: str | None = None,
 ) -> None:
-    """Schedule a collaboration_invited notification to the invited user."""
+    """Schedule a collaboration_invited notification to the invited user.
+    
+    Args:
+        project_name: Resolved project name (never UUID)
+        journey_name: Resolved journey name (never UUID)
+        step_name: Resolved step name (never UUID)
+        inviter_name: Resolved inviter name (never UUID)
+        
+    Note: Caller is responsible for resolving all names. If lookup fails,
+    pass a meaningful fallback like "Unknown project" rather than UUID.
+    """
     if not _is_enabled():
         return
-    resolved_inviter_name = (
-        _get_user_name(inviter_user_id, tenant_id)
-        if inviter_name == inviter_user_id
-        else inviter_name
-    )
-    resolved_project_name = _get_project_name(project_id, tenant_id)
-    resolved_journey_name, resolved_step_name = _get_journey_and_step_names(
-        journey_id=journey_id,
-        step_id=step_id,
-        tenant_id=tenant_id,
+    logger.debug(
+        f"fire_collaboration_invited: inviter={inviter_name} project={project_name} "
+        f"journey={journey_name} step={step_name} collab_id={collab_id}"
     )
     _fire(
         _notify_collaboration_invited(
@@ -897,10 +918,10 @@ def fire_collaboration_invited(
             collab_id=collab_id,
             invited_user_id=invited_user_id,
             inviter_user_id=inviter_user_id,
-            inviter_name=resolved_inviter_name,
-            project_name=resolved_project_name,
-            journey_name=resolved_journey_name,
-            step_name=resolved_step_name,
+            inviter_name=inviter_name,
+            project_name=project_name,
+            journey_name=journey_name,
+            step_name=step_name,
             access_token=access_token,
         )
     )

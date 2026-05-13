@@ -212,6 +212,53 @@ class VisualizationService:
         )
 
         if journey_id is not None and project_id is not None:
+            # Resolve names for notification (caller responsibility)
+            inviter_name = ""
+            project_name = ""
+            journey_name = ""
+            step_name = ""
+            
+            try:
+                from app.db.models import User, Project, Journey, JourneyDraft
+                from sqlmodel import desc
+                
+                # Get inviter name
+                inviter_user = self.db.exec(
+                    select(User).where((User.user_id == invited_by) & (User.tenant_id == tenant_id))
+                ).first()
+                if inviter_user:
+                    inviter_name = inviter_user.name or inviter_user.display_name or inviter_user.email or ""
+                
+                # Get project name
+                project = self.db.exec(
+                    select(Project).where((Project.project_id == project_id) & (Project.tenant_id == tenant_id))
+                ).first()
+                if project:
+                    project_name = project.project_name or ""
+                
+                # Get journey and step names
+                draft = self.db.exec(
+                    select(JourneyDraft)
+                    .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
+                    .where(
+                        Journey.journey_id == journey_id,
+                        Journey.tenant_id == tenant_id,
+                    )
+                    .order_by(desc(JourneyDraft.updated_at))
+                ).first()
+                
+                if draft:
+                    flow_json = draft.flow_json
+                    if isinstance(flow_json, dict):
+                        journey_name = flow_json.get("title") or flow_json.get("name") or ""
+                        
+                        for step in (flow_json.get("steps") or []):
+                            if isinstance(step, dict) and step.get("id") == str(step_id):
+                                step_name = step.get("name") or step.get("title") or ""
+                                break
+            except Exception as e:
+                logger.warning(f"Failed to resolve names for collaboration invite: {e}")
+            
             for result in raw_results:
                 if result.get("action") not in {"invited_new", "reinvited"}:
                     continue
@@ -223,12 +270,15 @@ class VisualizationService:
                 fire_collaboration_invited(
                     tenant_id=tenant_id,
                     project_id=str(project_id),
+                    project_name=project_name,
                     journey_id=str(journey_id),
+                    journey_name=journey_name,
                     step_id=str(step_id),
+                    step_name=step_name,
                     collab_id=str(result.get("collab_id")) if result.get("collab_id") else None,
                     invited_user_id=invited_user_id,
                     inviter_user_id=invited_by,
-                    inviter_name=invited_by,
+                    inviter_name=inviter_name,
                     access_token=access_token,
                 )
         else:

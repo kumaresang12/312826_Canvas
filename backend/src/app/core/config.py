@@ -217,10 +217,15 @@ class Settings(BaseSettings):
         default=(
             "application/pdf,application/msword,"
             "application/vnd.ms-excel,"
+            "application/vnd.ms-excel.sheet.macroenabled.12,"
+            "application/vnd.ms-excel.sheet.binary.macroenabled.12,"
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,"
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
-            "text/csv,text/plain,"
-            ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+            "application/vnd.ms-powerpoint,"
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation,"
+            "application/xml,text/xml,"
+            "text/csv,text/plain,text/html,"
+            ".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
         ),
         description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
     )
