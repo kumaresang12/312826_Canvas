@@ -63,12 +63,6 @@ const styles = {
     color: '#9ca3af',
     userSelect: 'none' as const,
   },
-  versionLabel: {
-    fontSize: '11px',
-    color: '#9ca3af',
-    userSelect: 'none' as const,
-    marginLeft: '8px',
-  },
   presenceOverlay: {
     position: 'absolute' as const,
     top: 12,
@@ -217,14 +211,6 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     []
   );
 
-  const versionLabelStyle = useMemo(
-    () => ({
-      ...styles.versionLabel,
-      color: 'var(--color-text-secondary)',
-    }),
-    []
-  );
-
   const helperTextStyle = useMemo(
     () => ({
       fontSize: '12px',
@@ -349,43 +335,44 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     }
   }, [collab, docId, onSaved, realtime]);
 
-  const handleDiscard = useCallback(async () => {
-    let discardTarget = collab.lastSavedContent;
-
-    if (isRealtimeConnected && realtime.participants.length > 0) {
-      const sharedContent = editorRef.current?.getValue() ?? collab.content;
-      collab.discardChanges(sharedContent);
-      return;
-    }
-
-    if (isRealtimeConnected) {
-      const refreshedContent = await collab.refreshFromBackend();
-      if (typeof refreshedContent === 'string') {
-        discardTarget = refreshedContent;
-      }
-    }
-
-    collab.discardChanges(discardTarget);
-
-    if (isRealtimeConnected && realtime.yText) {
-      const yText = realtime.yText;
-      yText.doc?.transact(() => {
-        if (yText.length > 0) {
-          yText.delete(0, yText.length);
-        }
-        if (discardTarget.length > 0) {
-          yText.insert(0, discardTarget);
-        }
-      });
-      return;
-    }
-
-    const editor = editorRef.current;
-    const model = editor?.getModel();
-    if (editor && model && model.getValue() !== discardTarget) {
-      editor.setValue(discardTarget);
-    }
-  }, [collab, isRealtimeConnected, realtime.participants.length, realtime.yText]);
+  // Discard logic intentionally kept commented out for now.
+  // const handleDiscard = useCallback(async () => {
+  //   let discardTarget = collab.lastSavedContent;
+  //
+  //   if (isRealtimeConnected && realtime.participants.length > 0) {
+  //     const sharedContent = editorRef.current?.getValue() ?? collab.content;
+  //     collab.discardChanges(sharedContent);
+  //     return;
+  //   }
+  //
+  //   if (isRealtimeConnected) {
+  //     const refreshedContent = await collab.refreshFromBackend();
+  //     if (typeof refreshedContent === 'string') {
+  //       discardTarget = refreshedContent;
+  //     }
+  //   }
+  //
+  //   collab.discardChanges(discardTarget);
+  //
+  //   if (isRealtimeConnected && realtime.yText) {
+  //     const yText = realtime.yText;
+  //     yText.doc?.transact(() => {
+  //       if (yText.length > 0) {
+  //         yText.delete(0, yText.length);
+  //       }
+  //       if (discardTarget.length > 0) {
+  //         yText.insert(0, discardTarget);
+  //       }
+  //     });
+  //     return;
+  //   }
+  //
+  //   const editor = editorRef.current;
+  //   const model = editor?.getModel();
+  //   if (editor && model && model.getValue() !== discardTarget) {
+  //     editor.setValue(discardTarget);
+  //   }
+  // }, [collab, isRealtimeConnected, realtime.participants.length, realtime.yText]);
 
   const handleParticipantSelect = useCallback((participant: CollabParticipant) => {
     const editor = editorRef.current;
@@ -426,14 +413,12 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
           </>
         )}
 
-        <span style={versionLabelStyle}>Version {collab.currentVersion}</span>
-
         <div style={styles.spacer} />
 
         {/* Save button */}
         {!readOnly && (
           <>
-            {collab.hasUnsavedChanges && (
+            {/* {collab.hasUnsavedChanges && (
               <button
                 type="button"
                 style={styles.discardButton}
@@ -442,7 +427,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
               >
                 Discard
               </button>
-            )}
+            )} */}
             <button
               type="button"
               style={styles.saveButton(collab.saveStatus)}

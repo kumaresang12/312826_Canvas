@@ -9,6 +9,7 @@ import logging
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlmodel import Session, select, desc
 from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
 from app.models.visualization import (
     VisualizationResponse,
@@ -22,6 +23,7 @@ from app.models.visualization import (
     CollabInviteDecisionRequest,
     CollabInviteDecisionResponse,
 )
+from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
     get_journey_id_linked_to_step,
@@ -32,7 +34,6 @@ from app.helpers.authorization_helpers import (
 )
 from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
-from sqlmodel import Session
 from app.db.engine import engine
 
 logger = logging.getLogger(__name__)
@@ -171,6 +172,24 @@ async def api_can_edit_visualization(
     except Exception as e:
         logger.warning("Token validation failed for can-edit: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    # --- check visualization type first (must be markdown) ---
+    viz_statement = (
+        select(Visualization.visualization_type)
+        .where(
+            Visualization.step_id == step_uuid,
+        )
+        .order_by(desc(Visualization.created_at))
+    )
+    viz_type = db.exec(viz_statement).first()
+    
+    if viz_type != "markdown":
+        return VisualizationEditPermissionResponse(
+            step_id=step_uuid,
+            can_edit=False,
+            reason=f"This step's visualization type is '{viz_type}', not 'markdown'. Only markdown visualizations can be edited.",
+            collaborators=None,
+        )
 
     # --- fetch collaborators for this step -----------------------------------
     raw_collabs = get_step_collaborators(db, step_id=step_uuid)
