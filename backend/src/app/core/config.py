@@ -265,6 +265,8 @@ class Settings(BaseSettings):
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
 
+    keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
+
     # AWS Bedrock agent creation settings
     aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")
     bedrock_agent_role_arn: str = Field(

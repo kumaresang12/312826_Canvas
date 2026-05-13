@@ -43,6 +43,7 @@
     "jspdf-autotable": "^5.0.7",
     "jszip": "^3.10.1",
     "jwt-decode": "^4.0.0",
+    "mermaid": "^11.15.0",
     "monaco-editor": "^0.55.1",
     "pdfjs-dist": "^5.6.205",
     "pptx-preview": "^1.0.7",
