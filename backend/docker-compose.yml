@@ -26,7 +26,7 @@ services:
     container_name: canvas-redis
     restart: unless-stopped
     ports:
-      - '6379:6379'
+      - '6380:6379'
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
@@ -79,4 +79,5 @@ volumes:
 
 networks:
   backend-network:
+    name: backend-network
     driver: bridge

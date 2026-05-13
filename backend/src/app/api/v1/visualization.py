@@ -1,25 +1,34 @@
 """
 Visualization endpoints.
-GET /v1/visualization/{step_id} (header: access_token) -> returns list of visualization outputs (HTML and Markdown)
+GET /v1/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
+
+Authentication: BFF session cookie first, with optional bearer fallback.
 """
 
 import logging
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
 from app.models.visualization import (
     VisualizationResponse,
     VisualizationListResponse,
     VisualizationEditRequest,
     VisualizationEditPermissionResponse,
     CollaboratorInfo,
+    CollabInviteRequest,
+    CollabInviteResponse,
+    CollabInviteResult,
+    CollabInviteDecisionRequest,
+    CollabInviteDecisionResponse,
 )
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
+    get_journey_id_linked_to_step,
     get_project_id_linked_to_step,
     get_step_collaborators,
     get_step_name_from_draft,
+    get_uninvited_project_members,
 )
 from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
@@ -27,9 +36,9 @@ from sqlmodel import Session
 from app.db.engine import engine
 
 logger = logging.getLogger(__name__)
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 router = APIRouter()
-
+global_settings = None
 def get_db():
     with Session(engine) as session:
         yield session
@@ -38,9 +47,116 @@ def get_service(db: Session = Depends(get_db)) -> VisualizationService:
     return VisualizationService(db)
 
 
+@router.post("/visualization/{step_id}/collab/invite", response_model=CollabInviteResponse)
+async def api_invite_collaborators(
+    step_id: str,
+    payload: CollabInviteRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
+):
+    """Invite one or more users as collaborators for a step visualization.
+
+    The authenticated user is recorded as invited_by.
+    Each invitee is added to journey_collaborator with collab_status='invited'.
+    Already-invited users are reported without error.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for collab invite: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    # Only the journey owner or existing collaborators may invite others.
+    allowed, deny_reason = evaluate_step_edit_permission(
+        step_id=step_uuid,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        db_session=db,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"message": "You do not have permission to invite collaborators for this step",
+                    "reason": deny_reason},
+        )
+
+    invite_payload = service.invite_step_collaborators(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        invited_by=user_id,
+        invitees=[{"user_id": i.user_id, "collab_role": i.collab_role} for i in payload.invitees],
+        access_token=(
+            credentials.credentials
+            if credentials and credentials.credentials
+            else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+        ),
+    )
+
+    return CollabInviteResponse(
+        step_id=step_uuid,
+        journey_id=invite_payload.get("journey_id"),
+        project_id=invite_payload.get("project_id"),
+        invitees=[CollabInviteResult(**r) for r in invite_payload.get("invitees", [])],
+    )
+
+
+@router.post(
+    "/visualization/{step_id}/collab/{collab_id}/invite/response",
+    response_model=CollabInviteDecisionResponse,
+)
+async def api_respond_to_collab_invite(
+    step_id: str,
+    collab_id: str,
+    payload: CollabInviteDecisionRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for collab invite response: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    try:
+        result = service.respond_to_collab_invite(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            response=payload.response,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabInviteDecisionResponse(**result)
+
+
 @router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)
 async def api_can_edit_visualization(
     step_id: str,
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
 ):
@@ -51,17 +167,24 @@ async def api_can_edit_visualization(
         raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
 
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
     except Exception as e:
         logger.warning("Token validation failed for can-edit: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
     # --- fetch collaborators for this step -----------------------------------
     raw_collabs = get_step_collaborators(db, step_id=step_uuid)
-    collaborators = (
-        [CollaboratorInfo(**c) for c in raw_collabs] if raw_collabs else None
-    )
     collab_user_ids = {c["user_id"] for c in raw_collabs}
+
+    # Augment with uninvited project members
+    uninvited = get_uninvited_project_members(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        invited_user_ids=collab_user_ids,
+    )
+    all_members = raw_collabs + uninvited
+    collaborators = [CollaboratorInfo(**c) for c in all_members] if all_members else None
 
     # --- determine can_edit ---------------------------------------------------
     # 1. journey owner → always allowed
@@ -97,6 +220,7 @@ async def api_can_edit_visualization(
 @router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
     step_id: str,
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     service: VisualizationService = Depends(get_service),
 ):
@@ -110,7 +234,8 @@ async def api_get_visualization(
     
     Args:
         step_id: The step UUID to fetch visualizations for
-        credentials: Bearer token for authentication
+        request: Request carrying the BFF session cookie
+        credentials: Optional bearer token fallback for non-BFF callers
         service: Visualization service instance
         
     Returns:
@@ -127,9 +252,9 @@ async def api_get_visualization(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
 
-    # Validate and extract user/tenant from token
+    # Validate and extract user/tenant from cookie session (or bearer fallback)
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
     except Exception as e:
         logger.warning("Token validation failed: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
@@ -183,6 +308,7 @@ async def api_get_visualization(
 async def api_save_visualization(
     step_id: str,
     payload: VisualizationEditRequest,
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     service: VisualizationService = Depends(get_service),
     db: Session = Depends(get_db),
@@ -194,7 +320,7 @@ async def api_save_visualization(
         raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
 
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
     except Exception as e:
         logger.warning("Token validation failed for save visualization: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e

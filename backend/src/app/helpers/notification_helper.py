@@ -667,6 +667,94 @@ def fire_project_restored(
     )
 
 
+async def _notify_collaboration_invited(
+    *,
+    tenant_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    collab_id: str | None = None,
+    invited_user_id: str,
+    inviter_user_id: str,
+    inviter_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if collab_id:
+            action_params.append(f"collab_id={collab_id}")
+
+        notif = Notification(
+            title="Collaboration invite",
+            description="You have been invited to collaborate on a canvas step.",
+            priority=Priority.HIGH,
+            type="collaboration_invited",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=invited_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open canvas",
+            detail_body=(
+                f'{inviter_name} invited you to collaborate on a journey step in project "{project_id}".'
+            ),
+            key_details=[
+                KeyDetail(label="Project", value=project_id),
+                KeyDetail(label="Journey", value=journey_id),
+                KeyDetail(label="Step", value=step_id),
+                KeyDetail(label="Collaboration", value=collab_id or ""),
+                KeyDetail(label="Invited by", value=inviter_name),
+            ],
+            actor_name=inviter_name,
+            actor_id=inviter_user_id,
+            entity_id=step_id,
+            entity_type="journey_step",
+            tags=["collaboration", "invite"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building collaboration_invited notification")
+
+
+def fire_collaboration_invited(
+    *,
+    tenant_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    collab_id: str | None = None,
+    invited_user_id: str,
+    inviter_user_id: str,
+    inviter_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a collaboration_invited notification to the invited user."""
+    if not _is_enabled():
+        return
+    resolved_inviter_name = (
+        _get_user_name(inviter_user_id, tenant_id)
+        if inviter_name == inviter_user_id
+        else inviter_name
+    )
+    _fire(
+        _notify_collaboration_invited(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            collab_id=collab_id,
+            invited_user_id=invited_user_id,
+            inviter_user_id=inviter_user_id,
+            inviter_name=resolved_inviter_name,
+            access_token=access_token,
+        )
+    )
+
+
 async def _notify_task_assigned(
     *,
     tenant_id: str,

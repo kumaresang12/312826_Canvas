@@ -16,9 +16,9 @@ import { useTheme } from "../contexts/ThemeProvider";
 import {
   useCanEditVisualization,
   useGetAllVisualizationsByStepId,
-  useGetProject,
   type PublishedCodeSource,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import {
   useRightPanel,
   useStepProgress,
@@ -45,6 +45,12 @@ interface Heading {
 }
 
 type StepStatus = "completed" | "in_progress" | "error" | "default";
+type StepCollaborator = {
+  user_id?: string;
+  name?: string;
+  collab_status?: string;
+  [key: string]: unknown;
+};
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -76,7 +82,11 @@ const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
 const inFlightVisualizationFetchKeys = new Set<string>();
 const canEditPermissionCache = new Map<string, boolean>();
-const canEditPermissionRequests = new Map<string, Promise<boolean>>();
+const canEditCollaboratorsCache = new Map<string, StepCollaborator[]>();
+const canEditPermissionRequests = new Map<
+  string,
+  Promise<{ canEdit: boolean; collaborators: StepCollaborator[] }>
+>();
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined,
@@ -629,6 +639,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   projectId,
   onOpenPublishedCode,
 }) => {
+  const { user: currentUser } = useAuth();
   const { mode } = useTheme();
   const { document: journeyDocument } = useStrategyFlowStore();
   const rawProgress = useStepProgress();
@@ -648,49 +659,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Invite dropdown state ────────────────────────────────────────────────
   const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
-  const [projectTeamMembers, setProjectTeamMembers] = useState<
-    import("../api/session-api").GetProjectTeamMember[]
-  >([]);
-  const [isLoadingTeamMembers, setIsLoadingTeamMembers] = useState(false);
-  const [stepCollaborators, setStepCollaborators] = useState<
-    Array<{
-      user_id?: string;
-      name?: string;
-      collab_status?: string;
-      [key: string]: unknown;
-    }>
-  >([]);
+  const [stepCollaborators, setStepCollaborators] = useState<StepCollaborator[]>([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
-  const getProject = useGetProject();
-
-  // Store collaborators from the permission response and fetch project team members if no collaborators
-  useEffect(() => {
-    if (!isInviteDropdownOpen) return;
-
-    // If we have collaborators, use them; otherwise fetch project team members
-    if (stepCollaborators.length > 0) {
-      // Use collaborators from API response, no need to fetch team members
-      setProjectTeamMembers([]);
-      return;
-    }
-
-    if (!projectId) return;
-
-    const loadTeamMembers = async () => {
-      try {
-        setIsLoadingTeamMembers(true);
-        const project = await getProject(projectId);
-        setProjectTeamMembers(project.team_members ?? []);
-      } catch (error) {
-        console.error("Failed to load project team members:", error);
-        setProjectTeamMembers([]);
-      } finally {
-        setIsLoadingTeamMembers(false);
-      }
-    };
-
-    void loadTeamMembers();
-  }, [isInviteDropdownOpen, projectId, getProject, stepCollaborators]);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -769,6 +739,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setIsEditMode(false);
     setHasUnsavedEdits(false);
     setCanEditSelectedStep(null);
+    setStepCollaborators([]);
   }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
@@ -1114,43 +1085,44 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       return;
     }
 
-    const cached = canEditPermissionCache.get(selectedStepUuid);
-    if (typeof cached === "boolean") {
-      setCanEditSelectedStep(cached);
+    const cachedCanEdit = canEditPermissionCache.get(selectedStepUuid);
+    if (typeof cachedCanEdit === "boolean") {
+      setCanEditSelectedStep(cachedCanEdit);
+      setStepCollaborators(canEditCollaboratorsCache.get(selectedStepUuid) ?? []);
       return;
     }
 
     let cancelled = false;
 
-    const load = async (): Promise<boolean> => {
-      try {
-        const response = await canEditVisualization(selectedStepUuid);
-        if (cancelled) return false;
+    const requestPromise =
+      canEditPermissionRequests.get(selectedStepUuid) ??
+      canEditVisualization(selectedStepUuid).then(
+        (response) => ({
+          canEdit: Boolean(response.can_edit),
+          collaborators: Array.isArray(response.collaborators)
+            ? (response.collaborators as StepCollaborator[])
+            : [],
+        }),
+        () => ({ canEdit: false, collaborators: [] }),
+      );
 
-        const canEdit = Boolean(response.can_edit);
-        canEditPermissionCache.set(selectedStepUuid, canEdit);
-        setCanEditSelectedStep(canEdit);
-        setStepCollaborators(
-          Array.isArray(response.collaborators) ? response.collaborators : [],
-        );
+    canEditPermissionRequests.set(selectedStepUuid, requestPromise);
 
-        return canEdit;
-      } catch (_error) {
-        if (cancelled) return false;
+    void requestPromise
+      .then((response) => {
+        if (cancelled) return;
+        canEditPermissionCache.set(selectedStepUuid, response.canEdit);
+        canEditCollaboratorsCache.set(selectedStepUuid, response.collaborators);
+        canEditPermissionRequests.delete(selectedStepUuid);
+        setCanEditSelectedStep(response.canEdit);
+        setStepCollaborators(response.collaborators);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        canEditPermissionRequests.delete(selectedStepUuid);
         setCanEditSelectedStep(false);
         setStepCollaborators([]);
-        return false;
-      } finally {
-        if (!cancelled) {
-          canEditPermissionRequests.delete(selectedStepUuid);
-        }
-      }
-    };
-
-    const promise = canEditPermissionRequests.get(selectedStepUuid) ?? load();
-    if (!canEditPermissionRequests.has(selectedStepUuid)) {
-      canEditPermissionRequests.set(selectedStepUuid, promise);
-    }
+      });
 
     return () => {
       cancelled = true;
@@ -1462,7 +1434,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const shouldShowEditButton =
     isEditableVisualization && canEditSelectedStep === true;
-  const shouldUseCollaborativeRealtime = stepCollaborators.length > 0;
+  const hasCollaboratorPeers = useMemo(() => {
+    if (stepCollaborators.length === 0) return false;
+
+    const currentUserId = String(currentUser?.id ?? "");
+    if (!currentUserId) return false;
+
+    return stepCollaborators.some((collaborator) => {
+      const collaboratorId = String(collaborator.user_id ?? "");
+      return collaboratorId.length > 0 && collaboratorId !== currentUserId;
+    });
+  }, [currentUser?.id, stepCollaborators]);
+
+  const shouldUseCollaborativeRealtime = hasCollaboratorPeers;
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
@@ -1474,6 +1458,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           data: {
             ...(prev.data as Record<string, unknown>),
             visualization_output: savedContent,
+            content: savedContent,
           },
         };
 
@@ -1523,18 +1508,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
       {/* ── Invite team/collaborators dropdown ────────────────────────────────────────── */}
       <InviteTeamDropdown
-        teamMembers={projectTeamMembers}
         collaborators={stepCollaborators}
         isOpen={isInviteDropdownOpen}
         onClose={() => setIsInviteDropdownOpen(false)}
         triggerRef={inviteButtonRef}
-        isLoading={isLoadingTeamMembers}
         projectId={projectId}
-        onInviteSent={() => {
-          if (projectId && stepCollaborators.length === 0) {
-            setProjectTeamMembers([]);
-          }
-        }}
+        journeyId={typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined}
+        stepId={selectedStepUuid ?? undefined}
       />
 
       {/* ── Body ────────────────────────────────────────────────────────── */}
@@ -1708,32 +1688,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
               {shouldShowEditButton && (
                 <>
-                  {stepCollaborators.length > 0 && (
-                    <button
-                      ref={inviteButtonRef}
-                      type="button"
-                      className="fmp-edit-toggle"
-                      onClick={() => {
-                        if (!canEditSelectedStep) return;
-                        setIsInviteDropdownOpen((v) => !v);
-                      }}
-                      title={
-                        canEditSelectedStep
-                          ? 'Manage collaborators'
-                          : 'Manage is enabled only after the step is completed'
-                      }
-                      disabled={!canEditSelectedStep}
-                    >
-                      Manage
-                    </button>
-                  )}
                   <button
                     type="button"
                     className="fmp-edit-toggle"
-                    onClick={() => {
-                      if (!canEditSelectedStep) return;
-                      setIsEditMode((v) => !v);
-                    }}
+                    onClick={() => setIsEditMode((v) => !v)}
                     aria-pressed={isEditMode}
                     title={
                       canEditSelectedStep
@@ -1748,6 +1706,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   >
                     {isEditMode ? 'View' : 'Edit'}
                   </button>
+                  {hasCollaboratorPeers ? (
+                    <button
+                      ref={inviteButtonRef}
+                      type="button"
+                      className="fmp-edit-toggle"
+                      onClick={() => setIsInviteDropdownOpen((v) => !v)}
+                      title="Manage collaborators"
+                      disabled={!canEditSelectedStep}
+                    >
+                      Manage
+                    </button>
+                  ) : null}
                 </>
               )}
             </div>
