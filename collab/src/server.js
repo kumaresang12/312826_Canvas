@@ -32,6 +32,7 @@ const INSTANCE_ID = process.env.CANVAS_COLLAB_INSTANCE_ID || randomUUID();
 const HEARTBEAT_MS = Number(process.env.CANVAS_COLLAB_HEARTBEAT_MS || 30000);
 const ENVIRONMENT_URL = process.env.ENVIRONMENT_URL || 'http://host.docker.internal:8000';
 const AUTHZ_URL_TEMPLATE = `${ENVIRONMENT_URL}/v1/visualization/{step_id}/can-edit`;
+const AUTH_TOKEN_URL = `${ENVIRONMENT_URL.replace(/\/$/, '')}/v1/auth/token`;
 const AUTOSAVE_DEBOUNCE_MS = Number(process.env.CANVAS_COLLAB_AUTOSAVE_MS || 5000);
 const ROOM_IDLE_TIMEOUT_MS = Number(process.env.CANVAS_COLLAB_IDLE_TIMEOUT_MS || 900000);
 
@@ -911,6 +912,60 @@ function getTokenFromRequest(req) {
   );
 }
 
+function getSessionIdFromCookieHeader(cookieHeader) {
+  if (!cookieHeader || typeof cookieHeader !== 'string') {
+    return '';
+  }
+
+  const entries = cookieHeader.split(';');
+  for (const entry of entries) {
+    const [rawKey, ...rawValueParts] = entry.trim().split('=');
+    if (rawKey === 'canvas_bff_session') {
+      return rawValueParts.join('=').trim();
+    }
+  }
+
+  return '';
+}
+
+async function resolveTokenFromCookieSession(req) {
+  const cookieHeader = String(req.headers.cookie || '').trim();
+  if (!cookieHeader) {
+    return '';
+  }
+
+  const headers = { cookie: cookieHeader };
+  const sessionId = getSessionIdFromCookieHeader(cookieHeader);
+  if (sessionId) {
+    headers['x-session-id'] = sessionId;
+  }
+
+  try {
+    const response = await fetch(AUTH_TOKEN_URL, {
+      method: 'GET',
+      headers,
+    });
+
+    if (!response.ok) {
+      return '';
+    }
+
+    const body = await response.json();
+    return typeof body?.access_token === 'string' ? body.access_token.trim() : '';
+  } catch (_err) {
+    return '';
+  }
+}
+
+async function resolveTokenFromRequest(req) {
+  const explicitToken = String(getTokenFromRequest(req) || '').trim();
+  if (explicitToken) {
+    return explicitToken;
+  }
+
+  return resolveTokenFromCookieSession(req);
+}
+
 function extractStepIdFromRoom(roomName) {
   if (!roomName || !roomName.startsWith('visualization:')) {
     return '';
@@ -1005,7 +1060,7 @@ server.on('upgrade', async (req, socket, head) => {
       return closeUnauthorized(socket, 'Invalid room path. Expected /visualization:<step_id>.');
     }
 
-    const token = String(getTokenFromRequest(req) || '').trim();
+    const token = String(await resolveTokenFromRequest(req) || '').trim();
     const claims = await verifyToken(token);
     await verifyStepPermission(token, roomName);
     req.collabAuth = claims;
