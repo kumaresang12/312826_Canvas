@@ -167,11 +167,10 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
     element: (
-      // SC-4: SPA route guard — ProtectedRoute checks briefing:create in the Keycloak token.
-      // ⚠️  Backend enforcement is pending: UMP /v1/briefs/* has no Depends(require_briefing_create)
-      // yet (briefing/auth.py not present on any deployed branch). Direct API calls with a
-      // valid token still succeed. Follow-up UMP ticket required to close SC-4 end-to-end.
-      <ProtectedRoute requiredRoles={['briefing:create']}>
+      // SC-4: SPA route guard — coarse-grained Keycloak group check
+      // (RIAI-4147). Fine-grained role mapping is a follow-up; UMP backend
+      // mirrors the same group gate in briefing/auth.py.
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
         <UmpBriefNewPage />
       </ProtectedRoute>
     ),
@@ -180,8 +179,8 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
     element: (
-      // SC-4: same SPA gate on the edit canvas (see /brief/new comment above re: backend gap).
-      <ProtectedRoute requiredRoles={['briefing:create']}>
+      // SC-4: same group gate on the edit canvas.
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
         <UmpBriefEditPage />
       </ProtectedRoute>
     ),

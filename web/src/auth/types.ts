@@ -5,6 +5,10 @@ export interface User {
   email: string;
   name: string;
   roles?: string[];
+  // Keycloak group memberships (RIAI-4147 coarse-grained gate).
+  // Leading slash from the group-membership mapper is stripped on read.
+  // Fine-grained, dynamic group/role mapping is a follow-up.
+  groups?: string[];
   tenant?: string;
 }
 
@@ -55,6 +59,9 @@ export interface IdTokenClaims {
       roles: string[];
     };
   };
+  // Keycloak group-membership mapper output. Default format is paths like
+  // "/312826-RIAI-ump-N-marketeer" — we strip the leading slash on read.
+  groups?: string[];
   exp: number;
   iat: number;
 }

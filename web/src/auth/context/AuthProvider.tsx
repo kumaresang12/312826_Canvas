@@ -48,6 +48,7 @@ const DEV_USER = {
   name: 'Dev User',
   preferred_username: 'dev-user',
   roles: ['user', 'admin', 'briefing:create'],
+  groups: ['312826-RIAI-ump-N-marketeer'],
 };
 
 // Inject a properly-formed fake JWT so jwtDecode() in authUtils doesn't throw
@@ -64,6 +65,9 @@ if (DEV_AUTH_BYPASS) {
     preferred_username: 'dev-user',
     realm_access: { roles: ['user', 'admin', 'briefing:create'] },
     resource_access: { 'ump-api': { roles: ['briefing:create'] } },
+    // Keycloak group-membership mapper emits paths with a leading slash by default.
+    // Match that shape so authUtils.getApplicationGroups strips it correctly.
+    groups: ['/312826-RIAI-ump-N-marketeer'],
     exp: 9999999999,
   });
   const FAKE_DEV_TOKEN = `${header}.${payload}.ZmFrZXNpZ25hdHVyZQ`;
