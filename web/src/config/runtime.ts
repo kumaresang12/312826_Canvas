@@ -84,7 +84,11 @@ const LOCAL_COLLAB_WS_FALLBACK = 'ws://localhost:8002';
 export function getCollabWsBaseUrl(): string {
   const explicitCollabWsUrl = getConfig('VITE_COLLAB_WS_URL').trim();
   if (explicitCollabWsUrl) {
-    return explicitCollabWsUrl.replace(/\/$/, '');
+    // Normalize http(s):// → ws(s):// in case the runtime config value uses an
+    // HTTP URL (e.g. when built from ${ENVIRONMENT_URL} in the k8s ConfigMap).
+    return explicitCollabWsUrl
+      .replace(/^http(s?):\/\//i, (_, s: string) => `ws${s}://`)
+      .replace(/\/$/, '');
   }
 
   const apiBase = getConfig('VITE_API_BASE_URL').trim();
