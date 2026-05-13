@@ -3707,6 +3707,24 @@ const HierarchicalJourneyFlowView: React.FC<
     children: DiffTreeNode[];
   };
 
+  type BranchCommitShasResponse = {
+    branch: string;
+    current_commit_sha: string;
+    previous_commit_sha: string | null;
+  };
+
+  type DiffContentResponse = {
+    type: string;
+    path: string;
+    content?: string | null;
+    encoding?: string | null;
+  };
+
+  // TODO: move to runtime config/env once keys are finalized.
+  const DIFF_REPO_OWNER = "Accenture-NEU";
+  const DIFF_REPO_NAME = "312826_Canvas";
+  const DIFF_BRANCH_NAME = "feat/RIAI-7654-new-journey-flow";
+
   // Hardcoded commit responses (JSON-only mode; no API calls)
   const BASE_COMMIT_RESPONSE: DiffCommitResponse = {
     sha: "45c89b74e28b3f907710b53787c28b2a5507c182",
@@ -3768,6 +3786,8 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isComparingCommits, setIsComparingCommits] = useState(false);
   const [isLoadingDiffFile, setIsLoadingDiffFile] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
+  const [branchCommitShas, setBranchCommitShas] =
+    useState<BranchCommitShasResponse | null>(null);
   const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
     new Set(),
   );
@@ -3923,6 +3943,39 @@ const HierarchicalJourneyFlowView: React.FC<
     [],
   );
 
+  const fetchContentAtRef = useCallback(
+    async (path: string, ref: string) => {
+      const accessToken = getAccessToken();
+      const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+        DIFF_REPO_OWNER,
+      )}/${encodeURIComponent(DIFF_REPO_NAME)}/contents/${path
+        .split("/")
+        .map((segment) => encodeURIComponent(segment))
+        .join("/")}?ref=${encodeURIComponent(ref)}`;
+
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        credentials: "include",
+      });
+
+      if (response.status === 404) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch file content: HTTP ${response.status}`);
+      }
+
+      const data = (await response.json()) as DiffContentResponse;
+      return data.type === "file" ? data.content ?? "" : null;
+    },
+    [],
+  );
+
   const handleSelectDiffFile = useCallback(
     async (filename: string, filesOverride?: typeof diffFiles) => {
       const fileList = filesOverride ?? diffFiles;
@@ -3936,110 +3989,209 @@ const HierarchicalJourneyFlowView: React.FC<
       setIsLoadingDiffFile(true);
 
       try {
-        const baseFile = BASE_COMMIT_RESPONSE.files.find(
-          (file) => file.filename === filename || file.filename === fileInfo.previous_filename,
-        );
-        const headFile = HEAD_COMMIT_RESPONSE.files.find(
-          (file) => file.filename === filename || file.filename === fileInfo.previous_filename,
-        );
-
-        const patchSource =
-          (typeof headFile?.patch === "string" && headFile.patch.trim().length > 0
-            ? headFile.patch
-            : typeof baseFile?.patch === "string" && baseFile.patch.trim().length > 0
-              ? baseFile.patch
-              : null);
-
-        if (patchSource) {
-          const parsed = parsePatchToSideBySide(patchSource);
-          setDiffOriginalContent(parsed.original);
-          setDiffModifiedContent(parsed.modified);
-        } else {
-          setDiffOriginalContent(buildMissingContent(baseFile, "Base"));
-          setDiffModifiedContent(buildMissingContent(headFile, "Head"));
+        if (!branchCommitShas) {
+          throw new Error("Branch commit SHAs not available. Please reload the diff.");
         }
+
+        const basePath = fileInfo.previous_filename || fileInfo.filename;
+        const headPath = fileInfo.filename;
+
+        const [baseContent, headContent] = await Promise.all([
+          branchCommitShas.previous_commit_sha
+            ? fetchContentAtRef(basePath, branchCommitShas.previous_commit_sha)
+            : Promise.resolve(null),
+          fetchContentAtRef(headPath, branchCommitShas.current_commit_sha),
+        ]);
+
+        setDiffOriginalContent(
+          baseContent ?? `// Base: ${basePath}\n// File not present in this commit.`,
+        );
+        setDiffModifiedContent(
+          headContent ?? `// Head: ${headPath}\n// File not present in this commit.`,
+        );
       } catch (err) {
         setDiffError(err instanceof Error ? err.message : "Failed to load file diff.");
       } finally {
         setIsLoadingDiffFile(false);
       }
     },
-    [buildMissingContent, diffFiles, parsePatchToSideBySide],
+    [branchCommitShas, diffFiles, fetchContentAtRef],
   );
 
-  const handleCompareCommits = useCallback(async () => {
-    setIsComparingCommits(true);
+  const handleCompareCommits = useCallback(
+    async (commitShas: BranchCommitShasResponse) => {
+      setIsComparingCommits(true);
+      setDiffError(null);
+      setDiffFiles([]);
+      setSelectedDiffFilename(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+
+      try {
+        if (!commitShas) {
+          setDiffError("Branch commit SHAs not available. Please try again.");
+          return;
+        }
+
+        if (!commitShas.previous_commit_sha) {
+          setDiffError(
+            "Previous commit SHA not available (may be the first commit).",
+          );
+          return;
+        }
+
+        // Fetch base commit (previous_commit_sha)
+        const baseEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.previous_commit_sha)}`;
+
+        const baseResponse = await fetch(baseEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!baseResponse.ok) {
+          throw new Error(
+            `Failed to fetch base commit: HTTP ${baseResponse.status}`,
+          );
+        }
+
+        const baseData = (await baseResponse.json()) as DiffCommitResponse;
+
+        // Fetch head commit (current_commit_sha)
+        const headEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.current_commit_sha)}`;
+
+        const headResponse = await fetch(headEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!headResponse.ok) {
+          throw new Error(
+            `Failed to fetch head commit: HTTP ${headResponse.status}`,
+          );
+        }
+
+        const headData = (await headResponse.json()) as DiffCommitResponse;
+
+        const baseFilesMap = new Map<string, DiffCommitFile>();
+        baseData.files.forEach((file) => baseFilesMap.set(file.filename, file));
+
+        const headFilesMap = new Map<string, DiffCommitFile>();
+        headData.files.forEach((file) => headFilesMap.set(file.filename, file));
+
+        const allFilenames = new Set([
+          ...baseData.files.map((file) => file.filename),
+          ...headData.files.map((file) => file.filename),
+        ]);
+
+        const mergedFiles: DiffSidebarFile[] = [];
+
+        for (const filename of allFilenames) {
+          const baseFile = baseFilesMap.get(filename);
+          const headFile = headFilesMap.get(filename);
+
+          if (baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: headFile.status || "modified",
+              previous_filename: headFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (!baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: "added",
+              previous_filename: headFile.previous_filename,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (baseFile && !headFile) {
+            mergedFiles.push({
+              filename,
+              status: "removed",
+              previous_filename: baseFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+            });
+          }
+        }
+
+        if (mergedFiles.length === 0) {
+          setDiffError("No changed files found between the selected commits.");
+          return;
+        }
+
+        setDiffFiles(mergedFiles);
+        await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
+      } catch (err) {
+        setDiffError(
+          err instanceof Error ? err.message : "Failed to load commit diff.",
+        );
+      } finally {
+        setIsComparingCommits(false);
+      }
+    },
+    [handleSelectDiffFile],
+  );
+
+  const fetchBranchCommitShas = useCallback(async () => {
+    const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+      DIFF_REPO_OWNER,
+    )}/${encodeURIComponent(DIFF_REPO_NAME)}/branches/commit-shas?branch=${encodeURIComponent(
+      DIFF_BRANCH_NAME,
+    )}`;
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      let message = `Failed to fetch commit SHAs: HTTP ${response.status}`;
+      try {
+        const errorData = (await response.json()) as {
+          detail?: string;
+          message?: string;
+        };
+        message = errorData.detail || errorData.message || message;
+      } catch {
+        // keep default message
+      }
+      throw new Error(message);
+    }
+
+    const data = (await response.json()) as BranchCommitShasResponse;
+    setBranchCommitShas(data);
+    return data;
+  }, []);
+
+  const handleOpenDiffTab = useCallback(async () => {
     setDiffError(null);
-    setDiffFiles([]);
-    setSelectedDiffFilename(null);
-    setDiffOriginalContent(null);
-    setDiffModifiedContent(null);
 
     try {
-      const baseData = BASE_COMMIT_RESPONSE;
-      const headData = HEAD_COMMIT_RESPONSE;
-
-      const baseFilesMap = new Map<string, DiffCommitFile>();
-      baseData.files.forEach((file) => baseFilesMap.set(file.filename, file));
-
-      const headFilesMap = new Map<string, DiffCommitFile>();
-      headData.files.forEach((file) => headFilesMap.set(file.filename, file));
-
-      const allFilenames = new Set([
-        ...baseData.files.map((file) => file.filename),
-        ...headData.files.map((file) => file.filename),
-      ]);
-
-      const mergedFiles: DiffSidebarFile[] = [];
-
-      for (const filename of allFilenames) {
-        const baseFile = baseFilesMap.get(filename);
-        const headFile = headFilesMap.get(filename);
-
-        if (baseFile && headFile) {
-          mergedFiles.push({
-            filename,
-            status: headFile.status || "modified",
-            previous_filename: headFile.previous_filename,
-            baseRawUrl: baseFile.raw_url,
-            headRawUrl: headFile.raw_url,
-          });
-        } else if (!baseFile && headFile) {
-          mergedFiles.push({
-            filename,
-            status: "added",
-            previous_filename: headFile.previous_filename,
-            headRawUrl: headFile.raw_url,
-          });
-        } else if (baseFile && !headFile) {
-          mergedFiles.push({
-            filename,
-            status: "removed",
-            previous_filename: baseFile.previous_filename,
-            baseRawUrl: baseFile.raw_url,
-          });
-        }
-      }
-
-      if (mergedFiles.length === 0) {
-        setDiffError("No changed files found between the selected commits.");
-        return;
-      }
-
-      setDiffFiles(mergedFiles);
-      await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
+      const commitShas = await fetchBranchCommitShas();
+      await handleCompareCommits(commitShas);
     } catch (err) {
-      setDiffError(err instanceof Error ? err.message : "Failed to load static commit diff.");
-    } finally {
-      setIsComparingCommits(false);
+      setDiffError(
+        err instanceof Error ? err.message : "Failed to load Diff details.",
+      );
     }
-  }, [handleSelectDiffFile]);
-
-  // Auto-load the diff for the hardcoded SHAs once on mount
-  useEffect(() => {
-    void handleCompareCommits();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchBranchCommitShas, handleCompareCommits]);
 
   // Sync local state with prop (initial load)
   useEffect(() => {
@@ -4777,7 +4929,7 @@ const HierarchicalJourneyFlowView: React.FC<
       >
         <div className="flex items-center justify-between px-6">
           <div className="flex items-center gap-8">
-            {["Journey", "Deliverables", "Diff"].map((tab) => {
+            {["Journey", "Deliverables"].map((tab) => {
               const isDisabled = (tab === "Deliverables" && !journeyRunStarted);
               return (
                 <div key={tab} className="relative group">
@@ -4857,7 +5009,11 @@ const HierarchicalJourneyFlowView: React.FC<
                   cursor: 'pointer',
                   transition: 'background 0.2s',
                 }}
-                onClick={() => setActiveTab("Diff")}
+                onClick={() => {
+                  setActiveTab("Diff");
+                  setIsJourneyModeView(false);
+                  void handleOpenDiffTab();
+                }}
               >
                 Diff
               </button>
@@ -4921,6 +5077,17 @@ const HierarchicalJourneyFlowView: React.FC<
       {/* Diff tab — commit-compare powered by local JSON responses */}
       {activeTab === "Diff" && (
         <div className="flex-1 overflow-hidden relative flex flex-col" style={{ minHeight: 0 }}>
+
+          {/* Branch commit SHAs */}
+          {branchCommitShas && (
+            <div className="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
+              <span className="font-medium">Branch:</span> {branchCommitShas.branch}
+              {" · "}
+              <span className="font-medium">Current:</span> {branchCommitShas.current_commit_sha}
+              {" · "}
+              <span className="font-medium">Previous:</span> {branchCommitShas.previous_commit_sha ?? "N/A"}
+            </div>
+          )}
 
           {/* Error */}
           {diffError && (

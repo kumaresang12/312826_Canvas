@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+optional_security = HTTPBearer(auto_error=False)
 
 
 # ---------------------------------------------------------------------------
@@ -181,14 +182,14 @@ async def get_commit_details(
         description="Full or abbreviated commit SHA to retrieve details for",
         example="abc123def456abc123def456abc123def456abc1",
     ),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    # credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> CommitResponse:
     """Retrieve details of a specific commit from a GitHub repository.
 
     Internally calls ``GET https://api.github.com/repos/{owner}/{repo}/commits/{sha}``
     and returns the full commit object including diff statistics and changed files.
     """
-    extract_tenant_and_user(credentials)
+    # extract_tenant_and_user(credentials)
     owner, repo = _resolve_owner_repo(owner, repo)
     client = _build_github_client()
 
@@ -319,7 +320,7 @@ async def get_contents_by_ref(
         ),
         example="abc123def456abc123def456abc123def456abc1",
     ),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
 ) -> ContentItem | list[ContentItem]:
     """Retrieve the contents of a file or directory at a specific git reference.
 
@@ -336,7 +337,8 @@ async def get_contents_by_ref(
     Returns a single ``ContentItem`` for a file, or an array of ``ContentItem``
     objects when ``path`` resolves to a directory.
     """
-    extract_tenant_and_user(credentials)
+    if credentials is not None:
+        extract_tenant_and_user(credentials)
     owner, repo = _resolve_owner_repo(owner, repo)
     client = _build_github_client()
 
@@ -372,7 +374,7 @@ async def get_contents_by_ref(
         ) from exc
 
 
-@router.post(
+@router.get(
     "/repos/{owner}/{repo}/branches/commit-shas",
     response_model=BranchCommitShasResponse,
     summary="Get Current and Previous Commit SHAs for a Branch",
@@ -425,12 +427,16 @@ async def get_branch_commit_shas(
         example="accenture",
     ),
     repo: str = Path(..., description="GitHub repository name", example="hello-world"),
-    body: BranchCommitShasRequest = Body(...),
+    branch: str = Query(
+        ...,
+        description="Git branch name",
+        example="main",
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> BranchCommitShasResponse:
     """Return the current (HEAD) and previous commit SHAs for a given branch.
 
-    Send a JSON body with the ``branch`` field. The response contains:
+    Provide the branch name via the ``branch`` query parameter. The response contains:
 
     - **current_commit_sha** — the latest commit on the branch (HEAD)
     - **previous_commit_sha** — the commit immediately before HEAD (the parent);
@@ -444,7 +450,7 @@ async def get_branch_commit_shas(
     client = _build_github_client()
 
     try:
-        data = client.get_branch_commit_shas(owner=owner, repo=repo, branch=body.branch)
+        data = client.get_branch_commit_shas(owner=owner, repo=repo, branch=branch)
         return BranchCommitShasResponse(**data)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -453,7 +459,7 @@ async def get_branch_commit_shas(
     except requests.HTTPError as exc:
         logger.error(
             "GitHub API error fetching branch commit SHAs %s/%s branch=%s: %s",
-            owner, repo, body.branch, exc,
+            owner, repo, branch, exc,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -463,7 +469,7 @@ async def get_branch_commit_shas(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception(
-            "Unexpected error fetching branch commit SHAs %s/%s branch=%s", owner, repo, body.branch
+            "Unexpected error fetching branch commit SHAs %s/%s branch=%s", owner, repo, branch
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
