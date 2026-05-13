@@ -7,7 +7,7 @@ import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import type { Brief } from '../types/brief';
-import { getBudget, getObjective, getRegions } from '../utils/briefView';
+import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
 
 
 type Phase =
@@ -484,6 +484,50 @@ export default function UmpBriefEditPage() {
                 </div>
               );
             })() : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
+
+            {/* Brand context — Canon-enriched fields (RIAI-4147). Renders only
+                when canonAvailable AND at least one brand-pack field is present. */}
+            {(!isGenerating || genStep >= 3) ? (() => {
+              const pack = getBrandPack(brief);
+              const hasAny = pack.keyMessage || pack.toneOfVoice || pack.competitiveContext || pack.campaignInsights;
+              if (!hasAny || canonOffline) return null;
+              return (
+                <div className="grid grid-cols-[140px_1fr] gap-8">
+                  <SectionLabel
+                    label="Brand context"
+                    status="complete"
+                    source="canon_enriched"
+                    hint="From Canon brand pack"
+                  />
+                  <div className="space-y-3 text-sm text-ink-700">
+                    {pack.keyMessage && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Key message</div>
+                        <p className="leading-relaxed">{pack.keyMessage}</p>
+                      </div>
+                    )}
+                    {pack.toneOfVoice && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Tone of voice</div>
+                        <p className="leading-relaxed">{pack.toneOfVoice}</p>
+                      </div>
+                    )}
+                    {pack.competitiveContext && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Competitive context</div>
+                        <p className="leading-relaxed">{pack.competitiveContext}</p>
+                      </div>
+                    )}
+                    {pack.campaignInsights && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Campaign insights</div>
+                        <p className="leading-relaxed">{pack.campaignInsights}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })() : null}
 
             {/* Audience */}
             {!isGenerating || genStep >= 4 ? (
