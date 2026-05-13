@@ -70,3 +70,26 @@ export async function listProjectBriefs(projectId: string): Promise<Brief[]> {
   const res = await umpFetch(`/v1/projects/${projectId}/briefs`);
   return res.json() as Promise<Brief[]>;
 }
+
+/**
+ * SC-2: Submit clarifying answer when NLP confidence < 0.70.
+ * Updates brief.type to the confirmed type and raises typeConfidence to 0.95.
+ *
+ * Backend: POST /v1/briefs/{id}:clarify (AIP-136 colon-verb, paired with
+ * `/v1/briefs/{id}:submit`). Provided by UMP PR #12 (RIAI-4147 backend).
+ *
+ * The call site (UmpBriefNewPage.handleProceed) wraps this in try/catch and
+ * continues on failure, so a 404 against an older UMP build is non-fatal:
+ * the brief proceeds with the NLP-classified type.
+ */
+export async function clarifyBrief(
+  id: string,
+  answer: string,
+  selectedType: Brief['type'],
+): Promise<Brief> {
+  const res = await umpFetch(`/v1/briefs/${id}:clarify`, {
+    method: 'POST',
+    body: JSON.stringify({ answer, selectedType }),
+  });
+  return res.json() as Promise<Brief>;
+}

@@ -7,6 +7,8 @@ import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import type { Brief } from '../types/brief';
+import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
+
 
 type Phase =
   | 'generating'
@@ -109,6 +111,9 @@ export default function UmpBriefEditPage() {
   const [submitting, setSubmitting] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  // SC-3: Canon offline — from URL param (forwarded from NewPage) OR API response field
+  const canonOffline = searchParams.get('canon') === 'down' || brief?.canonAvailable === false;
 
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
@@ -248,6 +253,9 @@ export default function UmpBriefEditPage() {
     await submitBrief(briefId);
     // Mark project brief as In Review so homepage + project page can show the badge
     if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
+    // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
+    localStorage.removeItem('ump_draft_brief_id');
+    localStorage.removeItem('ump_draft_project_id');
     setPhase('submitted');
     setTimeout(() => navigate('/home/briefs'), 1500);
   }
@@ -264,7 +272,7 @@ export default function UmpBriefEditPage() {
       // Progressive text reveals as agents complete (only once brief data is loaded)
       if (brief) {
         if (genStep >= 2) {
-          const obj = brief.objective;
+          const obj = getObjective(brief);
           m.push({
             text: obj
               ? `Objective extracted: "${obj.slice(0, 100)}${obj.length > 100 ? '…' : ''}"`
@@ -272,8 +280,7 @@ export default function UmpBriefEditPage() {
           });
         }
         if (genStep >= 3) {
-          const amt = brief.budget?.amount;
-          const cur = brief.budget?.currency ?? 'GBP';
+          const { amount: amt, currency: cur } = getBudget(brief);
           m.push({
             text: amt
               ? `Budget identified: ${cur} £${amt.toLocaleString()} — within annual envelope.`
@@ -283,7 +290,8 @@ export default function UmpBriefEditPage() {
         if (genStep >= 4) m.push({ text: 'Analysing audience segments via AI…' });
         if (genStep >= 5) {
           const count = brief.audienceOptions?.length ?? 3;
-          const reg = brief.region?.length ? brief.region[0] : 'UK';
+          const regions = getRegions(brief);
+          const reg = regions.length ? regions[0] : 'UK';
           m.push({ text: `Found ${count} ${reg} audience segments.` });
         }
       } else if (animDone) {
@@ -295,8 +303,9 @@ export default function UmpBriefEditPage() {
 
     // Use real orchestration log steps if available
     const log = brief?.orchestrationLog ?? [];
+    const objectiveStr = getObjective(brief);
     const stepLabel: Record<string, string> = {
-      intent_extractor: `Objective extracted from your prompt${brief?.objective ? `: "${brief.objective.slice(0, 80)}${brief.objective.length > 80 ? '…' : ''}"` : '.'}`,
+      intent_extractor: `Objective extracted from your prompt${objectiveStr ? `: "${objectiveStr.slice(0, 80)}${objectiveStr.length > 80 ? '…' : ''}"` : '.'}`,
       audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments via AI.`,
       competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
       kpi_recommender: `KPI suggestions ready.`,
@@ -369,6 +378,13 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
+      {/* Canon degraded banner */}
+      {brief && brief.typeConfidence < 0.70 && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 rounded-full text-xs border border-amber-300 shadow">
+          ⚠ Low confidence ({Math.round(brief.typeConfidence * 100)}%) · NLP-only pre-population
+        </div>
+      )}
+
       {phase === 'complete' && !bannerDismissed && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-ink-900 text-white rounded-full text-xs shadow-lg">
           <LuBell size={14} strokeWidth={1.75} />
@@ -405,6 +421,24 @@ export default function UmpBriefEditPage() {
                   {brief ? `${brief.type} · ${brief.projectId}` : 'Brand 1 Campaign Brief'}
                 </h1>
                 <div className="text-[11px] text-ink-500 mt-1">Brief ID: {briefId}</div>
+                {/* NLP confidence + pre-population bar */}
+                {brief && !isGenerating && (
+                  <div className="flex items-center gap-3 mt-2">
+                    <div className="flex items-center gap-1.5 text-[11px] text-ink-500">
+                      <div className="w-24 h-1 bg-ink-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-violet-400 transition-all"
+                          style={{ width: `${Math.round((brief.typeConfidence ?? 0.87) * 100)}%` }}
+                        />
+                      </div>
+                      <span>{Math.round((brief.typeConfidence ?? 0.87) * 100)}% NLP confidence</span>
+                    </div>
+                    <span className="text-ink-300">·</span>
+                    <span className="text-[11px] text-ink-500">
+                      {brief.orchestrationLog?.filter(e => e.status === 'completed').length ?? 0} of 4 agents completed
+                    </span>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -415,40 +449,90 @@ export default function UmpBriefEditPage() {
             )}
 
             {/* Objective */}
-            {(!isGenerating || genStep >= 2) ? (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Objective" status="complete" />
-                <p className="text-sm text-ink-700 leading-relaxed">
-                  {brief?.objective || <span className="text-ink-400 italic">Objective not yet extracted — check UMP API logs.</span>}
-                </p>
-              </div>
-            ) : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}
+            {(!isGenerating || genStep >= 2) ? (() => {
+              const objective = getObjective(brief);
+              return (
+                <div className="grid grid-cols-[140px_1fr] gap-8">
+                  <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
+                  <p className="text-sm text-ink-700 leading-relaxed">
+                    {objective || <span className="text-ink-400 italic">Objective not yet extracted — refine the prompt or PATCH the brief.</span>}
+                  </p>
+                </div>
+              );
+            })() : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}
 
             {/* Budget */}
-            {(!isGenerating || genStep >= 3) ? (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Budget" status="complete" />
-                <div>
-                  <div className="text-base font-medium text-ink-900">
-                    {brief?.budget.currency ?? 'GBP'} £{brief?.budget.amount?.toLocaleString() ?? '400,000'}
-                  </div>
-                  <div className="mt-3">
-                    <div className="text-[11px] text-ink-400 mb-1">
-                      {brief?.budget.envelope ? `Envelope ${brief.budget.currency ?? 'GBP'} £${brief.budget.envelope.toLocaleString()} / year` : 'Annual envelope'}
+            {(!isGenerating || genStep >= 3) ? (() => {
+              const { amount, currency, envelope } = getBudget(brief);
+              return (
+                <div className="grid grid-cols-[140px_1fr] gap-8">
+                  <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
+                  <div>
+                    <div className="text-base font-medium text-ink-900">
+                      {currency} £{amount ? amount.toLocaleString() : '—'}
                     </div>
-                    <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: brief?.budget.envelope ? `${Math.min(100, ((brief.budget.amount ?? 0) / brief.budget.envelope) * 100)}%` : '22%' }} />
+                    <div className="mt-3">
+                      <div className="text-[11px] text-ink-400 mb-1">
+                        {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Annual envelope'}
+                      </div>
+                      <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }} />
+                      </div>
+                      <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
                     </div>
-                    <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
                   </div>
                 </div>
-              </div>
-            ) : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
+              );
+            })() : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
+
+            {/* Brand context — Canon-enriched fields (RIAI-4147). Renders only
+                when canonAvailable AND at least one brand-pack field is present. */}
+            {(!isGenerating || genStep >= 3) ? (() => {
+              const pack = getBrandPack(brief);
+              const hasAny = pack.keyMessage || pack.toneOfVoice || pack.competitiveContext || pack.campaignInsights;
+              if (!hasAny || canonOffline) return null;
+              return (
+                <div className="grid grid-cols-[140px_1fr] gap-8">
+                  <SectionLabel
+                    label="Brand context"
+                    status="complete"
+                    source="canon_enriched"
+                    hint="From Canon brand pack"
+                  />
+                  <div className="space-y-3 text-sm text-ink-700">
+                    {pack.keyMessage && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Key message</div>
+                        <p className="leading-relaxed">{pack.keyMessage}</p>
+                      </div>
+                    )}
+                    {pack.toneOfVoice && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Tone of voice</div>
+                        <p className="leading-relaxed">{pack.toneOfVoice}</p>
+                      </div>
+                    )}
+                    {pack.competitiveContext && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Competitive context</div>
+                        <p className="leading-relaxed">{pack.competitiveContext}</p>
+                      </div>
+                    )}
+                    {pack.campaignInsights && (
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wide text-ink-400 mb-0.5">Campaign insights</div>
+                        <p className="leading-relaxed">{pack.campaignInsights}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })() : null}
 
             {/* Audience */}
             {!isGenerating || genStep >= 4 ? (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} />
+                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} source={canonOffline ? 'nlp_extracted' : 'canon_enriched'} />
                 <div className="space-y-2">
                   {isGenerating && genStep < 5 ? (
                     <><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /></>
@@ -543,7 +627,7 @@ export default function UmpBriefEditPage() {
             {/* KPIs */}
             {!isGenerating && messaging.length > 0 && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="KPI" status={selectedKpis.length >= 2 ? 'complete' : 'active'} hint="Suggested from your stated objective" />
+                <SectionLabel label="KPI" status={selectedKpis.length >= 2 ? 'complete' : 'active'} hint="Suggested from your stated objective" source="nlp_extracted" />
                 <div>
                   <div className="grid grid-cols-3 gap-3">
                     {(brief?.kpiSuggestions ?? []).map((k) => {
@@ -604,6 +688,8 @@ export default function UmpBriefEditPage() {
           </div>
         </div>
       </div>
+
+
     </div>
   );
 }

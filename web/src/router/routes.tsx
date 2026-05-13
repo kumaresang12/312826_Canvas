@@ -167,7 +167,10 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
     element: (
-      <ProtectedRoute>
+      // SC-4: SPA route guard — coarse-grained Keycloak group check
+      // (RIAI-4147). Fine-grained role mapping is a follow-up; UMP backend
+      // mirrors the same group gate in briefing/auth.py.
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
         <UmpBriefNewPage />
       </ProtectedRoute>
     ),
@@ -176,7 +179,8 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
     element: (
-      <ProtectedRoute>
+      // SC-4: same group gate on the edit canvas.
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
         <UmpBriefEditPage />
       </ProtectedRoute>
     ),

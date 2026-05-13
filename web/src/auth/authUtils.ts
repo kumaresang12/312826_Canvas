@@ -179,6 +179,7 @@ export function getCurrentUser(): User | null {
     email: userData.email,
     name: fullName,
     roles: getApplicationRoles(userData),
+    groups: getApplicationGroups(userData),
   };
 }
 
@@ -188,13 +189,36 @@ export function getApplicationRoles(userData?: IdTokenClaims | null): string[] {
   return userData.resource_access?.[keycloakConfig.clientId]?.roles || [];
 }
 
+/**
+ * Extract Keycloak group memberships from the token, stripping the leading
+ * slash that the group-membership mapper emits by default.
+ *
+ * Example: claim `["/312826-RIAI-ump-N-marketeer", "/dev"]` → `["312826-RIAI-ump-N-marketeer", "dev"]`.
+ *
+ * RIAI-4147: coarse-grained gate. Fine-grained, dynamic group/role mapping is a follow-up.
+ */
+export function getApplicationGroups(userData?: IdTokenClaims | null): string[] {
+  if (!userData?.groups) return [];
+
+  return userData.groups.map((g) => g.replace(/^\//, ''));
+}
+
 export function getUserRoles(): string[] {
   return getCurrentUser()?.roles || [];
+}
+
+export function getUserGroups(): string[] {
+  return getCurrentUser()?.groups || [];
 }
 
 export function hasAnyRole(requiredRoles: string[]): boolean {
   const roles = getUserRoles();
   return requiredRoles.some((role) => roles.includes(role));
+}
+
+export function hasAnyGroup(requiredGroups: string[]): boolean {
+  const groups = getUserGroups();
+  return requiredGroups.some((g) => groups.includes(g));
 }
 
 export function hasApplicationAccess(): boolean {

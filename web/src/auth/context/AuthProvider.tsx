@@ -47,14 +47,30 @@ const DEV_USER = {
   email: 'dev@local.test',
   name: 'Dev User',
   preferred_username: 'dev-user',
-  roles: ['user', 'admin'],
+  roles: ['user', 'admin', 'briefing:create'],
+  groups: ['312826-RIAI-ump-N-marketeer'],
 };
 
-// Inject a fake token so session-api calls don't throw "User not authenticated".
-// Canvas backend is still unreachable locally without VPN, but errors become
-// network errors rather than auth errors, which we handle gracefully in BriefsPage.
+// Inject a properly-formed fake JWT so jwtDecode() in authUtils doesn't throw
+// "missing part #2". Canvas BFF calls will still fail with network errors
+// (no VPN locally) but those are handled gracefully in BriefsPage/ProjectsContext.
 if (DEV_AUTH_BYPASS) {
-  const FAKE_DEV_TOKEN = 'dev-bypass-token';
+  const b64 = (obj: object) =>
+    btoa(JSON.stringify(obj)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const header = b64({ alg: 'HS256', typ: 'JWT' });
+  const payload = b64({
+    sub: 'dev-user',
+    email: 'dev@local.test',
+    name: 'Dev User',
+    preferred_username: 'dev-user',
+    realm_access: { roles: ['user', 'admin', 'briefing:create'] },
+    resource_access: { 'ump-api': { roles: ['briefing:create'] } },
+    // Keycloak group-membership mapper emits paths with a leading slash by default.
+    // Match that shape so authUtils.getApplicationGroups strips it correctly.
+    groups: ['/312826-RIAI-ump-N-marketeer'],
+    exp: 9999999999,
+  });
+  const FAKE_DEV_TOKEN = `${header}.${payload}.ZmFrZXNpZ25hdHVyZQ`;
   localStorage.setItem('access_token', FAKE_DEV_TOKEN);
   localStorage.setItem('id_token', FAKE_DEV_TOKEN);
   localStorage.setItem('refresh_token', FAKE_DEV_TOKEN);
