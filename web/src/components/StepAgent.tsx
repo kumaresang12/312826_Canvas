@@ -779,8 +779,13 @@ const AgentLoadingCard: FC<{ label?: string }> = ({
   </div>
 );
 
-const AgentChip: FC<{ label: string }> = ({ label }) => (
-  <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
+const AgentChip: FC<{ label: string; className?: string }> = ({
+  label,
+  className,
+}) => (
+  <span
+    className={`rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary ${className ?? ""}`}
+  >
     {label}
   </span>
 );
@@ -848,23 +853,26 @@ const AgentCard: FC<{
         </div>
       )}
       {model.description ? (
-        <div className="flex items-center gap-spacing-md">
+        <div className="flex items-start gap-spacing-md">
           <AgentIcon />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-spacing-sm">
-              <div className="min-w-0">
-                <p className="text-body-md font-normal text-text-primary">
+            <div className="flex flex-wrap items-center justify-between gap-spacing-sm">
+              <div className="min-w-0 flex-1" style={{ minWidth: '140px' }}>
+                <p className="text-body-md font-normal text-text-primary truncate">
                   {model.name}
                 </p>
                 {/* <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
                   {model.description}
                 </p> */}
                 <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
-                  <AgentChip label={model.badge} />
+                  <AgentChip
+                    label={model.badge}
+                    className="inline-block max-w-[8rem] truncate align-middle"
+                  />
                   <AgentRating value={model.ratingDisplay} />
                 </div>
               </div>
-              <div className="flex items-center gap-spacing-sm flex-shrink-0">
+              <div className="flex flex-wrap items-center gap-spacing-sm">
                 <div
                   className="flex h-8 min-w-0 w-fit max-w-[8.5rem] items-center gap-2 rounded border border-border-default bg-bg-white px-2.5 select-none"
                   onClick={(e) => e.stopPropagation()}
@@ -901,8 +909,28 @@ const AgentCard: FC<{
                     Per Request
                   </Typography>
                 </div>
-                <div className="flex items-center gap-spacing-sm flex-shrink-0">
-                  {isMapped || isPending ? (
+                {isMapped || isPending ? (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                    className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <img
+                      src={linkBrokenIcon}
+                      alt=""
+                      width="16"
+                      height="16"
+                      className="mr-2"
+                      aria-hidden="true"
+                    />
+                    Remove Mapped Agent
+                  </button>
+                ) : (
+                  onMap && (
                     <button
                       type="button"
                       disabled
@@ -910,71 +938,52 @@ const AgentCard: FC<{
                       onClick={(e) => {
                         e.stopPropagation();
                       }}
-                      className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex h-8 items-center justify-center rounded-md px-4 border border-border-focus bg-bg-default text-text-primary text-helper font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <img
-                        src={linkBrokenIcon}
+                        src={linkIcon}
                         alt=""
                         width="16"
                         height="16"
                         className="mr-2"
                         aria-hidden="true"
                       />
-                      Remove Mapped Agent
+                      Map Agent
                     </button>
-                  ) : (
-                    onMap && (
-                      <button
-                        type="button"
-                        disabled
-                        aria-disabled="true"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                        }}
-                        className="inline-flex h-8 items-center justify-center rounded-md px-4 border border-border-focus bg-bg-default text-text-primary text-helper font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <img
-                          src={linkIcon}
-                          alt=""
-                          width="16"
-                          height="16"
-                          className="mr-2"
-                          aria-hidden="true"
-                        />
-                        Map Agent
-                      </button>
-                    )
-                  )}
-                  <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary">
-                    <IconButton
-                      icon={IoEyeOutline}
-                      aria-label="Open details"
-                      size="sm"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onOpen();
-                      }}
-                      className="h-6 w-6 flex items-center justify-center rounded text-text-secondary transition hover:bg-bg-hover"
-                    />
-                  </div>
+                  )
+                )}
+                <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary flex-shrink-0">
+                  <IconButton
+                    icon={IoEyeOutline}
+                    aria-label="Open details"
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onOpen();
+                    }}
+                    className="h-6 w-6 flex items-center justify-center rounded text-text-secondary transition hover:bg-bg-hover"
+                  />
                 </div>
               </div>
             </div>
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-spacing-md">
+        <div className="flex items-start gap-spacing-md">
           <AgentIcon />
           <div className="min-w-0 flex-1">
-            <p className="text-body-md font-normal text-text-primary">
+            <p className="text-body-md font-normal text-text-primary truncate">
               {model.name}
             </p>
             <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
-              <AgentChip label={model.badge} />
+              <AgentChip
+                label={model.badge}
+                className="inline-block max-w-[8rem] truncate align-middle"
+              />
               <AgentRating value={model.ratingDisplay} />
             </div>
           </div>
-          <div className="flex items-center gap-spacing-sm flex-shrink-0">
+          <div className="flex flex-wrap items-center gap-spacing-sm">
             <div
               className="flex h-8 min-w-0 w-fit max-w-[8.5rem] items-center gap-2 rounded border border-border-default bg-bg-white px-2.5 select-none"
               onClick={(e) => e.stopPropagation()}
@@ -1047,7 +1056,7 @@ const AgentCard: FC<{
                 </button>
               )
             )}
-            <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary">
+            <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary flex-shrink-0">
               <IconButton
                 icon={IoEyeOutline}
                 aria-label="Open details"
@@ -1077,19 +1086,19 @@ const AgentDetailsHeader: FC<{
 }) => (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-spacing-sm">
+      <div className="flex items-start gap-spacing-sm min-w-0">
         <IconButton
           icon={IoArrowBackOutline}
           aria-label="Back to agent card"
           size="sm"
           onClick={onClose}
-          className="h-10 w-10 flex items-center justify-center rounded-md text-text-secondary transition hover:bg-bg-hover"
+          className="h-10 w-10 flex items-center justify-center rounded-md text-text-secondary transition hover:bg-bg-hover flex-shrink-0"
         />
-        <div>
-          <p className="text-h3 font-semibold text-text-primary text-left">
+        <div className="min-w-0">
+          <p className="text-h3 font-semibold text-text-primary text-left break-words">
             {title}
           </p>
-          <p className="text-body-sm text-text-secondary text-left">
+          <p className="text-body-sm text-text-secondary text-left break-words">
             {subtitle}
           </p>
         </div>
@@ -1118,8 +1127,8 @@ const AgentSummaryCard: FC<{
   toolName = DEFAULT_TOOL_LABEL,
 }) => (
   <div className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md">
-    <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between sm:gap-spacing-md">
-      <div className="flex items-start gap-spacing-sm">
+    <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-start sm:justify-between sm:gap-spacing-md">
+      <div className="flex items-start gap-spacing-sm" style={{ minWidth: '140px' }}>
         <AgentIcon />
         <div className="min-w-0">
           <p className="text-body-md font-normal text-text-primary">
@@ -1218,7 +1227,7 @@ const AgentTabs: FC<{
   onChange: (tab: AgentTab) => void;
 }> = ({ activeTab, onChange }) => (
   <div
-    className="flex gap-spacing-md border-b border-border-muted"
+    className="flex gap-spacing-md border-b border-border-muted overflow-x-auto whitespace-nowrap"
     role="tablist"
     aria-label="Agent details tabs"
   >
@@ -1288,7 +1297,7 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => (
     </div>
     <div>
       <p className="text-body-sm text-text-caption">Performance</p>
-      <div className="mt-spacing-xs grid gap-spacing-sm sm:grid-cols-5">
+      <div className="mt-spacing-xs grid grid-cols-2 gap-spacing-sm sm:grid-cols-3 lg:grid-cols-5">
         {model.performanceStats.map((stat) => (
           <div
             key={stat.label}

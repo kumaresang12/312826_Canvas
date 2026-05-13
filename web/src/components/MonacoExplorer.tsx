@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import {
@@ -343,6 +343,36 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   const [isLoadingFile, setIsLoadingFile] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingFile ?? false : false);
   const [statusText, setStatusText] = useState(shouldRestoreSnapshot ? snapshot?.statusText ?? 'Choose a folder to begin' : 'Choose a folder to begin');
   const [previewModeByPath, setPreviewModeByPath] = useState<Record<string, boolean>>({});
+
+  // Resizable file explorer sidebar
+  const SIDEBAR_MIN_WIDTH = 200;
+  const SIDEBAR_MAX_WIDTH = 600;
+  const SIDEBAR_DEFAULT_WIDTH = 320;
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  const isDraggingSidebarRef = useRef(false);
+  const sidebarDragStartXRef = useRef(0);
+  const sidebarDragStartWidthRef = useRef(SIDEBAR_DEFAULT_WIDTH);
+
+  const handleSidebarDragStart = useCallback((e: React.PointerEvent) => {
+    e.preventDefault();
+    isDraggingSidebarRef.current = true;
+    sidebarDragStartXRef.current = e.clientX;
+    sidebarDragStartWidthRef.current = sidebarWidth;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  }, [sidebarWidth]);
+
+  const handleSidebarDragMove = useCallback((e: React.PointerEvent) => {
+    if (!isDraggingSidebarRef.current) return;
+    const delta = e.clientX - sidebarDragStartXRef.current;
+    const newWidth = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, sidebarDragStartWidthRef.current + delta));
+    setSidebarWidth(newWidth);
+  }, []);
+
+  const handleSidebarDragEnd = useCallback((e: React.PointerEvent) => {
+    if (!isDraggingSidebarRef.current) return;
+    isDraggingSidebarRef.current = false;
+    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+  }, []);
 
   const hasFolder = folderTree.length > 0;
   const activeFile = activePath ? openFiles[activePath] : null;
@@ -749,7 +779,10 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <aside className="flex w-[320px] min-w-[280px] max-w-[380px] shrink-0 flex-col border-r border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+          <aside
+            className="flex shrink-0 flex-col border-r border-[var(--color-border-default)] bg-[var(--color-bg-default)]"
+            style={{ width: sidebarWidth, minWidth: SIDEBAR_MIN_WIDTH, maxWidth: SIDEBAR_MAX_WIDTH }}
+          >
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {isLoadingTree ? (
                 <div className="rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-4 text-sm text-[var(--color-text-secondary)]">
@@ -790,6 +823,18 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
               )}
             </div>
           </aside>
+
+          {/* Drag handle to resize file explorer sidebar */}
+          <div
+            role="separator"
+            aria-label="Resize file explorer"
+            tabIndex={0}
+            onPointerDown={handleSidebarDragStart}
+            onPointerMove={handleSidebarDragMove}
+            onPointerUp={handleSidebarDragEnd}
+            onPointerCancel={handleSidebarDragEnd}
+            className="flex w-1.5 cursor-col-resize items-center justify-center touch-none hover:bg-[var(--color-border-default)] active:bg-[var(--color-border-active,var(--color-border-default))] transition-colors"
+          />
 
           <section className="min-w-0 flex-1 bg-[var(--color-bg-muted)]/30">
             <div className="flex h-full min-h-0 flex-col">
