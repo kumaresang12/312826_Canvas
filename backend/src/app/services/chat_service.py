@@ -1016,6 +1016,33 @@ def create_chat_session(
         ) from e
 
 
+def _get_inviter_chat_title_for_journey(
+    session: Session,
+    tenant_id: str,
+    inviter_user_id: str,
+    journey_id: UUID,
+) -> str:
+    """Get the title from the inviter's chat session for the journey.
+    
+    Returns the latest chat session title created by inviter_user_id for the given journey.
+    Falls back to empty string if no chat session found.
+    """
+    statement = (
+        select(ChatSession.title)
+        .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+        .where(
+            ChatSession.tenant_id == tenant_id,
+            ChatSession.user_id == inviter_user_id,
+            ChatSession.is_deleted == False,
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.user_id == inviter_user_id,
+        )
+        .order_by(desc(ChatSession.created_at))
+    )
+    title = session.exec(statement).first()
+    return title if title else ""
+
+
 def create_collab_chat_session(
     tenant_id: str,
     user_id: str,
@@ -1074,10 +1101,20 @@ def create_collab_chat_session(
             # The authenticated user (from header) is the inviter, or None if no explicit invite
             inviter_user_id = user_id if invited_user_id else None
 
+            # Get the inviter's chat title if inviter_user_id is provided
+            chat_title = ""
+            if inviter_user_id:
+                chat_title = _get_inviter_chat_title_for_journey(
+                    session,
+                    tenant_id=tenant_id,
+                    inviter_user_id=inviter_user_id,
+                    journey_id=resolved_journey_id,
+                )
+
             chat_session = ChatSession(
                 tenant_id=tenant_id,
                 user_id=collaborator_user_id,
-                title="",
+                title=chat_title,
                 status="Active",
                 type="collab-chat",
                 project_id=resolved_project_id,
