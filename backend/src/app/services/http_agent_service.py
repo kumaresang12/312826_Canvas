@@ -340,7 +340,6 @@ if __name__ == "__main__":
 
 _DOCKERFILE_TEMPLATE = '''\
 FROM public.ecr.aws/lambda/python:3.12 AS builder
-RUN yum install -y gcc gcc-c++ && yum clean all
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --upgrade pip && pip install --no-cache-dir -r /tmp/requirements.txt -t /packages
 
@@ -566,7 +565,6 @@ if __name__ == "__main__":
 
 _A2A_DOCKERFILE_TEMPLATE = '''\
 FROM public.ecr.aws/lambda/python:3.12 AS builder
-RUN yum install -y gcc gcc-c++ && yum clean all
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --upgrade pip && pip install --no-cache-dir -r /tmp/requirements.txt -t /packages
 
