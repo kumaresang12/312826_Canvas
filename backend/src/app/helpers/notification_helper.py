@@ -850,7 +850,8 @@ async def _notify_collaboration_invited(
             key_details.append(KeyDetail(label="Step", value=step_name))
         if inviter_name:
             key_details.append(KeyDetail(label="Invited by", value=inviter_name))
-        key_details.append(KeyDetail(label="Collaboration", value=collab_id or ""))
+        key_details.append(KeyDetail(label="Step ID", value=step_id or ""))
+        key_details.append(KeyDetail(label="Collab ID", value=collab_id or ""))
 
         notif = Notification(
             title="Collaboration invitation",

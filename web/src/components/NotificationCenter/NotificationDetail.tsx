@@ -59,14 +59,6 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     const target = label.trim().toLowerCase();
     return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
   };
-  const collabInviteProjectId =
-    String(notification.raw?.project_id ?? '').trim() ||
-    keyDetailValue('Project ID') ||
-    keyDetailValue('Project');
-  const collabInviteJourneyId =
-    String(notification.raw?.journey_id ?? '').trim() ||
-    keyDetailValue('Journey ID') ||
-    keyDetailValue('Journey');
   const collabInviteStepId =
     String(notification.raw?.step_id ?? '').trim() ||
     keyDetailValue('Step ID') ||
@@ -78,7 +70,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteProjectId && collabInviteJourneyId && collabInviteStepId && collabInviteCollabId);
+    Boolean(collabInviteStepId && collabInviteCollabId);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
