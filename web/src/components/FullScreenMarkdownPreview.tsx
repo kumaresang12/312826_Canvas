@@ -12,6 +12,7 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 
 import type { VisualizationApiResponse } from "../api/session-api";
+import { useTheme } from "../contexts/ThemeProvider";
 import {
   useCanEditVisualization,
   useGetAllVisualizationsByStepId,
@@ -28,7 +29,9 @@ import {
 import AppTooltip from "./AppTooltip";
 import CollaborativeMonacoEditor from "./collaboration/CollaborativeMonacoEditor";
 import InviteTeamDropdown from "./InviteTeamDropdown";
+import MermaidDiagram from "./markdown/MermaidDiagram";
 import "../styles/FullScreenMarkdownPreview.scss";
+import { splitMarkdownByMermaid } from "../utils/mermaidMarkdown";
 import type {
   StrategyFlowPhase,
   StrategyFlowStep,
@@ -626,6 +629,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   projectId,
   onOpenPublishedCode,
 }) => {
+  const { mode } = useTheme();
   const { document: journeyDocument } = useStrategyFlowStore();
   const rawProgress = useStepProgress();
   const progressSessionId = useStepProgressStore((s) => s.currentSessionId);
@@ -949,6 +953,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         ? stripLeadingMarkdownImage(markdownContent)
         : markdownContent,
     [hasImageCandidate, markdownContent],
+  );
+  const markdownSegments = useMemo(
+    () => splitMarkdownByMermaid(renderedMarkdownContent),
+    [renderedMarkdownContent],
   );
   const shouldRenderTopImage = useMemo(
     () => Boolean(resolvedImageUrl),
@@ -1913,12 +1921,27 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                     />
                   </div>
                 )}
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[rehypeSanitize, rehypeSlug]}
-                >
-                  {renderedMarkdownContent}
-                </ReactMarkdown>
+                {markdownSegments.map((segment, index) => {
+                  if (segment.type === "mermaid") {
+                    return (
+                      <MermaidDiagram
+                        key={`mermaid-${index}`}
+                        chart={segment.content}
+                        theme={mode === "dark" ? "dark" : "default"}
+                      />
+                    );
+                  }
+
+                  return (
+                    <ReactMarkdown
+                      key={`markdown-${index}`}
+                      remarkPlugins={[remarkGfm]}
+                      rehypePlugins={[rehypeSanitize, rehypeSlug]}
+                    >
+                      {segment.content}
+                    </ReactMarkdown>
+                  );
+                })}
               </>
             )}
           </main>
