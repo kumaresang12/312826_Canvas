@@ -28,6 +28,9 @@ import {
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
 import type { ChatMessage, FileUploadItem } from "../hooks/useSession";
+import { maskSecrets } from "../chat/utils/secretMasking";
+import { useSecureChatInput } from "../chat/hooks/useSecureChatInput";
+import SecretMaskedNotification from "./chat/SecretMaskedNotification";
 import arrowClose from "../icons/arrow-close.svg";
 import thumbsDownFilledIcon from "../icons/thumbs-down-filled.svg";
 import thumbsDownIcon from "../icons/thumbs-down.svg";
@@ -209,6 +212,8 @@ const ArtifactCard: React.FC<{
     fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
   const typeLabel = getArtifactTypeLabel(artifactType);
   const canPreviewAsWord = isWordArtifactType(artifactType);
+  const isPdf = artifactType.toLowerCase() === "pdf";
+  const canViewFile = canPreviewAsWord || isPdf;
 
   const resolveArtifactUrl = useCallback(async (): Promise<string | null> => {
     if (url) return url;
@@ -248,7 +253,7 @@ const ArtifactCard: React.FC<{
   }, [resolveArtifactUrl, url, displayName]);
 
   const handleCardClick = useCallback(async () => {
-    if (!canPreviewAsWord) return;
+    if (!canViewFile) return;
     setOpeningViewer(true);
     try {
       const resolvedUrl = await resolveArtifactUrl();
@@ -266,8 +271,8 @@ const ArtifactCard: React.FC<{
           label: displayName,
           url: resolvedUrl,
           fileName: displayName,
-          fileType: "docx",
-          viewer: "office",
+          fileType: isPdf ? "pdf" : "docx",
+          viewer: isPdf ? "auto" : "office",
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -276,11 +281,12 @@ const ArtifactCard: React.FC<{
       setOpeningViewer(false);
     }
   }, [
-    canPreviewAsWord,
+    canViewFile,
     resolveArtifactUrl,
     chatSessionId,
     messageId,
     displayName,
+    isPdf,
   ]);
 
   return (
@@ -289,25 +295,24 @@ const ArtifactCard: React.FC<{
       role="article"
       key={messageId}
     >
-      <div
-        className={`pptCard ${canPreviewAsWord ? "pptCard--clickable" : ""}`}
-        role={canPreviewAsWord ? "button" : undefined}
-        tabIndex={canPreviewAsWord ? 0 : undefined}
-        onClick={() => {
-          void handleCardClick();
-        }}
-        onKeyDown={(e) => {
-          if (!canPreviewAsWord) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            void handleCardClick();
-          }
-        }}
-      >
+      <div className={`pptCard ${canViewFile ? "pptCard--with-link" : ""}`}>
         <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
         <div className="pptCard__text">
           <div className="pptTitle">{displayName}</div>
           <div className="pptSub">{typeLabel}</div>
+          {canViewFile && (
+            <button
+              type="button"
+              className="fileBubble__link"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleCardClick();
+              }}
+              disabled={openingViewer}
+            >
+              {openingViewer ? "Opening..." : "View file"}
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -362,6 +367,7 @@ const FileBubbleWithDownload: React.FC<{
   );
   const fileExt = f.fileName.split(".").pop()?.toLowerCase() ?? "";
   const isPdf = fileExt === "pdf";
+  const isDocx = fileExt === "docx";
   const canViewInDocViewer =
     !f.uploading && (hasDirectDownload || hasMinioDownload);
 
@@ -414,7 +420,7 @@ const FileBubbleWithDownload: React.FC<{
   }, [runMinioDownload]);
 
   const handleViewFile = useCallback(async () => {
-    if (!isPdf || !canViewInDocViewer) return;
+    if (!canViewInDocViewer || (!isPdf && !isDocx)) return;
 
     setOpeningViewer(true);
     try {
@@ -434,8 +440,8 @@ const FileBubbleWithDownload: React.FC<{
           label: f.fileName,
           url: resolvedUrl,
           fileName: f.fileName,
-          fileType: "pdf",
-          viewer: "auto",
+          fileType: isPdf ? "pdf" : isDocx ? "docx" : "pdf",
+          viewer: isDocx ? "office" : "auto",
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -445,11 +451,18 @@ const FileBubbleWithDownload: React.FC<{
     } finally {
       setOpeningViewer(false);
     }
-  }, [isPdf, canViewInDocViewer, resolveFileUrl, chatSessionId, f.fileName]);
+  }, [
+    isPdf,
+    isDocx,
+    canViewInDocViewer,
+    resolveFileUrl,
+    chatSessionId,
+    f.fileName,
+  ]);
 
   return (
     <div
-      className={`fileBubble ${isPdf && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
+      className={`fileBubble ${(isPdf || isDocx) && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
       key={`${f.fileName}`}
     >
       <img
@@ -469,7 +482,7 @@ const FileBubbleWithDownload: React.FC<{
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
           </span>
         )}
-        {isPdf && canViewInDocViewer && (
+        {(isPdf || isDocx) && canViewInDocViewer && (
           <button
             type="button"
             className="fileBubble__link"
@@ -673,7 +686,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const prevScrollSessionRef = useRef<string | undefined>(undefined);
 
-  const [inputText, setInputText] = useState("");
+  const {
+    displayValue: inputText,
+    setDisplayValue: setInputText,
+    resolveBeforeSend: resolveInputForSend,
+    reset: resetInputText,
+    notification: secretNotification,
+    dismissNotification: dismissSecretNotification,
+  } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
@@ -699,12 +719,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     if (!chatSessionId) {
-      setInputText("");
+      resetInputText();
       return;
     }
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
-  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+  }, [
+    chatSessionId,
+    ensureTabUi,
+    getChatInputDraft,
+    resetInputText,
+    setInputText,
+  ]);
+
+  // Persist the masked draft, never the raw text. `inputText` is always the
+  // post-mask string from the secure input hook.
+  useEffect(() => {
+    if (!chatSessionId) return;
+    setChatInputDraft(chatSessionId, inputText);
+  }, [chatSessionId, inputText, setChatInputDraft]);
 
   useEffect(() => {
     const nextAgent = initialAgent?.trim() || "Ask";
@@ -1089,7 +1122,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const filesToUpload = [...selectedFiles];
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
-    setInputText("");
+    resetInputText();
     setChatInputDraft(chatSessionId, "");
     onStartUploadStream();
     try {
@@ -1177,10 +1210,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolveInputForSend(inputText).trim();
         onAddFileUploadMessages(filesToUpload, content || undefined, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
@@ -1203,11 +1236,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolveInputForSend(inputText).trim();
 
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
@@ -1285,8 +1318,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
-      setInputText("");
+      await onSendMessage(
+        resolveInputForSend(inputText).trim(),
+        selectedModel,
+        streamOptions,
+      );
+      resetInputText();
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
       }
@@ -1708,7 +1745,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className={`app-chat__message app-chat__message--${message.role}`}
         >
           {hasContent && (
-            <p className="app-chat__message-text">{message.content}</p>
+            <p className="app-chat__message-text">
+              {maskSecrets(message.content)}
+            </p>
           )}
           {hasFileUploads && (
             <div className="fileBubbles">
@@ -2350,15 +2389,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             placeholder="Ask anything"
             value={inputText}
             onChange={(e) => {
-              const nextValue = e.target.value;
-              setInputText(nextValue);
-              if (chatSessionId) {
-                setChatInputDraft(chatSessionId, nextValue);
-              }
+              // The hook intercepts and masks any newly-typed credentials
+              // before storing — `inputText` is always safe to persist.
+              setInputText(e.target.value);
             }}
             onKeyDown={handleInputKeyDown}
             disabled={isLoading || isToolLockActive}
             rows={1}
+          />
+          <SecretMaskedNotification
+            event={secretNotification}
+            onDismiss={dismissSecretNotification}
+            className="mx-3 mt-1 self-start"
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
