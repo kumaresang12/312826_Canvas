@@ -68,21 +68,21 @@ spec:
       #     envFrom:
       #       - configMapRef:
       #           name: canvas-backend-config
-          #   - secretRef:
-          #       name: canvas-backend-secrets
-          # resources:
-          #   requests:
-          #     cpu: 100m
-          #     memory: 256Mi
-          #   limits:
-          #     cpu: 300m
-          #     memory: 512Mi
-          # securityContext:
-          #   allowPrivilegeEscalation: false
-          #   readOnlyRootFilesystem: true
-          #   capabilities:
-          #     drop:
-          #       - ALL
+      #   - secretRef:
+      #       name: canvas-backend-secrets
+      # resources:
+      #   requests:
+      #     cpu: 100m
+      #     memory: 256Mi
+      #   limits:
+      #     cpu: 300m
+      #     memory: 512Mi
+      # securityContext:
+      #   allowPrivilegeEscalation: false
+      #   readOnlyRootFilesystem: true
+      #   capabilities:
+      #     drop:
+      #       - ALL
       containers:
         - name: api
           image: reinvention-ai/canvas-backend:latest
@@ -130,8 +130,8 @@ spec:
 
           resources:
             requests:
-              cpu: 1000m
-              memory: 2Gi
+              cpu: 500m
+              memory: 1Gi
             limits:
               cpu: 2000m
               memory: 4Gi
