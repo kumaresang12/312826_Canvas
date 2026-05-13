@@ -3269,6 +3269,13 @@ const JourneySectionReactFlowView: React.FC<
     };
   }, [document.phases, expandedPhases, phaseCardRefs]);
 
+  // Only rebuild nodes if phase structure changes (ID/order), not internal content
+  const phaseStructureSignature = useMemo(() => {
+    return (document.phases ?? [])
+      .map((p) => `${p.id}:${p.subPhases?.length ?? 0}`)
+      .join("|")
+  }, [document.phases]);
+
   const baseSectionNodes = useMemo(
     () =>
       buildSectionPhaseNodes({
@@ -3308,6 +3315,7 @@ const JourneySectionReactFlowView: React.FC<
       onDeleteStep,
       onAddStep,
       liveStatusByStepId,
+      phaseStructureSignature,
     ],
   );
 
@@ -3669,14 +3677,17 @@ const HierarchicalJourneyFlowView: React.FC<
   const storeDocument = useStrategyFlowStore((s) => s.document);
   const flowRevision = useStrategyFlowStore((s) => s.flowRevision);
   const [currentDocument, setCurrentDocument] = useState(document);
+  const hasStoreSyncedOnce = useRef(false);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   const location = useLocation();
 
-  // Sync local state with prop (initial load)
+  // Sync local state with prop (initial load only).
+  // Once store has delivered a valid post-stream document, ignore stale prop updates.
   useEffect(() => {
+    if (hasStoreSyncedOnce.current) return;
     if ((document?.phases?.length ?? 0) > 0) {
       setCurrentDocument(document);
       return;
@@ -3707,6 +3718,7 @@ const HierarchicalJourneyFlowView: React.FC<
         journey_description: storeDocument.journey_description,
       });
       if ((migratedDoc?.phases?.length ?? 0) > 0) {
+        hasStoreSyncedOnce.current = true;
         setCurrentDocument(migratedDoc);
       }
     }
@@ -4020,32 +4032,6 @@ const HierarchicalJourneyFlowView: React.FC<
     });
     return agentNames.size;
   }, [currentDocument.phases]);
-
-  const sectionViewRefreshKey = useMemo(() => {
-    const phaseSignature = (currentDocument.phases ?? [])
-      .map((phase) => {
-        const subPhaseSignature = (phase.subPhases ?? [])
-          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
-          .join(",");
-        return `${phase.id}[${subPhaseSignature}]`;
-      })
-      .join("|");
-
-    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
-  }, [currentDocument.phases]);
-
-  const [sectionViewRemountVersion, setSectionViewRemountVersion] = useState(0);
-
-  useEffect(() => {
-    setSectionViewRemountVersion((previous) => previous + 1);
-  }, [currentDocument]);
-
-  useEffect(() => {
-    if (activeTab !== "Journey" || isJourneyModeView) {
-      return;
-    }
-    setSectionFitViewRequest((previous) => previous + 1);
-  }, [activeTab, isJourneyModeView, flowRevision]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -4623,7 +4609,6 @@ const HierarchicalJourneyFlowView: React.FC<
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
-          key={`${sectionViewRefreshKey}:${sectionViewRemountVersion}:${flowRevision}`}
           document={currentDocument}
           expandedPhases={expandedPhases}
           focusedPhaseId={focusedPhaseId}
