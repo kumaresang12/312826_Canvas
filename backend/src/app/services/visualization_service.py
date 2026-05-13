@@ -33,6 +33,33 @@ class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
 
+    def _get_inviter_chat_title(
+        self,
+        *,
+        tenant_id: str,
+        inviter_user_id: str,
+        journey_id: UUID,
+    ) -> str:
+        """Get the title from the inviter's chat session for the journey.
+        
+        Returns the latest chat session title created by inviter_user_id for the given journey.
+        Falls back to empty string if no chat session found.
+        """
+        statement = (
+            select(ChatSession.title)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == inviter_user_id,
+                ChatSession.is_deleted == False,
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == inviter_user_id,
+            )
+            .order_by(desc(ChatSession.created_at))
+        )
+        title = self.db.exec(statement).first()
+        return title if title else ""
+
     def _ensure_collab_chat_session(
         self,
         *,
@@ -40,6 +67,7 @@ class VisualizationService:
         project_id: UUID | None,
         journey_id: UUID,
         invited_user_id: str,
+        inviter_user_id: str | None = None,
     ) -> UUID | None:
         """Ensure an active collab-chat exists for journey/user and return chat_id."""
         existing_statement = (
@@ -59,11 +87,20 @@ class VisualizationService:
         if existing_chat_id is not None:
             return existing_chat_id
 
+        # Get the inviter's chat title if inviter_user_id is provided
+        chat_title = ""
+        if inviter_user_id:
+            chat_title = self._get_inviter_chat_title(
+                tenant_id=tenant_id,
+                inviter_user_id=inviter_user_id,
+                journey_id=journey_id,
+            )
+
         now = datetime.now(timezone.utc)
         chat_session = ChatSession(
             tenant_id=tenant_id,
             user_id=invited_user_id,
-            title="",
+            title=chat_title,
             status="Active",
             type="collab-chat",
             project_id=project_id,
@@ -125,6 +162,7 @@ class VisualizationService:
                     project_id=collaborator.project_id,
                     journey_id=collaborator.journey_id,
                     invited_user_id=collaborator.user_id,
+                    inviter_user_id=collaborator.invited_by,
                 )
             else:
                 logger.warning(
