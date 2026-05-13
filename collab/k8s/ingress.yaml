@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: canvas-collab
+  namespace: canvas
+  labels:
+    app.kubernetes.io/name: canvas-collab
+    app.kubernetes.io/component: websocket
+  annotations:
+    "nginx.ingress.kubernetes.io/backend-protocol": "HTTP"
+    "nginx.ingress.kubernetes.io/proxy-read-timeout": "3600"
+    "nginx.ingress.kubernetes.io/proxy-send-timeout": "3600"
+    "nginx.ingress.kubernetes.io/rewrite-target": "/$2"
+    "nginx.ingress.kubernetes.io/ssl-redirect": "true"
+    "nginx.ingress.kubernetes.io/use-regex": "true"
+    # WebSocket upgrade passthrough
+    "nginx.ingress.kubernetes.io/proxy-http-version": "1.1"
+    "nginx.ingress.kubernetes.io/configuration-snippet": |
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "Upgrade";
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /riai/canvas-collab(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: canvas-collab
+                port:
+                  name: ws
