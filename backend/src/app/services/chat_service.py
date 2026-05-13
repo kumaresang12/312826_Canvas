@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, CollaborationStatus
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, JourneyCollaborator
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -51,6 +51,7 @@ from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
+from app.helpers.notification_helper import fire_collaboration_invited
 
 logger = logging.getLogger(__name__)
 
@@ -647,9 +648,9 @@ def _resolve_latest_journey_id_for_chat(
 
 def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: str | None = None) -> dict:
     """Collect latest journey status and per-step statuses for chat hydration.
-    
-    Checks both JourneyChatSession (standard chats) and CollaborationStatus (collab chats)
-    for journey linkage.
+
+    Journey linkage is resolved through JourneyChatSession for both standard and
+    collab chats.
     """
     # First try standard chat journey links (JourneyChatSession)
     link_stmt = (
@@ -665,16 +666,7 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     )
     journey_rows = session.exec(link_stmt).all()
     journey_ids = [str(jid) for jid in journey_rows if jid is not None]
-    
-    # If no standard chat links found, try collab chat links (CollaborationStatus)
-    if not journey_ids:
-        collab_stmt = (
-            select(CollaborationStatus.journey_id)
-            .where(CollaborationStatus.chat_id == chat_id)
-        )
-        collab_rows = session.exec(collab_stmt).all()
-        journey_ids = [str(jid) for jid in collab_rows if jid is not None]
-    
+
     unique_journey_ids = list(dict.fromkeys(journey_ids))
 
     journey_status = None
@@ -1024,14 +1016,56 @@ def create_chat_session(
         ) from e
 
 
+def _get_inviter_chat_title_for_journey(
+    session: Session,
+    tenant_id: str,
+    inviter_user_id: str,
+    journey_id: UUID,
+) -> str:
+    """Get the title from the inviter's chat session for the journey.
+    
+    Returns the latest chat session title created by inviter_user_id for the given journey.
+    Falls back to empty string if no chat session found.
+    """
+    statement = (
+        select(ChatSession.title)
+        .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+        .where(
+            ChatSession.tenant_id == tenant_id,
+            ChatSession.user_id == inviter_user_id,
+            ChatSession.is_deleted == False,
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.user_id == inviter_user_id,
+        )
+        .order_by(desc(ChatSession.created_at))
+    )
+    title = session.exec(statement).first()
+    return title if title else ""
+
+
 def create_collab_chat_session(
     tenant_id: str,
     user_id: str,
     project_id: str | UUID,
     journey_id: str | UUID,
     step_id: str | UUID,
+    invited_user_id: str | None = None,
 ) -> dict:
-    """Create a collab-chat session and persist collaboration link in collaboration_status."""
+    """Create a collab-chat session and persist collaboration link in journey_collaborators.
+    
+    Args:
+        tenant_id: Tenant identifier
+        user_id: User ID from auth header (will be set as invited_by)
+        project_id: Project UUID
+        journey_id: Journey UUID
+        step_id: Step UUID
+        invited_user_id: Optional user to invite as collaborator. If provided, this user becomes
+                        the chat owner and is added to journey_collaborators with invited_by set
+                        to the authenticated user_id. If not provided, defaults to user_id.
+    
+    Returns:
+        Dictionary with collab_id, user_id, project_id, chat_id, journey_id, step_id
+    """
     if not tenant_exists(tenant_id):
         create_tenant(tenant_id=tenant_id, name=tenant_id)
 
@@ -1062,10 +1096,25 @@ def create_collab_chat_session(
                     },
                 )
 
+            # Use invited_user_id if provided, otherwise fall back to user_id
+            collaborator_user_id = invited_user_id if invited_user_id else user_id
+            # The authenticated user (from header) is the inviter, or None if no explicit invite
+            inviter_user_id = user_id if invited_user_id else None
+
+            # Get the inviter's chat title if inviter_user_id is provided
+            chat_title = ""
+            if inviter_user_id:
+                chat_title = _get_inviter_chat_title_for_journey(
+                    session,
+                    tenant_id=tenant_id,
+                    inviter_user_id=inviter_user_id,
+                    journey_id=resolved_journey_id,
+                )
+
             chat_session = ChatSession(
                 tenant_id=tenant_id,
-                user_id=user_id,
-                title="",
+                user_id=collaborator_user_id,
+                title=chat_title,
                 status="Active",
                 type="collab-chat",
                 project_id=resolved_project_id,
@@ -1075,24 +1124,53 @@ def create_collab_chat_session(
             session.add(chat_session)
             session.flush()
 
-            collab_status = CollaborationStatus(
-                user_id=user_id,
-                project_id=resolved_project_id,
-                chat_id=chat_session.chat_id,
-                journey_id=resolved_journey_id,
-                step_id=resolved_step_id,
+            now = datetime.now(timezone.utc)
+            session.add(
+                JourneyChatSession(
+                    journey_id=resolved_journey_id,
+                    project_id=resolved_project_id,
+                    tenant_id=tenant_id,
+                    user_id=collaborator_user_id,
+                    chat_id=chat_session.chat_id,
+                    status="LINKED",
+                    created_at=now,
+                    last_activity_at=now,
+                )
             )
-            session.add(collab_status)
+
+            journey_collaborator = JourneyCollaborator(
+                journey_id=resolved_journey_id,
+                user_id=collaborator_user_id,
+                step_id=resolved_step_id,
+                project_id=resolved_project_id,
+                collab_role="editor",
+                collab_status="accepted",
+                invited_by=inviter_user_id,
+                invited_at=now,
+            )
+            session.add(journey_collaborator)
             session.commit()
-            session.refresh(collab_status)
+            session.refresh(journey_collaborator)
+
+            if invited_user_id and invited_user_id != user_id:
+                fire_collaboration_invited(
+                    tenant_id=tenant_id,
+                    project_id=str(resolved_project_id),
+                    journey_id=str(resolved_journey_id),
+                    step_id=str(resolved_step_id),
+                    collab_id=str(journey_collaborator.id),
+                    invited_user_id=invited_user_id,
+                    inviter_user_id=user_id,
+                    inviter_name=user_id,
+                )
 
             return {
-                "collab_id": collab_status.collab_id,
-                "user_id": collab_status.user_id,
-                "project_id": collab_status.project_id,
-                "chat_id": collab_status.chat_id,
-                "journey_id": collab_status.journey_id,
-                "step_id": collab_status.step_id,
+                "collab_id": str(journey_collaborator.id),
+                "user_id": journey_collaborator.user_id,
+                "project_id": journey_collaborator.project_id,
+                "chat_id": chat_session.chat_id,
+                "journey_id": journey_collaborator.journey_id,
+                "step_id": journey_collaborator.step_id,
             }
 
     except AppException:

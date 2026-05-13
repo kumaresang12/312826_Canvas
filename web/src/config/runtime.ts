@@ -21,6 +21,7 @@ declare global {
 
 export interface RuntimeConfig {
   VITE_API_BASE_URL?: string;
+  VITE_COLLAB_WS_URL?: string;
   VITE_NOTIFICATION_API_URL?: string;
   VITE_NOTIFICATION_WS_URL?: string;
   VITE_TOOLS_URL?: string;
@@ -73,18 +74,29 @@ function isLocalHostName(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 }
 
+const LOCAL_COLLAB_WS_FALLBACK = 'ws://localhost:8002';
+
 /**
  * Resolve the WebSocket base URL for document collaboration.
- * Derives from existing VITE_API_BASE_URL and handles localhost ergonomics
- * without requiring additional collab-specific runtime keys.
+ * Prefers explicit VITE_COLLAB_WS_URL and otherwise derives from
+ * VITE_API_BASE_URL.
  */
 export function getCollabWsBaseUrl(): string {
+  const explicitCollabWsUrl = getConfig('VITE_COLLAB_WS_URL').trim();
+  if (explicitCollabWsUrl) {
+    // Normalize http(s):// → ws(s):// in case the runtime config value uses an
+    // HTTP URL (e.g. when built from ${ENVIRONMENT_URL} in the k8s ConfigMap).
+    return explicitCollabWsUrl
+      .replace(/^http(s?):\/\//i, (_, s: string) => `ws${s}://`)
+      .replace(/\/$/, '');
+  }
+
   const apiBase = getConfig('VITE_API_BASE_URL').trim();
   if (apiBase) {
     try {
       const apiUrl = new URL(apiBase, window.location.origin);
       if (isLocalHostName(apiUrl.hostname)) {
-        return 'ws://localhost:1234';
+        return LOCAL_COLLAB_WS_FALLBACK;
       }
       return apiUrl.origin
         .replace(/^http(s?):\/\//i, (_, s: string) => `ws${s}://`)
@@ -97,7 +109,7 @@ export function getCollabWsBaseUrl(): string {
   }
 
   if (typeof window !== 'undefined' && isLocalHostName(window.location.hostname)) {
-    return 'ws://localhost:1234';
+    return LOCAL_COLLAB_WS_FALLBACK;
   }
 
   return '';

@@ -2,12 +2,13 @@
  * Shared types for the CRDT-based real-time document collaboration layer.
  *
  * Architecture overview:
- *  - Each step has a doc_id = step_uuid.
- *  - A WebSocket connection to /ws/documents/{doc_id} exchanges:
- *      • Binary Yjs state/update frames  (ArrayBuffer)
- *      • JSON system/presence frames     (text)
- *  - Monaco is bound to a Y.Text via y-monaco.
- *  - Content is saved manually via POST /v1/documents/{doc_id}/save.
+ *  - Each step has a step_id = step_uuid.
+ *  - useVisualizationCollaboration connects to WebSocket room: visualization:{step_id}
+ *      • y-websocket provider handles CRDT sync (Y.Doc <→ server)
+ *      • Binary Yjs state/update frames + JSON awareness (presence/cursors)
+ *      • IndexedDB persists Y.Doc state locally
+ *  - Monaco editor is bound to Y.Text via y-monaco MonacoBinding.
+ *  - Content is persisted via PUT /v1/visualization/{step_id} (manual save).
  */
 
 // ─── Connection ───────────────────────────────────────────────────────────────
