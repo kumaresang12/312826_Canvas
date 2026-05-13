@@ -7,6 +7,6 @@ RUN npm install
 
 COPY src ./src
 
-EXPOSE 1234
+EXPOSE 8002
 
 CMD ["npm", "start"]

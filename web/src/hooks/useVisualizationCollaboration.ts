@@ -139,6 +139,13 @@ export function useVisualizationCollaboration(
       return;
     }
 
+    const expectedConnectionUrl = `${wsBaseUrl}/${roomName}`;
+    console.info('[collab] websocket init', {
+      wsBaseUrl,
+      roomName,
+      expectedConnectionUrl,
+    });
+
     const yDoc = new Y.Doc();
     // Must match the canonical server Y.Text key (`content`).
     const yText = yDoc.getText('content');

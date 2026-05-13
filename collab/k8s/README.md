@@ -6,7 +6,7 @@ This folder contains standalone deployment resources for the websocket collab se
 
 - `configmap.yaml` - non-secret collab configuration
 - `deployment.yaml` - `canvas-collab` deployment
-- `service.yaml` - ClusterIP service exposing websocket port 1234
+- `service.yaml` - ClusterIP service exposing websocket port 8002
 - `kustomization.yaml` - manifest aggregation
 
 ## Notes

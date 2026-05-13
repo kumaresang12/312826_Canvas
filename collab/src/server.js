@@ -887,6 +887,26 @@ redisSub.on('error', (err) => {
 const server = http.createServer();
 const wss = new WebSocketServer({ noServer: true });
 
+server.on('request', (req, res) => {
+  const method = String(req.method || 'GET').toUpperCase();
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+  if (method === 'GET' && url.pathname === '/') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        status: 'ok',
+        service: 'canvas-collab',
+        ts: Date.now(),
+      })
+    );
+    return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'Not found' }));
+});
+
 const heartbeatTimer = setInterval(() => {
   for (const conn of wss.clients) {
     if (conn.isAlive === false) {
@@ -936,12 +956,20 @@ function getSessionIdFromCookieHeader(cookieHeader) {
 
 async function resolveTokenFromCookieSession(req) {
   const cookieHeader = String(req.headers.cookie || '').trim();
+  const hasCookieHeader = cookieHeader.length > 0;
   if (!cookieHeader) {
-    return '';
+    return {
+      token: '',
+      source: 'cookie-session',
+      status: 'missing-cookie-header',
+      hasCookieHeader,
+      hasSessionCookie: false,
+    };
   }
 
   const headers = { cookie: cookieHeader };
   const sessionId = getSessionIdFromCookieHeader(cookieHeader);
+  const hasSessionCookie = sessionId.length > 0;
   if (sessionId) {
     headers['x-session-id'] = sessionId;
   }
@@ -953,20 +981,45 @@ async function resolveTokenFromCookieSession(req) {
     });
 
     if (!response.ok) {
-      return '';
+      return {
+        token: '',
+        source: 'cookie-session',
+        status: `token-endpoint-${response.status}`,
+        hasCookieHeader,
+        hasSessionCookie,
+      };
     }
 
     const body = await response.json();
-    return typeof body?.access_token === 'string' ? body.access_token.trim() : '';
+    const token = typeof body?.access_token === 'string' ? body.access_token.trim() : '';
+    return {
+      token,
+      source: 'cookie-session',
+      status: token ? 'ok' : 'missing-access-token',
+      hasCookieHeader,
+      hasSessionCookie,
+    };
   } catch (_err) {
-    return '';
+    return {
+      token: '',
+      source: 'cookie-session',
+      status: 'token-endpoint-error',
+      hasCookieHeader,
+      hasSessionCookie,
+    };
   }
 }
 
 async function resolveTokenFromRequest(req) {
   const explicitToken = String(getTokenFromRequest(req) || '').trim();
   if (explicitToken) {
-    return explicitToken;
+    return {
+      token: explicitToken,
+      source: 'explicit-token',
+      status: 'ok',
+      hasCookieHeader: String(req.headers.cookie || '').trim().length > 0,
+      hasSessionCookie: getSessionIdFromCookieHeader(String(req.headers.cookie || '').trim()).length > 0,
+    };
   }
 
   return resolveTokenFromCookieSession(req);
@@ -1060,22 +1113,72 @@ async function verifyStepPermission(token, roomName) {
 }
 
 server.on('upgrade', async (req, socket, head) => {
+  const requestedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const roomName = getRoomFromRequest(req);
+  let tokenSource = 'none';
+
+  console.log('[collab][upgrade] incoming websocket request', {
+    rawUrl: req.url || '',
+    pathname: requestedUrl.pathname,
+    roomName,
+    host: String(req.headers.host || ''),
+    origin: String(req.headers.origin || ''),
+    xForwardedHost: String(req.headers['x-forwarded-host'] || ''),
+    xForwardedProto: String(req.headers['x-forwarded-proto'] || ''),
+    hasCookieHeader: String(req.headers.cookie || '').trim().length > 0,
+  });
+
   try {
-    const roomName = getRoomFromRequest(req);
     if (!roomName || !roomName.startsWith('visualization:')) {
       return closeUnauthorized(socket, 'Invalid room path. Expected /visualization:<step_id>.');
     }
 
-    const token = String(await resolveTokenFromRequest(req) || '').trim();
+    const stepId = extractStepIdFromRoom(roomName);
+    const tokenResolution = await resolveTokenFromRequest(req);
+    tokenSource = tokenResolution.source;
+    const token = String(tokenResolution.token || '').trim();
+    if (!token) {
+      throw new Error(`Unable to resolve auth token (${tokenResolution.status})`);
+    }
+
+    console.log('[collab][upgrade] token resolution result', {
+      roomName,
+      tokenSource: tokenResolution.source,
+      tokenStatus: tokenResolution.status,
+      hasCookieHeader: tokenResolution.hasCookieHeader,
+      hasSessionCookie: tokenResolution.hasSessionCookie,
+      tokenLength: token.length,
+    });
+
+    const canEditUrl = buildCanEditUrl(stepId);
+    console.log('[collab][upgrade] permission check request', {
+      roomName,
+      stepId,
+      canEditUrl,
+      tokenSource,
+    });
+
     const claims = await verifyToken(token);
     await verifyStepPermission(token, roomName);
     req.collabAuth = claims;
     req.collabRoom = roomName;
 
+    console.log('[collab][upgrade] authorization succeeded', {
+      roomName,
+      stepId,
+      userId: String(claims?.sub || claims?.user_id || 'unknown'),
+      tokenSource,
+    });
+
     wss.handleUpgrade(req, socket, head, (ws) => {
       wss.emit('connection', ws, req);
     });
   } catch (err) {
+    console.warn('[collab][upgrade] authorization failed', {
+      roomName,
+      tokenSource,
+      error: err instanceof Error ? err.message : String(err),
+    });
     return closeUnauthorized(socket, err instanceof Error ? err.message : 'Unauthorized');
   }
 });
