@@ -111,6 +111,9 @@ export default function UmpBriefEditPage() {
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
+  // SC-3: Canon offline — from URL param (forwarded from NewPage) OR API response field
+  const canonOffline = searchParams.get('canon') === 'down' || brief?.canonAvailable === false;
+
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
   // If briefId === 'pending', we arrived from UmpBriefNewPage before the API call was made.
@@ -477,7 +480,7 @@ export default function UmpBriefEditPage() {
             {/* Audience */}
             {!isGenerating || genStep >= 4 ? (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} source="canon_enriched" />
+                <SectionLabel label="Audience" status={isGenerating && genStep < 5 ? 'active' : selectedAudience ? 'complete' : 'active'} hint={isGenerating && genStep < 5 ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} source={canonOffline ? 'nlp_extracted' : 'canon_enriched'} />
                 <div className="space-y-2">
                   {isGenerating && genStep < 5 ? (
                     <><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /></>

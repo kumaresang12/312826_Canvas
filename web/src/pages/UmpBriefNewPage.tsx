@@ -82,8 +82,10 @@ export default function UmpBriefNewPage() {
     // SC-6: persist draft so a disconnect can be recovered
     localStorage.setItem(DRAFT_BRIEF_KEY, brief.id);
     localStorage.setItem(DRAFT_PROJECT_KEY, resolvedProjectId);
+    // SC-3: forward canon=down to the edit page so it can adjust source tags accordingly
+    const canonParam = canonDownParam ? '&canon=down' : '';
     navigate(
-      `/home/projects/${resolvedProjectId}/brief/${brief.id}?prompt=${encodeURIComponent(prompt)}`,
+      `/home/projects/${resolvedProjectId}/brief/${brief.id}?prompt=${encodeURIComponent(prompt)}${canonParam}`,
     );
   }
 
