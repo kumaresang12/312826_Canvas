@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import mermaid from 'mermaid';
+import { Toast } from '@reinvention-ai/canvas-core';
 import './MermaidDiagram.scss';
 
 type MermaidTheme = 'default' | 'dark';
@@ -54,6 +55,11 @@ const downloadData = (data: string, fileName: string, mimeType: string): void =>
 export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = 'default' }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState<{
+    title: string;
+    message: string;
+    variant: 'success' | 'error' | 'info';
+  } | null>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>('');
   const [renderVersion, setRenderVersion] = useState(0);
   const [scale, setScale] = useState(1);
@@ -100,7 +106,20 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = '
   }, [renderChart, renderVersion]);
 
   const handleCopyMermaid = useCallback(async () => {
-    await navigator.clipboard.writeText(chartContent);
+    try {
+      await navigator.clipboard.writeText(chartContent);
+      setCopyToast({
+        title: 'Copied',
+        message: 'Mermaid copied to clipboard',
+        variant: 'success',
+      });
+    } catch {
+      setCopyToast({
+        title: 'Copy failed',
+        message: 'Could not access the clipboard. Check your browser permissions.',
+        variant: 'error',
+      });
+    }
   }, [chartContent]);
 
   const handleExportSvg = useCallback(() => {
@@ -132,9 +151,6 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = '
         <button type="button" className="mermaid-action" onClick={handleExportSvg} disabled={!svgMarkup}>
           Export SVG
         </button>
-        <button type="button" className="mermaid-action" onClick={() => void handleExportPng()} disabled={!svgMarkup}>
-          Export PNG
-        </button>
       </div>
 
       {error ? (
@@ -158,6 +174,15 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = '
           style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
         />
       </div>
+
+      {copyToast && (
+        <Toast
+          title={copyToast.title}
+          message={copyToast.message}
+          variant={copyToast.variant}
+          onClose={() => setCopyToast(null)}
+        />
+      )}
     </div>
   );
 };
