@@ -1075,12 +1075,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   ]);
 
   useEffect(() => {
-    if (
-      selectedVisualizationType !== "html" &&
-      selectedVisualizationType !== "markdown"
-    ) {
-      return;
-    }
     if (!selectedStepUuid) {
       return;
     }
@@ -1127,7 +1121,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [canEditVisualization, selectedVisualizationType, selectedStepUuid]);
+  }, [canEditVisualization, selectedStepUuid]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   const collectHeadings = useCallback(() => {
@@ -1422,8 +1416,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           ? "Error"
           : "Not Started";
 
+    const isCanEditLoading = Boolean(selectedStepUuid) && canEditSelectedStep === null;
+
   const shouldShowLoadingState =
     isFetching ||
+      isCanEditLoading ||
     (selectedStepStatus === "in_progress" && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
   // For reverse engineering, the "Go to editor" button lives in the action bar
