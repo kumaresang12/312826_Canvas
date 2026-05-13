@@ -10,33 +10,6 @@ interface MermaidDiagramProps {
   theme?: MermaidTheme;
 }
 
-const toPngDataUrl = async (svgMarkup: string): Promise<string> => {
-  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-
-  try {
-    const image = new Image();
-    await new Promise<void>((resolve, reject) => {
-      image.onload = () => resolve();
-      image.onerror = () => reject(new Error('Unable to convert Mermaid SVG to PNG.'));
-      image.src = url;
-    });
-
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width || 1;
-    canvas.height = image.height || 1;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Unable to create canvas context for PNG export.');
-    }
-
-    context.drawImage(image, 0, 0);
-    return canvas.toDataURL('image/png');
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-};
-
 const downloadData = (data: string, fileName: string, mimeType: string): void => {
   const href =
     data.startsWith('data:') || data.startsWith('blob:')
@@ -125,12 +98,6 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = '
   const handleExportSvg = useCallback(() => {
     if (!svgMarkup) return;
     downloadData(svgMarkup, 'diagram.svg', 'image/svg+xml');
-  }, [svgMarkup]);
-
-  const handleExportPng = useCallback(async () => {
-    if (!svgMarkup) return;
-    const pngData = await toPngDataUrl(svgMarkup);
-    downloadData(pngData, 'diagram.png', 'image/png');
   }, [svgMarkup]);
 
   return (
