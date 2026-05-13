@@ -28,6 +28,9 @@ import {
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
 import type { ChatMessage, FileUploadItem } from "../hooks/useSession";
+import { maskSecrets } from "../chat/utils/secretMasking";
+import { useSecureChatInput } from "../chat/hooks/useSecureChatInput";
+import SecretMaskedNotification from "./chat/SecretMaskedNotification";
 import arrowClose from "../icons/arrow-close.svg";
 import thumbsDownFilledIcon from "../icons/thumbs-down-filled.svg";
 import thumbsDownIcon from "../icons/thumbs-down.svg";
@@ -121,6 +124,22 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
+
+function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
+  if (!toolName) return null;
+  const lower = toolName.toLowerCase();
+  if (/(word|docx|generate-word|generate-doc)/.test(lower)) return "word";
+  if (/(ppt|powerpoint|generate-ppt)/.test(lower)) return "ppt";
+  return null;
+}
+
+function getDocExportThinkingText(toolName?: string): string {
+  const exportTool = resolveDocExportTool(toolName);
+  if (exportTool === "word") {
+    return "Your Document is getting ready. Once it's done, we'll notify you.";
+  }
+  return "Your PPT is getting ready. Once it's done, we'll notify you.";
+}
 
 function getFileTypeLabel(ext: string): string {
   const lower = ext.toLowerCase();
@@ -637,6 +656,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     toolName: string;
   } | null>(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
+  const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
@@ -656,7 +676,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const prevScrollSessionRef = useRef<string | undefined>(undefined);
 
-  const [inputText, setInputText] = useState("");
+  const {
+    displayValue: inputText,
+    setDisplayValue: setInputText,
+    resolveBeforeSend: resolveInputForSend,
+    reset: resetInputText,
+    notification: secretNotification,
+    dismissNotification: dismissSecretNotification,
+  } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
@@ -682,12 +709,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     if (!chatSessionId) {
-      setInputText("");
+      resetInputText();
       return;
     }
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
-  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+  }, [chatSessionId, ensureTabUi, getChatInputDraft, resetInputText, setInputText]);
+
+  // Persist the masked draft, never the raw text. `inputText` is always the
+  // post-mask string from the secure input hook.
+  useEffect(() => {
+    if (!chatSessionId) return;
+    setChatInputDraft(chatSessionId, inputText);
+  }, [chatSessionId, inputText, setChatInputDraft]);
 
   useEffect(() => {
     const nextAgent = initialAgent?.trim() || "Ask";
@@ -835,12 +869,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const start = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      const docExportTool = resolveDocExportTool(detail?.toolName);
       setIsThinkingFromTools(true);
+      setIsDocExportThinking(docExportTool != null);
+      if (docExportTool) {
+        setThinkingLoaderText(getDocExportThinkingText(detail?.toolName));
+      }
     };
     const stop = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       setIsThinkingFromTools(false);
+      setIsDocExportThinking(false);
     };
     window.addEventListener("assistant-thinking-start", start);
     window.addEventListener("assistant-thinking-stop", stop);
@@ -891,19 +931,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return;
       }
       if (d.event !== "agent_activity") return;
+      if (isDocExportThinking) return;
       setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
 
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
-    if (prevActiveStreamsRef.current === 0 && activeStreamsProp > 0) {
+    if (
+      prevActiveStreamsRef.current === 0 &&
+      activeStreamsProp > 0 &&
+      !isDocExportThinking
+    ) {
       setThinkingLoaderText("Thinking...");
     }
     prevActiveStreamsRef.current = activeStreamsProp;
-  }, [activeStreamsProp]);
+  }, [activeStreamsProp, isDocExportThinking]);
 
   useEffect(() => {
     if (activeStreamsProp === 0 && !isThinkingFromTools) {
@@ -1061,7 +1106,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const filesToUpload = [...selectedFiles];
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
-    setInputText("");
+    resetInputText();
     setChatInputDraft(chatSessionId, "");
     onStartUploadStream();
     try {
@@ -1149,10 +1194,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolveInputForSend(inputText).trim();
         onAddFileUploadMessages(filesToUpload, content || undefined, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
@@ -1175,11 +1220,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolveInputForSend(inputText).trim();
 
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
@@ -1257,8 +1302,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
-      setInputText("");
+      await onSendMessage(
+        resolveInputForSend(inputText).trim(),
+        selectedModel,
+        streamOptions,
+      );
+      resetInputText();
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
       }
@@ -1680,7 +1729,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className={`app-chat__message app-chat__message--${message.role}`}
         >
           {hasContent && (
-            <p className="app-chat__message-text">{message.content}</p>
+            <p className="app-chat__message-text">{maskSecrets(message.content)}</p>
           )}
           {hasFileUploads && (
             <div className="fileBubbles">
@@ -2322,15 +2371,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             placeholder="Ask anything"
             value={inputText}
             onChange={(e) => {
-              const nextValue = e.target.value;
-              setInputText(nextValue);
-              if (chatSessionId) {
-                setChatInputDraft(chatSessionId, nextValue);
-              }
+              // The hook intercepts and masks any newly-typed credentials
+              // before storing — `inputText` is always safe to persist.
+              setInputText(e.target.value);
             }}
             onKeyDown={handleInputKeyDown}
             disabled={isLoading || isToolLockActive}
             rows={1}
+          />
+          <SecretMaskedNotification
+            event={secretNotification}
+            onDismiss={dismissSecretNotification}
+            className="mx-3 mt-1 self-start"
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">

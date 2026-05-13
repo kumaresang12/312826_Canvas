@@ -1,5 +1,11 @@
 import { Toast, Typography } from "@reinvention-ai/canvas-core";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { MdAdd, MdClose } from "react-icons/md";
 import {
   useLocation,
@@ -325,7 +331,16 @@ const Canvas: React.FC<CanvasProps> = ({
     | { kind: "markdown"; content: string }
     | { kind: "videos"; items: VideoItem[] }
     | { kind: "images"; items: ImageItem[] };
-  const [askModeItems, setAskModeItems] = useState<AskModeItem[]>([]);
+  // Keyed by chatSessionId so ask-mode content survives tab switches.
+  // The previous flat-array state was wiped on every activeChatSessionId change,
+  // which made content disappear when returning to an Ask-mode tab.
+  const [askModeItemsByChatSession, setAskModeItemsByChatSession] = useState<
+    Record<string, AskModeItem[]>
+  >({});
+  const askModeItems = useMemo<AskModeItem[]>(() => {
+    if (!activeChatSessionId) return [];
+    return askModeItemsByChatSession[activeChatSessionId] ?? [];
+  }, [askModeItemsByChatSession, activeChatSessionId]);
   const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(
     PROJECT_PANEL_HEIGHT_DEFAULT_PX,
   );
@@ -1437,10 +1452,16 @@ const Canvas: React.FC<CanvasProps> = ({
     // Handle ask_mode_context: render entity markdown in the left canvas panel
     if (meta.event === "ask_mode_context" && meta.markdown) {
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
-      setAskModeItems((prev) => [
-        ...prev,
-        { kind: "markdown", content: meta.markdown as string },
-      ]);
+      if (targetSessionId) {
+        const markdown = meta.markdown as string;
+        setAskModeItemsByChatSession((prev) => ({
+          ...prev,
+          [targetSessionId]: [
+            ...(prev[targetSessionId] ?? []),
+            { kind: "markdown", content: markdown },
+          ],
+        }));
+      }
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
         setDocTabs((prev) =>
@@ -1456,15 +1477,33 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Handle ask_mode_videos: append videos in arrival order on the canvas panel
     if (meta.event === "ask_mode_videos") {
+      const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       const videos = (meta as unknown as { videos?: VideoItem[] }).videos ?? [];
-      setAskModeItems((prev) => [...prev, { kind: "videos", items: videos }]);
+      if (targetSessionId) {
+        setAskModeItemsByChatSession((prev) => ({
+          ...prev,
+          [targetSessionId]: [
+            ...(prev[targetSessionId] ?? []),
+            { kind: "videos", items: videos },
+          ],
+        }));
+      }
       return;
     }
 
     // Handle ask_mode_images: append images in arrival order on the canvas panel
     if (meta.event === "ask_mode_images") {
+      const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       const images = (meta as unknown as { images?: ImageItem[] }).images ?? [];
-      setAskModeItems((prev) => [...prev, { kind: "images", items: images }]);
+      if (targetSessionId) {
+        setAskModeItemsByChatSession((prev) => ({
+          ...prev,
+          [targetSessionId]: [
+            ...(prev[targetSessionId] ?? []),
+            { kind: "images", items: images },
+          ],
+        }));
+      }
       return;
     }
 
@@ -1554,8 +1593,16 @@ const Canvas: React.FC<CanvasProps> = ({
           resetProgress();
         }
         // Clear ask-mode markdown so the journey flow is visible (user may have switched
-        // from ask mode to agent mode within the same chat session)
-        setAskModeItems([]);
+        // from ask mode to agent mode within the same chat session). Only clear the
+        // target session's bucket so other tabs' ask-mode content is preserved.
+        if (targetChatSessionId) {
+          setAskModeItemsByChatSession((prev) => {
+            if (!(targetChatSessionId in prev)) return prev;
+            const next = { ...prev };
+            delete next[targetChatSessionId];
+            return next;
+          });
+        }
       }
 
       if (journeyId && typeof journeyId === "string" && journeyId.length > 0) {
@@ -1618,11 +1665,6 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("llm-system-event", stableHandler);
     return () => window.removeEventListener("llm-system-event", stableHandler);
   }, []); // empty — listener is stable; latest handler logic lives in the ref above
-
-  // Clear ask-mode items when the user switches to a different chat tab
-  useEffect(() => {
-    setAskModeItems([]);
-  }, [activeChatSessionId]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
@@ -1983,7 +2025,6 @@ const Canvas: React.FC<CanvasProps> = ({
     pendingChatBindingTabRef.current = id;
     setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
     setActiveDocTabId(id);
-    setAskModeItems([]);
     onRequestNewChatTab?.();
   };
 
@@ -2014,6 +2055,13 @@ const Canvas: React.FC<CanvasProps> = ({
     if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
       removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
+      const closedChatSessionId = closingTab.chatSessionId;
+      setAskModeItemsByChatSession((prev) => {
+        if (!(closedChatSessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[closedChatSessionId];
+        return next;
+      });
     }
 
     setDocTabs((prev) => {

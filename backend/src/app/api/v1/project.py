@@ -669,6 +669,9 @@ async def create(
     files: list[UploadFile] | None = File(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
+    tenant_id = ""
+    user_id = ""
+    actor_name = ""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
@@ -730,6 +733,15 @@ async def create(
             event_data={
                 "message": "Project created.",
             },
+        )
+        event_helper.fire_project_created(
+            tenant_id=tenant_id,
+            project_id=str(created_project_id),
+            project_name=payload.project_name,
+            actor_id=str(user_id),
+            actor_name=actor_name,
+            owner_user_id=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
@@ -827,6 +839,20 @@ async def create(
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_project_failed(
+                    tenant_id=tenant_id,
+                    project_id="",
+                    project_name=project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    owner_user_id=str(user_id),
+                    error_message=str(e),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire project.failed event for /create endpoint", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create project",
@@ -871,6 +897,9 @@ async def create_project_handler(
         credentials: Authorization token
     
     """
+    tenant_id = ""
+    user_id = ""
+    actor_name = ""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         
@@ -951,6 +980,15 @@ async def create_project_handler(
             event_data={
                 "message": "Project created.",
             },
+        )
+        event_helper.fire_project_created(
+            tenant_id=tenant_id,
+            project_id=str(project_id),
+            project_name=request.project_name,
+            actor_id=str(user_id),
+            actor_name=actor_name,
+            owner_user_id=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
@@ -1036,6 +1074,20 @@ async def create_project_handler(
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_project_failed(
+                    tenant_id=tenant_id,
+                    project_id="",
+                    project_name=project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    owner_user_id=str(user_id),
+                    error_message=str(e),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire project.failed event for / endpoint", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create project",

@@ -103,6 +103,7 @@ class AuthSession(BaseModel):
     state: str | None = None
     code_verifier: str | None = None
     return_to: str = "/home"
+    frontend_origin: str | None = None
     access_token: str | None = None
     refresh_token: str | None = None
     id_token: str | None = None
@@ -273,25 +274,60 @@ async def delete_session(session_id: str | None) -> None:
         await get_session_store().delete(session_id)
 
 
-def set_session_cookie(response: Response, session_id: str, max_age_seconds: int) -> None:
+def _should_use_cross_site_cookie(request: Request | None, frontend_origin: str | None) -> bool:
+    if not request or not frontend_origin:
+        return False
+
+    try:
+        frontend_host = urlparse(frontend_origin).hostname
+        backend_host = request.url.hostname
+    except Exception:
+        return False
+
+    return bool(frontend_host and backend_host and frontend_host != backend_host)
+
+
+def set_session_cookie(
+    response: Response,
+    session_id: str,
+    max_age_seconds: int,
+    request: Request | None = None,
+    frontend_origin: str | None = None,
+) -> None:
+    secure = settings.auth_session_cookie_secure
+    samesite = settings.auth_session_cookie_samesite
+    if _should_use_cross_site_cookie(request, frontend_origin):
+        secure = True
+        samesite = "none"
+
     response.set_cookie(
         key=settings.auth_session_cookie_name,
         value=session_id,
         max_age=max(max_age_seconds, 60),
         httponly=True,
-        secure=settings.auth_session_cookie_secure,
-        samesite=settings.auth_session_cookie_samesite,
+        secure=secure,
+        samesite=samesite,
         domain=settings.auth_session_cookie_domain,
         path=settings.auth_session_cookie_path,
     )
 
 
-def clear_session_cookie(response: Response) -> None:
+def clear_session_cookie(
+    response: Response,
+    request: Request | None = None,
+    frontend_origin: str | None = None,
+) -> None:
+    secure = settings.auth_session_cookie_secure
+    samesite = settings.auth_session_cookie_samesite
+    if _should_use_cross_site_cookie(request, frontend_origin):
+        secure = True
+        samesite = "none"
+
     response.delete_cookie(
         key=settings.auth_session_cookie_name,
         httponly=True,
-        secure=settings.auth_session_cookie_secure,
-        samesite=settings.auth_session_cookie_samesite,
+        secure=secure,
+        samesite=samesite,
         domain=settings.auth_session_cookie_domain,
         path=settings.auth_session_cookie_path,
     )
@@ -307,7 +343,7 @@ def normalize_return_to(return_to: str | None) -> str:
     return return_to
 
 
-def _infer_frontend_base_from_request(request: Request) -> str | None:
+def infer_frontend_base_from_request(request: Request) -> str | None:
     referer = request.headers.get("referer", "").strip()
     if referer:
         parsed = urlparse(referer)
@@ -328,7 +364,7 @@ def _infer_frontend_base_from_request(request: Request) -> str | None:
 def frontend_redirect_url(return_to: str | None, request: Request | None = None) -> str:
     base = settings.frontend_app_url.strip().rstrip("/")
     if request and (not base or base == "http://localhost:3000"):
-        inferred_base = _infer_frontend_base_from_request(request)
+        inferred_base = infer_frontend_base_from_request(request)
         if inferred_base:
             base = inferred_base.rstrip("/")
 
@@ -365,8 +401,13 @@ def keycloak_userinfo_endpoint() -> str:
 
 
 def get_redirect_uri(request: Request) -> str:
-    if settings.redirect_uri.strip():
-        return settings.redirect_uri.strip()
+    configured_redirect_uri = settings.redirect_uri.strip()
+    if configured_redirect_uri:
+        parsed = urlparse(configured_redirect_uri)
+        # BFF flow requires backend callback for code exchange. If configured
+        # redirect points to the frontend app callback route, force backend callback.
+        if "/canvas-web/" not in parsed.path:
+            return configured_redirect_uri
     return str(request.url_for("auth_callback"))
 
 
@@ -550,7 +591,7 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
             except BFFAuthError:
                 await delete_session(session.session_id)
                 response = JSONResponse(status_code=401, content={"detail": "Session expired"})
-                clear_session_cookie(response)
+                clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
                 return response
 
         # Backward compatibility: many existing /v1 handlers still depend on
@@ -567,7 +608,13 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
         # Do NOT re-set the cookie if the handler deleted the session (e.g. /logout).
         session_still_exists = await get_session_store().get(session.session_id) is not None
         if refreshed and session_still_exists:
-            set_session_cookie(response, session.session_id, session.ttl_seconds())
+            set_session_cookie(
+                response,
+                session.session_id,
+                session.ttl_seconds(),
+                request=request,
+                frontend_origin=session.frontend_origin,
+            )
         return response
 
     async def _is_session_deleted(self, session_id: str) -> bool:

@@ -42,6 +42,7 @@ from app.services.chat_service import (
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
+from app.helpers import event_helper
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +194,8 @@ async def create_chat_session_handler(
     Accepts an optional payload with project_id and journey_ids.
     When journey_ids are provided, the new session is linked to those journeys.
     """
+    tenant_id = ""
+    user_id = ""
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
@@ -223,6 +226,16 @@ async def create_chat_session_handler(
                 if row.get("project_id")
                 else "Chat session created.",
             },
+        )
+        event_helper.fire_session_created(
+            tenant_id=tenant_id,
+            chat_id=str(row["chat_id"]),
+            project_id=str(row.get("project_id") or ""),
+            project_name=str(row.get("project_id") or ""),
+            session_type=str(row.get("type") or "standard-chat"),
+            actor_id=str(user_id),
+            actor_name=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
 
         # Return the created record as JSON (new sessions have no journey links)
@@ -263,6 +276,20 @@ async def create_chat_session_handler(
 
     except Exception as exc:
         logger.error("Failed to create chat session: %s", exc)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_session_create_failed(
+                    tenant_id=tenant_id,
+                    project_id=str(payload.project_id) if payload and payload.project_id else "",
+                    project_name=str(payload.project_id) if payload and payload.project_id else "",
+                    session_type="standard-chat",
+                    actor_id=str(user_id),
+                    actor_name=str(user_id),
+                    error_message=str(exc),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire session.create_failed event", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat session creation failed: {exc!s}",
@@ -349,6 +376,17 @@ async def update_chat_session_handler(
                 if payload.project_id
                 else "Chat session updated.",
             },
+        )
+        event_helper.fire_session_updated(
+            tenant_id=tenant_id,
+            chat_id=str(chat_id),
+            project_id=str(row.get("project_id") or ""),
+            project_name=str(row.get("project_id") or ""),
+            session_type=str(row.get("type") or "standard-chat"),
+            changed_fields=changed_fields,
+            actor_id=str(user_id),
+            actor_name=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
 
         # Return the updated record as JSON
