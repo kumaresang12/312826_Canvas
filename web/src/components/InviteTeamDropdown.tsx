@@ -64,7 +64,11 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
 
   const filteredTeamMembers = useMemo(() => {
     if (isCollaboratorsMode) {
-      return collaborators;
+      if (!currentUser) return collaborators;
+      return collaborators.filter((member) => {
+        const collab = member as Collaborator;
+        return String(collab.user_id || '') !== currentUser.id;
+      });
     }
     if (!currentUser) return teamMembers;
     return teamMembers.filter((member) => {
