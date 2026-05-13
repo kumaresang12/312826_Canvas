@@ -63,12 +63,15 @@ async def run_build_deploy_test_pipeline(
     access_token: str | None = None,
 ) -> None:
     """
-    Build pipeline dispatcher — routes to HTTP or SDK (Bedrock) pipeline by protocol.
+    Build pipeline dispatcher — routes to HTTP, A2A, or SDK (Bedrock) pipeline by protocol.
     Runs via asyncio.create_task() — never blocks the request thread.
     """
-    if payload.protocol == "http":
+    if payload.protocol == "a2a":
+        await http_agent_service.run_a2a_build_pipeline(agent_id, payload, access_token)
+    elif payload.protocol == "http":
         await http_agent_service.run_http_build_pipeline(agent_id, payload, access_token)
     else:
+        # Legacy "sdk" / Bedrock Agent SDK path — kept for existing agents
         await sdk_agent_service.run_bedrock_build_pipeline(agent_id, payload)
 
 
@@ -205,13 +208,19 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
     rc = agent.get("runtime_config") or {}
     protocol = rc.get("protocol", "sdk")
 
+    if protocol == "a2a":
+        a2a_config = rc.get("a2a_config") or {}
+        if not a2a_config.get("url"):
+            return None
+        return {"protocol": "a2a", "a2a_config": a2a_config}
+
     if protocol == "http":
         http_config = rc.get("http_config")
         if not http_config or not http_config.get("url"):
             return None
         return {"protocol": "http", "http_config": http_config}
 
-    # Default: SDK / Bedrock
+    # Default: SDK / Bedrock (legacy)
     sdk = rc.get("sdk_config") or {}
     if not sdk.get("agent_id") or not sdk.get("agent_alias_id"):
         return None
@@ -268,8 +277,8 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         logger.error("Failed to soft-delete agent %s: %s", agent_id, exc)
         raise
 
-    if protocol == "http":
-        http_agent_service.delete_http_server(agent_id)
+    if protocol in ("http", "a2a"):
+        http_agent_service.delete_http_server(agent_id, protocol=protocol)
         return True
 
     bedrock_agent_id = agent.build_id if hasattr(agent, 'build_id') else None
@@ -281,6 +290,62 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
     region = sdk.get("region") or settings.aws_region
     sdk_agent_service.delete_bedrock_agent(agent_id, bedrock_agent_id, region)
     return True
+
+
+_KF_PRESERVED_FIELDS = ("minio_bucket_name", "minio_object_path", "filename", "content_type", "size_bytes")
+
+
+def _merge_knowledge_files(existing: list[dict], incoming: list[dict]) -> list[dict]:
+    """Reconcile the stored knowledge_files list with a client-provided update.
+
+    The incoming list is authoritative for membership (additions and deletions),
+    but server-owned fields like minio_bucket_name/minio_object_path are
+    preserved from the existing row when the client omits them — clients
+    typically don't echo those back on update.
+
+    Deletions trigger MinIO cleanup so dropped files don't leak storage.
+    """
+    by_id: dict[str, dict] = {
+        kf["ingestion_id"]: kf
+        for kf in existing
+        if isinstance(kf, dict) and kf.get("ingestion_id")
+    }
+
+    incoming_ids: set[str] = set()
+    merged: list[dict] = []
+    for kf in incoming:
+        if not isinstance(kf, dict):
+            continue
+        ing_id = kf.get("ingestion_id")
+        prior = by_id.get(ing_id) if ing_id else None
+        if prior:
+            combined = dict(prior)
+            for k, v in kf.items():
+                if v is not None or k not in _KF_PRESERVED_FIELDS:
+                    combined[k] = v
+            merged.append(combined)
+        else:
+            merged.append(kf)
+        if ing_id:
+            incoming_ids.add(ing_id)
+
+    removed = [kf for ing_id, kf in by_id.items() if ing_id not in incoming_ids]
+    if removed:
+        try:
+            from app.services.agent_service import _get_canvas_minio_client
+            minio_client = _get_canvas_minio_client()
+            for kf in removed:
+                bucket = kf.get("minio_bucket_name")
+                path = kf.get("minio_object_path")
+                if bucket and path:
+                    try:
+                        minio_client.delete_object(bucket, path)
+                    except Exception as exc:
+                        logger.warning("Failed to delete MinIO object %s/%s: %s", bucket, path, exc)
+        except Exception as exc:
+            logger.warning("MinIO cleanup skipped for removed knowledge files: %s", exc)
+
+    return merged
 
 
 def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateRequest) -> dict | None:
@@ -311,7 +376,12 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
         if payload.catalog_config is not None:
             agent.catalog_config = payload.catalog_config
         if payload.knowledge_files is not None:
-            agent.knowledge_files = [kf.model_dump() for kf in payload.knowledge_files]
+            agent.knowledge_files = _merge_knowledge_files(
+                existing=agent.knowledge_files or [],
+                incoming=[kf.model_dump() for kf in payload.knowledge_files],
+            )
+        if payload.protocol is not None:
+            agent.protocol = payload.protocol
 
         agent.updated_at = datetime.now(timezone.utc)
         session.add(agent)

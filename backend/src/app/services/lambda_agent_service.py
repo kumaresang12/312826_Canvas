@@ -47,6 +47,21 @@ _codebuild_client = None
 _s3_client = None
 
 
+def _reset_aws_clients() -> None:
+    """Invalidate cached boto3 clients so the next call gets fresh credentials."""
+    global _ecr_client, _lambda_client, _codebuild_client, _s3_client
+    _ecr_client = _lambda_client = _codebuild_client = _s3_client = None
+
+
+def _is_aws_credential_error(exc: Exception) -> bool:
+    """Return True if the exception is an AWS credential/auth failure."""
+    exc_type = type(exc).__name__
+    msg = str(exc)
+    return exc_type in ("LoginRefreshRequired", "NoCredentialsError", "PartialCredentialsError") or (
+        exc_type == "AccessDeniedException" and "refresh token" in msg.lower()
+    ) or "LoginRefreshRequired" in msg or "Please reauthenticate" in msg
+
+
 def _get_ecr_client():
     """Return a cached boto3 ECR client."""
     global _ecr_client
@@ -137,6 +152,7 @@ def _push_to_github(
     agent_name: str,
     tenant_id: str,
     is_update: bool = False,
+    protocol: str = "http",
 ) -> dict | None:
     """Push build files to the agent branch on GitHub using the REST API.
 
@@ -159,7 +175,7 @@ def _push_to_github(
 
     build_id = agent_id[:8]
     env_prefix = _parse_environment_from_keycloak_url(settings.keycloak_url or "")
-    branch_name = f"feat/RIAI-1111-{env_prefix}-build-{build_id}"
+    branch_name = f"feat/RIAI-1111-{env_prefix}-{protocol}-build-{build_id}"
     api_base = "https://api.github.com"
     headers = {
         "Authorization": f"Bearer {git_pat_token}",
@@ -298,40 +314,13 @@ def _get_or_create_ecr_repository(repo_name: str) -> str:
 
 
 def _get_docker_command() -> list[str] | None:
-    """
-    Return the Docker CLI command prefix, or None if Docker is unavailable.
-
-    Checks native Docker first, then WSL Docker for Windows machines
-    where Docker Desktop runs inside WSL2.
-    """
-    if shutil.which("docker"):
-        return ["docker"]
-    try:
-        result = subprocess.run(
-            ["wsl", "docker", "--version"],
-            capture_output=True,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            logger.debug("WSL Docker detected")
-            return ["wsl", "docker"]
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        pass
-    return None
+    """Return the Docker CLI command prefix, or None if Docker is unavailable."""
+    return ["docker"] if shutil.which("docker") else None
 
 
 def _docker_available() -> bool:
-    """Return True if Docker is reachable via native CLI or WSL."""
+    """Return True if Docker is reachable via the native CLI."""
     return _get_docker_command() is not None
-
-
-def _to_wsl_path(path: Path) -> str:
-    """Convert a Windows absolute path to a WSL /mnt/... path."""
-    drive, rest = os.path.splitdrive(str(path))
-    if drive:
-        drive_letter = drive[0].lower()
-        return f"/mnt/{drive_letter}{rest.replace(chr(92), '/')}"
-    return str(path).replace("\\", "/")
 
 
 def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str:
@@ -341,10 +330,9 @@ def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str
 
     docker_cmd = _get_docker_command()
     if not docker_cmd:
-        raise RuntimeError("Docker is not available (checked native CLI and WSL)")
+        raise RuntimeError("Docker is not available")
 
-    is_wsl = docker_cmd[0] == "wsl"
-    build_context = _to_wsl_path(build_dir) if is_wsl else str(build_dir)
+    build_context = str(build_dir)
 
     ecr_response = _get_ecr_client().get_authorization_token()
     auth_data = ecr_response["authorizationData"][0]
@@ -506,8 +494,8 @@ def _build_and_push_to_ecr(
     """
     Build and push the agent Docker image to ECR.
 
-    Uses local Docker (native or WSL) when available, otherwise falls back
-    to AWS CodeBuild. Returns (image_uri, build_method).
+    Uses local Docker when available, otherwise falls back to AWS CodeBuild.
+    Returns (image_uri, build_method).
 
     image_tag must be unique per build (e.g. build-<id>-<epoch>) so that
     rebuilds after code changes always produce a fresh image.
@@ -523,13 +511,9 @@ def _build_and_push_to_ecr(
 
     docker_cmd = _get_docker_command()
     if docker_cmd:
-        method = "wsl-docker" if docker_cmd[0] == "wsl" else "local"
-        logger.info(
-            "%s detected — building image locally",
-            "WSL Docker" if method == "wsl-docker" else "Docker",
-        )
+        logger.info("Docker detected — building image locally")
         image_uri = _build_and_push_local(build_dir, repo_uri, image_tag)
-        return image_uri, method
+        return image_uri, "local"
 
     logger.info("Docker not available — falling back to AWS CodeBuild")
     image_uri = _build_and_push_via_codebuild(build_dir, repo_uri, image_tag, agent_id, env_vars)
@@ -666,12 +650,13 @@ async def deploy_http_agent_to_lambda(
     agent_name: str,
     tenant_id: str = "",
     em_config: dict | None = None,
+    protocol: str = "http",
 ) -> tuple[str, dict]:
-    """Deploy an HTTP agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
+    """Deploy an agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
     import asyncio
 
-    function_name = f"canvas-agent-{agent_id[:8]}"
-    image_name = f"canvas-agent-{agent_name.lower().replace(' ', '-')}"
+    function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
+    image_name = f"canvas-{protocol}-agent-{agent_name.lower().replace(' ', '-')}"
 
     env_variables = {
         "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
@@ -704,11 +689,7 @@ async def deploy_http_agent_to_lambda(
     loop = asyncio.get_event_loop()
     is_update = _is_agent_already_deployed(agent_id)
     docker_cmd = _get_docker_command()
-    build_label = (
-        "wsl-docker" if (docker_cmd and docker_cmd[0] == "wsl")
-        else "local-docker" if docker_cmd
-        else "codebuild"
-    )
+    build_label = "local-docker" if docker_cmd else "codebuild"
     # Unique per-build tag — ensures rebuilds after code changes never reuse a stale ECR image.
     image_tag = f"build-{agent_id[:8]}-{int(time.time())}"
 
@@ -727,7 +708,7 @@ async def deploy_http_agent_to_lambda(
     try:
         source_meta = await loop.run_in_executor(
             None,
-            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
+            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update, protocol=protocol),
         )
     except Exception as gh_exc:
         logger.warning(
@@ -857,9 +838,9 @@ async def deploy_http_agent_to_lambda(
     return function_url, source_meta
 
 
-def delete_lambda_function(agent_id: str) -> None:
+def delete_lambda_function(agent_id: str, protocol: str = "http") -> None:
     """Delete the Lambda function for the given agent."""
-    function_name = f"canvas-agent-{agent_id[:8]}"
+    function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
     try:
         _get_lambda_client().delete_function(FunctionName=function_name)
         logger.info("Lambda function deleted: %s", function_name)
