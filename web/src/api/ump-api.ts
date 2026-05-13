@@ -75,21 +75,19 @@ export async function listProjectBriefs(projectId: string): Promise<Brief[]> {
  * SC-2: Submit clarifying answer when NLP confidence < 0.70.
  * Updates brief.type to the confirmed type and raises typeConfidence to 0.95.
  *
- * ⚠️  Backend dependency — POST /v1/briefs/{id}/clarify does not yet exist on any
- * deployed UMP branch (checked: dev, feat/RIAI-4389, feat/RIAI-4425, feat/RIAI-4131).
- * The call site (UmpBriefNewPage.handleProceed) wraps this in try/catch and
- * continues on failure, so a 404 is non-fatal: the brief proceeds with the
- * NLP-classified type. Will activate automatically once the UMP endpoint lands.
+ * Backend: POST /v1/briefs/{id}:clarify (AIP-136 colon-verb, paired with
+ * `/v1/briefs/{id}:submit`). Provided by UMP PR #12 (RIAI-4147 backend).
  *
- * UMP follow-up: add POST /v1/briefs/{id}/clarify to briefs.py with payload
- * { answer: string, selectedType: 'Campaign Brief' | 'Creative Brief' | 'Media Brief' }.
+ * The call site (UmpBriefNewPage.handleProceed) wraps this in try/catch and
+ * continues on failure, so a 404 against an older UMP build is non-fatal:
+ * the brief proceeds with the NLP-classified type.
  */
 export async function clarifyBrief(
   id: string,
   answer: string,
   selectedType: Brief['type'],
 ): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}/clarify`, {
+  const res = await umpFetch(`/v1/briefs/${id}:clarify`, {
     method: 'POST',
     body: JSON.stringify({ answer, selectedType }),
   });
