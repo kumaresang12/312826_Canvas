@@ -7,6 +7,7 @@ import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import type { Brief } from '../types/brief';
+import { getBudget, getObjective, getRegions } from '../utils/briefView';
 
 
 type Phase =
@@ -271,7 +272,7 @@ export default function UmpBriefEditPage() {
       // Progressive text reveals as agents complete (only once brief data is loaded)
       if (brief) {
         if (genStep >= 2) {
-          const obj = brief.objective;
+          const obj = getObjective(brief);
           m.push({
             text: obj
               ? `Objective extracted: "${obj.slice(0, 100)}${obj.length > 100 ? '…' : ''}"`
@@ -279,8 +280,7 @@ export default function UmpBriefEditPage() {
           });
         }
         if (genStep >= 3) {
-          const amt = brief.budget?.amount;
-          const cur = brief.budget?.currency ?? 'GBP';
+          const { amount: amt, currency: cur } = getBudget(brief);
           m.push({
             text: amt
               ? `Budget identified: ${cur} £${amt.toLocaleString()} — within annual envelope.`
@@ -290,7 +290,8 @@ export default function UmpBriefEditPage() {
         if (genStep >= 4) m.push({ text: 'Analysing audience segments via AI…' });
         if (genStep >= 5) {
           const count = brief.audienceOptions?.length ?? 3;
-          const reg = brief.region?.length ? brief.region[0] : 'UK';
+          const regions = getRegions(brief);
+          const reg = regions.length ? regions[0] : 'UK';
           m.push({ text: `Found ${count} ${reg} audience segments.` });
         }
       } else if (animDone) {
@@ -302,8 +303,9 @@ export default function UmpBriefEditPage() {
 
     // Use real orchestration log steps if available
     const log = brief?.orchestrationLog ?? [];
+    const objectiveStr = getObjective(brief);
     const stepLabel: Record<string, string> = {
-      intent_extractor: `Objective extracted from your prompt${brief?.objective ? `: "${brief.objective.slice(0, 80)}${brief.objective.length > 80 ? '…' : ''}"` : '.'}`,
+      intent_extractor: `Objective extracted from your prompt${objectiveStr ? `: "${objectiveStr.slice(0, 80)}${objectiveStr.length > 80 ? '…' : ''}"` : '.'}`,
       audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments via AI.`,
       competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
       kpi_recommender: `KPI suggestions ready.`,
@@ -447,35 +449,41 @@ export default function UmpBriefEditPage() {
             )}
 
             {/* Objective */}
-            {(!isGenerating || genStep >= 2) ? (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
-                <p className="text-sm text-ink-700 leading-relaxed">
-                  {brief?.objective || <span className="text-ink-400 italic">Objective not yet extracted — check UMP API logs.</span>}
-                </p>
-              </div>
-            ) : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}
+            {(!isGenerating || genStep >= 2) ? (() => {
+              const objective = getObjective(brief);
+              return (
+                <div className="grid grid-cols-[140px_1fr] gap-8">
+                  <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
+                  <p className="text-sm text-ink-700 leading-relaxed">
+                    {objective || <span className="text-ink-400 italic">Objective not yet extracted — refine the prompt or PATCH the brief.</span>}
+                  </p>
+                </div>
+              );
+            })() : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}
 
             {/* Budget */}
-            {(!isGenerating || genStep >= 3) ? (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
-                <div>
-                  <div className="text-base font-medium text-ink-900">
-                    {brief?.budget.currency ?? 'GBP'} £{brief?.budget.amount?.toLocaleString() ?? '400,000'}
-                  </div>
-                  <div className="mt-3">
-                    <div className="text-[11px] text-ink-400 mb-1">
-                      {brief?.budget.envelope ? `Envelope ${brief.budget.currency ?? 'GBP'} £${brief.budget.envelope.toLocaleString()} / year` : 'Annual envelope'}
+            {(!isGenerating || genStep >= 3) ? (() => {
+              const { amount, currency, envelope } = getBudget(brief);
+              return (
+                <div className="grid grid-cols-[140px_1fr] gap-8">
+                  <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
+                  <div>
+                    <div className="text-base font-medium text-ink-900">
+                      {currency} £{amount ? amount.toLocaleString() : '—'}
                     </div>
-                    <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: brief?.budget.envelope ? `${Math.min(100, ((brief.budget.amount ?? 0) / brief.budget.envelope) * 100)}%` : '22%' }} />
+                    <div className="mt-3">
+                      <div className="text-[11px] text-ink-400 mb-1">
+                        {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Annual envelope'}
+                      </div>
+                      <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }} />
+                      </div>
+                      <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
                     </div>
-                    <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
                   </div>
                 </div>
-              </div>
-            ) : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
+              );
+            })() : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
 
             {/* Audience */}
             {!isGenerating || genStep >= 4 ? (
