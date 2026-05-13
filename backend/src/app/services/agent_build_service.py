@@ -292,6 +292,62 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
     return True
 
 
+_KF_PRESERVED_FIELDS = ("minio_bucket_name", "minio_object_path", "filename", "content_type", "size_bytes")
+
+
+def _merge_knowledge_files(existing: list[dict], incoming: list[dict]) -> list[dict]:
+    """Reconcile the stored knowledge_files list with a client-provided update.
+
+    The incoming list is authoritative for membership (additions and deletions),
+    but server-owned fields like minio_bucket_name/minio_object_path are
+    preserved from the existing row when the client omits them — clients
+    typically don't echo those back on update.
+
+    Deletions trigger MinIO cleanup so dropped files don't leak storage.
+    """
+    by_id: dict[str, dict] = {
+        kf["ingestion_id"]: kf
+        for kf in existing
+        if isinstance(kf, dict) and kf.get("ingestion_id")
+    }
+
+    incoming_ids: set[str] = set()
+    merged: list[dict] = []
+    for kf in incoming:
+        if not isinstance(kf, dict):
+            continue
+        ing_id = kf.get("ingestion_id")
+        prior = by_id.get(ing_id) if ing_id else None
+        if prior:
+            combined = dict(prior)
+            for k, v in kf.items():
+                if v is not None or k not in _KF_PRESERVED_FIELDS:
+                    combined[k] = v
+            merged.append(combined)
+        else:
+            merged.append(kf)
+        if ing_id:
+            incoming_ids.add(ing_id)
+
+    removed = [kf for ing_id, kf in by_id.items() if ing_id not in incoming_ids]
+    if removed:
+        try:
+            from app.services.agent_service import _get_canvas_minio_client
+            minio_client = _get_canvas_minio_client()
+            for kf in removed:
+                bucket = kf.get("minio_bucket_name")
+                path = kf.get("minio_object_path")
+                if bucket and path:
+                    try:
+                        minio_client.delete_object(bucket, path)
+                    except Exception as exc:
+                        logger.warning("Failed to delete MinIO object %s/%s: %s", bucket, path, exc)
+        except Exception as exc:
+            logger.warning("MinIO cleanup skipped for removed knowledge files: %s", exc)
+
+    return merged
+
+
 def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateRequest) -> dict | None:
     """Patch editable agent fields and return the updated record."""
     with Session(engine) as session:
@@ -320,7 +376,10 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
         if payload.catalog_config is not None:
             agent.catalog_config = payload.catalog_config
         if payload.knowledge_files is not None:
-            agent.knowledge_files = [kf.model_dump() for kf in payload.knowledge_files]
+            agent.knowledge_files = _merge_knowledge_files(
+                existing=agent.knowledge_files or [],
+                incoming=[kf.model_dump() for kf in payload.knowledge_files],
+            )
         if payload.protocol is not None:
             agent.protocol = payload.protocol
 
