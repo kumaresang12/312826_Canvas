@@ -201,7 +201,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
   const fetchBlobUrl = useCallback(async (key: string, src: string) => {
     if (blobUrlsRef.current[key]) return; // already fetched
     try {
-      const res = await fetch(src);
+      const res = await fetch(src, { credentials: 'include' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);

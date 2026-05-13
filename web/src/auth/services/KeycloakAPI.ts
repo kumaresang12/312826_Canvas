@@ -64,6 +64,7 @@ export async function exchangeCodeForTokens(
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
+    credentials: "include",
     body: body.toString(),
   });
 
@@ -93,6 +94,7 @@ export async function refreshAccessToken(refreshToken: string): Promise<TokenRes
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
+    credentials: "include",
     body: body.toString(),
   });
 
@@ -114,7 +116,8 @@ export async function getUserInfo(accessToken: string): Promise<UserInfo> {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`,
-    },
+    }, 
+    credentials: "include",
   });
 
   if (!response.ok) {
