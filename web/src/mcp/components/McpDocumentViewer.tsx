@@ -77,6 +77,12 @@ function resolveOfficeEditLink(
       label: "Edit in Excel",
     };
   }
+  if (POWERPOINT_EXTENSIONS.has(ext)) {
+    return {
+      href: `ms-powerpoint:ofe|u|${url}`,
+      label: "Edit in PowerPoint",
+    };
+  }
   return null;
 }
 
@@ -319,14 +325,6 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
             {doc.effectiveDownloadUrl &&
               isHttpUrl(doc.effectiveDownloadUrl) && (
                 <div className="mcp-document-viewer__links">
-                  <a
-                    className="mcp-document-viewer__link"
-                    href={doc.effectiveDownloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open document
-                  </a>
                   <a
                     className="mcp-document-viewer__link"
                     href={doc.effectiveDownloadUrl}
