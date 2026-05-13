@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { downloadFile } from "../../utils/downloadFile";
 
 type ViewerMode = "auto" | "office" | "google";
 
@@ -240,7 +241,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
   const fetchBlobUrl = useCallback(async (key: string, src: string) => {
     if (blobUrlsRef.current[key]) return; // already fetched
     try {
-      const res = await fetch(src, { credentials: 'include' });
+      const res = await fetch(src, { credentials: "include" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -269,6 +270,17 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       Object.values(captured).forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+
+  const handleDownload = useCallback(
+    async (downloadUrl: string, fileName?: string) => {
+      try {
+        await downloadFile(downloadUrl, fileName);
+      } catch (error) {
+        console.error("Download failed:", error);
+      }
+    },
+    [],
+  );
 
   return (
     <div className="mcp-field mcp-document-viewer">
@@ -325,15 +337,15 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
             {doc.effectiveDownloadUrl &&
               isHttpUrl(doc.effectiveDownloadUrl) && (
                 <div className="mcp-document-viewer__links">
-                  <a
+                  <button
                     className="mcp-document-viewer__link"
-                    href={doc.effectiveDownloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    download
+                    onClick={() =>
+                      handleDownload(doc.effectiveDownloadUrl, doc.fileName)
+                    }
+                    type="button"
                   >
                     Download
-                  </a>
+                  </button>
                   {doc.canEditInOffice && (
                     <a
                       className="mcp-document-viewer__link"
