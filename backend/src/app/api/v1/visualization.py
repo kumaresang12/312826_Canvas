@@ -92,6 +92,11 @@ async def api_invite_collaborators(
         tenant_id=tenant_id,
         invited_by=user_id,
         invitees=[{"user_id": i.user_id, "collab_role": i.collab_role} for i in payload.invitees],
+        access_token=(
+            credentials.credentials
+            if credentials and credentials.credentials
+            else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+        ),
     )
 
     return CollabInviteResponse(

@@ -152,6 +152,7 @@ class VisualizationService:
         tenant_id: str,
         invited_by: str,
         invitees: list[dict],
+        access_token: str | None = None,
     ) -> dict[str, Any]:
         raw_results = invite_journey_step_collaborators(
             self.db,
@@ -190,6 +191,7 @@ class VisualizationService:
                     invited_user_id=invited_user_id,
                     inviter_user_id=invited_by,
                     inviter_name=invited_by,
+                    access_token=access_token,
                 )
         else:
             logger.warning(
