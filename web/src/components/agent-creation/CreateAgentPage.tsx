@@ -12,7 +12,7 @@ import CreateAgentInstructions from "./CreateAgentInstructions";
 import AgentIntelligence from "./AgentIntelligence";
 import CreateAgentCatalog from "./CreateAgentCatalog";
 import CreateAgentROI from "./CreateAgentROI";
-import { buildAgent, rebuildAgent, streamBuildStatus, getAgentStatus, publishAgent, getEmConfig, updateAgent, type BuildStatusEvent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
+import { buildAgent, rebuildAgent, streamBuildStatus, getAgentStatus, publishAgent, getEmConfig, updateAgent, pingAgentWarmup, type BuildStatusEvent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
 import "./agent-creation.scss";
 
@@ -35,7 +35,7 @@ const STEP_ORDER: AgentCreationStep[] = [
 
 const BUILD_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes max
 
-export type PreviewBuildStatus = "idle" | "building" | "ready" | "failed";
+export type PreviewBuildStatus = "idle" | "building" | "warming" | "ready" | "failed";
 
 function extractIngestionIds(agent: AgentStatusResponse): string[] {
   // Prefer knowledge_files (populated by build pipeline after agent/knowledge fix)
@@ -83,7 +83,7 @@ function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
     agentName: agent.name,
     agentIcon: agent.icon ?? "😊",
     agentDescription: agent.description ?? "",
-    protocol: "http",
+    protocol: (agent.protocol as AgentCreationState["protocol"]) ?? "http",
     instructions: agent.instructions,
     instruction_template: agent.instruction_template,
     intelligenceModel: agent.model,
@@ -163,9 +163,12 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const [buildStep, setBuildStep] = useState<string | null>(null);
   const [buildMessage, setBuildMessage] = useState<string | null>(null);
   const [buildTimedOut, setBuildTimedOut] = useState(false);
+  const [lambdaWarming, setLambdaWarming] = useState(false); // silent bg warmup in progress
   const buildStreamRef = useRef<AbortController | null>(null);
   const buildStartedRef = useRef(false);       // guard against double-invoke
   const buildTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warmupPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const warmupInFlightRef = useRef(false);     // prevents overlapping warmup requests
 
   // Save state
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
@@ -215,21 +218,31 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     };
   }, []);
 
-  // Clean up SSE stream + save timeout on unmount
+  // Clean up SSE stream, warmup poll, and save timeout on unmount
   useEffect(() => {
     return () => {
       buildStreamRef.current?.abort();
       if (buildTimeoutRef.current) clearTimeout(buildTimeoutRef.current);
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      if (warmupPollRef.current) clearInterval(warmupPollRef.current);
     };
   }, []);
 
   // Start build when entering preview step, covers both Next button and sidebar navigation.
+  // Also fires a silent background pre-warm when returning to an already-ready agent so the
+  // Lambda container is warm before the user types their first message.
   useEffect(() => {
-    if (currentStep === "preview" && previewBuildStatus === "idle") {
-      void startBuild();
+    if (currentStep === "preview") {
+      if (previewBuildStatus === "idle") {
+        void startBuild();
+      } else if (previewBuildStatus === "ready" && previewAgentId) {
+        setLambdaWarming(true);
+        pingAgentWarmup(previewAgentId)
+          .then(() => setLambdaWarming(false))
+          .catch(() => setLambdaWarming(false));
+      }
     }
-  }, [currentStep, previewBuildStatus]);
+  }, [currentStep, previewBuildStatus, previewAgentId]);
 
   // Poll when the agent was opened mid-build (no SSE stream running).
   // Covers: opening an in-progress agent from the agent list.
@@ -258,13 +271,14 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
         if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
           setBuildTimedOut(false);
-          setPreviewBuildStatus("ready");
           setLatestAgentResponse(agentStatus);
           setBuildStep(null);
           setBuildMessage(null);
           if (agentStatus.deploy_url) {
             setAgentState((prev) => ({ ...prev, deployUrl: agentStatus.deploy_url }));
           }
+          setPreviewBuildStatus("warming");
+          startWarmupPolling(previewAgentId);
         } else if (agentStatus?.status === "FAILED") {
           setBuildTimedOut(false);
           setPreviewBuildError(agentStatus.build_error ?? "Build failed.");
@@ -280,6 +294,39 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isLastStep = currentStepIndex === STEP_ORDER.length - 1;
+
+  const stopWarmup = () => {
+    if (warmupPollRef.current) {
+      clearInterval(warmupPollRef.current);
+      warmupPollRef.current = null;
+    }
+    warmupInFlightRef.current = false;
+  };
+
+  /**
+   * After Lambda deploy completes, container images take 10–30 s to fully start.
+   * This polls GET /warmup (which pings the Lambda URL) until any HTTP response is
+   * received, then transitions to "ready" so the chat UI becomes usable.
+   */
+  const startWarmupPolling = (agentId: string) => {
+    stopWarmup();
+
+    const doCheck = async () => {
+      if (warmupInFlightRef.current) return; // previous 35 s request still in flight
+      warmupInFlightRef.current = true;
+      try {
+        const result = await pingAgentWarmup(agentId);
+        if (result.ready) {
+          stopWarmup();
+          setPreviewBuildStatus("ready");
+        }
+      } catch { /* ignore transient errors — next interval will retry */ }
+      finally { warmupInFlightRef.current = false; }
+    };
+
+    void doCheck();                                              // immediate first check
+    warmupPollRef.current = setInterval(() => void doCheck(), 10_000); // retry every 10 s
+  };
 
   const stopStream = () => {
     buildStreamRef.current?.abort();
@@ -305,6 +352,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         instructions: agentState.instructions,
         instruction_template: agentState.instruction_template,
         model: agentState.intelligenceModel,
+        protocol: agentState.protocol,
         knowledge_files: successfulFiles.map((kf) => ({
           ingestion_id: kf.ingestion_id as string,
           filename: kf.file.name,
@@ -430,13 +478,14 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             if (event.message) setBuildMessage(event.message);
           } else if (event.type === "ready") {
             stopStream();
-            setPreviewBuildStatus("ready");
             setBuildStep(null);
             setBuildMessage(null);
             if (event.deploy_url) {
               setAgentState((prev) => ({ ...prev, deployUrl: event.deploy_url }));
             }
             void getAgentStatus(agent_id).then(setLatestAgentResponse).catch(() => {});
+            setPreviewBuildStatus("warming");
+            startWarmupPolling(agent_id);
           } else if (event.type === "failed") {
             stopStream();
             setPreviewBuildError(event.error ?? "Build failed");
@@ -533,6 +582,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     void (async () => {
       try {
         lastBuiltStateRef.current = agentState;
+        await updateAgent(previewAgentId, { protocol: agentState.protocol });
         await rebuildAgent(previewAgentId);
 
         buildTimeoutRef.current = setTimeout(() => {
@@ -550,13 +600,14 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
               if (event.message) setBuildMessage(event.message);
             } else if (event.type === "ready") {
               stopStream();
-              setPreviewBuildStatus("ready");
               setBuildStep(null);
               setBuildMessage(null);
               if (event.deploy_url) {
                 setAgentState((prev) => ({ ...prev, deployUrl: event.deploy_url }));
               }
               void getAgentStatus(previewAgentId).then(setLatestAgentResponse).catch(() => {});
+              setPreviewBuildStatus("warming");
+              startWarmupPolling(previewAgentId);
             } else if (event.type === "failed") {
               stopStream();
               setPreviewBuildStatus("failed");
@@ -595,10 +646,11 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     try {
       const agentStatus = await getAgentStatus(previewAgentId);
       if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
-        setPreviewBuildStatus("ready");
         setLatestAgentResponse(agentStatus);
         setBuildStep(null);
         setBuildMessage(null);
+        setPreviewBuildStatus("warming");
+        startWarmupPolling(previewAgentId);
       } else if (agentStatus?.status === "FAILED") {
         setPreviewBuildError(agentStatus.build_error ?? "Build failed.");
         setPreviewBuildStatus("failed");
@@ -619,8 +671,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   const handleCreateAnother = () => {
     stopStream();
+    stopWarmup();
     buildStartedRef.current = false;
     setBuildTimedOut(false);
+    setLambdaWarming(false);
     setPreviewAgentId(null);
     setPreviewBuildStatus("idle");
     setPreviewBuildError(null);
@@ -631,7 +685,20 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   };
 
   const canProceedFromIdentity =
-    currentStep === "identity" ? agentState.agentName.trim().length > 0 : true;
+    currentStep === "identity"
+      ? agentState.agentName.trim().length > 0 &&
+        (agentState.agentDescription ?? "").trim().length > 0
+      : true;
+
+  // A model must be selected before leaving the Intelligence step.
+  const canProceedFromIntelligence =
+    currentStep === "intelligence" ? !!agentState.intelligenceModel : true;
+
+  // Instructions must be non-empty before leaving the Instructions step.
+  const canProceedFromInstructions =
+    currentStep === "instructions"
+      ? (agentState.instructions ?? "").trim().length > 0
+      : true;
 
   // Publish button is disabled while publishing or if agent isn't ready yet
   const canPublish = previewBuildStatus === "ready" && publishStatus === "idle";
@@ -697,6 +764,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
                 buildStep={buildStep}
                 buildMessage={buildMessage}
                 buildTimedOut={buildTimedOut}
+                lambdaWarming={lambdaWarming}
                 onRebuild={handleRetryBuild}
                 onCheckStatus={handleCheckStatus}
                 hasChanges={
@@ -725,7 +793,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         onPrevious={handlePrevious}
         onNext={handleNext}
         isLastStep={isLastStep}
-        canProceed={isLastStep ? canPublish : canProceedFromIdentity}
+        canProceed={isLastStep ? canPublish : (canProceedFromIdentity && canProceedFromIntelligence && canProceedFromInstructions)}
         isPublishing={publishStatus === "publishing"}
       />
     </div>

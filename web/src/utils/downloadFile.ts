@@ -6,7 +6,7 @@ const getFileNameFromUrl = (url: string): string => {
 };
 
 export const downloadFile = async (url: string, fileName?: string): Promise<void> => {
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: 'include' });
 
   if (!response.ok) {
     throw new Error(`Failed to download file: ${response.status}`);

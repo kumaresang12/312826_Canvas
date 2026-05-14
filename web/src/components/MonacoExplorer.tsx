@@ -30,7 +30,9 @@ import {
   type PublishedCodeSource,
 } from '../api/session-api';
 import AppTooltip from './AppTooltip';
+import MermaidDiagram from './markdown/MermaidDiagram';
 import { useTheme } from '@/theme';
+import { splitMarkdownByMermaid } from '../utils/mermaidMarkdown';
 
 const getMonacoLanguage = (fileName: string): string => {
   const lower = fileName.toLowerCase();
@@ -378,7 +380,13 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   const activeFile = activePath ? openFiles[activePath] : null;
   const openFileTabs = useMemo(() => Object.values(openFiles), [openFiles]);
   const { mode } = useTheme();
+  const previewHeadingColor = mode === 'dark' ? '#e5e7eb' : 'var(--color-text-primary)';
+  const previewBodyColor = mode === 'dark' ? '#cbd5e1' : 'var(--color-text-secondary)';
   const isMarkdownFile = activeFile?.language === 'markdown';
+    const markdownSegments = useMemo(
+      () => splitMarkdownByMermaid(activeFile?.content ?? ''),
+      [activeFile?.content]
+    );
   const isPreviewMode = activePath ? previewModeByPath[activePath] ?? false : false;
 
   const handleEditorBeforeMount = () => {
@@ -879,12 +887,76 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                     ) : null}
                     {isPreviewMode && isMarkdownFile ? (
                       <div className="markdown-body h-full overflow-auto bg-[var(--color-bg-default)] p-6 text-[var(--color-text-primary)]">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          rehypePlugins={[rehypeRaw, rehypeHighlight, rehypeSanitize]}
-                        >
-                          {activeFile.content}
-                        </ReactMarkdown>
+                        {markdownSegments.map((segment, index) => {
+                          if (segment.type === 'mermaid') {
+                            return (
+                              <MermaidDiagram
+                                key={`mermaid-${index}`}
+                                chart={segment.content}
+                                theme={mode === 'dark' ? 'dark' : 'default'}
+                              />
+                            );
+                          }
+
+                          return (
+                            <ReactMarkdown
+                              key={`markdown-${index}`}
+                              remarkPlugins={[remarkGfm]}
+                              rehypePlugins={[rehypeRaw, rehypeHighlight, rehypeSanitize]}
+                              components={{
+                                h1: ({ children }) => (
+                                  <h1
+                                    className="text-xl font-semibold mb-3"
+                                    style={{ color: previewHeadingColor }}
+                                  >
+                                    {children}
+                                  </h1>
+                                ),
+                                h2: ({ children }) => (
+                                  <h2
+                                    className="text-lg font-semibold mt-6 mb-2"
+                                    style={{ color: previewHeadingColor }}
+                                  >
+                                    {children}
+                                  </h2>
+                                ),
+                                h3: ({ children }) => (
+                                  <h3
+                                    className="text-base font-semibold mt-4 mb-2"
+                                    style={{ color: previewHeadingColor }}
+                                  >
+                                    {children}
+                                  </h3>
+                                ),
+                                h4: ({ children }) => (
+                                  <h4
+                                    className="text-sm font-semibold mt-3 mb-1"
+                                    style={{ color: previewHeadingColor }}
+                                  >
+                                    {children}
+                                  </h4>
+                                ),
+                                p: ({ children }) => (
+                                  <p className="leading-7 mb-3" style={{ color: previewBodyColor }}>
+                                    {children}
+                                  </p>
+                                ),
+                                li: ({ children }) => (
+                                  <li className="leading-7" style={{ color: previewBodyColor }}>
+                                    {children}
+                                  </li>
+                                ),
+                                strong: ({ children }) => (
+                                  <strong className="font-semibold" style={{ color: previewHeadingColor }}>
+                                    {children}
+                                  </strong>
+                                ),
+                              }}
+                            >
+                              {segment.content}
+                            </ReactMarkdown>
+                          );
+                        })}
                       </div>
                     ) : (
                       <Editor

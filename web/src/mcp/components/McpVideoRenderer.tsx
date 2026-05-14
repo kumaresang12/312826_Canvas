@@ -1,6 +1,21 @@
 import React from "react";
 
-const toYouTubeEmbedUrl = (url: string): string | null => {
+export type RenderableVideoSource =
+  | { kind: "youtube"; embedUrl: string }
+  | { kind: "file" };
+
+const VIDEO_FILE_EXTENSIONS = [
+  ".mp4",
+  ".webm",
+  ".ogg",
+  ".mov",
+  ".avi",
+  ".mkv",
+  ".flv",
+  ".wmv",
+];
+
+export const toYouTubeEmbedUrl = (url: string): string | null => {
   try {
     const parsed = new URL(url);
     let videoId: string | null = null;
@@ -29,6 +44,29 @@ const toYouTubeEmbedUrl = (url: string): string | null => {
   } catch {
     return null;
   }
+};
+
+export const getRenderableVideoSource = (
+  url: string,
+): RenderableVideoSource | null => {
+  const embedUrl = toYouTubeEmbedUrl(url);
+  if (embedUrl) {
+    return { kind: "youtube", embedUrl };
+  }
+
+  try {
+    const parsed = new URL(url);
+    const pathname = parsed.pathname.toLowerCase();
+    if (
+      VIDEO_FILE_EXTENSIONS.some((extension) => pathname.endsWith(extension))
+    ) {
+      return { kind: "file" };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
 };
 
 export interface VideoItem {
@@ -88,33 +126,43 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
       )}
       <ul className="mcp-video-renderer__list flex flex-col gap-4 list-none p-0 m-0">
         {videos.map((video, index) => {
-          const embedUrl = toYouTubeEmbedUrl(video.url);
+          const source = getRenderableVideoSource(video.url);
           return (
-            <li key={`${video.url}-${index}`} className="mcp-video-renderer__item">
+            <li
+              key={`${video.url}-${index}`}
+              className="mcp-video-renderer__item"
+            >
               {video.heading && (
                 <p className="mcp-video-renderer__heading text-sm font-medium mb-1">
                   {video.heading}
                 </p>
               )}
-              {embedUrl ? (
+              {source?.kind === "youtube" ? (
                 <iframe
                   title={video.heading ?? `YouTube Video ${index + 1}`}
-                  src={embedUrl}
+                  src={source.embedUrl}
                   className="mcp-video-renderer__iframe w-full rounded-md bg-black aspect-video border-0"
                   allow="autoplay; encrypted-media; picture-in-picture"
                   allowFullScreen
                 />
+              ) : source?.kind === "file" ? (
+                <video
+                  src={video.url}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="mcp-video-renderer__video w-full rounded-md bg-black"
+                  aria-label={video.heading ?? `Video ${index + 1}`}
+                />
               ) : (
-                <>
-                  <video
-                    src={video.url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="mcp-video-renderer__video w-full rounded-md bg-black"
-                    aria-label={video.heading ?? `Video ${index + 1}`}
-                  />
-                </>
+                <a
+                  href={video.url}
+                  className="markdown-a"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {video.heading ?? video.url}
+                </a>
               )}
             </li>
           );

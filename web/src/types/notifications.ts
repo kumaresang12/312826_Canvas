@@ -20,6 +20,7 @@ export type NotificationType =
   | 'resource_conflict'
   | 'delivery_blocker'
   | 'mention_or_collaboration'
+  | 'collaboration_invited'
   | 'tool_completed';
 
 /** Priority for display and sorting */
