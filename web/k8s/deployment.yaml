@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: canvas-web
-  namespace: canvas
+  namespace: ump-canvas
   labels:
     app.kubernetes.io/name: canvas-web
     app.kubernetes.io/component: frontend
@@ -51,7 +51,7 @@ spec:
 
       containers:
         - name: nginx
-          image: reinvention-ai/canvas-web:latest
+          image: reinvention-ai/ump-canvas-web:latest
           imagePullPolicy: Always
           ports:
             - name: http

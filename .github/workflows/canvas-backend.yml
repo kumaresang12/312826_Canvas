@@ -18,20 +18,20 @@
 name: Build Canvas Backend
 run-name: Canvas Backend Build and Publish | version=${{ github.event.inputs.version-override || 'n/a' }}
 on:
-  push:
-    branches: [main, dev]
-    tags: ['v*']
-    paths:
-      - 'backend/**'
-      - '!backend/**.md'
-      - '!backend/docs/**'
+  # push:
+  #   branches: [main, dev]
+  #   tags: ['v*']
+  #   paths:
+  #     - 'backend/**'
+  #     - '!backend/**.md'
+  #     - '!backend/docs/**'
   
-  pull_request:
-    branches: [main, dev]
-    paths:
-      - 'backend/**'
-      - '!backend/**.md'
-      - '!backend/docs/**'
+  # pull_request:
+  #   branches: [main, dev]
+  #   paths:
+  #     - 'backend/**'
+  #     - '!backend/**.md'
+  #     - '!backend/docs/**'
 
   workflow_dispatch:
     inputs:
@@ -54,7 +54,7 @@ jobs:
     with:
       # Application identification
       app-name: canvas-backend
-      ecr-repository: reinvention-ai/canvas-backend
+      ecr-repository: reinvention-ai/ump-canvas-backend
       
       # Source configuration
       working-directory: 'backend'

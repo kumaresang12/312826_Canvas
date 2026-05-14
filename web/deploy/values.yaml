@@ -19,7 +19,7 @@
 apiVersion: riai.accenture.com/v1
 kind: PlaceholderValues
 metadata:
-  name: canvas-web
+  name: ump-canvas-web
 
 values:
   # ---------------------------------------------------------------------------
@@ -32,18 +32,18 @@ values:
   # Keycloak authentication configuration
   VITE_KEYCLOAK_URL: "ssm:///riai/keycloak/external_url"
   VITE_KEYCLOAK_REALM: "ssm:///riai/keycloak/realm_name"
-  VITE_KEYCLOAK_CLIENT_ID: "ssm:///riai/canvas/keycloak/client_id"
+  VITE_KEYCLOAK_CLIENT_ID: "ssm:///riai/ump/keycloak/client_id"
   
   # PKCE and OIDC provider configuration
-  VITE_USE_PKCE: "ssm:///riai/canvas/pkce_enabled"
-  VITE_KEYCLOAK_IDENTITY_PROVIDER: "ssm:///riai/canvas/oidc_provider"
+  VITE_USE_PKCE: "ssm:///riai/keycloak/pkce_enabled"
+  VITE_KEYCLOAK_IDENTITY_PROVIDER: "ssm:///riai/keycloak/oidc_provider"
   
   # ---------------------------------------------------------------------------
   # Configuration - from GitHub Variables (with defaults)
   # ---------------------------------------------------------------------------
   
   # Base path for the application (set during build, but can be overridden)
-  # VITE_BASE_PATH: "var://VITE_BASE_PATH?default=/riai/canvas-web"
+  # VITE_BASE_PATH: "var://VITE_BASE_PATH?default=/riai/ump-canvas-web"
   
 # =============================================================================
 # Local Development Defaults

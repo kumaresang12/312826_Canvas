@@ -1,7 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: canvas
+namespace: ump-canvas
 
 resources:
   - namespace.yaml
@@ -23,6 +23,6 @@ commonLabels:
 
 # Image configuration - will be updated by CI/CD pipeline
 images:
-  - name: reinvention-ai/canvas-backend
-    newName: reinvention-ai/canvas-backend
+  - name: reinvention-ai/ump-canvas-backend
+    newName: reinvention-ai/ump-canvas-backend
     newTag: latest

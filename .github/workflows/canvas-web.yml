@@ -16,23 +16,23 @@
 # =============================================================================
 
 name: Build Canvas Web
-run-name: Canvas Backend Build and Publish | version=${{ github.event.inputs.version-override || 'n/a' }}
+run-name: Canvas Web Build and Publish | version=${{ github.event.inputs.version-override || 'n/a' }}
 
 on:
-  push:
-    branches: [main, dev]
-    tags: ['v*']
-    paths:
-      - 'web/**'
-      - '!web/**.md'
-      - '!web/docs/**'
+  # push:
+  #   branches: [main, dev]
+  #   tags: ['v*']
+  #   paths:
+  #     - 'web/**'
+  #     - '!web/**.md'
+  #     - '!web/docs/**'
   
-  pull_request:
-    branches: [main, dev]
-    paths:
-      - 'web/**'
-      - '!web/**.md'
-      - '!web/docs/**'
+  # pull_request:
+  #   branches: [main, dev]
+  #   paths:
+  #     - 'web/**'
+  #     - '!web/**.md'
+  #     - '!web/docs/**'
 
   workflow_dispatch:
     inputs:
@@ -55,7 +55,7 @@ jobs:
     with:
       # Application identification
       app-name: canvas-web
-      ecr-repository: reinvention-ai/canvas-web
+      ecr-repository: reinvention-ai/ump-canvas-web
       
       # Source configuration
       working-directory: 'web'
@@ -68,7 +68,7 @@ jobs:
       dockerfile: 'Dockerfile'
       docker-context: '.'
       docker-build-args: |
-        VITE_BASE_PATH=/riai/canvas-web
+        VITE_BASE_PATH=/riai/ump-canvas-web
       
       # Deployment configuration
       deployment-type: kustomize

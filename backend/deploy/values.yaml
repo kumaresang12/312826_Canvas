@@ -19,7 +19,7 @@
 apiVersion: riai.accenture.com/v1
 kind: PlaceholderValues
 metadata:
-  name: canvas-backend
+  name: ump-canvas-backend
 
 values:
   # ---------------------------------------------------------------------------
@@ -33,14 +33,14 @@ values:
   # Keycloak Authentication
   # ---------------------------------------------------------------------------
   
-  KEYCLOAK_URL: "ssm:///riai/canvas/keycloak/url"
-  KEYCLOAK_REALM: "ssm:///riai/canvas/keycloak/realm"
+  KEYCLOAK_URL: "ssm:///riai/keycloak/externalurl"
+  KEYCLOAK_REALM: "ssm:///riai/keycloak/realm_name"
   KEYCLOAK_CLIENT_ID: "ssm:///riai/canvas/keycloak/backend_client_id"
   KEYCLOAK_ADMIN_CLIENT_ID: "ssm:///riai/canvas/keycloak/backend_client_id"
   KEYCLOAK_CLIENT_AUDIENCE: "ssm:///riai/canvas/keycloak/backend_client_id"
   KEYCLOAK_CLIENT_SECRET: "ssm:///riai/canvas/keycloak/backend_client_secret"
-  REDIRECT_URI: "ssm:///riai/canvas/external_url"
-  POST_LOGOUT_REDIRECT_URI: "ssm:///riai/canvas/external_url"
+  REDIRECT_URI: "ssm:///riai/ump/external_url"
+  POST_LOGOUT_REDIRECT_URI: "ssm:///riai/ump/external_url"
   
   # ---------------------------------------------------------------------------
   # Database (Aurora PostgreSQL)
