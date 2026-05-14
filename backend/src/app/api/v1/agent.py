@@ -564,6 +564,7 @@ async def execute_agent(
             status="success",
             output=result["output"],
             execution_time=result["elapsed"],
+            tool_calls=result.get("tool_calls") or [],
         )
     except Exception as exc:
         logger.error("Agent execute error [%s]: %s", agent_id, exc, exc_info=True)
@@ -651,6 +652,9 @@ async def chat_with_agent(
                     break
                 if isinstance(item, dict) and "__a2a_context_id__" in item:
                     yield f"data: {json.dumps({'type': 'a2a_context', 'context_id': item['__a2a_context_id__']})}\n\n"
+                    continue
+                if isinstance(item, dict) and "__tool_calls__" in item:
+                    yield f"data: {json.dumps({'type': 'tool_calls', 'tool_calls': item['__tool_calls__']})}\n\n"
                     continue
                 yield f"data: {json.dumps({'type': 'content', 'content': item})}\n\n"
         finally:

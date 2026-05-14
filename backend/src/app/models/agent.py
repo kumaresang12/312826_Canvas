@@ -139,6 +139,7 @@ class AgentExecuteResponse(BaseModel):
     output: str
     execution_time: float
     error: str | None = None
+    tool_calls: list | None = None
 
 
 class AgentUpdateRequest(BaseModel):

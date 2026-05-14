@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import { maskSecrets } from "../../chat/utils/secretMasking";
@@ -122,7 +122,7 @@ const BuildingState: React.FC<{
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
         {timedOut
           ? "Taking longer than expected — still checking…"
-          : (buildMessage ?? "This usually takes 5–10 minutes.")}
+          : (buildMessage ?? "This usually takes 5–10 minutes. Feel free to come back later to check the status — we'll have it ready for you.")}
       </p>
     </div>
     {timedOut && (
@@ -464,9 +464,46 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   hasChanges,
   onRebuildWithChanges,
 }) => {
-  const [messages, setMessages] = useState<PreviewMessage[]>([]);
+  const storageKey = agentId ? `canvas:preview-chat:${agentId}` : null;
+
+  const [messages, setMessages] = useState<PreviewMessage[]>(() => {
+    if (!storageKey) return [];
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      return raw ? (JSON.parse(raw) as PreviewMessage[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isStreaming, setIsStreaming] = useState(false);
   const [chatKey, setChatKey] = useState(0);
+
+  // Reload messages when the active agent changes (different agentId => different chat).
+  useEffect(() => {
+    if (!storageKey) {
+      setMessages([]);
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      setMessages(raw ? (JSON.parse(raw) as PreviewMessage[]) : []);
+    } catch {
+      setMessages([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId]);
+
+  // Persist messages on change. Strip isStreaming so a refresh mid-stream
+  // doesn't restore a half-streamed message as "still streaming".
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const persistable = messages.map(({ isStreaming: _ignored, ...rest }) => rest);
+      sessionStorage.setItem(storageKey, JSON.stringify(persistable));
+    } catch {
+      /* sessionStorage quota or disabled — ignore */
+    }
+  }, [messages, storageKey]);
 
   const agentName = agentState.agentName.trim() || "Your Agent";
 
@@ -474,6 +511,13 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     setMessages([]);
     setIsStreaming(false);
     setChatKey((k) => k + 1);
+    if (storageKey) {
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        /* ignore */
+      }
+    }
   };
 
   return (
