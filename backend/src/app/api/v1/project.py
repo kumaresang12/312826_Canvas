@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile, status, Query
 from pydantic import ValidationError as PydanticValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlmodel import Session
 from minio.error import S3Error
 from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
@@ -58,7 +59,6 @@ from app.services.project_service import (
     get_project_notification_data,
     list_archived_projects_for_tenant,
     list_projects_for_tenant ,
-    list_projects_for_user ,
     list_projects_for_user_categorized,
     update_project ,
     delete_project ,
@@ -70,6 +70,11 @@ from app.services.project_service_new import (
     is_duplicate_project_name,
     update_project as update_project_new,
 )
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
+from app.services.rbac_service import RbacService
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -88,6 +93,7 @@ from app.utils.file_validation import (
     validate_file_type_allowed,
 )
 from app.utils.minio_client import MinioClient
+from app.db.engine import engine
 
 logger = logging.getLogger(__name__)
 
@@ -499,7 +505,6 @@ def _humanize_error_detail(detail: object) -> object:
                 msg = first_error.get("msg")
                 loc = first_error.get("loc")
                 if isinstance(msg, str) and isinstance(loc, list) and loc:
-                    field = str(loc[-1]).replace("_", " ").strip().capitalize()
                     return f"{msg}"
                 if isinstance(msg, str):
                     return msg
@@ -1249,6 +1254,12 @@ async def edit_project_handler(
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        access_context = ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.METADATA_EDIT,
+        )
         existing_project = get_project_entity(project_id, tenant_id, str(user_id))
         provided_fields: set[str] = set()
 
@@ -1340,6 +1351,19 @@ async def edit_project_handler(
                         raise ValidationError("team_members must be a JSON array")
                 except json.JSONDecodeError as e:
                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
+
+        if "team_members" in provided_fields:
+            ProjectAuthorizationService.require_permission(
+                tenant_id=tenant_id,
+                project_id=project_id,
+                user_id=str(user_id),
+                permission=ProjectPermission.MEMBER_MANAGE,
+            )
+            ProjectAuthorizationService.validate_team_member_payload(
+                context=access_context,
+                previous_team_members=previous_team_members,
+                incoming_team_members=parsed_team_members,
+            )
 
         request = UpdateProjectRequest(
             project_name=normalized_project_name,
@@ -1505,7 +1529,7 @@ async def edit_project_handler(
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access to project denied.",
+            detail=e.message,
         ) from e
     except ValidationError as e:
         raise HTTPException(
@@ -1597,6 +1621,12 @@ async def restore_project_by_id(
     """Restore a previously archived project and its related chat sessions."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.PROJECT_ARCHIVE,
+        )
 
         # Fetch owner + members while the project is still archived so we can notify after restore.
         _creator_id, _proj_name, _member_ids = get_project_notification_data(project_id, tenant_id)
@@ -1783,7 +1813,28 @@ async def get_agent_selection_policies(
 @router.get("/roles", response_model=list[ProjectRoleDropdownResponse])
 async def get_roles(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     try:
-        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        with Session(engine) as session:
+            roles = RbacService.list_roles(session, tenant_id=tenant_id)
+
+        project_roles = []
+        for role in roles:
+            scopes = {(scope or "").strip().lower() for scope in (role.assignment_scopes or [])}
+            if scopes and "project" not in scopes:
+                continue
+            if not role.is_active:
+                continue
+            project_roles.append(
+                ProjectRoleDropdownResponse(
+                    role_id=str(role.role_id),
+                    role_name=role.display_name,
+                    description=role.description or role.role_key,
+                )
+            )
+
+        if project_roles:
+            return sorted(project_roles, key=lambda item: item.role_name.lower())
 
         return [ProjectRoleDropdownResponse(**role) for role in ROLE_DROPDOWN_VALUES]
     except HTTPException:
@@ -1862,6 +1913,11 @@ async def get_project_audit_events(
     """
     try:
         tenant_id, _user_id = extract_tenant_and_user(credentials)
+        ProjectAuthorizationService.require_project_access(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(_user_id),
+        )
 
         events_sql = """
             SELECT
@@ -2071,7 +2127,7 @@ async def get_project_audit_events(
         )
 
     except ForbiddenError as e:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=e.message) from e
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found") from e
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
     except HTTPException:
@@ -2117,11 +2173,25 @@ async def api_get_project(
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        return get_project_entity(project_id, tenant_id, str(user_id))
+        access_context = ProjectAuthorizationService.require_project_access(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+        )
+        # AC5: Owner sees all sessions/journeys; AC6+AC7: Editor/Member see only their own.
+        filter_sessions_to_user_id = (
+            None
+            if access_context.role == "owner"
+            else str(user_id)
+        )
+        return get_project_entity(
+            project_id, tenant_id, str(user_id),
+            filter_sessions_to_user_id=filter_sessions_to_user_id,
+        )
     except ForbiddenError as e:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message,
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
         ) from e
     except NotFoundError as e:
         raise HTTPException(
@@ -2154,8 +2224,39 @@ async def update_project_by_id(
 ):
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        access_context = ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.METADATA_EDIT,
+        )
         existing_project = get_project(project_id, str(user_id))
         previous_team_members = getattr(existing_project, "team_members", None)
+
+        if request.team_members is not None:
+            previous_team_members_for_validation = [
+                member.model_dump(by_alias=True)
+                if hasattr(member, "model_dump")
+                else member
+                for member in (previous_team_members or [])
+            ]
+            incoming_team_members_for_validation = [
+                member.model_dump(by_alias=True)
+                if hasattr(member, "model_dump")
+                else member
+                for member in request.team_members
+            ]
+            ProjectAuthorizationService.require_permission(
+                tenant_id=tenant_id,
+                project_id=project_id,
+                user_id=str(user_id),
+                permission=ProjectPermission.MEMBER_MANAGE,
+            )
+            ProjectAuthorizationService.validate_team_member_payload(
+                context=access_context,
+                previous_team_members=previous_team_members_for_validation,
+                incoming_team_members=incoming_team_members_for_validation,
+            )
 
         updated_project_id = update_project(
             project_id=project_id,
@@ -2347,6 +2448,12 @@ async def delete_project_by_id(
     """Archive a project and soft-delete its related chat sessions."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.PROJECT_DELETE,
+        )
 
         # Fetch owner + members BEFORE deletion so we can notify them afterward
         _creator_id, _proj_name, _member_ids = get_project_notification_data(project_id, tenant_id)

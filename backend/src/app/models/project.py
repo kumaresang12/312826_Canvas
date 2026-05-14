@@ -196,7 +196,7 @@ class ProjectModelDropdownResponse(BaseModel):
 
 
 class ProjectRoleDropdownResponse(BaseModel):
-    role_id: int
+    role_id: str | int
     role_name: str
     description: str
 

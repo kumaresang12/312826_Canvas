@@ -1,0 +1,226 @@
+{
+  "info": {
+    "name": "RIAI-4465 Project Access Destructive Lifecycle",
+    "_postman_id": "7b2f09e8-9b75-4bb8-a6d4-0e6f1fd74465",
+    "description": "Destructive project lifecycle checks for RIAI-4465. Uses existing environment values from RIAI-4465 Local.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Optional Authorization Denial Checks",
+      "description": "Run this folder first if you want explicit deny assertions before deletion.",
+      "item": [
+        {
+          "name": "Editor cannot delete project (expect 403)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_editor}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member cannot restore project (expect 403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_member}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}/restore"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Owner Archive and Restore Lifecycle",
+      "description": "Run in order. This modifies project state.",
+      "item": [
+        {
+          "name": "Owner archives project (expect 204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_owner}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archived project no longer visible on active endpoint (expect 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_owner}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archived detail endpoint returns project (expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_owner}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/archived/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner restores project (expect 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_owner}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}/restore"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response has restored true', function () {",
+                  "  var data = pm.response.json();",
+                  "  pm.expect(data.restored).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restored project visible on active endpoint (expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_owner}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Post-Restore Access Sanity",
+      "description": "Quick checks after restore to ensure access model is intact.",
+      "item": [
+        {
+          "name": "Outsider still cannot read project (expect 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_outsider}}" }
+            ],
+            "url": "{{base_url}}/v1/projects/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editor still can edit metadata (expect 200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token_editor}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"RIAI-4465 post-restore metadata edit by editor\"\n}"
+            },
+            "url": "{{base_url}}/v1/projects/{{project_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

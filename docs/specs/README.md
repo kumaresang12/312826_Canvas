@@ -10,6 +10,7 @@ behavior.
 | [MarkAsFavorite-Spec.md](./MarkAsFavorite-Spec.md) | Mark-as-Favorite: projects and chat sessions (endpoints, payloads, schema). Agents: (futuristic). |
 | [Worklist-Spec.md](./Worklist-Spec.md) | Worklist: list tasks assigned to user, search/filter/sort, act on task (navigation). |
 | [Project-Sessions-Audit-Log-Spec.md](./Project-Sessions-Audit-Log-Spec.md) | **Canvas audit log:** projects, sessions, journey/draft/step/phase, tasks, execution, sharing — append-only store, event taxonomy, phased implementation. |
+| [RBAC-Final-Spec.md](./RBAC-Final-Spec.md) | Canonical RBAC specification for Canvas: implemented dynamic RBAC model, API, authorization semantics, test expectations, and OPA migration seam. |
 
 User stories and acceptance criteria:
 
