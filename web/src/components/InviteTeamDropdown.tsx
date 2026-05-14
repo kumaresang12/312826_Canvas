@@ -15,6 +15,8 @@ type Collaborator = {
 };
 
 const ACCEPTED_COLLAB_STATUS = 'accepted';
+const isAccepted = (status: string | undefined) =>
+  status?.toLowerCase() === ACCEPTED_COLLAB_STATUS;
 
 interface InviteTeamDropdownProps {
   collaborators?: Array<Record<string, unknown>>;
@@ -86,7 +88,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
 
   const selectableMemberIds = useMemo(() => {
     return filteredMembers
-      .filter((m) => (m as Collaborator)?.collab_status !== ACCEPTED_COLLAB_STATUS)
+      .filter((m) => !isAccepted((m as Collaborator)?.collab_status))
       .map((m) => String((m as Collaborator).user_id || ''))
       .filter((id) => id.length > 0);
   }, [filteredMembers]);
@@ -119,8 +121,8 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       );
 
       setInviteResponseToast({
-        title: 'Invitation sent',
-        message: 'Invitation sent successfully.',
+        title: 'Invitation sent successfully',
+        message: '',
         variant: 'success',
       });
 
@@ -133,8 +135,8 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
         error instanceof Error ? error.message : 'Failed to send invitations';
       console.error('Error sending invitations:', error);
       setInviteResponseToast({
-        title: 'Failed to send invitations',
-        message: errorMessage,
+        title: errorMessage || 'Failed to send invitations',
+        message: '',
         variant: 'error',
       });
     } finally {
@@ -270,7 +272,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
 
               if (!memberId) return null;
 
-              const isAcceptedCollaborator = collabStatus === ACCEPTED_COLLAB_STATUS;
+              const isAcceptedCollaborator = isAccepted(collabStatus);
               const isSelected = isAcceptedCollaborator || selectedMembers.has(memberId);
 
               return (
@@ -288,14 +290,16 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                   <div className="invite-team-dropdown__member-info">
                     <div className="invite-team-dropdown__member-name">
                       {displayName}
-                      {collabStatus === ACCEPTED_COLLAB_STATUS && (
-                        <span style={{ marginLeft: '8px', fontSize: '12px', color: '#22c55e' }}>
+                      {isAccepted(collabStatus) && (
+                        <span className="invite-team-dropdown__status-badge invite-team-dropdown__status-badge--accepted">
                           ✓ Accepted
                         </span>
                       )}
-                      {collabStatus && collabStatus !== ACCEPTED_COLLAB_STATUS && (
-                        <span style={{ marginLeft: '8px', fontSize: '12px', color: '#f59e0b' }}>
-                          ({String(collabStatus)})
+                      {collabStatus && !isAccepted(collabStatus) && (
+                        <span
+                          className={`invite-team-dropdown__status invite-team-dropdown__status--${String(collabStatus).toLowerCase()}`}
+                        >
+                          {String(collabStatus)}
                         </span>
                       )}
                     </div>

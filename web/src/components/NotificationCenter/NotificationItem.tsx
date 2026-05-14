@@ -183,9 +183,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
 
       setInviteResponseToast({
         title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
-        message: response.message?.trim() || (_action === 'accept'
-          ? 'The collaboration invitation was accepted successfully.'
-          : 'The collaboration invitation was declined successfully.'),
+        message: '',
         variant: 'success',
       });
 
@@ -195,8 +193,8 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
       setMenuOpen(false);
     } catch (error) {
       setInviteResponseToast({
-        title: 'Failed to respond to invitation',
-        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
+        title: _action === 'accept' ? 'Failed to accept invitation' : 'Failed to decline invitation',
+        message: '',
         variant: 'error',
       });
       console.error('Failed to respond to collaboration invite:', error);

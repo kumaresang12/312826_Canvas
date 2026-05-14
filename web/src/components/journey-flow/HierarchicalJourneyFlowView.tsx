@@ -178,6 +178,7 @@ interface HierarchicalJourneyFlowViewProps {
   onFileExplorerClick?: () => void;
   onSaveJourney?: () => void;
   isReadOnly?: boolean;
+  isCollabChat?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
   projectId?: string;
@@ -3656,6 +3657,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onFileExplorerClick,
   onSaveJourney,
   isReadOnly: _isReadOnly = false,
+  isCollabChat = false,
   journeyRunStarted = false,
   chatSessionId,
   projectId,
@@ -4370,9 +4372,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <AppTooltip content="Project Settings">
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Project Settings"}>
               <button
-                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
+                className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
                 onClick={() => onFileExplorerClick?.()}
               >
                 <img
@@ -4385,9 +4388,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content="Save">
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Save"}>
               <button
-                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
                 onClick={() => onSaveJourney?.()}
               >
                 <img
@@ -4400,8 +4404,11 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content="More Options">
-              <button className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-r-lg">
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
+              <button
+                className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
+              >
                 <img
                   src={img("journey-vertical.svg")}
                   alt=""
@@ -4415,22 +4422,24 @@ const HierarchicalJourneyFlowView: React.FC<
           <button
             className="ml-3 flex items-center justify-center"
             disabled={
+              isCollabChat ||
               selectedGroupedStepNumbers.length === 0 ||
               isExecutingRun ||
               !chatSessionId ||
               !journeyId
             }
             aria-disabled={
+              isCollabChat ||
               selectedGroupedStepNumbers.length === 0 ||
               isExecutingRun ||
               !chatSessionId ||
               !journeyId
             }
             style={{
-              background:
-                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
-                  ? '#46AFB8'
-                  : 'rgb(167, 216, 222)',
+              background: 'rgb(167, 216, 222)',
+              ...(!isCollabChat && selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
+                ? { background: '#46AFB8' }
+                : {}),
               color: 'rgb(255, 255, 255)',
               fontWeight: 400,
               // fontSize: '64px', // commented as per user
@@ -4445,6 +4454,7 @@ const HierarchicalJourneyFlowView: React.FC<
               letterSpacing: 0,
               padding: 0,
               cursor:
+                !isCollabChat &&
                 selectedGroupedStepNumbers.length > 0 &&
                 !isExecutingRun &&
                 !!chatSessionId &&
@@ -4453,7 +4463,10 @@ const HierarchicalJourneyFlowView: React.FC<
                   : 'not-allowed',
               transition: 'background 0.2s',
               opacity:
-                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
+                !isCollabChat &&
+                selectedGroupedStepNumbers.length > 0 &&
+                chatSessionId &&
+                journeyId
                   ? 1
                   : 0.75,
             }}
