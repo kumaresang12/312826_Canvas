@@ -217,7 +217,7 @@
               { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-owner\",\n  \"display_name\": \"Project Owner\",\n  \"description\": \"Owner role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\",\n    \"project.metadata.edit\",\n    \"project.member.manage\",\n    \"project.archive\",\n    \"project.delete\"\n  ]\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-owner\",\n  \"display_name\": \"Owner\",\n  \"description\": \"Owner role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\",\n    \"project.metadata.edit\",\n    \"project.member.manage\",\n    \"project.archive\",\n    \"project.delete\"\n  ]\n}" },
             "url": "{{base_url}}/v1/rbac/roles"
           },
           "event": [
@@ -241,7 +241,7 @@
               { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-editor\",\n  \"display_name\": \"Project Editor\",\n  \"description\": \"Editor role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\",\n    \"project.metadata.edit\",\n    \"project.member.manage\"\n  ]\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-editor\",\n  \"display_name\": \"Editor\",\n  \"description\": \"Editor role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\",\n    \"project.metadata.edit\",\n    \"project.member.manage\"\n  ]\n}" },
             "url": "{{base_url}}/v1/rbac/roles"
           },
           "event": [
@@ -265,7 +265,7 @@
               { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-member\",\n  \"display_name\": \"Project Member\",\n  \"description\": \"Member role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\"\n  ]\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-member\",\n  \"display_name\": \"Viewer\",\n  \"description\": \"Member role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\"\n  ]\n}" },
             "url": "{{base_url}}/v1/rbac/roles"
           },
           "event": [
