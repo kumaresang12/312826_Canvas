@@ -80,22 +80,7 @@ class VisualizationService:
             ).all()
             if user_id is not None
         }
-        if not collab_user_ids:
-            return "non-collab"
-
-        owner_user_ids = {
-            str(user_id)
-            for user_id in self.db.exec(
-                select(JourneyChatSession.user_id).where(
-                    JourneyChatSession.journey_id == journey_id,
-                    JourneyChatSession.tenant_id == tenant_id,
-                )
-            ).all()
-            if user_id is not None
-        }
-
-        non_owner_collabs = collab_user_ids - owner_user_ids
-        return "collab" if non_owner_collabs else "non-collab"
+        return "collab" if len(collab_user_ids) > 1 else "non-collab"
 
     def _get_inviter_chat_title(
         self,
