@@ -54,6 +54,7 @@ import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
 import { useHitlStore } from "../../stores/useHitlStore";
+import { getAccessToken } from "../../auth/authUtils";
 import { HitlActionModal } from "./HitlActionModal";
 import {
   API_BASE_URL,
@@ -65,6 +66,7 @@ import {
 
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
+import { DiffEditor } from "@monaco-editor/react";
 
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
@@ -3692,7 +3694,523 @@ const HierarchicalJourneyFlowView: React.FC<
   const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
   const pendingHitl = useHitlStore((s) => s.pending);
   const setPendingHitl = useHitlStore((s) => s.setPending);
+
+  // ── Diff tab state ──────────────────────────────────────────────────────────
+  type DiffCommitFile = {
+    sha?: string;
+    filename: string;
+    status: string;
+    patch?: string | null;
+    previous_filename?: string | null;
+    raw_url?: string;
+  };
+
+  type DiffCommitResponse = {
+    sha: string;
+    html_url: string;
+    files: DiffCommitFile[];
+  };
+
+  type DiffSidebarFile = {
+    filename: string;
+    status: string;
+    previous_filename?: string | null;
+    baseRawUrl?: string;
+    headRawUrl?: string;
+  };
+
+  type DiffTreeNode = {
+    name: string;
+    fullPath: string;
+    isFile: boolean;
+    file?: DiffSidebarFile;
+    children: DiffTreeNode[];
+  };
+
+  type BranchCommitShasResponse = {
+    branch: string;
+    current_commit_sha: string;
+    previous_commit_sha: string | null;
+  };
+
+  type DiffContentResponse = {
+    type: string;
+    path: string;
+    content?: string | null;
+    encoding?: string | null;
+  };
+
+  // TODO: move to runtime config/env once keys are finalized.
+  const DIFF_REPO_OWNER = "Accenture-NEU";
+  const DIFF_REPO_NAME = "312826_Canvas";
+  const DIFF_BRANCH_NAME = "feat/RIAI-7654-new-journey-flow";
+
+  // Hardcoded commit responses (JSON-only mode; no API calls)
+  const BASE_COMMIT_RESPONSE: DiffCommitResponse = {
+    sha: "45c89b74e28b3f907710b53787c28b2a5507c182",
+    html_url:
+      "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/45c89b74e28b3f907710b53787c28b2a5507c182",
+    files: [
+      {
+        sha: "8ba2cce5eb04605c554dc3149d7a0fbb42e41a80",
+        filename: "packages/canvas/backend/k8s/deployment.yaml",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/45c89b74e28b3f907710b53787c28b2a5507c182/packages%2Fcanvas%2Fbackend%2Fk8s%2Fdeployment.yaml",
+        patch:
+          "@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: [\"alembic\", \"upgrade\", \"head\"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest",
+      },
+    ],
+  };
+
+  const HEAD_COMMIT_RESPONSE: DiffCommitResponse = {
+    sha: "e0a8d6342603f8592e470b0b41fc802ff6680c04",
+    html_url:
+      "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/e0a8d6342603f8592e470b0b41fc802ff6680c04",
+    files: [
+      {
+        sha: "c96f52fe227544124c2b39c6e539ed49a5ae0fa8",
+        filename: "packages/canvas/web/src/components/Header.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2FHeader.tsx",
+        patch:
+          "@@ -2,11 +2,10 @@ import React from 'react';\n import { Link } from 'react-router-dom';\n \n import { useTheme } from '../contexts/ThemeProvider';\n+import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n import { ROUTE_PATHS } from '../router/routes';\n import { useNotificationStore } from '../stores/notificationStore';\n import { img } from '../utils/assets';\n-\n-import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n interface HeaderProps {\n   isFixed?: boolean;\n   className?: string;",
+      },
+      {
+        sha: "9a4b7863a1f06ca27db3be38ef14fb86acb4c4d0",
+        filename: "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2Fdashboard%2FMarketplaceDashboard.tsx",
+        patch:
+          "@@ -1,8 +1,7 @@\n import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';\n-import { Link, useLocation } from 'react-router-dom';\n import { IoBookmarkOutline } from 'react-icons/io5';\n+import { Link, useLocation } from 'react-router-dom';\n \n-import FolderOpenIcon from '../../icons/folder-green.svg';\n import {\n   fetchFavorites,\n   fetchListProjects,\n@@ -13,13 +12,15 @@ import {\n   type ListProjectItem,\n   type ListProjectItemWithMetadata,\n } from '../../api/session-api';\n-import { useAuth } from '../../auth/hooks/useAuth';\n import { getStoredUserData } from '../../auth/authUtils';\n+import { useAuth } from '../../auth/hooks/useAuth';\n import { useOpenFavoriteNavigation } from '../../hooks/useOpenFavoriteNavigation';\n+import FolderOpenIcon from '../../icons/folder-green.svg';\n import {\n   useMarketplaceAgentsStore,\n   type MarketplaceAgentRecord,\n } from '../../stores/marketplaceAgentsStore';\n+\n import {\n   buildMarketplaceDashboardStatsFromAgents,\n   countForSummaryStat,\n@@ -529,7 +530,7 @@ export const MarketplaceDashboard: React.FC = () => {\n         const filtered = rows.filter((r) => r.is_favorite);\n         if (import.meta.env.DEV && filtered.length > 0) {\n           const sample = filtered[0];\n-          console.debug(\n+          console.info(\n             '[MarketplaceDashboard] /v1/favorites first item keys (expect project_name, description, client_name when API is enriched):',\n             Object.keys(sample as unknown as Record<string, unknown>),\n           );",
+      },
+      {
+        sha: "778dd1b543ba0eefa3d42a08fc0092289e6e2079",
+        filename: "packages/canvas/web/src/pages/LoginPage.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fpages%2FLoginPage.tsx",
+        patch:
+          "@@ -4,11 +4,10 @@ import { Link, Navigate } from 'react-router-dom';\n \n import { useAuth } from '../auth/hooks/useAuth';\n import Loader from '../components/Loader';\n+import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n import { ROUTE_PATHS } from '../router/routes';\n import { img } from '../utils/assets';\n \n-import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n-\n const LoginPage: React.FC = () => {\n   const { login, status, isAuthenticated } = useAuth();\n ",
+      },
+    ],
+  };
+
+  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(null);
+  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(null);
+  // List of changed files (merged from both commits)
+  const [diffFiles, setDiffFiles] = useState<DiffSidebarFile[]>([]);
+  const [selectedDiffFilename, setSelectedDiffFilename] = useState<string | null>(null);
+  const [isComparingCommits, setIsComparingCommits] = useState(false);
+  const [isLoadingDiffFile, setIsLoadingDiffFile] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [branchCommitShas, setBranchCommitShas] =
+    useState<BranchCommitShasResponse | null>(null);
+  const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
+    new Set(),
+  );
+
+
   const location = useLocation();
+
+  const diffFileTree = useMemo<DiffTreeNode[]>(() => {
+    const root: DiffTreeNode[] = [];
+
+    const findOrCreateFolder = (
+      nodes: DiffTreeNode[],
+      name: string,
+      fullPath: string,
+    ) => {
+      const existing = nodes.find(
+        (candidate) => !candidate.isFile && candidate.name === name,
+      );
+      if (existing) {
+        return existing;
+      }
+
+      const created: DiffTreeNode = {
+        name,
+        fullPath,
+        isFile: false,
+        children: [],
+      };
+      nodes.push(created);
+      return created;
+    };
+
+    const sortedFiles = [...diffFiles].sort((left, right) =>
+      left.filename.localeCompare(right.filename),
+    );
+
+    sortedFiles.forEach((file) => {
+      const segments = file.filename.split("/").filter(Boolean);
+      if (segments.length === 0) return;
+
+      let currentNodes = root;
+      let currentPath = "";
+
+      segments.forEach((segment, index) => {
+        currentPath = currentPath ? `${currentPath}/${segment}` : segment;
+        const isLeaf = index === segments.length - 1;
+
+        if (isLeaf) {
+          currentNodes.push({
+            name: segment,
+            fullPath: file.filename,
+            isFile: true,
+            file,
+            children: [],
+          });
+          return;
+        }
+
+        const folder = findOrCreateFolder(currentNodes, segment, currentPath);
+        currentNodes = folder.children;
+      });
+    });
+
+    return root;
+  }, [diffFiles]);
+
+  const allFolderPaths = useMemo(() => {
+    const folderPaths: string[] = [];
+    const walk = (nodes: DiffTreeNode[]) => {
+      nodes.forEach((node) => {
+        if (!node.isFile) {
+          folderPaths.push(node.fullPath);
+          if (node.children.length > 0) {
+            walk(node.children);
+          }
+        }
+      });
+    };
+
+    walk(diffFileTree);
+    return folderPaths;
+  }, [diffFileTree]);
+
+  useEffect(() => {
+    setExpandedFolderPaths(new Set(allFolderPaths));
+  }, [allFolderPaths]);
+
+  const getDiffStatusBadge = useCallback((status: string) => {
+    const normalized = status.toLowerCase();
+    if (normalized === "added") return { label: "A", color: "#22c55e" };
+    if (normalized === "removed") return { label: "D", color: "#ef4444" };
+    if (normalized === "renamed") return { label: "R", color: "#a855f7" };
+    return { label: "M", color: "#eab308" };
+  }, []);
+
+  const toggleDiffFolder = useCallback((folderPath: string) => {
+    setExpandedFolderPaths((previous) => {
+      const next = new Set(previous);
+      if (next.has(folderPath)) {
+        next.delete(folderPath);
+      } else {
+        next.add(folderPath);
+      }
+      return next;
+    });
+  }, []);
+
+  const parsePatchToSideBySide = useCallback((patch: string) => {
+    const originalLines: string[] = [];
+    const modifiedLines: string[] = [];
+
+    patch.split("\n").forEach((line) => {
+      if (line.startsWith("@@")) {
+        return;
+      }
+      if (line.startsWith("\\ No newline at end of file")) {
+        return;
+      }
+      if (line.startsWith("+") && !line.startsWith("+++")) {
+        originalLines.push("");
+        modifiedLines.push(line.slice(1));
+        return;
+      }
+      if (line.startsWith("-") && !line.startsWith("---")) {
+        originalLines.push(line.slice(1));
+        modifiedLines.push("");
+        return;
+      }
+      if (line.startsWith(" ")) {
+        const content = line.slice(1);
+        originalLines.push(content);
+        modifiedLines.push(content);
+        return;
+      }
+
+      originalLines.push(line);
+      modifiedLines.push(line);
+    });
+
+    return {
+      original: originalLines.join("\n"),
+      modified: modifiedLines.join("\n"),
+    };
+  }, []);
+
+  const buildMissingContent = useCallback(
+    (file: DiffCommitFile | undefined, label: "Base" | "Head") => {
+      if (!file) {
+        return `// ${label}: file not present in this commit`;
+      }
+      return `// ${label}: ${file.filename}\n// No patch available in commit response.`;
+    },
+    [],
+  );
+
+  const fetchContentAtRef = useCallback(
+    async (path: string, ref: string) => {
+      const accessToken = getAccessToken();
+      const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+        DIFF_REPO_OWNER,
+      )}/${encodeURIComponent(DIFF_REPO_NAME)}/contents/${path
+        .split("/")
+        .map((segment) => encodeURIComponent(segment))
+        .join("/")}?ref=${encodeURIComponent(ref)}`;
+
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        credentials: "include",
+      });
+
+      if (response.status === 404) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch file content: HTTP ${response.status}`);
+      }
+
+      const data = (await response.json()) as DiffContentResponse;
+      return data.type === "file" ? data.content ?? "" : null;
+    },
+    [],
+  );
+
+  const handleSelectDiffFile = useCallback(
+    async (filename: string, filesOverride?: typeof diffFiles) => {
+      const fileList = filesOverride ?? diffFiles;
+      const fileInfo = fileList.find((f) => f.filename === filename);
+      if (!fileInfo) return;
+
+      setSelectedDiffFilename(filename);
+      setDiffError(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+      setIsLoadingDiffFile(true);
+
+      try {
+        if (!branchCommitShas) {
+          return;
+        }
+
+        const basePath = fileInfo.previous_filename || fileInfo.filename;
+        const headPath = fileInfo.filename;
+
+        const [baseContent, headContent] = await Promise.all([
+          branchCommitShas.previous_commit_sha
+            ? fetchContentAtRef(basePath, branchCommitShas.previous_commit_sha)
+            : Promise.resolve(null),
+          fetchContentAtRef(headPath, branchCommitShas.current_commit_sha),
+        ]);
+
+        setDiffOriginalContent(
+          baseContent ?? `// Base: ${basePath}\n// File not present in this commit.`,
+        );
+        setDiffModifiedContent(
+          headContent ?? `// Head: ${headPath}\n// File not present in this commit.`,
+        );
+      } catch (err) {
+        setDiffError(err instanceof Error ? err.message : "Failed to load file diff.");
+      } finally {
+        setIsLoadingDiffFile(false);
+      }
+    },
+    [branchCommitShas, diffFiles, fetchContentAtRef],
+  );
+
+  const handleCompareCommits = useCallback(
+    async (commitShas: BranchCommitShasResponse) => {
+      setIsComparingCommits(true);
+      setDiffError(null);
+      setDiffFiles([]);
+      setSelectedDiffFilename(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+
+      try {
+        if (!commitShas) {
+          return;
+        }
+
+        if (!commitShas.previous_commit_sha) {
+          setDiffError(
+            "Previous commit SHA not available (may be the first commit).",
+          );
+          return;
+        }
+
+        // Fetch base commit (previous_commit_sha)
+        const baseEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.previous_commit_sha)}`;
+
+        const baseResponse = await fetch(baseEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!baseResponse.ok) {
+          throw new Error(
+            `Failed to fetch base commit: HTTP ${baseResponse.status}`,
+          );
+        }
+
+        const baseData = (await baseResponse.json()) as DiffCommitResponse;
+
+        // Fetch head commit (current_commit_sha)
+        const headEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.current_commit_sha)}`;
+
+        const headResponse = await fetch(headEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!headResponse.ok) {
+          throw new Error(
+            `Failed to fetch head commit: HTTP ${headResponse.status}`,
+          );
+        }
+
+        const headData = (await headResponse.json()) as DiffCommitResponse;
+
+        const baseFilesMap = new Map<string, DiffCommitFile>();
+        baseData.files.forEach((file) => baseFilesMap.set(file.filename, file));
+
+        const headFilesMap = new Map<string, DiffCommitFile>();
+        headData.files.forEach((file) => headFilesMap.set(file.filename, file));
+
+        const allFilenames = new Set([
+          ...baseData.files.map((file) => file.filename),
+          ...headData.files.map((file) => file.filename),
+        ]);
+
+        const mergedFiles: DiffSidebarFile[] = [];
+
+        for (const filename of allFilenames) {
+          const baseFile = baseFilesMap.get(filename);
+          const headFile = headFilesMap.get(filename);
+
+          if (baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: headFile.status || "modified",
+              previous_filename: headFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (!baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: "added",
+              previous_filename: headFile.previous_filename,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (baseFile && !headFile) {
+            mergedFiles.push({
+              filename,
+              status: "removed",
+              previous_filename: baseFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+            });
+          }
+        }
+
+        if (mergedFiles.length === 0) {
+          setDiffError("No changed files found between the selected commits.");
+          return;
+        }
+
+        setDiffFiles(mergedFiles);
+        await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
+      } catch (err) {
+        setDiffError(
+          err instanceof Error ? err.message : "Failed to load commit diff.",
+        );
+      } finally {
+        setIsComparingCommits(false);
+      }
+    },
+    [handleSelectDiffFile],
+  );
+
+  const fetchBranchCommitShas = useCallback(async () => {
+    const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+      DIFF_REPO_OWNER,
+    )}/${encodeURIComponent(DIFF_REPO_NAME)}/branches/commit-shas?branch=${encodeURIComponent(
+      DIFF_BRANCH_NAME,
+    )}`;
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      let message = `Failed to fetch commit SHAs: HTTP ${response.status}`;
+      try {
+        const errorData = (await response.json()) as {
+          detail?: string;
+          message?: string;
+        };
+        message = errorData.detail || errorData.message || message;
+      } catch {
+        // keep default message
+      }
+      throw new Error(message);
+    }
+
+    const data = (await response.json()) as BranchCommitShasResponse;
+    setBranchCommitShas(data);
+    return data;
+  }, []);
+
+  const handleOpenDiffTab = useCallback(async () => {
+    setDiffError(null);
+
+    try {
+      const commitShas = await fetchBranchCommitShas();
+      await handleCompareCommits(commitShas);
+    } catch (err) {
+      setDiffError(
+        err instanceof Error ? err.message : "Failed to load Diff details.",
+      );
+    }
+  }, [fetchBranchCommitShas, handleCompareCommits]);
 
   // Sync local state with prop (initial load).
   // Guard against transient empty prop overwriting a richer currentDocument.
@@ -3730,10 +4248,7 @@ const HierarchicalJourneyFlowView: React.FC<
         execution: storeDocument.execution as StrategyFlowDocumentV3["execution"],
         journey_description: storeDocument.journey_description,
       });
-      if ((migratedDoc?.phases?.length ?? 0) > 0) {
-        setCurrentDocument(migratedDoc);
-      }
-    }
+    });
   }, [storeDocument]);
 
   const locationState = (location.state as JourneyLocationState | null) ?? null;
@@ -3892,8 +4407,8 @@ const HierarchicalJourneyFlowView: React.FC<
     [selectedGroupedStepIds, selectedStepNumberById],
   );
 
-  const handleRunSelectedSteps = useCallback(async () => {
-    if (isExecutingRun || selectedGroupedStepNumbers.length === 0) {
+  const executeStepsById = useCallback(async (stepIds: string[]) => {
+    if (isExecutingRun || stepIds.length === 0) {
       return;
     }
 
@@ -4589,7 +5104,7 @@ const HierarchicalJourneyFlowView: React.FC<
         <div className="flex items-center justify-between px-6">
           <div className="flex items-center gap-8">
             {["Journey", "Deliverables"].map((tab) => {
-              const isDisabled = tab === "Deliverables" && !journeyRunStarted;
+              const isDisabled = (tab === "Deliverables" && !journeyRunStarted);
               return (
                 <div key={tab} className="relative group">
                   <button
@@ -4651,6 +5166,32 @@ const HierarchicalJourneyFlowView: React.FC<
           {activeTab === "Journey" && (
             <div className="flex items-center gap-2 py-2">
               <button
+                style={{
+                  background: '#46AFB8',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  width: '64px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  padding: 0,
+                  cursor: 'pointer',
+                  transition: 'background 0.2s',
+                }}
+                onClick={() => {
+                  setActiveTab("Diff");
+                  setIsJourneyModeView(false);
+                  void handleOpenDiffTab();
+                }}
+              >
+                Diff
+              </button>
+              <button
                 className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
                 onClick={handleToggleAll}
               >
@@ -4704,6 +5245,146 @@ const HierarchicalJourneyFlowView: React.FC<
             onOpenPublishedCode={onOpenPublishedCode}
             onClose={() => setActiveTab("Journey")}
           />
+        </div>
+      )}
+
+      {/* Diff tab — commit-compare powered by local JSON responses */}
+      {activeTab === "Diff" && (
+        <div className="flex-1 overflow-hidden relative flex flex-col" style={{ minHeight: 0 }}>
+
+          {/* Branch commit SHAs */}
+          {branchCommitShas && (
+            <div className="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
+              <span className="font-medium">Branch:</span> {branchCommitShas.branch}
+              {" · "}
+              <span className="font-medium">Current:</span> {branchCommitShas.current_commit_sha}
+              {" · "}
+              <span className="font-medium">Previous:</span> {branchCommitShas.previous_commit_sha ?? "N/A"}
+            </div>
+          )}
+
+          {/* Error */}
+          {diffError && (
+            <div className="shrink-0 px-4 py-2 text-xs text-red-600 bg-red-50 border-b border-red-200">
+              {diffError}
+            </div>
+          )}
+
+          {/* Source-tree-like changed files + Monaco Diff */}
+          <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
+            <div className="w-72 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+              {diffFileTree.length > 0 ? (
+                <ul className="py-1">
+                  {(() => {
+                    const renderTree = (
+                      nodes: DiffTreeNode[],
+                      depth: number,
+                    ): React.ReactNode =>
+                      nodes.map((node) => {
+                        if (!node.isFile) {
+                          const isExpanded = expandedFolderPaths.has(node.fullPath);
+
+                          return (
+                            <li key={node.fullPath}>
+                              <button
+                                type="button"
+                                className="w-full text-left py-1.5 pr-3 text-xs hover:bg-[var(--color-bg-subtle)] transition-colors"
+                                style={{
+                                  paddingLeft: `${8 + depth * 14}px`,
+                                  color: "var(--color-text-muted)",
+                                }}
+                                onClick={() => toggleDiffFolder(node.fullPath)}
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="inline-block w-3 text-center text-[10px]">
+                                    {isExpanded ? "▾" : "▸"}
+                                  </span>
+                                  <span className="inline-block w-3 text-center">📁</span>
+                                  <span className="truncate font-medium">{node.name}</span>
+                                </div>
+                              </button>
+
+                              {isExpanded && node.children.length > 0 ? (
+                                <ul>{renderTree(node.children, depth + 1)}</ul>
+                              ) : null}
+                            </li>
+                          );
+                        }
+
+                        const file = node.file;
+                        if (!file) return null;
+
+                        const isSelected = selectedDiffFilename === file.filename;
+                        const statusBadge = getDiffStatusBadge(file.status);
+
+                        return (
+                          <li key={node.fullPath}>
+                            <button
+                              type="button"
+                              className="w-full text-left py-1.5 pr-2 text-xs border-l-2 transition-colors"
+                              style={{
+                                paddingLeft: `${22 + depth * 14}px`,
+                                borderLeftColor: isSelected ? "#46AFB8" : "transparent",
+                                backgroundColor: isSelected
+                                  ? "rgba(70, 175, 184, 0.08)"
+                                  : "transparent",
+                                color: "var(--color-text-default)",
+                              }}
+                              onClick={() => handleSelectDiffFile(file.filename)}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="inline-block w-3 text-center text-[10px]">📄</span>
+                                <span className="truncate flex-1">{node.name}</span>
+                                <span
+                                  className="text-[10px] font-semibold"
+                                  style={{ color: statusBadge.color }}
+                                >
+                                  {statusBadge.label}
+                                </span>
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      });
+
+                    return renderTree(diffFileTree, 0);
+                  })()}
+                </ul>
+              ) : (
+                <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
+                  Changed files will appear here after comparing commits.
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1" style={{ minHeight: 0 }}>
+              {diffOriginalContent !== null && diffModifiedContent !== null ? (
+                <DiffEditor
+                  height="100%"
+                  language="typescript"
+                  original={diffOriginalContent}
+                  modified={diffModifiedContent}
+                  options={{
+                    readOnly: true,
+                    renderSideBySide: true,
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                    fontSize: 13,
+                    wordWrap: 'on',
+                  }}
+                />
+              ) : isLoadingDiffFile || isComparingCommits ? (
+                <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
+                  Loading diff…
+                </div>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  <span className="text-sm">Paste two commit links and click Compare.</span>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
