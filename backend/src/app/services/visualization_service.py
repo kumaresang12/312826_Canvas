@@ -33,6 +33,70 @@ class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
 
+    def get_can_manage_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        user_id: str,
+    ) -> bool:
+        """Return whether requester can manage collaborators for a step.
+
+        Only journey owners can manage.
+        """
+        journey_id = get_journey_id_linked_to_step(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+        return is_user_journey_owner(
+            self.db,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            journey_id=journey_id,
+        )
+
+    def get_edit_mode_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+    ) -> str:
+        """Return edit mode for a step: 'collab' or 'non-collab'."""
+        journey_id = get_journey_id_linked_to_step(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+        if journey_id is None:
+            return "non-collab"
+
+        collab_user_ids = {
+            str(user_id)
+            for user_id in self.db.exec(
+                select(JourneyCollaborator.user_id).where(
+                    JourneyCollaborator.step_id == step_id,
+                )
+            ).all()
+            if user_id is not None
+        }
+        if not collab_user_ids:
+            return "non-collab"
+
+        owner_user_ids = {
+            str(user_id)
+            for user_id in self.db.exec(
+                select(JourneyChatSession.user_id).where(
+                    JourneyChatSession.journey_id == journey_id,
+                    JourneyChatSession.tenant_id == tenant_id,
+                )
+            ).all()
+            if user_id is not None
+        }
+
+        non_owner_collabs = collab_user_ids - owner_user_ids
+        return "collab" if non_owner_collabs else "non-collab"
+
     def _get_inviter_chat_title(
         self,
         *,

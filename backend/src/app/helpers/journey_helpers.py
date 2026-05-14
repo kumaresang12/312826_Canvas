@@ -86,7 +86,7 @@ def ensure_owner_registered_as_step_collaborator(
             step_id=step_uuid,
             user_id=user_id,
             project_id=project_id,
-            collab_role="editor",
+            collab_role="owner",
             collab_status="accepted",
             invited_by=None,
             invited_at=datetime.now(timezone.utc),
