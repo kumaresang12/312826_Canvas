@@ -119,7 +119,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"team_members\": [\n    {\"id\": \"{{owner_user_id}}\", \"first_name\": \"Owner\", \"last_name\": \"User\", \"role\": \"Project Owner\", \"email\": \"owner@example.com\"},\n    {\"id\": \"{{editor_user_id}}\", \"first_name\": \"Editor\", \"last_name\": \"User\", \"role\": \"Project Editor\", \"email\": \"editor@example.com\"},\n    {\"id\": \"{{member_user_id}}\", \"first_name\": \"Member\", \"last_name\": \"User\", \"role\": \"Project Member\", \"email\": \"member@example.com\"}\n  ]\n}"
+              "raw": "{\n  \"team_members\": [\n    {\"id\": \"{{owner_user_id}}\", \"first_name\": \"Owner\", \"last_name\": \"User\", \"role\": \"Owner\", \"email\": \"owner@example.com\"},\n    {\"id\": \"{{editor_user_id}}\", \"first_name\": \"Editor\", \"last_name\": \"User\", \"role\": \"Editor\", \"email\": \"editor@example.com\"},\n    {\"id\": \"{{member_user_id}}\", \"first_name\": \"Member\", \"last_name\": \"User\", \"role\": \"Viewer\", \"email\": \"member@example.com\"}\n  ]\n}"
             },
             "url": "{{base_url}}/v1/projects/{{project_id}}"
           },
