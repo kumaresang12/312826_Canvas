@@ -3569,6 +3569,10 @@ export interface VisualizationApiResponse {
 export interface VisualizationEditPermissionResponse {
   step_id: string;
   can_edit: boolean;
+  /** Edit mode returned by the can-edit API. Collab mode enables websocket flow. */
+  edit_mode?: "collab" | "non-collab" | string;
+  /** When true, the UI may show the Manage button. */
+  can_manage?: boolean;
   /** Optional current persisted version for collaboration-aware clients. */
   version?: number;
   /** Optional serialized Yjs document update (base64) for CRDT bootstrap. */

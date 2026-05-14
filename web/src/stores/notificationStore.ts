@@ -38,6 +38,12 @@ const DEFAULT_FILTERS: NotificationFiltersState = {
   search: '',
 };
 
+export interface NotificationToast {
+  title: string;
+  message: string;
+  variant: 'success' | 'error';
+}
+
 export interface NotificationStore {
   isOpen: boolean;
   /** When true, expanded view is shown in main content area (layout hides main, shows expanded slot). */
@@ -53,6 +59,7 @@ export interface NotificationStore {
   sortBy: NotificationSortOption;
   projectOptions: { id: string; name: string }[];
   currentUser: User | null;
+  inviteResponseToast: NotificationToast | null;
 
   openPanel: () => void;
   closePanel: () => void;
@@ -61,6 +68,7 @@ export interface NotificationStore {
   setFilters: (patch: Partial<NotificationFiltersState>) => void;
   setSortBy: (sort: NotificationSortOption) => void;
   setCurrentUser: (user: User | null) => void;
+  setInviteResponseToast: (toast: NotificationToast | null) => void;
   markAsRead: (id: string) => void;
   markAsUnread: (id: string) => void;
   markAllAsRead: () => Promise<void>;
@@ -85,6 +93,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   sortBy: 'newest_first',
   projectOptions: [],
   currentUser: null,
+  inviteResponseToast: null,
 
   openPanel: () => set({ isOpen: true }),
   closePanel: () => set({ isOpen: false, isExpanded: false }),
@@ -100,6 +109,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   setCurrentUser: (user) => set({ currentUser: user }),
+
+  setInviteResponseToast: (toast) => set({ inviteResponseToast: toast }),
 
   markAsRead: (id) => {
     const state = get();
