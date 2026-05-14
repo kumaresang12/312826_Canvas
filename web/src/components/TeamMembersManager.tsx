@@ -304,17 +304,18 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [showAddUsers]);
 
   const isProjectVariant = variant === 'project';
-  const ownerMembers = teamMembers.filter((m) => isOwnerRole(m.role));
-  const nonOwnerMembers = teamMembers.filter((m) => !isOwnerRole(m.role));
+  const visibleMembers = teamMembers.filter((m) => m.id !== currentUser?.id);
+  const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
+  const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
   const ownerRoleOption =
     projectRoleOptions.find((option) => isOwnerRole(String(option.value))) ?? FALLBACK_PROJECT_ROLE_OPTIONS[0];
-
+  
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
       {isProjectVariant && (
         <div className="flex flex-col gap-0.5">
           <h3 className="text-sm font-semibold text-[color:var(--color-text-primary)]">
-            Team Members ({teamMembers.length})
+            Team Members ({visibleMembers.length})
           </h3>
           <p className="text-xs text-[color:var(--color-text-secondary)]">
             List of team members to review and collaborate in this project

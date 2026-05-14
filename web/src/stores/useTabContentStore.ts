@@ -14,6 +14,7 @@ export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
   journeyId: string | null;
+  chatType: string | null;
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
@@ -38,6 +39,7 @@ export interface TabContentState {
 export interface TabSessionSnapshot {
   projectId?: string | null;
   journeyId?: string | null;
+  chatType?: string | null;
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
@@ -91,6 +93,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatSessionId,
   projectId: null,
   journeyId: null,
+  chatType: null,
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
@@ -186,6 +189,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
             ...existing,
             projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
             journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
+            chatType: snapshot.chatType !== undefined ? snapshot.chatType : existing.chatType,
             title: snapshot.title !== undefined ? snapshot.title : existing.title,
             journeyStatus:
               snapshot.journeyStatus !== undefined

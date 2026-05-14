@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { exportAndDownloadArtifact } from '../../api/artifacts-api';
-import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
+import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
@@ -37,7 +37,9 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
+  const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
 
   if (!notification) {
@@ -53,6 +55,22 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
+  const keyDetailValue = (label: string): string => {
+    const target = label.trim().toLowerCase();
+    return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+  };
+  const collabInviteStepId =
+    String(notification.raw?.step_id ?? '').trim() ||
+    keyDetailValue('Step ID') ||
+    keyDetailValue('Step') ||
+    String(notification.relatedObject?.id ?? '').trim();
+  const collabInviteCollabId =
+    String(notification.raw?.collab_id ?? '').trim() ||
+    keyDetailValue('Collaboration') ||
+    keyDetailValue('Collab ID');
+  const hasCollabInviteAction =
+    notification.type === 'collaboration_invited' &&
+    Boolean(collabInviteStepId && collabInviteCollabId);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -128,6 +146,23 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     }
   };
 
+  const handleInviteResponse = async (_action: 'accept' | 'decline') => {
+    if (!hasCollabInviteAction) return;
+
+    try {
+      setIsSubmittingInviteResponse(true);
+      await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+      if (notification.status === 'unread') {
+        markAsRead(notification.id);
+      }
+      closePanel();
+    } catch (error) {
+      console.error('Failed to respond to collaboration invite:', error);
+    } finally {
+      setIsSubmittingInviteResponse(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Header block: icon + title row (Figma / list alignment) */}
@@ -188,6 +223,26 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             >
               {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
             </button>
+          )}
+          {hasCollabInviteAction && (
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleInviteResponse('accept')}
+                disabled={isSubmittingInviteResponse}
+                className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmittingInviteResponse ? 'Processing…' : 'Accept'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleInviteResponse('decline')}
+                disabled={isSubmittingInviteResponse}
+                className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
+              </button>
+            </div>
           )}
         </div>
       </div>

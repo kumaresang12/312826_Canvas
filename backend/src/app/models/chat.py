@@ -133,6 +133,7 @@ class CollabChatCreateRequest(BaseModel):
     project_id: UUID
     journey_id: UUID
     step_id: UUID
+    invited_user_id: str | None = None
 
 
 class CollabChatCreateResponse(BaseModel):

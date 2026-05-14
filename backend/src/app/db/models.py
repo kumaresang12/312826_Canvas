@@ -871,23 +871,6 @@ class ChatIngestion(SQLModel, table=True):
     chat: Optional["ChatSession"] = Relationship(back_populates="ingestions")
 
 
-class CollaborationStatus(SQLModel, table=True):
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return "collaboration_status"
-
-    collab_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    user_id: str = Field(max_length=255)
-    project_id: uuid.UUID = Field(foreign_key="project.project_id")
-    chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
-    journey_id: uuid.UUID = Field(foreign_key="journey.journey_id")
-    step_id: uuid.UUID = Field()
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
-    )
-
-
 class ConversationHistory(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:

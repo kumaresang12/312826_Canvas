@@ -1695,6 +1695,7 @@ export interface CreateChatSessionResponse {
   chat_id: string;
   project_id?: string | null;
   created_from?: string | null;
+  type?: string | null;
 }
 
 export interface CreateChatSessionRequest {
@@ -1722,6 +1723,7 @@ export interface ChatSessionResponse {
   title?: string | null;
   status: string;
   created_from?: string | null;
+  type?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -1782,6 +1784,7 @@ export function useCreateChatSession() {
     return data;
   };
 }
+
 
 /**
  * Get chat session by id (validates session exists). Returns full chat session details.
@@ -2577,6 +2580,7 @@ export interface ChatSessionData {
   title?: string | null;
   status: string;
   created_from?: string | null;
+  type?: string | null;
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
@@ -3550,6 +3554,11 @@ export interface VisualizationApiResponse {
   visualization_type: string;
   /** Version counter — incremented on each PUT /v1/visualization/{step_id} save */
   version?: number;
+  /** Optional serialized Yjs document update (base64) for CRDT bootstrap. */
+  yjs_state?: string | null;
+  /** Optional audit metadata returned by newer collab-aware APIs. */
+  last_modified_by?: string | null;
+  last_modified_at?: string | null;
   edited_by?: string | null;
   data: Record<string, unknown>;
   raw_output: Record<string, unknown>;
@@ -3560,6 +3569,13 @@ export interface VisualizationApiResponse {
 export interface VisualizationEditPermissionResponse {
   step_id: string;
   can_edit: boolean;
+  /** Optional current persisted version for collaboration-aware clients. */
+  version?: number;
+  /** Optional serialized Yjs document update (base64) for CRDT bootstrap. */
+  yjs_state?: string | null;
+  /** Optional audit metadata returned by newer collab-aware APIs. */
+  last_modified_by?: string | null;
+  last_modified_at?: string | null;
   reason?: string | null;
   collaborators?: Array<{
     user_id?: string;
@@ -3781,22 +3797,148 @@ export function useGetAllVisualizationsByStepId() {
   );
 }
 
+/* ── Invite step collaborators ── */
+
+export interface CollabInvitee {
+  /** User ID of the person to invite. */
+  user_id: string;
+  /** Role granted to the invitee. Defaults to "viewer". */
+  collab_role?: string;
+}
+
+export interface CollabInviteResult {
+  collab_id?: string | null;
+  user_id: string;
+  collab_role: string;
+  /** "invited" | "already_invited" | "error" */
+  collab_status: string;
+  detail?: string | null;
+}
+
+export interface CollabInviteResponse {
+  step_id: string;
+  journey_id?: string | null;
+  project_id?: string | null;
+  invitees: CollabInviteResult[];
+}
+
+export interface CollabInviteDecisionRequest {
+  response: "accept" | "decline";
+}
+
+export interface CollabInviteDecisionResponse {
+  collab_id: string;
+  step_id?: string | null;
+  journey_id?: string | null;
+  project_id?: string | null;
+  user_id: string;
+  collab_status: string;
+  message: string;
+}
+
+/**
+ * Invite one or more users as collaborators for a step visualization.
+ * POST /v1/visualization/{step_id}/collab/invite
+ *
+ * Body: { invitees: [{ user_id, collab_role? }] }
+ * Response: { step_id, results: [{ user_id, collab_role, status, detail }] }
+ *
+ * - "invited"         → user successfully added as collaborator.
+ * - "already_invited" → user was already a collaborator (not an error).
+ * - "error"           → unexpected failure for that specific user.
+ *
+ * Authorization: the caller must be the journey owner or an existing collaborator.
+ */
+export function useInviteStepCollaborators() {
+  return useCallback(
+    async (stepId: string, invitees: CollabInvitee[]): Promise<CollabInviteResponse> => {
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/invite`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            invitees: invitees.map((i) => ({
+              user_id: i.user_id,
+              collab_role: i.collab_role ?? 'viewer',
+            })),
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail?.message || errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabInviteResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Respond to an existing collaboration invite.
+ * POST /v1/visualization/{step_id}/collab/{collab_id}/invite/response
+ */
+export function useRespondToCollabInvite() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+      responseValue: CollabInviteDecisionRequest["response"],
+    ): Promise<CollabInviteDecisionResponse> => {
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/invite/response`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ response: responseValue }),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail?.message || errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabInviteDecisionResponse;
+    },
+    [],
+  );
+}
+
 export function useCanEditVisualization() {
   const { user } = useAuth();
 
   return useCallback(async (stepId: string): Promise<VisualizationEditPermissionResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
 
     const response = await authFetch(
-      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
       {
         method: 'GET',
         headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
+          Accept: 'application/json'
         },
       }
     );
