@@ -18,7 +18,10 @@ import remarkGfm from "remark-gfm";
 import { sanitizeMarkdownContent } from "../../chat/utils/sanitize";
 import { maskSecrets } from "../../chat/utils/secretMasking";
 import { useTheme } from "../../contexts/ThemeProvider";
-import { McpVideoRenderer } from "../../mcp/components/McpVideoRenderer";
+import {
+  McpVideoRenderer,
+  getRenderableVideoSource,
+} from "../../mcp/components/McpVideoRenderer";
 import {
   getStandaloneVideoItem,
   type MarkdownNode,
@@ -31,6 +34,18 @@ interface MarkdownRendererProps {
   content: string;
   className?: string;
 }
+
+const getChildrenText = (children: React.ReactNode): string => {
+  if (typeof children === "string") return children;
+  if (typeof children === "number") return String(children);
+  if (Array.isArray(children)) {
+    return children
+      .map((child) => getChildrenText(child))
+      .join("")
+      .trim();
+  }
+  return "";
+};
 
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
@@ -145,6 +160,15 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                     text = raw;
                   }
                   return <span className="markdown-des">{text}</span>;
+                }
+
+                if (href && getRenderableVideoSource(href)) {
+                  const heading = getChildrenText(children);
+                  return (
+                    <McpVideoRenderer
+                      videos={[{ url: href, heading: heading || undefined }]}
+                    />
+                  );
                 }
 
                 return (

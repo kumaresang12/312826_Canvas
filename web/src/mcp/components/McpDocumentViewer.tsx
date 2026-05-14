@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { downloadFile } from "../../utils/downloadFile";
 
 type ViewerMode = "auto" | "office" | "google";
 
@@ -46,11 +47,17 @@ interface RenderedDocumentItem extends NormalizedDocumentItem {
   canEditInOffice: boolean;
   editInOfficeUrl: string;
   editInOfficeLabel: string;
+  isText?: boolean;
+  isCsv?: boolean;
+  isBpmn?: boolean;
 }
 
 const WORD_EXTENSIONS = new Set(["doc", "docx", "dot", "dotx", "rtf"]);
-const EXCEL_EXTENSIONS = new Set(["xls", "xlsx", "xlsm", "xlsb", "csv"]);
+const EXCEL_EXTENSIONS = new Set(["xls", "xlsx", "xlsm", "xlsb"]);
 const POWERPOINT_EXTENSIONS = new Set(["ppt", "pptx"]);
+const CSV_EXTENSIONS = new Set(["csv"]);
+const TEXT_EXTENSIONS = new Set(["txt"]);
+const BPMN_EXTENSIONS = new Set(["bpmn"]);
 
 const OFFICE_VIEWER_EXTENSIONS = new Set([
   ...WORD_EXTENSIONS,
@@ -71,7 +78,7 @@ function resolveOfficeEditLink(
       label: "Edit in Word",
     };
   }
-  if (EXCEL_EXTENSIONS.has(ext)) {
+  if (EXCEL_EXTENSIONS.has(ext) || CSV_EXTENSIONS.has(ext)) {
     return {
       href: `ms-excel:ofe|u|${url}`,
       label: "Edit in Excel",
@@ -88,6 +95,36 @@ function resolveOfficeEditLink(
 
 function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
+}
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    if (line.trim() === "") continue;
+    const cells: string[] = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === "," && !inQuotes) {
+        cells.push(current);
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+    cells.push(current);
+    rows.push(cells);
+  }
+  return rows;
 }
 
 function inferFileExtension(url: string, fileType?: string): string {
@@ -125,6 +162,55 @@ function resolveViewerUrl(
   }
   return `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url)}`;
 }
+
+const BpmnViewerPanel: React.FC<{ xml: string; height: number | string }> = ({
+  xml,
+  height,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!containerRef.current || !xml) return;
+
+    let viewer: {
+      importXML: (xml: string) => Promise<{ warnings: unknown[] }>;
+      get: (name: string) => { zoom: (fit: string) => void };
+      destroy: () => void;
+    } | null = null;
+
+    const render = async () => {
+      const BpmnJS = (await import("bpmn-js/lib/NavigatedViewer")).default;
+      viewer = new BpmnJS({
+        container: containerRef.current!,
+      }) as typeof viewer;
+      try {
+        await viewer!.importXML(xml);
+        viewer!.get("canvas").zoom("fit-viewport");
+      } catch {
+        // diagram may still render partially
+      }
+    };
+
+    void render();
+
+    return () => {
+      viewer?.destroy();
+    };
+  }, [xml]);
+
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        width: "100%",
+        height,
+        border: "1px solid #e0e0e0",
+        borderRadius: "4px",
+        backgroundColor: "#fff",
+      }}
+    />
+  );
+};
 
 export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
   label,
@@ -209,9 +295,13 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
 
       const extension = inferFileExtension(normalizedUrl, doc.fileType);
       const isPdf = extension === "pdf";
-      const previewUrl = isPdf
-        ? normalizedUrl
-        : resolveViewerUrl(normalizedUrl, extension, doc.viewer ?? viewer);
+      const isText = TEXT_EXTENSIONS.has(extension);
+      const isCsv = CSV_EXTENSIONS.has(extension);
+      const isBpmn = BPMN_EXTENSIONS.has(extension);
+      const previewUrl =
+        isPdf || isText || isCsv || isBpmn
+          ? normalizedUrl
+          : resolveViewerUrl(normalizedUrl, extension, doc.viewer ?? viewer);
       const officeEditLink = resolveOfficeEditLink(
         extension,
         effectiveDownloadUrl,
@@ -227,6 +317,9 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
         editInOfficeUrl: officeEditLink?.href ?? "",
         editInOfficeLabel: officeEditLink?.label ?? "",
         isPdf,
+        isText,
+        isCsv,
+        isBpmn,
       };
     });
   }, [normalizedDocuments, viewer]);
@@ -237,10 +330,14 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
   const blobUrlsRef = useRef<Record<string, string>>({});
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
 
+  // For text files: fetch and store the text content
+  const textContentsRef = useRef<Record<string, string>>({});
+  const [textContents, setTextContents] = useState<Record<string, string>>({});
+
   const fetchBlobUrl = useCallback(async (key: string, src: string) => {
     if (blobUrlsRef.current[key]) return; // already fetched
     try {
-      const res = await fetch(src, { credentials: 'include' });
+      const res = await fetch(src, { credentials: "include" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -248,6 +345,19 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       setBlobUrls((prev) => ({ ...prev, [key]: objectUrl }));
     } catch {
       // leave blobUrls[key] undefined — falls back to raw URL with error message
+    }
+  }, []);
+
+  const fetchTextContent = useCallback(async (key: string, src: string) => {
+    if (textContentsRef.current[key]) return; // already fetched
+    try {
+      const res = await fetch(src, { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      textContentsRef.current[key] = text;
+      setTextContents((prev) => ({ ...prev, [key]: text }));
+    } catch {
+      // leave textContents[key] undefined — will show error message
     }
   }, []);
 
@@ -259,8 +369,17 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       ) {
         void fetchBlobUrl(doc.key, doc.previewUrl);
       }
+      if (doc.isText && doc.previewUrl) {
+        void fetchTextContent(doc.key, doc.previewUrl);
+      }
+      if (doc.isCsv && doc.previewUrl) {
+        void fetchTextContent(doc.key, doc.previewUrl);
+      }
+      if (doc.isBpmn && doc.previewUrl) {
+        void fetchTextContent(doc.key, doc.previewUrl);
+      }
     }
-  }, [renderedDocuments, fetchBlobUrl]);
+  }, [renderedDocuments, fetchBlobUrl, fetchTextContent]);
 
   // Revoke object URLs on unmount to avoid memory leaks.
   useEffect(() => {
@@ -269,6 +388,17 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       Object.values(captured).forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+
+  const handleDownload = useCallback(
+    async (downloadUrl: string, fileName?: string) => {
+      try {
+        await downloadFile(downloadUrl, fileName);
+      } catch (error) {
+        console.error("Download failed:", error);
+      }
+    },
+    [],
+  );
 
   return (
     <div className="mcp-field mcp-document-viewer">
@@ -297,6 +427,119 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                 {(doc as RenderedDocumentItem & { isPdf?: boolean }).isPdf &&
                 !blobUrls[doc.key] ? (
                   <div className="mcp-field__helper">Loading preview…</div>
+                ) : (doc as RenderedDocumentItem & { isCsv?: boolean })
+                    .isCsv ? (
+                  !textContents[doc.key] ? (
+                    <div className="mcp-field__helper">Loading preview…</div>
+                  ) : (
+                    <div
+                      style={{
+                        height: shouldFillAvailableHeight
+                          ? "100%"
+                          : `${Math.max(doc.height ?? height ?? 560, 320)}px`,
+                        overflow: "auto",
+                        border: "1px solid #e0e0e0",
+                        borderRadius: "4px",
+                      }}
+                    >
+                      <table
+                        className="mcp-document-viewer__csv-table"
+                        style={{
+                          width: "100%",
+                          borderCollapse: "collapse",
+                          fontSize: "13px",
+                          fontFamily: "inherit",
+                        }}
+                      >
+                        <tbody>
+                          {parseCsv(textContents[doc.key]).map((row, rowIdx) =>
+                            rowIdx === 0 ? (
+                              <tr key={rowIdx}>
+                                {row.map((cell, colIdx) => (
+                                  <th
+                                    key={colIdx}
+                                    style={{
+                                      padding: "8px 12px",
+                                      textAlign: "left",
+                                      backgroundColor: "#f0f0f0",
+                                      borderBottom: "2px solid #d0d0d0",
+                                      borderRight: "1px solid #e0e0e0",
+                                      fontWeight: 600,
+                                      whiteSpace: "nowrap",
+                                      position: "sticky",
+                                      top: 0,
+                                    }}
+                                  >
+                                    {cell}
+                                  </th>
+                                ))}
+                              </tr>
+                            ) : (
+                              <tr
+                                key={rowIdx}
+                                style={{
+                                  backgroundColor:
+                                    rowIdx % 2 === 0 ? "#fff" : "#fafafa",
+                                }}
+                              >
+                                {row.map((cell, colIdx) => (
+                                  <td
+                                    key={colIdx}
+                                    style={{
+                                      padding: "6px 12px",
+                                      borderBottom: "1px solid #e8e8e8",
+                                      borderRight: "1px solid #e8e8e8",
+                                    }}
+                                  >
+                                    {cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ),
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
+                ) : (doc as RenderedDocumentItem & { isBpmn?: boolean })
+                    .isBpmn ? (
+                  !textContents[doc.key] ? (
+                    <div className="mcp-field__helper">Loading preview…</div>
+                  ) : (
+                    <BpmnViewerPanel
+                      xml={textContents[doc.key]}
+                      height={
+                        shouldFillAvailableHeight
+                          ? "100%"
+                          : `${Math.max(doc.height ?? height ?? 560, 320)}px`
+                      }
+                    />
+                  )
+                ) : (doc as RenderedDocumentItem & { isText?: boolean })
+                    .isText ? (
+                  !textContents[doc.key] ? (
+                    <div className="mcp-field__helper">Loading preview…</div>
+                  ) : (
+                    <pre
+                      className="mcp-document-viewer__text"
+                      style={{
+                        height: shouldFillAvailableHeight
+                          ? "100%"
+                          : `${Math.max(doc.height ?? height ?? 560, 320)}px`,
+                        overflow: "auto",
+                        padding: "16px",
+                        backgroundColor: "#f5f5f5",
+                        fontFamily: "monospace",
+                        fontSize: "13px",
+                        lineHeight: "1.5",
+                        margin: 0,
+                        whiteSpace: "pre-wrap",
+                        wordWrap: "break-word",
+                      }}
+                    >
+                      {textContents[doc.key]}
+                    </pre>
+                  )
                 ) : (
                   <iframe
                     src={
@@ -325,15 +568,15 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
             {doc.effectiveDownloadUrl &&
               isHttpUrl(doc.effectiveDownloadUrl) && (
                 <div className="mcp-document-viewer__links">
-                  <a
+                  <button
                     className="mcp-document-viewer__link"
-                    href={doc.effectiveDownloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    download
+                    onClick={() =>
+                      handleDownload(doc.effectiveDownloadUrl, doc.fileName)
+                    }
+                    type="button"
                   >
                     Download
-                  </a>
+                  </button>
                   {doc.canEditInOffice && (
                     <a
                       className="mcp-document-viewer__link"
