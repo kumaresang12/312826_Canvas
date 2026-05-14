@@ -279,7 +279,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [showAddUsers]);
 
   const isProjectVariant = variant === 'project';
-  const visibleMembers = teamMembers.filter((m) => m.id !== currentUser?.id);
+  const visibleMembers = teamMembers;
   const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
   const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
 

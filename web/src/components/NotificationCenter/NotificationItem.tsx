@@ -39,6 +39,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   // Hide/Delete: commented per design (menu shows only Mark as read/unread). Uncomment when needed.
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
@@ -178,13 +179,26 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
 
     try {
       setIsSubmittingInviteResponse(true);
-      await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+      const response = await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+
+      setInviteResponseToast({
+        title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
+        message: response.message?.trim() || (_action === 'accept'
+          ? 'The collaboration invitation was accepted successfully.'
+          : 'The collaboration invitation was declined successfully.'),
+        variant: 'success',
+      });
 
       if (isUnread) {
         markAsRead(notification.id);
       }
       setMenuOpen(false);
     } catch (error) {
+      setInviteResponseToast({
+        title: 'Failed to respond to invitation',
+        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
+        variant: 'error',
+      });
       console.error('Failed to respond to collaboration invite:', error);
     } finally {
       setIsSubmittingInviteResponse(false);

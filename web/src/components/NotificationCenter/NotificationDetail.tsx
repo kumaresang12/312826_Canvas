@@ -35,6 +35,7 @@ interface NotificationDetailProps {
 export function NotificationDetail({ notification }: NotificationDetailProps) {
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const respondToCollabInvite = useRespondToCollabInvite();
@@ -151,12 +152,26 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
     try {
       setIsSubmittingInviteResponse(true);
-      await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+      const response = await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+
+      setInviteResponseToast({
+        title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
+        message: response.message?.trim() || (_action === 'accept'
+          ? 'The collaboration invitation was accepted successfully.'
+          : 'The collaboration invitation was declined successfully.'),
+        variant: 'success',
+      });
+
       if (notification.status === 'unread') {
         markAsRead(notification.id);
       }
       closePanel();
     } catch (error) {
+      setInviteResponseToast({
+        title: 'Failed to respond to invitation',
+        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
+        variant: 'error',
+      });
       console.error('Failed to respond to collaboration invite:', error);
     } finally {
       setIsSubmittingInviteResponse(false);
