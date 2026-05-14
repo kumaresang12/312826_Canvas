@@ -490,8 +490,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     } catch {
       setMessages([]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId]);
+  }, [storageKey]);
 
   // Persist messages on change. Strip isStreaming so a refresh mid-stream
   // doesn't restore a half-streamed message as "still streaming".
