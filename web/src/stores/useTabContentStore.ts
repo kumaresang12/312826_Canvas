@@ -14,8 +14,10 @@ export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
   journeyId: string | null;
+  chatType: string | null;
   title: string | null;
   journeyStatus: string | null;
+  historyAgentValue: 'Agent' | 'Ask' | null;
   /** True after chat history for this tab has been loaded at least once (API or local bootstrap). */
   historyHydrated: boolean;
   /** True after journey draft for this tab has been loaded or explicitly restored from cache. */
@@ -37,8 +39,10 @@ export interface TabContentState {
 export interface TabSessionSnapshot {
   projectId?: string | null;
   journeyId?: string | null;
+  chatType?: string | null;
   title?: string | null;
   journeyStatus?: string | null;
+  historyAgentValue?: 'Agent' | 'Ask' | null;
   historyHydrated?: boolean;
   draftHydrated?: boolean;
 }
@@ -89,8 +93,10 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatSessionId,
   projectId: null,
   journeyId: null,
+  chatType: null,
   title: null,
   journeyStatus: null,
+  historyAgentValue: null,
   historyHydrated: false,
   draftHydrated: false,
   canvasDocument: null,
@@ -183,11 +189,16 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
             ...existing,
             projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
             journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
+            chatType: snapshot.chatType !== undefined ? snapshot.chatType : existing.chatType,
             title: snapshot.title !== undefined ? snapshot.title : existing.title,
             journeyStatus:
               snapshot.journeyStatus !== undefined
                 ? snapshot.journeyStatus
                 : existing.journeyStatus,
+            historyAgentValue:
+              snapshot.historyAgentValue !== undefined
+                ? snapshot.historyAgentValue
+                : existing.historyAgentValue,
             historyHydrated:
               snapshot.historyHydrated !== undefined
                 ? snapshot.historyHydrated
@@ -211,6 +222,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
       journeyId: existing.journeyId,
       title: existing.title,
       journeyStatus: existing.journeyStatus,
+      historyAgentValue: existing.historyAgentValue,
       historyHydrated: existing.historyHydrated,
       draftHydrated: existing.draftHydrated,
     };

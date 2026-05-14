@@ -1,16 +1,26 @@
-import { ChatTextArea, Typography, type DropdownOption } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
-import { LuArrowRight, LuArrowUp, LuFolderOpen, LuPlus, LuX } from 'react-icons/lu';
-import { useNavigate } from 'react-router-dom';
+import {
+  ChatTextArea,
+  Typography,
+  type DropdownOption,
+} from "@reinvention-ai/canvas-core";
+import React, { useState } from "react";
+import {
+  LuArrowRight,
+  LuArrowUp,
+  LuFolderOpen,
+  LuPlus,
+  LuX,
+} from "react-icons/lu";
+import { useNavigate } from "react-router-dom";
 
-import BrainModelMenu from '../components/BrainModelMenu';
-import HomePlusMenu from '../components/HomePlusMenu';
-import { useCreateChatSession } from '../api/session-api';
-import { useTheme } from '../contexts/ThemeProvider';
-import { ROUTE_PATHS } from '../router/routes';
-import '../styles/home-page.scss';
-import { img } from '../utils/assets';
-import Stars from '/images/stars.svg';
+import BrainModelMenu from "../components/BrainModelMenu";
+import HomePlusMenu from "../components/HomePlusMenu";
+import { useCreateChatSession } from "../api/session-api";
+import { useTheme } from "../contexts/ThemeProvider";
+import { ROUTE_PATHS } from "../router/routes";
+import "../styles/home-page.scss";
+import { img } from "../utils/assets";
+import Stars from "/images/stars.svg";
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
@@ -20,73 +30,98 @@ type Slide = { key: string; headline: string; features: Feature[] };
 
 const slides: Slide[] = [
   {
-    key: 'whats-next',
+    key: "whats-next",
     headline: "WHAT'S NEXT.",
     features: [
       {
-        text: 'Identify the ',
-        highlight: 'next best move',
-        suffix: ' for your client and account',
+        text: 'Design an ',
+        highlight: 'enterprise resilience programme',
+        suffix: ' to restore forecast credibility',
       },
-      { text: 'Surface ', highlight: 'white-space and growth opportunities', suffix: '' },
+      {
+        text: "Surface ",
+        highlight: "white-space and growth opportunities",
+        suffix: "",
+      },
       {
         text: 'Identify ',
-        highlight: 'next-wave reinvention opportunities',
-        suffix: ' in client processes',
+        highlight: 'AI-driven cost takeout opportunities',
+        suffix: ' across enterprise functions',
       },
     ],
   },
   {
-    key: 'future-of-work',
-    headline: 'THE FUTURE OF WORK.',
+    key: "future-of-work",
+    headline: "THE FUTURE OF WORK.",
     features: [
-      { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
-      { text: 'Build ', highlight: 'real applications, AI agents,', suffix: ' and workflows' },
-      { text: 'Estimate ', highlight: 'cost, effort, and timelines', suffix: ' with confidence' },
+      {
+        text: "Design ",
+        highlight: "end-to-end solution architectures",
+        suffix: " in minutes",
+      },
+      {
+        text: "Build ",
+        highlight: "real applications, AI agents,",
+        suffix: " and workflows",
+      },
+      {
+        text: "Estimate ",
+        highlight: "cost, effort, and timelines",
+        suffix: " with confidence",
+      },
     ],
   },
   {
-    key: 'continuously-everywhere',
-    headline: 'CONTINUOUSLY. EVERYWHERE.',
+    key: "continuously-everywhere",
+    headline: "CONTINUOUSLY. EVERYWHERE.",
     features: [
       {
-        text: 'Find other clients ',
-        highlight: 'where this solution would deliver',
-        suffix: ' value',
+        text: "Find other clients ",
+        highlight: "where this solution would deliver",
+        suffix: " value",
       },
       {
-        text: 'Standardize this ',
-        highlight: 'approach into a',
-        suffix: ' reference architecture',
+        text: "Standardize this ",
+        highlight: "approach into a",
+        suffix: " reference architecture",
       },
-      { text: 'Generate ', highlight: 'client specific narration', suffix: ' or insights' },
+      {
+        text: "Generate ",
+        highlight: "client specific narration",
+        suffix: " or insights",
+      },
     ],
   },
 ];
 
 const AGENT_OPTIONS: DropdownOption[] = [
-  { id: 'Agent', label: 'Agent', value: 'Agent' },
-  { id: 'Plan', label: 'Plan', value: 'Plan', disabled: true },
-  { id: 'Ask', label: 'Ask', value: 'Ask', disabled: true },
+  { id: "Agent", label: "Agent", value: "Agent" },
+  { id: "Plan", label: "Plan", value: "Plan", disabled: true },
+  { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
 const HomePage: React.FC = () => {
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
-  const [inputValue, setInputValue] = useState('');
+  const [inputValue, setInputValue] = useState("");
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('auto');
+  const [selectedAgent, setSelectedAgent] = useState("Ask");
+  const [selectedModel, setSelectedModel] = useState("auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
-  const [selectedProject, setSelectedProject] = useState<{ id: string; name: string } | null>(null);
+  const [selectedProject, setSelectedProject] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const createChatSession = useCreateChatSession();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { mode } = useTheme();
+  const hasHomeInputContent =
+    inputValue.trim().length > 0 || homeSelectedFiles.length > 0;
 
   const handleFileUploadClick = (): void => {
     fileInputRef.current?.click();
@@ -95,7 +130,7 @@ const HomePage: React.FC = () => {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const files = Array.from(e.target.files || []);
     setHomeSelectedFiles((prev) => [...prev, ...files]);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleRemoveFile = (index: number): void => {
@@ -115,8 +150,9 @@ const HomePage: React.FC = () => {
         initialMessage: trimmedValue || undefined,
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
-        chatInitiator: 'home',
-        model: selectedModel || 'sonnet-4-5',
+        chatInitiator: "home",
+        model: selectedModel || "bedrock-claude-sonnet-4-5",
+        askMode: selectedAgent === "Ask",
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),
@@ -125,7 +161,8 @@ const HomePage: React.FC = () => {
   };
 
   /** Build full prompt from carousel card (text + highlight + suffix), same flow as home input submit */
-  const getPromptFromFeature = (f: Feature): string => `${f.text}${f.highlight}${f.suffix}`.trim();
+  const getPromptFromFeature = (f: Feature): string =>
+    `${f.text}${f.highlight}${f.suffix}`.trim();
 
   const handleFeatureCardClick = (feature: Feature): void => {
     const initialMessage = getPromptFromFeature(feature);
@@ -133,6 +170,7 @@ const HomePage: React.FC = () => {
       state: {
         initialMessage,
         chatInitiator: 'home',
+        askMode: false,
       },
     });
   };
@@ -167,7 +205,7 @@ const HomePage: React.FC = () => {
     const el = itemRefs.current[i];
     if (!container || !el) return;
     const left = el.offsetLeft - (container.clientWidth - el.clientWidth) / 2;
-    container.scrollTo({ left, behavior: 'smooth' });
+    container.scrollTo({ left, behavior: "smooth" });
   };
 
   const goToSlide = (i: number) => {
@@ -181,16 +219,16 @@ const HomePage: React.FC = () => {
   React.useEffect(() => {
     updateActiveSlideOnScroll();
     const onResize = () => updateActiveSlideOnScroll();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   React.useEffect(() => {
-    document.documentElement.classList.add('home-no-scroll');
-    document.body.classList.add('home-no-scroll');
+    document.documentElement.classList.add("home-no-scroll");
+    document.body.classList.add("home-no-scroll");
     return () => {
-      document.documentElement.classList.remove('home-no-scroll');
-      document.body.classList.remove('home-no-scroll');
+      document.documentElement.classList.remove("home-no-scroll");
+      document.body.classList.remove("home-no-scroll");
     };
   }, []);
 
@@ -203,7 +241,7 @@ const HomePage: React.FC = () => {
         aria-hidden="true"
       >
         <img
-          src={mode === 'dark' ? img('home-bg-dark.svg') : img('home-bg.svg')}
+          src={mode === "dark" ? img("home-bg-dark.svg") : img("home-bg.svg")}
           alt=""
           className="max-w-full max-h-full w-auto h-auto object-contain"
         />
@@ -212,8 +250,14 @@ const HomePage: React.FC = () => {
         <header className="text-left mb-spacing-md sm:mb-spacing-lg">
           <div className="ml-0 pl-0 flex items-end justify-between gap-spacing-md">
             <div className="home-hero-row flex items-end">
-              <Typography variant="hero" as="h1" className="font-light leading-none">
-                <span className="home-hero-gradient tracking-hero">Reinvent</span>
+              <Typography
+                variant="hero"
+                as="h1"
+                className="font-light leading-none"
+              >
+                <span className="home-hero-gradient tracking-hero">
+                  Reinvent
+                </span>
               </Typography>
               <Typography
                 as="p"
@@ -231,7 +275,7 @@ const HomePage: React.FC = () => {
               Prompt Library
               <LuArrowRight
                 className="h-4 w-4"
-                style={{ color: 'var(--prompt-library-arrow-color)' }}
+                style={{ color: "var(--prompt-library-arrow-color)" }}
                 aria-hidden="true"
               />
             </button>
@@ -321,23 +365,32 @@ const HomePage: React.FC = () => {
               selectedFiles={homeSelectedFiles}
               onRemoveFile={handleRemoveFile}
               disableAuxiliaryControls={false}
+              containerClassName={`mx-auto ${
+                hasHomeInputContent
+                  ? "!border-0 !bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] !p-px"
+                  : ""
+              }`}
+              buttonSize="sm"
+              buttonVariant="outlined"
               leftButtons={[]}
               leftDropdowns={[
                 {
-                  label: 'Agent',
+                  label: "Agent",
                   value: selectedAgent,
                   options: AGENT_OPTIONS,
                   onChange: (value) => setSelectedAgent(value),
                 },
                 {
-                  label: 'Model',
+                  label: "Model",
                   value: selectedModel,
                   render: ({ disabled }) => (
                     <BrainModelMenu
                       value={selectedModel}
                       onChange={setSelectedModel}
                       intelligentDigitalBrain={intelligentDigitalBrain}
-                      onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                      onIntelligentDigitalBrainChange={
+                        setIntelligentDigitalBrain
+                      }
                       reinventionBrain={reinventionBrain}
                       onReinventionBrainChange={setReinventionBrain}
                       disabled={disabled}
@@ -355,7 +408,9 @@ const HomePage: React.FC = () => {
                         ariaLabel: `Project: ${selectedProject.name}`,
                         render: () => (
                           <span className="home-project-chip">
-                            <span className="home-project-chip__name">{selectedProject.name}</span>
+                            <span className="home-project-chip__name">
+                              {selectedProject.name}
+                            </span>
                             <button
                               type="button"
                               className="home-project-chip__remove"
@@ -371,12 +426,15 @@ const HomePage: React.FC = () => {
                   : []),
                 {
                   icon: LuPlus,
-                  ariaLabel: 'Attach file',
+                  ariaLabel: "Attach file",
                   render: () => (
                     <HomePlusMenu
                       onAddFiles={handleFileUploadClick}
                       onAddToProject={(projectId, projectName) => {
-                        setSelectedProject({ id: projectId, name: projectName });
+                        setSelectedProject({
+                          id: projectId,
+                          name: projectName,
+                        });
                       }}
                       onStartNewProject={async () => {
                         if (isCreatingProject) return;
@@ -384,19 +442,48 @@ const HomePage: React.FC = () => {
                         try {
                           const created = await createChatSession();
                           const chatId = created.chat_id;
-                          if (!chatId) throw new Error('Chat session id missing');
+                          if (!chatId)
+                            throw new Error("Chat session id missing");
                           navigate(ROUTE_PATHS.PLAYGROUND, {
                             replace: true,
                             state: {
                               sessionId: chatId,
-                              chatInitiator: 'home',
+                              chatInitiator: "home",
                               openProjectConfiguration: true,
-                              projectConfigMode: 'save',
-                              initialMessage: 'Hello',
+                              projectConfigMode: "save",
+                              initialMessage: "Hello",
                             },
                           });
                         } catch (error) {
-                          console.error('[HomePage] Failed to start new project:', error);
+                          console.error(
+                            "[HomePage] Failed to start new project:",
+                            error,
+                          );
+                        } finally {
+                          setIsCreatingProject(false);
+                        }
+                      }}
+                      onCreateAgent={async () => {
+                        if (isCreatingProject) return;
+                        setIsCreatingProject(true);
+                        try {
+                          const created = await createChatSession();
+                          const chatId = created.chat_id;
+                          if (!chatId)
+                            throw new Error("Chat session id missing");
+                          navigate(ROUTE_PATHS.PLAYGROUND, {
+                            replace: true,
+                            state: {
+                              sessionId: chatId,
+                              chatInitiator: "home",
+                              openAgentCreation: true,
+                            },
+                          });
+                        } catch (error) {
+                          console.error(
+                            "[HomePage] Failed to open agent creation:",
+                            error,
+                          );
                         } finally {
                           setIsCreatingProject(false);
                         }
@@ -407,7 +494,8 @@ const HomePage: React.FC = () => {
               ]}
               submitButton={{
                 icon: LuArrowUp,
-                ariaLabel: 'Send',
+                ariaLabel: "Send",
+                className: "home-chat-send-btn",
               }}
               expandThreshold={60}
               textareaMaxHeight={120}
@@ -435,7 +523,12 @@ interface FeatureCardProps {
   onClick?: () => void;
 }
 
-const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onClick }) => {
+const FeatureCard: React.FC<FeatureCardProps> = ({
+  text,
+  highlight,
+  suffix,
+  onClick,
+}) => {
   return (
     <div className="home-feature-card-wrapper rounded-xl p-spacing-sm">
       <button
@@ -444,7 +537,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
-          if ((e.key === 'Enter' || e.key === ' ') && onClick) {
+          if ((e.key === "Enter" || e.key === " ") && onClick) {
             e.preventDefault();
             onClick();
           }
@@ -488,7 +581,7 @@ function PaginationDot({
       type="button"
       onClick={onClick}
       aria-label={label}
-      aria-current={active ? 'true' : undefined}
+      aria-current={active ? "true" : undefined}
       className="home-pagination-dot transition-all duration-300 ease-out"
     />
   );

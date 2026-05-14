@@ -5,7 +5,6 @@ import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
-import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
@@ -99,17 +98,10 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       setAvailableUsersError(null);
 
       try {
-        const accessToken = getAccessToken();
-        if (!accessToken) {
-          throw new Error('No access token available');
-        }
-
         const apiBaseUrl = getConfig('VITE_API_BASE_URL');
         const response = await fetch(`${apiBaseUrl}/v1/users`, {
           method: 'GET',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
+          credentials: 'include',
         });
 
         if (!response.ok) {
@@ -287,15 +279,16 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [showAddUsers]);
 
   const isProjectVariant = variant === 'project';
-  const ownerMembers = teamMembers.filter((m) => m.role === 'Sub Journey Owner');
-  const nonOwnerMembers = teamMembers.filter((m) => m.role !== 'Sub Journey Owner');
+  const visibleMembers = teamMembers;
+  const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
+  const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
 
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
       {isProjectVariant && (
         <div className="flex flex-col gap-0.5">
           <h3 className="text-sm font-semibold text-[color:var(--color-text-primary)]">
-            Team Members ({teamMembers.length})
+            Team Members ({visibleMembers.length})
           </h3>
           <p className="text-xs text-[color:var(--color-text-secondary)]">
             List of team members to review and collaborate in this project
@@ -581,20 +574,6 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                             : 'flex items-center gap-spacing-sm'
                         }
                       >
-                        {isSelected && (
-                          <span
-                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-[var(--color-text-primary)] bg-[var(--color-text-primary)] text-[var(--color-text-inverse)]"
-                            aria-hidden="true"
-                          >
-                            <FiCheck className="h-3 w-3" />
-                          </span>
-                        )}
-                        {!isSelected && (
-                          <span
-                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-[var(--color-border-default)] bg-[var(--color-bg-default)]"
-                            aria-hidden="true"
-                          />
-                        )}
                         {isProjectVariant ? (
                           <div
                             className={`inline-flex h-8 w-8 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-xs font-medium ${getAvatarClasses(user.id)}`}
@@ -624,6 +603,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                           </span>
                         </div>
                       </span>
+                      {isSelected && <FiCheck className="h-4 w-4 text-[var(--color-primary)]" />}
                     </button>
                   );
                 })

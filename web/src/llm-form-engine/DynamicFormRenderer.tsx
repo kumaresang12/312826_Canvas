@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
-import { getAccessToken } from '../auth/authUtils';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../events/chatEvents';
 
@@ -198,18 +197,40 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     return null;
   }
 
+  const toSafeText = (value: unknown, fallback = ''): string => {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    if (value && typeof value === 'object') {
+      const candidate = value as { label?: unknown; value?: unknown; name?: unknown; title?: unknown };
+      if (typeof candidate.label === 'string') return candidate.label;
+      if (typeof candidate.value === 'string') return candidate.value;
+      if (typeof candidate.name === 'string') return candidate.name;
+      if (typeof candidate.title === 'string') return candidate.title;
+    }
+    return fallback;
+  };
+
+  const normalizeOption = (option: unknown): { value: string; label: string } => {
+    if (typeof option === 'string') {
+      return { value: option, label: option };
+    }
+    const opt = option as { value?: unknown; label?: unknown; id?: unknown; name?: unknown };
+    const value = toSafeText(opt?.value, toSafeText(opt?.id, ''));
+    const label = toSafeText(opt?.label, toSafeText(opt?.name, value));
+    return { value, label };
+  };
+
   const renderField = (field: FormField) => {
+    const fieldLabel = toSafeText(field.label, field.id);
+    const fieldPlaceholder = toSafeText(field.placeholder, '');
     // Handle unsupported field types - render only label
     if (field.type === 'unsupported') {
       return (
         <div key={field.id} className="mock-form-client__field-label-only">
-          <label className="mock-form-client__label">{field.label}</label>
+          <label className="mock-form-client__label">{fieldLabel}</label>
         </div>
       );
     }
-
-    // Coerce required to boolean (can be string "true" from XML/JSON)
-    const isRequired = field.required === true || String(field.required) === 'true';
 
     // Get value from global store
     const fieldValue =
@@ -225,9 +246,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
         return null;
 
       case 'button-group': {
-        const options = (field.options || []).map((opt) =>
-          typeof opt === 'string' ? { value: opt, label: opt } : opt
-        );
+        const options = (field.options || []).map(normalizeOption);
         const selectedValue = formState[field.id];
         const isGeneratePPT = field.id === 'GeneratePPT';
 
@@ -245,6 +264,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
           if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) {
             onReleaseToolLock?.();
+            if (chatSessionId) {
+              emitAssistantThinkingStop(chatSessionId, { toolName: 'generate-ppt' });
+            }
             return;
           }
 
@@ -255,12 +277,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           onReleaseToolLock?.();
 
           // 3) Then: trigger tools API directly (no stream)
-          const token = getAccessToken();
-          if (!token) {
-            onGeneratePPTFailed?.();
-            return;
-          }
-          emitAssistantThinkingStart(chatSessionId);
+          emitAssistantThinkingStart(chatSessionId, { toolName: 'generate-ppt' });
           try {
             const params = new URLSearchParams();
             params.set('tool_name', 'generate-ppt');
@@ -269,7 +286,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
             const response = await fetch(url, {
               method: 'POST',
-              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'include',
             });
             if (!response.ok) {
               onGeneratePPTFailed?.();
@@ -291,7 +308,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           } catch {
             onGeneratePPTFailed?.();
           } finally {
-            emitAssistantThinkingStop(chatSessionId);
+            emitAssistantThinkingStop(chatSessionId, { toolName: 'generate-ppt' });
           }
         };
 
@@ -299,7 +316,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <fieldset key={field.id} className="mock-form-client__fieldset">
             <legend className="mock-form-client__legend">
               {field.label}
-              {isRequired && <span className="mock-form-client__required"> *</span>}
             </legend>
             <div className="button-group">
               {options.map((opt) => {
@@ -311,7 +327,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                     className={`button-group__option ${isActive ? 'active' : ''}`}
                     onClick={() =>
                       isGeneratePPT
-                        ? handleGeneratePPTClick(opt.value, opt.label ?? opt.value)
+                        ? handleGeneratePPTClick(opt.value, opt.label || opt.value)
                         : handleSelect(opt.value)
                     }
                   >
@@ -333,7 +349,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
               {field.label}
-              {isRequired && <span className="mock-form-client__required"> *</span>}
             </label>
             <input
               id={field.id}
@@ -355,7 +370,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               onChange={(e) => handleInputChange(field.id, e.target.value)}
               placeholder={field.placeholder || ''}
               aria-label={field.label}
-              required={isRequired}
               aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
           </div>
@@ -363,13 +377,12 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
       case 'select': {
         const selectOptions = Array.isArray(field.options)
-          ? field.options.map((opt) => (typeof opt === 'string' ? { value: opt, label: opt } : opt))
+          ? field.options.map(normalizeOption)
           : [];
         return (
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
               {field.label}
-              {isRequired && <span className="mock-form-client__required"> *</span>}
             </label>
             <select
               id={field.id}
@@ -379,7 +392,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleSelectChange(field.id, e.target.value)}
               aria-label={field.label}
-              required={isRequired}
               aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             >
               <option value="">Select an option...</option>
@@ -442,7 +454,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             <div key={field.id} className="mock-form-client__field">
               <label htmlFor={field.id} className="mock-form-client__label">
                 {field.label}
-                {isRequired && <span className="mock-form-client__required"> *</span>}
               </label>
               <div
                 className={`upload-card ${shouldShowErrorBorder(field.id) ? 'upload-card--error' : ''}`}
@@ -457,10 +468,10 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                     fileInputRef.current?.click();
                   }
                 }}
-                aria-label={field.label}
+                aria-label={fieldLabel}
               >
                 <div className="upload-icon">📎</div>
-                <div className="upload-title">{field.label}</div>
+                <div className="upload-title">{fieldLabel}</div>
                 <div className="upload-subtext">Drag & drop or click to browse</div>
                 <div className="upload-formats">PDF • DOC • PNG • ZIP</div>
               </div>
@@ -472,7 +483,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 multiple
                 onChange={handleFileSelect}
                 aria-label={field.label}
-                required={isRequired}
               />
               {selectedFiles.length > 0 && (
                 <div className="upload-files">
@@ -495,7 +505,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 </div>
               )}
               {field.placeholder && (
-                <div className="mock-form-client__helper-text">{field.placeholder}</div>
+                <div className="mock-form-client__helper-text">{fieldPlaceholder}</div>
               )}
             </div>
           );
@@ -506,19 +516,18 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
       case 'multi-select': {
         const multiSelectOptions = Array.isArray(field.options)
-          ? field.options.map((opt) => (typeof opt === 'string' ? { value: opt, label: opt } : opt))
+          ? field.options.map(normalizeOption)
           : [];
         const selectedValues = (fieldValue as string[]) || [];
         return (
           <fieldset key={field.id} className="mock-form-client__fieldset">
             <legend className="mock-form-client__legend">
               {field.label}
-              {isRequired && <span className="mock-form-client__required"> *</span>}
             </legend>
             <div className="mock-form-client__checkbox-group">
               {multiSelectOptions.map((option) => {
-                const optionValue = typeof option === 'string' ? option : option.value;
-                const optionLabel = typeof option === 'string' ? option : option.label;
+                const optionValue = option.value;
+                const optionLabel = option.label || option.value;
                 const isChecked = selectedValues.includes(optionValue);
                 return (
                   <label key={optionValue} className="mock-form-client__checkbox-label">
@@ -542,19 +551,18 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
       case 'checkbox-group': {
         const checkboxOptions = Array.isArray(field.options)
-          ? field.options.map((opt) => (typeof opt === 'string' ? { value: opt, label: opt } : opt))
+          ? field.options.map(normalizeOption)
           : [];
         const checkedValues = (fieldValue as string[]) || [];
         return (
           <fieldset key={field.id} className="mock-form-client__fieldset">
             <legend className="mock-form-client__legend">
               {field.label}
-              {isRequired && <span className="mock-form-client__required"> *</span>}
             </legend>
             <div className="mock-form-client__checkbox-group">
               {checkboxOptions.map((option) => {
-                const optionValue = typeof option === 'string' ? option : option.value;
-                const optionLabel = typeof option === 'string' ? option : option.label;
+                const optionValue = option.value;
+                const optionLabel = option.label || option.value;
                 const isChecked = checkedValues.includes(optionValue);
                 return (
                   <label key={optionValue} className="mock-form-client__checkbox-label">
@@ -581,7 +589,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
               {field.label}
-              {isRequired && <span className="mock-form-client__required"> *</span>}
             </label>
             <textarea
               id={field.id}
@@ -590,10 +597,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleInputChange(field.id, e.target.value)}
-              placeholder={field.placeholder || ''}
-              aria-label={field.label}
+              placeholder={fieldPlaceholder}
+              aria-label={fieldLabel}
               rows={4}
-              required={isRequired}
               aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
           </div>
@@ -605,7 +611,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
         console.warn('[UI] Unknown field type encountered. Rendering label only.', field.type);
         return (
           <div key={field.id} className="mock-form-client__field-label-only">
-            <label className="mock-form-client__label">{field.label}</label>
+            <label className="mock-form-client__label">{fieldLabel}</label>
           </div>
         );
     }

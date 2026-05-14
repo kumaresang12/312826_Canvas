@@ -33,7 +33,7 @@
   gap: 0;
   height: var(--size-tab-bar-height);
   padding: 0;
-  background: var(--color-bg-muted);
+  background: var(--color-canvas-header-bg);
   flex-shrink: 0;
   min-width: 0;
   overflow: visible;
@@ -60,7 +60,7 @@
   align-self: flex-end;
   border-top-left-radius: var(--chrome-tab-radius);
   border-top-right-radius: var(--chrome-tab-radius);
-  background: var(--color-bg-muted);
+  background: var(--color-canvas-header-bg);
   color: var(--color-text-secondary);
   font-size: var(--font-size-helper);
   font-weight: var(--font-weight-helper);
@@ -102,7 +102,7 @@
 
 .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):hover::after,
 .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):focus-visible::after {
-  background: var(--color-bg-muted);
+  background: var(--color-canvas-header-bg);
 }
 
 // Thin vertical separator between adjacent inactive tabs
@@ -127,10 +127,10 @@
 
 .app-canvas__doc-tab--active {
   height: var(--size-doc-tab-height);
-  background: var(--color-bg-default);
+  background: var(--color-bg-white);
   color: var(--color-text-primary);
   border: 1px solid var(--color-border-default);
-  border-bottom-color: var(--color-bg-default);
+  border-bottom-color: var(--color-bg-white);
   border-top-left-radius: var(--chrome-tab-radius);
   border-top-right-radius: var(--chrome-tab-radius);
   border-bottom-left-radius: 0;
@@ -155,15 +155,6 @@
   opacity: 0;
   pointer-events: none;
   max-width: min(420px, 72vw);
-  padding: 5px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-default);
-  box-shadow: var(--shadow-sm);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-body-sm);
-  font-weight: var(--font-weight-helper);
-  line-height: var(--font-line-height-body-md-chat);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -203,9 +194,27 @@
   }
 
   > * {
-    width: 10px;
-    height: 10px;
+    width: 14px;
+    height: 14px;
   }
+}
+
+.dark .app-canvas__doc-tab-close,
+.dark .app-canvas__doc-tab-new {
+  color: var(--color-icon-default);
+}
+
+.dark .app-canvas__doc-tab-close:hover,
+.dark .app-canvas__doc-tab-new:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+}
+
+.dark .app-canvas__doc-tab-close > *,
+.dark .app-canvas__doc-tab-new > * {
+  color: currentColor;
+  fill: currentColor;
+  stroke: currentColor;
 }
 
 .app-canvas__doc-tab-new {
@@ -285,6 +294,9 @@
   margin: 0;
   overflow: hidden;
   min-height: 0;
+  background-color: var(--color-bg-subtle);
+  background-image: radial-gradient(circle, var(--color-border-default) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 .app-canvas__content-body {
@@ -422,4 +434,245 @@
   font-family: 'Inter', sans-serif;
   text-align: center;
   max-width: 356px;
+}
+
+/* Ask Mode Context panel — rendered in the left canvas when IH returns entity results */
+.app-canvas__ask-mode-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-default, #fff);
+  border-right: 1px solid var(--color-border-default, #e5e7eb);
+}
+
+.app-canvas__ask-mode-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-default, #e5e7eb);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  flex-shrink: 0;
+}
+
+.app-canvas__ask-mode-panel-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  padding: 0 4px;
+
+  &:hover {
+    color: var(--color-text-primary);
+  }
+}
+
+.app-canvas__ask-mode-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 32px 28px 40px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.app-canvas__ask-mode-panel-content {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 960px);
+  gap: 32px;
+}
+
+.app-canvas__ask-mode-panel-body {
+  .markdown-content {
+    width: min(100%, 960px);
+    min-height: calc(100% - 8px);
+    padding: 0px 50px 50px 50px;
+    border-radius: 12px;
+    color: var(--color-text-primary, #24304a);
+    font-size: 15px;
+    line-height: 1.75;
+  }
+
+  .markdown-h1,
+  .markdown-h2,
+  .markdown-h3,
+  .markdown-h4,
+  .markdown-h5,
+  .markdown-h6 {
+    color: var(--color-text-primary, #1D163D);
+    letter-spacing: -0.03em;
+  }
+
+  .markdown-h1 {
+    margin: 0 0 16px;
+    font-size: clamp(2rem, 2.3vw, 2.75rem);
+    font-weight: 500;
+    line-height: 1.12;
+  }
+
+  .markdown-h2 {
+    margin: 28px 0 12px;
+    font-size: clamp(1.35rem, 1.6vw, 1.8rem);
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .markdown-h3 {
+    margin: 24px 0 10px;
+    font-size: 1.25rem;
+    font-weight: 500;
+  }
+
+  .markdown-p,
+  .markdown-li,
+  .markdown-content p {
+    color: var(--color-text-secondary, #6b7280);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  .markdown-p {
+    margin-bottom: 14px;
+  }
+
+  .markdown-strong {
+    color: var(--color-text-primary, #2a3763);
+    font-weight: 500;
+  }
+
+  .markdown-ul,
+  .markdown-ol {
+    margin: 10px 0 18px;
+    padding-left: 24px;
+  }
+
+  .markdown-li {
+    margin-bottom: 6px;
+  }
+
+  .markdown-table-wrapper {
+    margin: 18px 0 28px;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid var(--color-border-default, rgba(203, 213, 225, 0.72));
+    background: var(--color-bg-subtle, #f3f4f6);
+  }
+
+  .markdown-table {
+    width: 100%;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .markdown-table th,
+  .markdown-table td {
+    border: 0;
+    border-bottom: 1px solid var(--color-border-default, rgba(226, 232, 240, 0.95));
+    padding: 14px 18px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .markdown-table th {
+    background: var(--color-bg-subtle, #f3f4f6);
+    color: var(--color-text-primary, #334155);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .markdown-table td {
+    color: var(--color-text-secondary, #53627d);
+    font-size: 14px;
+  }
+
+  .markdown-table tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .markdown-pre,
+  .markdown-code-block {
+    margin: 20px 0 28px;
+    padding: 18px 20px;
+    border-radius: 18px;
+    border: 1px solid var(--color-border-default, rgba(226, 232, 240, 0.9));
+    background: linear-gradient(180deg, var(--color-bg-default, #f7fafc) 0%, var(--color-bg-default, #eef3f8) 100%);
+    color: var(--color-text-secondary, #607089);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  .markdown-pre code,
+  .markdown-code-block code {
+    color: inherit;
+    font-size: 0.92rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .markdown-code-inline {
+    border: 1px solid var(--color-border-default, rgba(203, 213, 225, 0.8));
+    background: var(--color-bg-default, #f8fafc);
+    color: var(--color-text-primary, #334155);
+  }
+
+  .markdown-a {
+    color: var(--color-link, #1d82a7);
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.14em;
+  }
+
+  .markdown-a:hover {
+    color: var(--color-link-hover, #136986);
+  }
+
+  .markdown-divider {
+    margin: 24px 0;
+    border-color: var(--color-border-default, rgba(226, 232, 240, 0.9));
+  }
+
+  .markdown-blockquote {
+    margin: 20px 0;
+    padding: 12px 16px;
+    border-left: 4px solid rgba(29, 130, 167, 0.42);
+    border-radius: 12px;
+    background: rgba(248, 250, 252, 0.92);
+  }
+
+  @media (max-width: 1024px) {
+    padding: 20px 18px 28px;
+
+    .markdown-content {
+      width: 100%;
+      padding: 32px 28px 40px;
+      border-radius: 10px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    padding: 12px;
+
+    .markdown-content {
+      padding: 24px 18px 28px;
+      border-radius: 8px;
+    }
+
+    .markdown-h1 {
+      font-size: 1.75rem;
+    }
+
+    .markdown-table th,
+    .markdown-table td {
+      padding: 12px 14px;
+    }
+  }
 }

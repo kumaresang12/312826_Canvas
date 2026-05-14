@@ -343,6 +343,84 @@ def _fetch_task_rows_for_step_phase(
     return cur.fetchall()
 
 
+def get_worklist_task_notification_context(
+    *,
+    tenant_id: str,
+    task_ids: list[str],
+) -> dict[str, dict[str, str]]:
+    """Return existing task metadata keyed by task_id for notification decisions."""
+    normalized_task_ids = [task_id for task_id in task_ids if task_id]
+    if not normalized_task_ids:
+        return {}
+
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    wt.task_id::text AS task_id,
+                    wt.assignee_user_id,
+                    wt.task_type,
+                    wt.journey_id::text AS journey_id,
+                    wt.step_id::text AS step_id,
+                    wt.chat_id::text AS chat_id,
+                    wt.step_name,
+                    wt.phase_id::text AS phase_id,
+                    wt.phase_name,
+                    wt.project_id::text AS project_id,
+                    wt.project_name,
+                    LOWER(COALESCE(wt.status, 'pending')) AS task_status
+                FROM worklist_task wt
+                WHERE wt.tenant_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND wt.task_id::text = ANY(%s)
+                """,
+                [tenant_id, normalized_task_ids],
+            )
+            rows = cur.fetchall()
+
+        return {
+            str(row["task_id"]): {
+                "assignee_user_id": str(row["assignee_user_id"]),
+                "task_type": str(row["task_type"]),
+                "journey_id": str(row.get("journey_id") or ""),
+                "step_id": str(row.get("step_id") or ""),
+                "chat_id": str(row.get("chat_id") or ""),
+                "step_name": str(row.get("step_name") or ""),
+                "phase_id": str(row.get("phase_id") or ""),
+                "phase_name": str(row.get("phase_name") or ""),
+                "project_id": str(row.get("project_id") or ""),
+                "project_name": str(row.get("project_name") or ""),
+                "task_status": (
+                    WorklistTaskStatus.COMPLETED.value
+                    if str(row.get("task_status") or "").strip().lower().replace(" ", "_")
+                    == WorklistTaskStatus.COMPLETED.value
+                    else WorklistTaskStatus.IN_PROGRESS.value
+                    if str(row.get("task_status") or "").strip().lower().replace(" ", "_")
+                    == WorklistTaskStatus.IN_PROGRESS.value
+                    else WorklistTaskStatus.PENDING.value
+                ),
+            }
+            for row in rows
+        }
+    except Exception as e:
+        logger.error(
+            "Error fetching worklist task context for tenant %s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch worklist task context", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 def _validate_project(cur, tenant_id: str, project_id: str) -> dict[str, object]:
     cur.execute(
         """

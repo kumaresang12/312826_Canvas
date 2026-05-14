@@ -1,17 +1,20 @@
 """Service for handling tool-related operations."""
 
+import io
 import json
 import logging
 import uuid
 from datetime import datetime
 from urllib.parse import unquote, urlparse
 
+import httpx
+
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from fastapi import HTTPException, status
 
 from app.core.config import settings
-from app.utils.minio_client import MinioClient
+from app.utils.minio_client import MinioClient, build_object_path
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.conversation_helpers import (
     get_conversation_history,
@@ -54,7 +57,11 @@ class ToolsService:
         """Dispatch to the appropriate tool handler based on tool_name."""
         if tool_name == "generate-ppt":
             return await self.generate_ppt(
-                project_id, chat_id, tenant_id, user_id, access_token,
+                project_id, chat_id, tenant_id, user_id, access_token, skills="pptx"
+            )
+        if tool_name == "generate-docx":
+            return await self.generate_ppt(
+                project_id, chat_id, tenant_id, user_id, access_token, skills="docx"
             )
         raise ValueError(f"Unsupported tool: {tool_name}")
 
@@ -92,6 +99,7 @@ class ToolsService:
         tenant_id: str,
         user_id: str,
         access_token: str | None,
+        skills: str | None,
     ) -> dict:
         """Generate a PowerPoint presentation from a conversation.
 
@@ -162,7 +170,7 @@ class ToolsService:
             if not chat_history:
                 raise ValueError("No chat history found for the given chat ID")
             
-            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token)
+            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token, skills)
             
             # Extract PPT URL from tool response
             ppt_url = None
@@ -184,6 +192,46 @@ class ToolsService:
                     if len(path_parts) > 1:
                         resolved_key = resolved_key or unquote("/".join(path_parts[1:]))
 
+            canvas_bucket = resolved_bucket
+            canvas_key = resolved_key
+            if ppt_url and resolved_key:
+                try:
+                    async with httpx.AsyncClient(timeout=300) as http_client:
+                        dl_response = await http_client.get(ppt_url)
+                        dl_response.raise_for_status()
+                        file_bytes = dl_response.content
+
+                    filename = resolved_key.rsplit("/", 1)[-1]
+                    canvas_key = build_object_path(tenant_id, project_id, chat_id, filename)
+                    canvas_bucket = settings.minio_bucket_name
+
+                    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+                    content_type_map = {
+                        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "pdf": "application/pdf",
+                    }
+                    content_type = content_type_map.get(ext, "application/octet-stream")
+
+                    self.minio_client.upload_stream(
+                        bucket_name=canvas_bucket,
+                        object_name=canvas_key,
+                        data=file_bytes,
+                        content_type=content_type,
+                    )
+                    logger.info(
+                        "PPT file mirrored to Canvas MinIO: bucket=%s key=%s",
+                        canvas_bucket,
+                        canvas_key,
+                    )
+                except Exception as mirror_err:
+                    logger.warning(
+                        "Failed to mirror PPT to Canvas MinIO (%s); falling back to tools bucket/key",
+                        mirror_err,
+                    )
+                    canvas_bucket = resolved_bucket
+                    canvas_key = resolved_key
+
             log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id if project_id else None,
@@ -194,8 +242,8 @@ class ToolsService:
                 role="System",
                 message_type="document",
                 source="tools",
-                minio_bucket_name=resolved_bucket,
-                document_path=resolved_key,
+                minio_bucket_name=canvas_bucket,
+                document_path=canvas_key,
             )
 
             return {"presigned_url": ppt_url, "message": "PPT generation successful", "tools_response": tools_response} if ppt_url else {"message": "PPT generation initiated, but no URL returned from tools service"}
@@ -221,6 +269,7 @@ class ToolsService:
         chat_history: list[dict],
         document_urls: list[str],
         access_token: str | None,
+        skills: str | None,
     ) -> dict:
         """Invoke the MCP tool with chat history and document URLs."""
         auth_headers = await self._build_tools_auth_headers(access_token)
@@ -229,6 +278,8 @@ class ToolsService:
                 "transport": "streamable_http",
                 "url": settings.tools_service_url,
                 "headers": auth_headers,
+                "timeout": 900,
+                "sse_read_timeout": 900,
             }
         })
         try:
@@ -247,11 +298,11 @@ class ToolsService:
             # Generate trace/idempotency keys as required in the MCP execution context
             trace_id = f"trace-canvas-ppt-{uuid.uuid4()}"
             idempotency_key = f"canvas-ppt-{uuid.uuid4()}"
-            
+
             # Build ExecutionContext
             execution_context = {
                 "ctx":{
-                    "tenant_id": settings.tools_tenant_id or "emtanant1",
+                    "tenant_id": settings.tools_tenant_id or "acme",
                     "region": settings.tools_region,
                     "classification_context": settings.tools_classification_context,
                     "idempotency_key": idempotency_key,
@@ -260,14 +311,11 @@ class ToolsService:
                     "params":{
                         "tenant_id": settings.tools_tenant_id,
                         "file_name": "",
-                        "temperature": float(settings.tool_temperature),
                         "max_tokens": int(settings.tool_max_tokens),
-                        "synthesis_model": settings.tool_synthesis_model,
-                        "extract_model": settings.tool_extract_model,
-                        "fallback_model": settings.tool_fallback_model,  
+                        "skills": skills,
                         "document_urls": document_urls,
                         "chat_history": chat_history,
-                        "agent_outputs": []                     
+                        "agent_outputs": []
                     }
                 }
             }
@@ -285,7 +333,12 @@ class ToolsService:
         except HTTPException:
             raise
         except Exception as e:
-            logger.error("Error invoking MCP tool: %s", e)
+            sub_exceptions = getattr(e, "exceptions", None)
+            if sub_exceptions:
+                for sub in sub_exceptions:
+                    logger.error("MCP tool sub-exception: %s: %s", type(sub).__name__, sub)
+            else:
+                logger.error("Error invoking MCP tool: %s: %s", type(e).__name__, e)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to invoke PPT generation tool",

@@ -1,0 +1,53 @@
+/**
+ * Isolated styles for text-only journey empty state.
+ * Exact restoration of the original pre-Claude-loader visuals.
+ */
+
+.journey-flow-view--empty.journey-flow-view--empty-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-bg-canvas);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: min(80vmin, 480px);
+
+  .journey-flow-empty__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+    max-width: 520px;
+  }
+
+  .journey-flow-empty__icon {
+    margin-bottom: 1.25rem;
+    flex-shrink: 0;
+
+    svg,
+    img {
+      display: block;
+      filter: drop-shadow(0 1px 2px var(--color-shadow-weak));
+    }
+  }
+
+  .journey-flow-empty__title {
+    margin: 0 0 0.5rem;
+    font-family: 'Inter', var(--font-family-primary), sans-serif;
+    font-size: 1.75rem;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--color-text-primary);
+  }
+
+  .journey-flow-empty__subtitle {
+    margin: 0;
+    font-family: 'Inter', var(--font-family-primary), sans-serif;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+}

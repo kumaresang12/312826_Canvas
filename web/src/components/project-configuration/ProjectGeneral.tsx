@@ -7,6 +7,7 @@ import type {
   ProjectIndustryOption,
   ProjectTypeOption,
 } from '../../api/session-api';
+import AppTooltip from '../AppTooltip';
 import calendarIcon from '../../icons/calendar.svg';
 import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
 
@@ -49,6 +50,9 @@ export function validateProjectGeneral(
   // ProjectConfigurationTabs currently checks Object.keys(errors).length to decide if validation failed.
   const mapped: ProjectGeneralErrors = {};
   if (errors.projectName) mapped.projectName = errors.projectName;
+  if (input.description.trim().length > 100) {
+    mapped.description = 'Project description must be no more than 100 characters';
+  }
   if (errors.startDate) mapped.startDate = errors.startDate;
   if (errors.endDate) mapped.endDate = errors.endDate;
   return mapped;
@@ -169,13 +173,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
           >
             Project Name
-            <span
-              title="Required to save project"
-              aria-hidden
-              className="text-[color:var(--color-text-primary)]"
-            >
-              *
-            </span>
+            <AppTooltip content="Required to save project">
+              <span
+                aria-hidden
+                className="text-[color:var(--color-text-primary)]"
+              >
+                *
+              </span>
+            </AppTooltip>
             <span className="sr-only"> (required)</span>
           </label>
           <input

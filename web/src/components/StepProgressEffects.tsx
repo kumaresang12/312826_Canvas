@@ -90,6 +90,9 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
           prev.includes(stepKey) ? prev : [...prev, stepKey],
         );
         store._setFailedSteps((prev) => prev.filter((key) => key !== stepKey));
+        if (store.currentStartedStepKey === stepKey) {
+          store._setCurrentStartedStepKey(null);
+        }
       }
 
       if (eventType === "failed" || eventType === "blocked") {

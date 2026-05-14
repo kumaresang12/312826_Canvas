@@ -1,13 +1,13 @@
-import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React from "react";
+import { Link, useLocation } from "react-router-dom";
 
-import { useTheme } from '../contexts/ThemeProvider';
-import { ROUTE_PATHS } from '../router/routes';
-import { useCanvasSessionStore } from '../stores/canvasSessionStore';
-import { useNotificationStore } from '../stores/notificationStore';
-import { useStepProgressStore } from '../stores/stepProgressStore';
-import { useTabContentStore } from '../stores/useTabContentStore';
-import { img } from '../utils/assets';
+import { useTheme } from "../contexts/ThemeProvider";
+import { ROUTE_PATHS } from "../router/paths";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useNotificationStore } from "../stores/notificationStore";
+import { useStepProgressStore } from "../stores/stepProgressStore";
+import { useTabContentStore } from "../stores/useTabContentStore";
+import { img } from "../utils/assets";
 interface HeaderProps {
   isFixed?: boolean;
   className?: string;
@@ -29,7 +29,7 @@ const Header: React.FC<HeaderProps> = ({
   const location = useLocation();
 
   const handleToggleTheme = () => {
-    setMode(mode === 'dark' ? 'light' : 'dark');
+    setMode(mode === "dark" ? "light" : "dark");
   };
 
   const handleLogoClick = () => {
@@ -44,23 +44,31 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   const baseClassName = isFixed
-    ? 'fixed top-0 left-0 right-0 z-50 bg-bg-default w-full'
-    : 'app-header w-full';
-  const mergedClassName = [baseClassName, className].filter(Boolean).join(' ');
+    ? "fixed top-0 left-0 right-0 z-50 w-full bg-transparent"
+    : "app-header w-full bg-transparent";
+  const mergedClassName = [baseClassName, className].filter(Boolean).join(" ");
 
   const containerClassName = isFixed
-    ? 'flex items-center justify-between h-[var(--size-header-height)] px-spacing-xl w-full'
-    : 'flex items-center justify-between h-[var(--size-header-height)] w-full';
+    ? "flex items-center justify-between h-[var(--size-header-height)] px-spacing-xl w-full"
+    : "flex items-center justify-between h-[var(--size-header-height)] w-full";
   const actionButtonClassName =
-    'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] text-[var(--color-icon-default)] hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200';
+    "h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] text-[var(--color-icon-default)] hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200";
 
   return (
     <nav className={mergedClassName} aria-label="Primary navigation">
       <div className={containerClassName}>
         {showLogo ? (
-          <Link to={ROUTE_PATHS.HOME} className="flex items-center" onClick={handleLogoClick}>
+          <Link
+            to={ROUTE_PATHS.HOME}
+            className="flex items-center"
+            onClick={handleLogoClick}
+          >
             <img
-              src={img('re-ai-full-logo.svg')}
+              src={
+                mode === "dark"
+                  ? img("re-ai-full-logo-dark.svg")
+                  : img("re-ai-full-logo.svg")
+              }
               alt="REINVENTION.AI"
               className="h-[var(--size-header-logo)] w-auto"
             />
@@ -98,12 +106,12 @@ const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               aria-label="Toggle dark mode"
-              aria-pressed={mode === 'dark'}
+              aria-pressed={mode === "dark"}
               className={actionButtonClassName}
               onClick={handleToggleTheme}
             >
               <img
-                src={mode === 'dark' ? img('sun.svg') : img('moon.svg')}
+                src={mode === "dark" ? img("sun.svg") : img("moon.svg")}
                 alt=""
                 aria-hidden="true"
                 className="svg-icon"

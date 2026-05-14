@@ -26,7 +26,8 @@ import noActivityLogIcon from '../icons/No_activity_log.svg';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
-type TaskType = 'Review' | 'Approve' | 'Input Required';
+// Keep TaskType values aligned with backend API values (e.g. "Provide Input")
+type TaskType = 'Review' | 'Approve' | 'Provide Input';
 type TaskStatus = 'Completed' | 'Mark as Completed';
 type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
 
@@ -54,14 +55,8 @@ interface WorklistItem {
 const normalizeTaskType = (taskType: string): TaskType => {
   const normalized = taskType?.trim().toLowerCase();
 
-  if (normalized === 'approve' || normalized === 'Approve') {
-    return 'Approve';
-  }
-
-  if (normalized === 'provide input' || normalized === 'input required') {
-    return 'Input Required';
-  }
-
+  if (normalized === 'approve') return 'Approve';
+  if (normalized === 'provide input' || normalized === 'input required') return 'Provide Input';
   return 'Review';
 };
 
@@ -87,7 +82,7 @@ const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
 const taskTypeDotColor: Record<TaskType, string> = {
   Review: 'bg-info',
   Approve: 'bg-danger',
-  'Input Required': 'bg-primary',
+  'Provide Input': 'bg-primary',
 };
 
 const statusClassName: Record<TaskStatus, string> = {
@@ -131,11 +126,12 @@ export default function WorklistView() {
   );
   // Filters that have been committed to the API (set when Apply is clicked)
   const [appliedFilters, setAppliedFilters] = useState<{
-    project_ids: string[];
+    project_titles: string[];
     task_types: string[];
-  }>({ project_ids: [], task_types: [] });
+    clients: string[];
+  }>({ project_titles: [], task_types: [], clients: [] });
   // Map of project_name → project_id built from loaded tasks
-  const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
+  // (removed) project name → id map is no longer needed — backend accepts `project_titles`
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const createChatSession = useCreateChatSession();
   const patchWorklistTask = useUpdateWorklistTask();
@@ -217,29 +213,49 @@ export default function WorklistView() {
   };
 
   const toggleTaskFilter = (value: TaskType) => {
-    setSelectedTasks((prev) =>
-      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]
-    );
+    setSelectedTasks((prev) => {
+      const next = prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value];
+      // Apply filter immediately to hit API
+      setAppliedFilters((af) => ({ ...af, task_types: next }));
+      setCurrentPage(1);
+      return next;
+    });
+  };
+
+  const handleToggleClient = (client: string) => {
+    setSelectedClients((prev) => {
+      const next = prev.includes(client) ? prev.filter((c) => c !== client) : [...prev, client];
+      setAppliedFilters((af) => ({ ...af, clients: next }));
+      setCurrentPage(1);
+      return next;
+    });
+  };
+
+  const handleToggleProject = (project: string) => {
+    setSelectedProjects((prev) => {
+      const next = prev.includes(project) ? prev.filter((p) => p !== project) : [...prev, project];
+      setAppliedFilters((af) => ({ ...af, project_titles: next }));
+      setCurrentPage(1);
+      return next;
+    });
   };
 
   const clearFilters = () => {
     setSelectedClients([]);
     setSelectedProjects([]);
     setSelectedTasks([]);
-    setAppliedFilters({ project_ids: [], task_types: [] });
+    setAppliedFilters({ project_titles: [], task_types: [], clients: [] });
     setCurrentPage(1);
   };
 
   const handleApplyFilters = () => {
-    // Resolve project IDs from selected project names using the map built from loaded tasks
-    const resolvedProjectIds = selectedProjects
-      .map((name) => projectNameToId[name])
-      .filter((id): id is string => Boolean(id));
-    setAppliedFilters({
-      project_ids: resolvedProjectIds,
-      task_types: selectedTasks,
-    });
-    setCurrentPage(1);
+    // Apply selected project titles, clients and task types to the API payload
+    // setAppliedFilters({
+    //   project_titles: selectedProjects,
+    //   task_types: selectedTasks,
+    //   clients: selectedClients,
+    // });
+    // setCurrentPage(1);
     setIsFilterOpen(false);
   };
 
@@ -265,7 +281,9 @@ export default function WorklistView() {
         const response = await listWorklistTasks({
           limit: resultsPerPage,
           offset,
-          project_ids: appliedFilters.project_ids.length > 0 ? appliedFilters.project_ids : undefined,
+          project_titles:
+            appliedFilters.project_titles.length > 0 ? appliedFilters.project_titles : undefined,
+          clients: appliedFilters.clients.length > 0 ? appliedFilters.clients : undefined,
           task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
           q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
           sort_by: sortField ? sortFieldToApiField[sortField] : undefined,
@@ -280,14 +298,7 @@ export default function WorklistView() {
         setApiTotal(response.total);
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
-        // Build / merge project name → id map from returned tasks
-        setProjectNameToId((prev) => {
-          const next = { ...prev };
-          response.tasks.forEach((t) => {
-            if (t.project_name && t.project_id) next[t.project_name] = t.project_id;
-          });
-          return next;
-        });
+        // No client-side project name → id mapping required anymore.
       } catch (error) {
         if (isCancelled) return;
 
@@ -305,43 +316,9 @@ export default function WorklistView() {
     };
   }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection, retryCount]);
 
-  const filteredItems = useMemo(() => {
-    const query = searchQuery?.trim().toLowerCase();
-
-    return items.filter((item) => {
-      // Keyword-based search across visible fields: Project title, Client, Step/Tasks, Task type
-      const searchableText = [item.projectTitle, item.client, item.stepTask, item.taskType]
-        .join(' ')
-        .toLowerCase();
-
-      const matchesSearch = query.length === 0 || searchableText.includes(query);
-      const matchesClient =
-        selectedClients.length === 0 ||
-        selectedClients.some((client) => {
-          const normalizedClient = client.toLowerCase();
-          const normalizedItemClient = item.client.toLowerCase();
-
-          return (
-            normalizedItemClient.includes(normalizedClient) ||
-            normalizedClient.includes(normalizedItemClient)
-          );
-        });
-      const matchesProject =
-        selectedProjects.length === 0 ||
-        selectedProjects.some((project) => {
-          const normalizedProject = project.toLowerCase();
-
-          return (
-            item.projectTitle.toLowerCase().includes(normalizedProject) ||
-            item.stepTask.toLowerCase().includes(normalizedProject) ||
-            item.client.toLowerCase().includes(normalizedProject)
-          );
-        });
-      const matchesTask = selectedTasks.length === 0 || selectedTasks.includes(item.taskType);
-
-      return matchesSearch && matchesClient && matchesProject && matchesTask;
-    });
-  }, [items, searchQuery, selectedClients, selectedProjects, selectedTasks]);
+  // Use server-side results directly. Search and filter parameters are sent to the API
+  // via `appliedFilters` and `debouncedQuery` so avoid additional client-side filtering here.
+  const filteredItems = useMemo(() => items, [items]);
 
   const totalPages = Math.max(1, Math.ceil(apiTotal / resultsPerPage));
   const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
@@ -419,7 +396,11 @@ export default function WorklistView() {
     try {
       if(chatId === ""){
       // 1) Create chat session for project
-      const chatResp = await createChatSession({ project_id: item.projectId, journey_ids: [item.journey_ids] });
+      const chatResp = await createChatSession({
+        project_id: item.projectId,
+        journey_ids: [item.journey_ids],
+        created_from: 'worklist',
+      });
       chatId = ((chatResp as { chat_id?: string })?.chat_id) ?? "";
 
       if (!chatId) {
@@ -440,6 +421,7 @@ export default function WorklistView() {
         task_id: item.task_id,
         step_id: item.step_id,
         step_name: item.stepTask,
+        isViewTask: true,
       },
     });
     } catch (err) {
@@ -541,18 +523,12 @@ export default function WorklistView() {
                         key={client}
                         className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary"
                       >
-                        <input
-                          type="checkbox"
-                          checked={selectedClients.includes(client)}
-                          onChange={() =>
-                            setSelectedClients((prev) =>
-                              prev.includes(client)
-                                ? prev.filter((item) => item !== client)
-                                : [...prev, client]
-                            )
-                          }
-                          className="sr-only"
-                        />
+                            <input
+                              type="checkbox"
+                              checked={selectedClients.includes(client)}
+                              onChange={() => handleToggleClient(client)}
+                              className="sr-only"
+                            />
                         <span
                           className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
                             selectedClients.includes(client)
@@ -591,13 +567,7 @@ export default function WorklistView() {
                         <input
                           type="checkbox"
                           checked={selectedProjects.includes(project)}
-                          onChange={() =>
-                            setSelectedProjects((prev) =>
-                              prev.includes(project)
-                                ? prev.filter((item) => item !== project)
-                                : [...prev, project]
-                            )
-                          }
+                          onChange={() => handleToggleProject(project)}
                           className="sr-only"
                         />
                         <span
@@ -1008,9 +978,6 @@ export default function WorklistView() {
         </div>
       </>
       )}
-        <footer className="pt-6 text-right text-body-md text-text-secondary">
-          <p>© 2026 Accenture. All rights reserved.</p>
-        </footer>
       </div>
 
       {/* Toast Notification */}
