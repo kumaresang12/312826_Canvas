@@ -71,16 +71,34 @@ class VisualizationService:
         if journey_id is None:
             return "non-collab"
 
-        collab_user_ids = {
-            str(user_id)
-            for user_id in self.db.exec(
-                select(JourneyCollaborator.user_id).where(
-                    JourneyCollaborator.step_id == step_id,
-                )
-            ).all()
-            if user_id is not None
-        }
-        return "collab" if len(collab_user_ids) > 1 else "non-collab"
+        collab_rows = self.db.exec(
+            select(JourneyCollaborator.collab_role, JourneyCollaborator.collab_status).where(
+                JourneyCollaborator.step_id == step_id,
+                JourneyCollaborator.journey_id == journey_id,
+            )
+        ).all()
+
+        if not collab_rows:
+            return "non-collab"
+
+        normalized_rows = [
+            (str(role or "").strip().lower(), str(status or "").strip().lower())
+            for role, status in collab_rows
+        ]
+
+        # Explicit rule: single owner collaborator is still non-collab.
+        if len(normalized_rows) == 1 and normalized_rows[0][0] == "owner":
+            return "non-collab"
+
+        # Rule: any owner presence means collab (except the single-owner case above).
+        if any(role == "owner" for role, _ in normalized_rows):
+            return "collab"
+
+        # Rule: non-owner must be accepted to count as collaborative.
+        if any(role != "owner" and status == "accepted" for role, status in normalized_rows):
+            return "collab"
+
+        return "non-collab"
 
     def _get_inviter_chat_title(
         self,
