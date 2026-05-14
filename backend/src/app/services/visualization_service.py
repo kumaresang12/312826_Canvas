@@ -293,7 +293,6 @@ class VisualizationService:
             # Resolve names for notification (caller responsibility)
             inviter_name = ""
             project_name = ""
-            journey_name = ""
             step_name = ""
             
             try:
@@ -328,8 +327,6 @@ class VisualizationService:
                 if draft:
                     flow_json = draft.flow_json
                     if isinstance(flow_json, dict):
-                        journey_name = flow_json.get("title") or flow_json.get("name") or ""
-                        
                         for step in (flow_json.get("steps") or []):
                             if isinstance(step, dict) and step.get("id") == str(step_id):
                                 step_name = step.get("name") or step.get("title") or ""
@@ -350,7 +347,6 @@ class VisualizationService:
                     project_id=str(project_id),
                     project_name=project_name,
                     journey_id=str(journey_id),
-                    journey_name=journey_name,
                     step_id=str(step_id),
                     step_name=step_name,
                     collab_id=str(result.get("collab_id")) if result.get("collab_id") else None,

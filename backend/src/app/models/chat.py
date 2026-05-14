@@ -128,18 +128,3 @@ class IntegrationHubResponse(BaseModel):
 class ChatSessionTitleUpdateRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
 
-
-class CollabChatCreateRequest(BaseModel):
-    project_id: UUID
-    journey_id: UUID
-    step_id: UUID
-    invited_user_id: str | None = None
-
-
-class CollabChatCreateResponse(BaseModel):
-    collab_id: UUID
-    user_id: str
-    project_id: UUID
-    chat_id: UUID
-    journey_id: UUID
-    step_id: UUID
