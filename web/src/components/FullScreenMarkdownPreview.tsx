@@ -1546,8 +1546,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         isOpen={isInviteDropdownOpen}
         onClose={() => setIsInviteDropdownOpen(false)}
         triggerRef={inviteButtonRef}
-        projectId={projectId}
-        journeyId={typeof apiMarkdown?.journey_id === 'string' ? apiMarkdown.journey_id : undefined}
         stepId={selectedStepUuid ?? undefined}
       />
 

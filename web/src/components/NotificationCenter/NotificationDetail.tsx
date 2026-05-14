@@ -42,9 +42,6 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const patchWorklistTask = useUpdateWorklistTask();
   const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  // Temporary fix: hide invite actions locally after a successful response.
-  // This will be removed once notification state is handled properly end-to-end.
-  const [hasHandledCollabInvite, setHasHandledCollabInvite] = useState(false);
 
   if (!notification) {
     return (
@@ -74,8 +71,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteStepId && collabInviteCollabId) &&
-    !hasHandledCollabInvite;
+    Boolean(collabInviteStepId && collabInviteCollabId);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -165,7 +161,6 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           : 'The collaboration invitation was declined successfully.'),
         variant: 'success',
       });
-      setHasHandledCollabInvite(true);
       if (notification.status === 'unread') {
         markAsRead(notification.id);
       }

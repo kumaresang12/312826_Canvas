@@ -51,9 +51,6 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
-  // Temporary fix: hide invite actions locally after a successful response.
-  // This will be removed once notification state is handled properly end-to-end.
-  const [hasHandledCollabInvite, setHasHandledCollabInvite] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
 
@@ -77,8 +74,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteStepId && collabInviteCollabId) &&
-    !hasHandledCollabInvite;
+    Boolean(collabInviteStepId && collabInviteCollabId);
 
   const handleClick = () => {
     if (onSelect) {
@@ -192,7 +188,6 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
           : 'The collaboration invitation was declined successfully.'),
         variant: 'success',
       });
-      setHasHandledCollabInvite(true);
 
       if (isUnread) {
         markAsRead(notification.id);

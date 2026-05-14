@@ -511,10 +511,16 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // Load hierarchical journey data (V3) from /drafts API only
   // Don't show anything until API response is received
+  // Use the active tab's own chatSessionId as the context key so that a pending
+  // new tab (no chatSessionId yet) gets an empty document instead of leaking the
+  // previous tab's journey.
+  const activeDocTabChatSessionId = docTabs.find(
+    (tab) => tab.id === activeDocTabId,
+  )?.chatSessionId;
   const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
     useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
-      contextKey: activeChatSessionId,
+      contextKey: activeDocTabChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
