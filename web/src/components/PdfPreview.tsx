@@ -40,7 +40,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
       setIsLoading(true);
       setErrorMessage('');
       try {
-        const response = await fetch(src);
+        const response = await fetch(src, { credentials: 'include' });
         if (!response.ok) throw new Error(`HTTP error ${response.status}`);
         const arrayBuffer = await response.arrayBuffer();
         if (cancelled) return;

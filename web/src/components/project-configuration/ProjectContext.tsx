@@ -1016,7 +1016,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.xlsx,.xls,.csv,.txt"
+        accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
         className="hidden"
         onChange={handleFileInputChange}
         aria-label="Upload context files"
@@ -1024,7 +1024,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
       <div className="flex items-center justify-between gap-3">
         {showCreateProjectEmptyState ? (
-          <div className="text-sm font-medium text-[color:var(--color-text-primary)]">Contexts</div>
+          <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
+            Contexts
+          </div>
         ) : hasAnyContexts ? (
           <>
             <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
@@ -1112,7 +1114,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   ref={addContextFileInputRef}
                   type="file"
                   multiple
-                  accept=".pdf,.xlsx,.xls,.csv,.txt"
+                  accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
                   className="hidden"
                   onChange={handleNewContextFileInputChange}
                   aria-label="Upload context document"
@@ -1401,27 +1403,29 @@ const ProjectContext: FC<ProjectContextProps> = ({
           </div>
         )}
 
-        {!showCreateProjectEmptyState && !isAddContextPanelOpen && !hasAnyContexts && (
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={handleBrowseClick}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                handleBrowseClick();
-              }
-            }}
-            className={`w-full rounded-lg border px-4 py-8 text-center text-sm transition-colors cursor-pointer ${
-              isDragOver
-                ? "border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)] text-[color:var(--color-text-primary)]"
-                : "border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] bg-[var(--color-bg-white)]"
-            }`}
-            aria-label="Drag and drop files or click to browse"
-          >
-            Drag and drop files here or click Add Context to upload.
-          </div>
-        )}
+        {!showCreateProjectEmptyState &&
+          !isAddContextPanelOpen &&
+          !hasAnyContexts && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleBrowseClick}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleBrowseClick();
+                }
+              }}
+              className={`w-full rounded-lg border px-4 py-8 text-center text-sm transition-colors cursor-pointer ${
+                isDragOver
+                  ? "border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)] text-[color:var(--color-text-primary)]"
+                  : "border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] bg-[var(--color-bg-white)]"
+              }`}
+              aria-label="Drag and drop files or click to browse"
+            >
+              Drag and drop files here or click Add Context to upload.
+            </div>
+          )}
 
         {showBulkActionsPopup && (
           <div className="sticky bottom-2 z-20 flex w-full justify-center">

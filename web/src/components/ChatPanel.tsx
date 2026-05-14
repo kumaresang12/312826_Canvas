@@ -170,12 +170,38 @@ function isWordArtifactType(artifactType: string): boolean {
   return ["doc", "docx", "word"].includes(lower);
 }
 
+const VIEWABLE_FILE_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "xlsm",
+  "xlsb",
+  "csv",
+  "ppt",
+  "pptx",
+  "html",
+  "htm",
+  "bpmn",
+  "txt",
+]);
+
+function isViewableFileType(fileType?: string): boolean {
+  if (!fileType) return false;
+  return VIEWABLE_FILE_EXTENSIONS.has(fileType.toLowerCase());
+}
+
+function resolveDocumentViewerMode(fileType?: string): "auto" | "office" {
+  return isWordArtifactType(fileType ?? "") ? "office" : "auto";
+}
+
 /** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
 async function forceDownloadFromUrl(
   url: string,
   fileName: string,
 ): Promise<void> {
-  const res = await fetch(url, { mode: "cors" });
+  const res = await fetch(url, { mode: "cors", credentials: "include" });
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
@@ -216,9 +242,8 @@ const ArtifactCard: React.FC<{
   const displayName =
     fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
   const typeLabel = getArtifactTypeLabel(artifactType);
-  const canPreviewAsWord = isWordArtifactType(artifactType);
-  const isPdf = artifactType.toLowerCase() === "pdf";
-  const canViewFile = canPreviewAsWord || isPdf;
+  const normalizedArtifactType = artifactType.toLowerCase();
+  const canViewFile = isViewableFileType(normalizedArtifactType);
 
   const resolveArtifactUrl = useCallback(async (): Promise<string | null> => {
     if (url) return url;
@@ -276,8 +301,8 @@ const ArtifactCard: React.FC<{
           label: displayName,
           url: resolvedUrl,
           fileName: displayName,
-          fileType: isPdf ? "pdf" : "docx",
-          viewer: isPdf ? "auto" : "office",
+          fileType: normalizedArtifactType,
+          viewer: resolveDocumentViewerMode(normalizedArtifactType),
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -291,7 +316,7 @@ const ArtifactCard: React.FC<{
     chatSessionId,
     messageId,
     displayName,
-    isPdf,
+    normalizedArtifactType,
   ]);
 
   return (
@@ -371,8 +396,7 @@ const FileBubbleWithDownload: React.FC<{
     f.minioBucketName && f.documentPath && chatSessionId,
   );
   const fileExt = f.fileName.split(".").pop()?.toLowerCase() ?? "";
-  const isPdf = fileExt === "pdf";
-  const isDocx = fileExt === "docx";
+  const canViewFile = isViewableFileType(fileExt);
   const canViewInDocViewer =
     !f.uploading && (hasDirectDownload || hasMinioDownload);
 
@@ -425,7 +449,7 @@ const FileBubbleWithDownload: React.FC<{
   }, [runMinioDownload]);
 
   const handleViewFile = useCallback(async () => {
-    if (!canViewInDocViewer || (!isPdf && !isDocx)) return;
+    if (!canViewInDocViewer || !canViewFile) return;
 
     setOpeningViewer(true);
     try {
@@ -445,8 +469,8 @@ const FileBubbleWithDownload: React.FC<{
           label: f.fileName,
           url: resolvedUrl,
           fileName: f.fileName,
-          fileType: isPdf ? "pdf" : isDocx ? "docx" : "pdf",
-          viewer: isDocx ? "office" : "auto",
+          fileType: fileExt,
+          viewer: resolveDocumentViewerMode(fileExt),
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -457,17 +481,17 @@ const FileBubbleWithDownload: React.FC<{
       setOpeningViewer(false);
     }
   }, [
-    isPdf,
-    isDocx,
+    canViewFile,
     canViewInDocViewer,
     resolveFileUrl,
     chatSessionId,
     f.fileName,
+    fileExt,
   ]);
 
   return (
     <div
-      className={`fileBubble ${(isPdf || isDocx) && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
+      className={`fileBubble ${canViewFile && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
       key={`${f.fileName}`}
     >
       <img
@@ -487,7 +511,7 @@ const FileBubbleWithDownload: React.FC<{
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
           </span>
         )}
-        {(isPdf || isDocx) && canViewInDocViewer && (
+        {canViewFile && canViewInDocViewer && (
           <button
             type="button"
             className="fileBubble__link"
@@ -2366,7 +2390,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             hidden
             className="app-chat__file-input"
             onChange={handleFileSelect}
-            accept=".pdf,.xlsx,.xls,.csv,.txt"
+            accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
             aria-label="File upload"
             disabled={areChatControlsDisabled}
           />
