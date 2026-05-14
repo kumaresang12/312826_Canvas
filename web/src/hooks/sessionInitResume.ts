@@ -241,6 +241,8 @@ export async function runResumeSession(
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
       projectId: resolvedProjectId,
+      chatType:
+        typeof sessionResponse?.type === "string" ? sessionResponse.type : null,
       title: sessionResponse?.title ?? null,
       journeyStatus: sessionResponse?.journey_status,
       messages,

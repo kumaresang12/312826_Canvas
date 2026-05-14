@@ -11,6 +11,7 @@ type AuthMeUserWire = Partial<User> & { sub?: string; preferred_username?: strin
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 const APP_ORIGIN_SESSION_KEY = 'canvas.app.origin';
+const AUTH_ME_TIMEOUT_MS = window.location.hostname === 'localhost' ? 2000 : 8000;
 
 function getAppBaseUrl(): string {
   const baseUrl = import.meta.env.BASE_URL || '/';
@@ -41,10 +42,24 @@ export async function getCurrentSessionUser(): Promise<User | null> {
     sessionStorage.setItem(APP_ORIGIN_SESSION_KEY, appOrigin);
   }
 
-  const response = await fetch(buildUrl('/v1/auth/me'), {
-    method: 'GET',
-    credentials: 'include',
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), AUTH_ME_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(buildUrl('/v1/auth/me'), {
+      method: 'GET',
+      credentials: 'include',
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      return null;
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 
   if (response.status === 401) {
     return null;

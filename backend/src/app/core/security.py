@@ -9,7 +9,7 @@ import os
 from collections.abc import Iterable
 
 import requests
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from app.utils.keycloak import validate_access_token
 
@@ -131,6 +131,50 @@ def extract_tenant_and_user(
         )
 
     return tenant_id, user_id
+
+
+async def extract_tenant_and_user_from_cookie_or_bearer(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = None,
+) -> tuple[str, str]:
+    """Extract tenant_id and user_id preferring BFF session cookie.
+
+    Resolution order:
+    1) request.state.auth_session (set by BFF middleware when available)
+    2) session cookie via BFF session store lookup
+    3) optional Authorization: Bearer fallback for compatibility
+    """
+    session = getattr(request.state, "auth_session", None)
+
+    if session and getattr(session, "user", None):
+        tenant_id = getattr(session.user, "tenant", None)
+        user_id = getattr(session.user, "sub", None)
+        if tenant_id and user_id:
+            return str(tenant_id), str(user_id)
+
+    # Lazy import to avoid introducing an import cycle at module load time.
+    from app.services.bff_auth import load_session  # noqa: PLC0415
+
+    loaded_session = await load_session(request)
+    if loaded_session and loaded_session.user:
+        tenant_id = loaded_session.user.tenant
+        user_id = loaded_session.user.sub
+        if tenant_id and user_id:
+            return str(tenant_id), str(user_id)
+
+    if credentials:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="user_id not found in token payload",
+            )
+        return str(tenant_id), str(user_id)
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required: missing session cookie or bearer token",
+    )
 
     
 def extract_tenant_user_and_info(

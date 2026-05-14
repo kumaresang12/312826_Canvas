@@ -37,6 +37,7 @@
     "@reinvention-ai/canvas-core": "workspace:*",
     "@xyflow/react": "^12.10.0",
     "ajv": "^8.18.0",
+    "bpmn-js": "^18.16.1",
     "dompurify": "^3.3.3",
     "github-markdown-css": "^5.9.0",
     "jspdf": "^4.2.1",

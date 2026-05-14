@@ -1,14 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getAccessToken, getCurrentUser } from '../auth/authUtils';
+import { useAuth } from '../auth/hooks/useAuth';
 import type { CollabConnectionStatus, CollabParticipant } from '../collaboration/types';
 import { getCollabWsBaseUrl } from '../config/runtime';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
 
-function normalizeSocketToken(value: string): string {
-  return value.replace(/^Bearer\s+/i, '').trim();
+const ROOM_VERSION_STORAGE_PREFIX = 'canvas:collab:room-version:';
+
+function getStoredRoomVersion(roomName: string): number {
+  try {
+    const raw = window.localStorage.getItem(`${ROOM_VERSION_STORAGE_PREFIX}${roomName}`);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setStoredRoomVersion(roomName: string, version: number): void {
+  if (!Number.isFinite(version) || version <= 0) return;
+  try {
+    window.localStorage.setItem(`${ROOM_VERSION_STORAGE_PREFIX}${roomName}`, String(version));
+  } catch {
+    // ignore storage errors (private mode, quota, etc.)
+  }
 }
 
 function colorFromId(userId: string): string {
@@ -82,16 +99,19 @@ export interface UseVisualizationCollaborationResult {
   participants: CollabParticipant[];
   yText: Y.Text | null;
   provider: WebsocketProvider | null;
-  getSerializedState: () => string | undefined;
+  serverVersion: number;
+  getSerializedState: (contentOverride?: string) => string | undefined;
 }
 
 export function useVisualizationCollaboration(
   options: UseVisualizationCollaborationOptions
 ): UseVisualizationCollaborationResult {
   const { stepId, enabled, initialContent = '' } = options;
+  const { user: currentUser } = useAuth();
 
   const [connectionStatus, setConnectionStatus] = useState<CollabConnectionStatus>('disconnected');
   const [participants, setParticipants] = useState<CollabParticipant[]>([]);
+  const [serverVersion, setServerVersion] = useState<number>(0);
 
   const yDocRef = useRef<Y.Doc | null>(null);
   const yTextRef = useRef<Y.Text | null>(null);
@@ -99,6 +119,9 @@ export function useVisualizationCollaboration(
   const indexedDbRef = useRef<IndexeddbPersistence | null>(null);
   const hasSeededInitialContentRef = useRef(false);
   const remoteSelectionStyleRef = useRef<HTMLStyleElement | null>(null);
+  const wsMessageHandlerRef = useRef<((e: MessageEvent) => void) | null>(null);
+  const attachedWsRef = useRef<WebSocket | null>(null);
+  const lastHydratedVersionRef = useRef<number>(0);
 
   const roomName = useMemo(() => `visualization:${stepId}`, [stepId]);
 
@@ -109,24 +132,27 @@ export function useVisualizationCollaboration(
       return;
     }
 
-    const token = getAccessToken();
     const wsBaseUrl = getCollabWsBaseUrl();
-    if (!token || !wsBaseUrl) {
+    if (!wsBaseUrl) {
       setConnectionStatus('disconnected');
       setParticipants([]);
       return;
     }
 
-    const normalizedToken = normalizeSocketToken(token);
-    const currentUser = getCurrentUser();
+    const expectedConnectionUrl = `${wsBaseUrl}/${roomName}`;
+    console.info('[collab] websocket init', {
+      wsBaseUrl,
+      roomName,
+      expectedConnectionUrl,
+    });
 
     const yDoc = new Y.Doc();
+    // Must match the canonical server Y.Text key (`content`).
     const yText = yDoc.getText('content');
 
     const indexedDb = new IndexeddbPersistence(roomName, yDoc);
     const provider = new WebsocketProvider(wsBaseUrl, roomName, yDoc, {
       connect: true,
-      params: { token: normalizedToken },
       resyncInterval: 15_000,
     });
 
@@ -135,18 +161,135 @@ export function useVisualizationCollaboration(
     providerRef.current = provider;
     indexedDbRef.current = indexedDb;
 
+    let indexedDbSynced = false;
+    let websocketSynced = false;
+    const hydrationMarkdownRef = { current: '' };
+
+    const trySeedInitialContent = () => {
+      if (hasSeededInitialContentRef.current) return;
+      if (!indexedDbSynced || !websocketSynced) return;
+
+      hasSeededInitialContentRef.current = true;
+      if (yText.length === 0) {
+        // Use fresh markdown from server hydration if available, otherwise fall back to initialContent
+        const contentToSeed = hydrationMarkdownRef.current.trim() || initialContent.trim();
+        if (contentToSeed.length > 0) {
+          yDoc.transact(() => yText.insert(0, contentToSeed));
+        }
+      }
+    };
+
+    // Seed only after BOTH IndexedDB and websocket sync complete.
+    // This prevents inserting initialContent before remote Yjs state arrives.
+    indexedDb.whenSynced.then(() => {
+      indexedDbSynced = true;
+      trySeedInitialContent();
+    }).catch(() => {
+      indexedDbSynced = true;
+      trySeedInitialContent();
+    });
+
     setConnectionStatus('connecting');
+
+    // ── room.hydration handler ──────────────────────────────────────────────
+    // The server sends a text JSON message after connection with the current
+    // markdown snapshot, participant list, and version number. We use this to:
+    //  1. Use the fresh markdown from the server (not stale initialContent).
+    //  2. Surface participants who joined before awareness sync completes.
+    //  3. Detect stale IndexedDB state and clear it if the server version is newer.
+    const handleHydrationMessage = (e: MessageEvent) => {
+      if (typeof e.data !== 'string') return;
+      try {
+        const msg = JSON.parse(e.data) as Record<string, unknown>;
+        if (msg.type !== 'room.hydration') return;
+
+        const version = typeof msg.version === 'number' ? msg.version : 0;
+        const serverMarkdown = typeof msg.markdown === 'string' ? msg.markdown : '';
+        
+        // ── Capture fresh markdown from server hydration ──────────────────────
+        // This will be used during seed instead of potentially stale initialContent
+        hydrationMarkdownRef.current = serverMarkdown;
+        
+        setServerVersion(version);
+
+        // If server version advances beyond the last known version for this room,
+        // clear stale IndexedDB cache so server CRDT state wins cleanly.
+        const idb = indexedDbRef.current;
+        if (idb && version > 0) {
+          const previousKnownVersion = Math.max(
+            lastHydratedVersionRef.current,
+            getStoredRoomVersion(roomName)
+          );
+          if (previousKnownVersion > 0 && version > previousKnownVersion) {
+            idb.clearData().catch(() => undefined);
+          }
+          lastHydratedVersionRef.current = Math.max(lastHydratedVersionRef.current, version);
+          setStoredRoomVersion(roomName, version);
+        }
+
+        // ── Try seeding now that we have hydration content ─────────────────────
+        // If both sync gates are already open, this triggers the seed immediately.
+        // Otherwise it's a no-op and will be called again after both sync complete.
+        trySeedInitialContent();
+
+        // Seed participants list from hydration if awareness hasn't caught up yet
+        const rawParticipants = Array.isArray(msg.participants) ? msg.participants : [];
+        if (rawParticipants.length > 0) {
+          setParticipants((prev) => {
+            if (prev.length > 0) return prev; // awareness already populated, don't overwrite
+            return rawParticipants
+              .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
+              .map((p) => {
+                const userId = String(p.userId ?? '');
+                const awareness = (p.awareness as Record<string, unknown>) ?? {};
+                const userName = String(awareness.userName ?? userId ?? 'User');
+                return {
+                  userId,
+                  userName,
+                  color: colorFromId(userId),
+                  avatarUrl: undefined,
+                  cursorLine: undefined,
+                  cursorColumn: undefined,
+                  hasSelection: false,
+                };
+              });
+          });
+        }
+      } catch {
+        // non-JSON or unrelated message — ignore
+      }
+    };
+
+    const attachWsMessageListener = () => {
+      const ws = provider.ws;
+      if (!ws || ws === attachedWsRef.current) return;
+      // Detach from previous socket if it changed (reconnect scenario)
+      if (attachedWsRef.current && wsMessageHandlerRef.current) {
+        attachedWsRef.current.removeEventListener('message', wsMessageHandlerRef.current);
+      }
+      wsMessageHandlerRef.current = handleHydrationMessage;
+      attachedWsRef.current = ws;
+      ws.addEventListener('message', handleHydrationMessage);
+    };
 
     const handleStatus = (event: { status: 'connecting' | 'connected' | 'disconnected' }) => {
       if (event.status === 'connected') {
         setConnectionStatus('connected');
+        attachWsMessageListener();
       } else if (event.status === 'connecting') {
         setConnectionStatus('connecting');
+        // Try to attach early in case ws is already assigned
+        attachWsMessageListener();
       } else {
         setConnectionStatus('disconnected');
       }
     };
-    console.log('@@@@@Webssocket provider', provider);
+
+    const handleSync = (isSynced: boolean) => {
+      if (!isSynced) return;
+      websocketSynced = true;
+      trySeedInitialContent();
+    };
 
     const awareness = provider.awareness;
     const localUserId = currentUser?.id || 'anonymous';
@@ -343,19 +486,6 @@ export function useVisualizationCollaboration(
       updateRemoteSelectionStyles();
     };
 
-    const handleSync = (isSynced: boolean) => {
-      if (!isSynced || hasSeededInitialContentRef.current) return;
-      if (yText.length > 0 || initialContent.trim().length === 0) {
-        hasSeededInitialContentRef.current = true;
-        return;
-      }
-
-      yDoc.transact(() => {
-        yText.insert(0, initialContent);
-      });
-      hasSeededInitialContentRef.current = true;
-    };
-
     provider.on('status', handleStatus);
     provider.on('sync', handleSync);
     awareness.on('change', updateParticipants);
@@ -365,6 +495,14 @@ export function useVisualizationCollaboration(
       awareness.off('change', updateParticipants);
       provider.off('status', handleStatus);
       provider.off('sync', handleSync);
+
+      // Remove raw WS message listener
+      if (attachedWsRef.current && wsMessageHandlerRef.current) {
+        attachedWsRef.current.removeEventListener('message', wsMessageHandlerRef.current);
+        attachedWsRef.current = null;
+        wsMessageHandlerRef.current = null;
+      }
+
       provider.destroy();
       indexedDb.destroy();
       yDoc.destroy();
@@ -379,12 +517,24 @@ export function useVisualizationCollaboration(
       yDocRef.current = null;
       yTextRef.current = null;
       hasSeededInitialContentRef.current = false;
+      lastHydratedVersionRef.current = 0;
       setConnectionStatus('disconnected');
       setParticipants([]);
+      setServerVersion(0);
     };
   }, [enabled, roomName, stepId]);
 
-  const getSerializedState = useCallback((): string | undefined => {
+  const getSerializedState = useCallback((contentOverride?: string): string | undefined => {
+    if (typeof contentOverride === 'string') {
+      const tempDoc = new Y.Doc();
+      if (contentOverride.length > 0) {
+        tempDoc.getText('content').insert(0, contentOverride);
+      }
+      const update = Y.encodeStateAsUpdate(tempDoc);
+      tempDoc.destroy();
+      return uint8ArrayToBase64(update);
+    }
+
     const yDoc = yDocRef.current;
     if (!yDoc) return undefined;
     const update = Y.encodeStateAsUpdate(yDoc);
@@ -397,6 +547,7 @@ export function useVisualizationCollaboration(
     participants,
     yText: yTextRef.current,
     provider: providerRef.current,
+    serverVersion,
     getSerializedState,
   };
 }
