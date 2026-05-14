@@ -288,6 +288,29 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const navigate = useNavigate();
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
+  const reloadProjectDetails = useCallback(async () => {
+    if (!projectId) {
+      setProject(null);
+      setIsLoading(false);
+      setError('No project is linked to this session yet.');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const loadProject = isReadOnly ? getArchivedProjectDetail : getProject;
+      const response = await loadProject(projectId);
+      setProject(response);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load project details');
+      setProject(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
+
   useEffect(() => {
     let isCancelled = false;
 
@@ -322,6 +345,20 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       isCancelled = true;
     };
   }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
+
+  useEffect(() => {
+    const handleProjectSaved = (event: Event) => {
+      const customEvent = event as CustomEvent<{ projectId?: string }>;
+      const savedProjectId = customEvent.detail?.projectId;
+      if (!savedProjectId || !projectId || savedProjectId !== projectId) return;
+      void reloadProjectDetails();
+    };
+
+    window.addEventListener('project-saved', handleProjectSaved as EventListener);
+    return () => {
+      window.removeEventListener('project-saved', handleProjectSaved as EventListener);
+    };
+  }, [projectId, reloadProjectDetails]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
