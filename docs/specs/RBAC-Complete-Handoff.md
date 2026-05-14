@@ -499,3 +499,87 @@ return (
 - Show different booleans returned per user.
 - Show UI reacting directly to capabilities.
 - Attempt forbidden action manually and show backend still returns 403/404 as expected.
+
+---
+
+## 9. Future OPA Migration Plan
+
+Target:
+
+- Keep API contracts stable while moving authorization decisions from in-service evaluation to OPA.
+
+### 9.1 Contracts That Must Remain Stable
+
+- `POST /v1/rbac/evaluate` request and response shape.
+- `GET /v1/projects/{project_id}/capabilities` boolean fields.
+- Existing 401/403/404 semantics.
+
+### 9.2 Migration Architecture
+
+Current decision flow:
+
+- API -> `ProjectAuthorizationService`/`RbacService` -> DB tables.
+
+Target decision flow:
+
+- API -> PolicyDecisionProvider interface -> OPA (preferred) with DB evaluator fallback during transition.
+
+Recommended provider interface:
+
+- `evaluate(tenant_id, user_id, permission_key, scope_type, scope_id) -> {allowed, matched_role_keys, reason}`
+
+### 9.3 Phased Rollout
+
+Phase 0: Preparation
+
+- Finalize canonical permission vocabulary.
+- Add normalized policy input builder (subject, resource, action, context).
+
+Phase 1: Dual-run (shadow mode)
+
+- Keep DB evaluator authoritative.
+- Execute OPA decision in parallel and log parity diffs.
+
+Phase 2: Controlled cutover
+
+- Enable OPA decisions by tenant feature flag.
+- Keep DB evaluator as immediate rollback path.
+
+Phase 3: OPA primary
+
+- Move all authorization to OPA provider.
+- Retain RBAC tables as source of policy data feeding OPA bundles.
+
+### 9.4 Data and Policy Mapping
+
+Map RBAC entities to policy input:
+
+- `rbac_role_assignment` -> subject role bindings in scope.
+- `rbac_role_permission` + `rbac_permission` -> action grants.
+- scope fields (`scope_type`, `scope_id`) -> resource scope constraints.
+
+OPA decision should continue returning:
+
+- `allowed`
+- `matched_role_keys`
+- `reason`
+
+### 9.5 Testing Strategy for OPA Cutover
+
+- Golden decision test suite for key scenarios (owner/editor/member/outsider).
+- Contract tests for `evaluate` and `capabilities` endpoints.
+- Parity dashboard for shadow-mode mismatches.
+- Performance SLO checks for policy latency.
+
+### 9.6 Operational Controls
+
+- Feature flag per tenant for OPA enablement.
+- Request tracing with policy decision logs.
+- Fail-safe mode: if OPA unavailable, use DB evaluator (configurable fail-open/fail-closed by environment).
+
+---
+
+## 10. Document Policy
+
+- This file is the canonical RBAC handoff/spec for implementation and discussion.
+- Deprecated RBAC docs were removed to avoid drift and conflicting guidance.
