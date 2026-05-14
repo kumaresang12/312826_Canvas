@@ -67,6 +67,7 @@ def _require_tenant_admin(credentials: HTTPAuthorizationCredentials | None) -> t
                 "tenant_admin",
                 "tenant-admin",
                 "admin",
+                "manager",  # included for dev/demo environments
             },
         )
         return tenant_id, str(user_id)

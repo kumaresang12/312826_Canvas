@@ -20,7 +20,7 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_owner}}" }
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_owner}}" }
             ],
             "url": "{{base_url}}/v1/projects/{{project_id}}"
           },
@@ -41,7 +41,7 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_outsider}}" }
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_outsider}}" }
             ],
             "url": "{{base_url}}/v1/projects/{{project_id}}"
           },
@@ -62,7 +62,7 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_editor}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_editor}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
@@ -88,7 +88,7 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_member}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_member}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
@@ -114,7 +114,7 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_member}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_member}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
@@ -146,7 +146,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
@@ -162,7 +162,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"permission_key\": \"project.metadata.edit\",\n  \"display_name\": \"Project Metadata Edit\",\n  \"description\": \"Allows updating project metadata\",\n  \"scope\": \"project\"\n}" },
@@ -175,7 +175,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"permission_key\": \"project.member.manage\",\n  \"display_name\": \"Project Member Manage\",\n  \"description\": \"Allows managing project members\",\n  \"scope\": \"project\"\n}" },
@@ -188,7 +188,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"permission_key\": \"project.archive\",\n  \"display_name\": \"Project Archive\",\n  \"description\": \"Allows archiving project\",\n  \"scope\": \"project\"\n}" },
@@ -201,7 +201,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"permission_key\": \"project.delete\",\n  \"display_name\": \"Project Delete\",\n  \"description\": \"Allows deleting project\",\n  \"scope\": \"project\"\n}" },
@@ -214,7 +214,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-owner\",\n  \"display_name\": \"Project Owner\",\n  \"description\": \"Owner role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\",\n    \"project.metadata.edit\",\n    \"project.member.manage\",\n    \"project.archive\",\n    \"project.delete\"\n  ]\n}" },
@@ -238,7 +238,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-editor\",\n  \"display_name\": \"Project Editor\",\n  \"description\": \"Editor role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\",\n    \"project.metadata.edit\",\n    \"project.member.manage\"\n  ]\n}" },
@@ -262,7 +262,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"role_key\": \"project-member\",\n  \"display_name\": \"Project Member\",\n  \"description\": \"Member role for project scope\",\n  \"assignment_scopes\": [\"project\"],\n  \"permission_keys\": [\n    \"project.metadata.view\"\n  ]\n}" },
@@ -286,7 +286,7 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" }
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" }
             ],
             "url": "{{base_url}}/v1/rbac/roles"
           },
@@ -313,7 +313,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"role_id\": \"{{owner_role_id}}\",\n  \"user_id\": \"{{owner_user_id}}\",\n  \"scope_type\": \"project\",\n  \"scope_id\": \"{{project_id}}\"\n}" },
@@ -326,7 +326,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"role_id\": \"{{editor_role_id}}\",\n  \"user_id\": \"{{editor_user_id}}\",\n  \"scope_type\": \"project\",\n  \"scope_id\": \"{{project_id}}\"\n}" },
@@ -339,7 +339,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_admin}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_admin}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"role_id\": \"{{member_role_id}}\",\n  \"user_id\": \"{{member_user_id}}\",\n  \"scope_type\": \"project\",\n  \"scope_id\": \"{{project_id}}\"\n}" },
@@ -358,7 +358,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_owner}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_owner}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"permission_key\": \"project.delete\",\n  \"scope_type\": \"project\",\n  \"scope_id\": \"{{project_id}}\"\n}" },
@@ -371,7 +371,7 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_member}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_member}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"permission_key\": \"project.delete\",\n  \"scope_type\": \"project\",\n  \"scope_id\": \"{{project_id}}\"\n}" },
@@ -384,7 +384,7 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_editor}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_editor}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"description\": \"RIAI-4465 RBAC metadata edit by editor\"\n}" },
@@ -397,7 +397,7 @@
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_member}}" },
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_member}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": { "mode": "raw", "raw": "{\n  \"description\": \"RIAI-4465 RBAC metadata edit by member\"\n}" },
@@ -410,7 +410,7 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token_outsider}}" }
+              { "key": "Cookie", "value": "canvas_bff_session={{cookie_outsider}}" }
             ],
             "url": "{{base_url}}/v1/projects/{{project_id}}"
           },
