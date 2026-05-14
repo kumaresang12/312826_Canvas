@@ -26,7 +26,6 @@ from app.models.visualization import (
 from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
-    get_journey_id_linked_to_step,
     get_project_id_linked_to_step,
     get_step_collaborators,
     get_step_name_from_draft,
@@ -159,6 +158,7 @@ async def api_can_edit_visualization(
     step_id: str,
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
     db: Session = Depends(get_db),
 ):
     """Check whether the authenticated user can edit visualization content for the step."""
@@ -172,6 +172,20 @@ async def api_can_edit_visualization(
     except Exception as e:
         logger.warning("Token validation failed for can-edit: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    can_manage = service.get_can_manage_for_step(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        user_id=user_id,
+    )
+    edit_mode = service.get_edit_mode_for_step(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    )
+
+    # --- fetch collaborators for this step -----------------------------------
+    raw_collabs = get_step_collaborators(db, step_id=step_uuid)
+    collab_user_ids = {c["user_id"] for c in raw_collabs}
 
     # --- check visualization type first (must be markdown) ---
     viz_statement = (
@@ -187,13 +201,11 @@ async def api_can_edit_visualization(
         return VisualizationEditPermissionResponse(
             step_id=step_uuid,
             can_edit=False,
+            edit_mode=edit_mode,
+            can_manage=can_manage,
             reason=f"This step's visualization type is '{viz_type}', not 'markdown'. Only markdown visualizations can be edited.",
             collaborators=None,
         )
-
-    # --- fetch collaborators for this step -----------------------------------
-    raw_collabs = get_step_collaborators(db, step_id=step_uuid)
-    collab_user_ids = {c["user_id"] for c in raw_collabs}
 
     # Augment with uninvited project members
     uninvited = get_uninvited_project_members(
@@ -206,19 +218,8 @@ async def api_can_edit_visualization(
     collaborators = [CollaboratorInfo(**c) for c in all_members] if all_members else None
 
     # --- determine can_edit ---------------------------------------------------
-    # 1. journey owner → always allowed
-    from app.helpers.authorization_helpers import (
-        get_journey_id_linked_to_step,
-        is_user_journey_owner,
-    )
-    journey_id = get_journey_id_linked_to_step(
-        db, step_id=step_uuid, tenant_id=tenant_id
-    )
-    is_owner = is_user_journey_owner(
-        db, user_id=user_id, tenant_id=tenant_id, journey_id=journey_id
-    )
-
-    if is_owner:
+    # 1. journey owner -> always allowed
+    if can_manage:
         can_edit = True
         reason = None
     elif user_id in collab_user_ids:
@@ -232,6 +233,8 @@ async def api_can_edit_visualization(
     return VisualizationEditPermissionResponse(
         step_id=step_uuid,
         can_edit=can_edit,
+        edit_mode=edit_mode,
+        can_manage=can_manage,
         reason=reason,
         collaborators=collaborators,
     )

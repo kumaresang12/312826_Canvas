@@ -33,6 +33,84 @@ class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
 
+    def get_can_manage_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        user_id: str,
+    ) -> bool:
+        """Return whether requester can manage collaborators for a step.
+
+        Only journey owners can manage.
+        """
+        journey_id = get_journey_id_linked_to_step(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+        if journey_id is None:
+            return False
+
+        owner_link = self.db.exec(
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.tenant_id == tenant_id,
+                JourneyChatSession.user_id == user_id,
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == user_id,
+                ChatSession.is_deleted == False,
+                ChatSession.type == "standard-chat",
+            )
+        ).first()
+        return owner_link is not None
+
+    def get_edit_mode_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+    ) -> str:
+        """Return edit mode for a step: 'collab' or 'non-collab'."""
+        journey_id = get_journey_id_linked_to_step(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+        if journey_id is None:
+            return "non-collab"
+
+        collab_rows = self.db.exec(
+            select(JourneyCollaborator.collab_role, JourneyCollaborator.collab_status).where(
+                JourneyCollaborator.step_id == step_id,
+                JourneyCollaborator.journey_id == journey_id,
+            )
+        ).all()
+
+        if not collab_rows:
+            return "non-collab"
+
+        normalized_rows = [
+            (str(role or "").strip().lower(), str(status or "").strip().lower())
+            for role, status in collab_rows
+        ]
+
+        # Explicit rule: single owner collaborator is still non-collab.
+        if len(normalized_rows) == 1 and normalized_rows[0][0] == "owner":
+            return "non-collab"
+
+        # Rule: any owner presence means collab (except the single-owner case above).
+        if any(role == "owner" for role, _ in normalized_rows):
+            return "collab"
+
+        # Rule: non-owner must be accepted to count as collaborative.
+        if any(role != "owner" and status == "accepted" for role, status in normalized_rows):
+            return "collab"
+
+        return "non-collab"
+
     def _get_inviter_chat_title(
         self,
         *,
