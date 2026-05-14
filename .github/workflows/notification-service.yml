@@ -15,6 +15,9 @@ on:
           - dev01
           - demo01
           - uat01
+          - demo02
+          - demo03
+          - train
         default: "devops11"
       deploy:
         description: "Deploy to Kubernetes after build"
