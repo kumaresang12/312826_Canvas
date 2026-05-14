@@ -13,8 +13,8 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: canvas-web
@@ -32,7 +32,7 @@ spec:
       serviceAccountName: canvas-web
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101  # nginx user in alpine
+        runAsUser: 101 # nginx user in alpine
         runAsGroup: 101
         fsGroup: 101
         seccompProfile:
@@ -90,7 +90,7 @@ spec:
 
           resources:
             requests:
-              cpu: 1000m
+              cpu: 100m
               memory: 2Gi
             limits:
               cpu: 2000m
@@ -98,7 +98,7 @@ spec:
 
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false  # nginx needs to write to cache/logs
+            readOnlyRootFilesystem: false # nginx needs to write to cache/logs
             capabilities:
               drop:
                 - ALL
