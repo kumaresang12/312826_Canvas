@@ -1864,11 +1864,11 @@ async def get_project_capabilities(
         )
 
         permission_checks = {
-            "can_view_metadata": ProjectPermission.READ,
-            "can_edit_metadata": ProjectPermission.METADATA_EDIT,
-            "can_manage_members": ProjectPermission.MEMBER_MANAGE,
-            "can_archive": ProjectPermission.PROJECT_ARCHIVE,
-            "can_delete": ProjectPermission.PROJECT_DELETE,
+            "view_metadata": ProjectPermission.READ,
+            "edit_metadata": ProjectPermission.METADATA_EDIT,
+            "manage_members": ProjectPermission.MEMBER_MANAGE,
+            "archive_project": ProjectPermission.PROJECT_ARCHIVE,
+            "delete_project": ProjectPermission.PROJECT_DELETE,
         }
 
         resolved: dict[str, bool] = {}

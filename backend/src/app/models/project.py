@@ -203,11 +203,11 @@ class ProjectRoleDropdownResponse(BaseModel):
 
 class ProjectCapabilitiesResponse(BaseModel):
     project_id: UUID
-    can_view_metadata: bool
-    can_edit_metadata: bool
-    can_manage_members: bool
-    can_archive: bool
-    can_delete: bool
+    view_metadata: bool
+    edit_metadata: bool
+    manage_members: bool
+    archive_project: bool
+    delete_project: bool
 
 
 class ProjectAgentSelectionPolicyDropdownResponse(BaseModel):

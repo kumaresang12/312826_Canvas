@@ -344,11 +344,11 @@ Success:
 ```json
 {
   "project_id": "YOUR_PROJECT_ID",
-  "can_view_metadata": true,
-  "can_edit_metadata": true,
-  "can_manage_members": false,
-  "can_archive": false,
-  "can_delete": false
+  "view_metadata": true,
+  "edit_metadata": true,
+  "manage_members": false,
+  "archive_project": false,
+  "delete_project": false
 }
 ```
 
@@ -369,9 +369,9 @@ Do:
 - Call `GET /v1/projects/{project_id}/capabilities` at page load.
 - Keep capabilities in component/store state.
 - Render controls from booleans:
-  - Edit metadata uses `can_edit_metadata`.
-  - Archive button uses `can_archive`.
-  - Delete button uses `can_delete`.
+  - Edit metadata uses `edit_metadata`.
+  - Archive button uses `archive_project`.
+  - Delete button uses `delete_project`.
 
 Do not:
 
@@ -382,7 +382,7 @@ Do not:
 Do:
 
 - Use `GET /v1/projects/roles` (or `GET /v1/rbac/roles/options?scope_type=project`) to populate role dropdown.
-- Gate member editing actions with `can_manage_members`.
+- Gate member editing actions with `manage_members`.
 
 Do not:
 
@@ -419,11 +419,11 @@ Do:
 ```ts
 export type ProjectCapabilities = {
   project_id: string;
-  can_view_metadata: boolean;
-  can_edit_metadata: boolean;
-  can_manage_members: boolean;
-  can_archive: boolean;
-  can_delete: boolean;
+  view_metadata: boolean;
+  edit_metadata: boolean;
+  manage_members: boolean;
+  archive_project: boolean;
+  delete_project: boolean;
 };
 
 export async function getProjectCapabilities(projectId: string): Promise<ProjectCapabilities> {
@@ -460,11 +460,11 @@ useEffect(() => {
         // safe fallback: hide privileged actions
         setCaps({
           project_id: projectId,
-          can_view_metadata: true,
-          can_edit_metadata: false,
-          can_manage_members: false,
-          can_archive: false,
-          can_delete: false,
+          view_metadata: true,
+          edit_metadata: false,
+          manage_members: false,
+          archive_project: false,
+          delete_project: false,
         });
       }
     } finally {
@@ -482,10 +482,10 @@ if (capsLoading) return <Spinner />;
 
 return (
   <>
-    {caps?.can_edit_metadata && <EditProjectButton />}
-    {caps?.can_manage_members && <ManageMembersPanel />}
-    {caps?.can_archive && <ArchiveButton />}
-    {caps?.can_delete && <DeleteButton variant="danger" />}
+    {caps?.edit_metadata && <EditProjectButton />}
+    {caps?.manage_members && <ManageMembersPanel />}
+    {caps?.archive_project && <ArchiveButton />}
+    {caps?.delete_project && <DeleteButton variant="danger" />}
   </>
 );
 ```
