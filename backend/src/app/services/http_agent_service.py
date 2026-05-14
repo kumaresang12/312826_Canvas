@@ -222,7 +222,7 @@ import os
 from pathlib import Path
 from typing import TypedDict, Annotated, Sequence
 from langgraph.graph import StateGraph, END
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage, ToolMessage
 from langchain_litellm import ChatLiteLLM
 __GRAPH_IMPORTS__
 __EM_TOOL_IMPORT__
@@ -261,7 +261,29 @@ async def run_agent(
         elif msg.get("role") == "assistant":
             prior.append(AIMessage(content=msg.get("content", "")))
     result = await agent_graph.ainvoke({"messages": prior + [HumanMessage(content=query)]})
-    return {"response": result["messages"][-1].content}
+
+    # Walk the message trace and pair each tool_call (on AIMessage) with its
+    # matching ToolMessage so callers can see what each tool was asked and
+    # what it returned. Useful for debugging RAG/EM via the network response.
+    tool_calls: list[dict] = []
+    tool_results_by_id: dict[str, str] = {}
+    for msg in result["messages"]:
+        if isinstance(msg, ToolMessage):
+            tool_results_by_id[msg.tool_call_id] = str(msg.content)
+    for msg in result["messages"]:
+        if isinstance(msg, AIMessage):
+            for tc in (getattr(msg, "tool_calls", None) or []):
+                tc_id = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", None)
+                tc_name = tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", None)
+                tc_args = tc.get("args") if isinstance(tc, dict) else getattr(tc, "args", None)
+                tool_calls.append({
+                    "id": tc_id,
+                    "name": tc_name,
+                    "args": tc_args,
+                    "result": tool_results_by_id.get(tc_id, ""),
+                })
+
+    return {"response": result["messages"][-1].content, "tool_calls": tool_calls}
 '''
 
 _SERVER_PY_TEMPLATE = '''\
@@ -307,6 +329,7 @@ class AgentResponse(BaseModel):
     response: str
     session_id: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
+    tool_calls: Optional[list] = None
 
 
 @app.post("/execute", response_model=AgentResponse)
@@ -322,6 +345,7 @@ async def execute(
             response=result.get("response", ""),
             session_id=req.session_id,
             metadata={"message_count": result.get("message_count", 0)},
+            tool_calls=result.get("tool_calls") or [],
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
@@ -371,6 +395,7 @@ Targets a2a-sdk v1.0.x. Pushes TaskStatusUpdateEvent / TaskArtifactUpdateEvent
 directly onto the EventQueue rather than using TaskUpdater (the canonical
 helloworld idiom in v1.0).
 """
+import json
 import logging
 
 from a2a.helpers import (
@@ -454,6 +479,19 @@ class CanvasAgentExecutor(AgentExecutor):
                     ),
                 )
             )
+
+            tool_calls = result.get("tool_calls") or []
+            if tool_calls:
+                await event_queue.enqueue_event(
+                    TaskArtifactUpdateEvent(
+                        task_id=task.id,
+                        context_id=task.context_id,
+                        artifact=new_text_artifact(
+                            name="tool_calls",
+                            text=json.dumps(tool_calls),
+                        ),
+                    )
+                )
 
             await event_queue.enqueue_event(
                 TaskStatusUpdateEvent(
@@ -1029,14 +1067,20 @@ agent_graph = build_graph()'''
     em_env = ""
     if has_knowledge_files:
         em_env = (
-            f"EM_BASE_URL={em.base_url}\n"
-            f"EM_TENANT_ID={em.tenant_id}\n"
+            f"EM_BASE_URL={em.base_url or settings.em_api_url or ''}\n"
+            f"EM_TENANT_ID={em.tenant_id or settings.em_tenant_id or ''}\n"
             f"EM_CLASSIFICATION_CONTEXT={_sanitize_classification_context(em.classification_context)}\n"
-            f"EM_LANGUAGE={em.language}\n"
-            f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage}\n"
-            f"EM_CHUNK_LIMIT={em.chunk_limit}\n"
-            f"EM_INGESTION_IDS={','.join(em.ingestion_ids)}\n"
-            f"EM_TOKEN_AUDIENCE={em.em_token_audience}\n"
+            f"EM_LANGUAGE={em.language or 'en'}\n"
+            f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage or 60}\n"
+            f"EM_CHUNK_LIMIT={em.chunk_limit or 10}\n"
+            f"EM_INGESTION_IDS={','.join(em.ingestion_ids or [])}\n"
+            f"EM_TOKEN_AUDIENCE={em.em_token_audience or settings.em_audience or 'enterprise-memory-backend-core'}\n"
+            f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
+            f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
+            f"KEYCLOAK_CLIENT_ID={settings.keycloak_client_id or ''}\n"
+            f"KEYCLOAK_CLIENT_SECRET={settings.keycloak_client_secret or ''}\n"
+            f"KEYCLOAK_VERIFY_SSL={'true' if settings.keycloak_verify_ssl else 'false'}\n"
+            "KEYCLOAK_ENABLED=true\n"
         )
 
     env_content = (
@@ -1210,15 +1254,35 @@ def invoke_a2a_agent_sync(
         raise RuntimeError(f"A2A task failed: {status.get('message', {}).get('parts', [{}])[0].get('text', 'unknown error')}")
 
     text = ""
+    tool_calls: list = []
     for artifact in result.get("artifacts", []):
+        artifact_name = artifact.get("name")
         for part in artifact.get("parts", []):
-            if isinstance(part, dict):
-                if part.get("kind") == "text":
-                    text += part.get("text", "")
-                elif "root" in part and part["root"].get("kind") == "text":
-                    text += part["root"].get("text", "")
+            if not isinstance(part, dict):
+                continue
+            part_text = ""
+            if part.get("kind") == "text":
+                part_text = part.get("text", "")
+            elif "root" in part and part["root"].get("kind") == "text":
+                part_text = part["root"].get("text", "")
+            if not part_text:
+                continue
+            if artifact_name == "tool_calls":
+                try:
+                    parsed = json.loads(part_text)
+                    if isinstance(parsed, list):
+                        tool_calls = parsed
+                except Exception:
+                    pass
+            else:
+                text += part_text
 
-    return {"output": text, "elapsed": elapsed, "context_id": result.get("contextId") or a2a_context_id}
+    return {
+        "output": text,
+        "elapsed": elapsed,
+        "context_id": result.get("contextId") or a2a_context_id,
+        "tool_calls": tool_calls,
+    }
 
 
 def invoke_a2a_agent_streaming(
@@ -1237,6 +1301,9 @@ def invoke_a2a_agent_streaming(
         for i in range(0, max(len(text), 1), 30):
             result_queue.put(text[i : i + 30])
         result_queue.put({"__a2a_context_id__": result.get("context_id")})
+        tool_calls = result.get("tool_calls") or []
+        if tool_calls:
+            result_queue.put({"__tool_calls__": tool_calls})
     except Exception as exc:
         result_queue.put(exc)
     finally:
@@ -1464,6 +1531,7 @@ def invoke_http_agent_sync(
             )
         data = response.json()
 
+    tool_calls: list = []
     if isinstance(data, str):
         output = data
     elif isinstance(data, dict):
@@ -1473,10 +1541,13 @@ def invoke_http_agent_sync(
             or data.get("output")
             or data
         )
+        raw_tc = data.get("tool_calls")
+        if isinstance(raw_tc, list):
+            tool_calls = raw_tc
     else:
         output = str(data)
 
-    return {"output": output, "elapsed": time.perf_counter() - start}
+    return {"output": output, "elapsed": time.perf_counter() - start, "tool_calls": tool_calls}
 
 
 def invoke_http_agent_streaming(
@@ -1495,6 +1566,9 @@ def invoke_http_agent_streaming(
     try:
         result = invoke_http_agent_sync(http_config, message, session_id, access_token=access_token, history=history)
         result_queue.put(result["output"])
+        tool_calls = result.get("tool_calls") or []
+        if tool_calls:
+            result_queue.put({"__tool_calls__": tool_calls})
     except Exception as exc:
         result_queue.put(exc)
     finally:

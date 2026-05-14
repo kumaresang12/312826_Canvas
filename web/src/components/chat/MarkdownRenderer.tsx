@@ -19,13 +19,10 @@ import { sanitizeMarkdownContent } from "../../chat/utils/sanitize";
 import { maskSecrets } from "../../chat/utils/secretMasking";
 import { useTheme } from "../../contexts/ThemeProvider";
 import {
+  extractYouTubeUrl,
   McpVideoRenderer,
   getRenderableVideoSource,
 } from "../../mcp/components/McpVideoRenderer";
-import {
-  getStandaloneVideoItem,
-  type MarkdownNode,
-} from "../../utils/markdownVideo";
 import { normalizeMarkdown } from "../../utils/normalizeMarkdown";
 import { splitMarkdownByMermaid } from "../../utils/mermaidMarkdown";
 import MermaidDiagram from "../markdown/MermaidDiagram";
@@ -100,27 +97,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
 
               ul: ({ children }) => <ul className="markdown-ul">{children}</ul>,
               ol: ({ children }) => <ol className="markdown-ol">{children}</ol>,
-              li: ({ children, node }) => {
-                const videoItem = getStandaloneVideoItem(
-                  node as MarkdownNode | undefined,
-                );
-                if (videoItem) {
-                  return <McpVideoRenderer videos={[videoItem]} />;
-                }
-
-                return <li className="markdown-li">{children}</li>;
-              },
-
-              p: ({ children, node }) => {
-                const videoItem = getStandaloneVideoItem(
-                  node as MarkdownNode | undefined,
-                );
-                if (videoItem) {
-                  return <McpVideoRenderer videos={[videoItem]} />;
-                }
-
-                return <p className="markdown-p">{children}</p>;
-              },
+              li: ({ children }) => <li className="markdown-li">{children}</li>,
+              p: ({ children }) => <p className="markdown-p">{children}</p>,
 
               span: ({ children, className, node: _node, ...rest }) => {
                 const classes = Array.isArray(className)
@@ -162,7 +140,10 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                   return <span className="markdown-des">{text}</span>;
                 }
 
-                if (href && getRenderableVideoSource(href)) {
+                if (
+                  href &&
+                  (getRenderableVideoSource(href) || extractYouTubeUrl(href))
+                ) {
                   const heading = getChildrenText(children);
                   return (
                     <McpVideoRenderer
