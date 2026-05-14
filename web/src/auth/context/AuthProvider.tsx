@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
 import { STORAGE_KEYS } from '../authUtils';
@@ -27,6 +27,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user: null,
     error: null,
   });
+  const didInitializeRef = useRef(false);
 
   // Sync user to notification store for X-User-ID header
   const setNotificationStoreUser = useNotificationStore((s) => s.setCurrentUser);
@@ -37,6 +38,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * - The browser never sees access or refresh tokens.
    */
   useEffect(() => {
+    // React StrictMode invokes effects twice in development.
+    // Guard to avoid duplicate /v1/auth/me calls and long initial loading.
+    if (didInitializeRef.current) return;
+    didInitializeRef.current = true;
     void initializeAuth();
   }, []);
 

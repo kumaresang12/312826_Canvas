@@ -8,52 +8,75 @@
  * is passed to ReactMarkdown, preventing Cross-Site Scripting in chat messages.
  */
 
-import React, { useMemo } from 'react';
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
-import rehypeHighlight from 'rehype-highlight';
-import rehypeRaw from 'rehype-raw';
-import remarkGfm from 'remark-gfm';
+import React, { useMemo } from "react";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
+import rehypeRaw from "rehype-raw";
+import remarkGfm from "remark-gfm";
 
 // sanitizeMarkdownContent uses DOMPurify to strip XSS vectors from chat content.
-import { sanitizeMarkdownContent } from '../../chat/utils/sanitize';
-import { maskSecrets } from '../../chat/utils/secretMasking';
-import { useTheme } from '../../contexts/ThemeProvider';
-import { normalizeMarkdown } from '../../utils/normalizeMarkdown';
-import { splitMarkdownByMermaid } from '../../utils/mermaidMarkdown';
-import MermaidDiagram from '../markdown/MermaidDiagram';
+import { sanitizeMarkdownContent } from "../../chat/utils/sanitize";
+import { maskSecrets } from "../../chat/utils/secretMasking";
+import { useTheme } from "../../contexts/ThemeProvider";
+import {
+  extractYouTubeUrl,
+  McpVideoRenderer,
+  getRenderableVideoSource,
+} from "../../mcp/components/McpVideoRenderer";
+import { normalizeMarkdown } from "../../utils/normalizeMarkdown";
+import { splitMarkdownByMermaid } from "../../utils/mermaidMarkdown";
+import MermaidDiagram from "../markdown/MermaidDiagram";
 
 interface MarkdownRendererProps {
   content: string;
   className?: string;
 }
 
-export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = '' }) => {
+const getChildrenText = (children: React.ReactNode): string => {
+  if (typeof children === "string") return children;
+  if (typeof children === "number") return String(children);
+  if (Array.isArray(children)) {
+    return children
+      .map((child) => getChildrenText(child))
+      .join("")
+      .trim();
+  }
+  return "";
+};
+
+export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
+  content,
+  className = "",
+}) => {
   const { mode } = useTheme();
   // Mask secrets first, then sanitize for XSS.
-  const maskedContent = useMemo(() => maskSecrets(content ?? ''), [content]);
+  const maskedContent = useMemo(() => maskSecrets(content ?? ""), [content]);
 
-  if (!maskedContent || maskedContent.trim() === '') return null;
+  if (!maskedContent || maskedContent.trim() === "") return null;
 
   // Sanitize before rendering: removes <script>, <style>, <iframe> and all event-handler
   // attributes that could be injected via user or bot messages.
   // sanitizeMarkdownContent (DOMPurify) preserves valid markdown HTML (headings, code,
   // tables, etc.) while stripping dangerous execution contexts.
   const safeContent = sanitizeMarkdownContent(maskedContent);
-  const normalizedContent = useMemo(() => normalizeMarkdown(safeContent), [safeContent]);
+  const normalizedContent = useMemo(
+    () => normalizeMarkdown(safeContent),
+    [safeContent],
+  );
   const markdownSegments = useMemo(
     () => splitMarkdownByMermaid(normalizedContent),
-    [normalizedContent]
+    [normalizedContent],
   );
 
   return (
     <div className={`markdown-content ${className}`}>
       {markdownSegments.map((segment, index) => {
-        if (segment.type === 'mermaid') {
+        if (segment.type === "mermaid") {
           return (
             <MermaidDiagram
               key={`mermaid-${index}`}
               chart={segment.content}
-              theme={mode === 'dark' ? 'dark' : 'default'}
+              theme={mode === "dark" ? "dark" : "default"}
             />
           );
         }
@@ -64,7 +87,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             remarkPlugins={[remarkGfm]}
             rehypePlugins={[rehypeHighlight, rehypeRaw]}
             urlTransform={(url) => {
-              if (url.startsWith('chat-inline-des:')) return url;
+              if (url.startsWith("chat-inline-des:")) return url;
               return defaultUrlTransform(url);
             }}
             components={{
@@ -75,14 +98,15 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
               ul: ({ children }) => <ul className="markdown-ul">{children}</ul>,
               ol: ({ children }) => <ol className="markdown-ol">{children}</ol>,
               li: ({ children }) => <li className="markdown-li">{children}</li>,
-
               p: ({ children }) => <p className="markdown-p">{children}</p>,
 
               span: ({ children, className, node: _node, ...rest }) => {
                 const classes = Array.isArray(className)
-                  ? className.join(' ')
-                  : String(className ?? '');
-                if (classes.split(/\s+/).filter(Boolean).includes('markdown-des')) {
+                  ? className.join(" ")
+                  : String(className ?? "");
+                if (
+                  classes.split(/\s+/).filter(Boolean).includes("markdown-des")
+                ) {
                   return (
                     <span className="markdown-des" {...rest}>
                       {children}
@@ -96,25 +120,45 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
                 );
               },
 
-              strong: ({ children }) => <strong className="markdown-strong">{children}</strong>,
+              strong: ({ children }) => (
+                <strong className="markdown-strong">{children}</strong>
+              ),
               em: ({ children }) => <em className="markdown-em">{children}</em>,
 
               a: ({ href, children }) => {
-                if (href && href.startsWith('chat-inline-des:')) {
-                  const raw = href.slice('chat-inline-des:'.length);
-                  let text = '';
+                if (href && href.startsWith("chat-inline-des:")) {
+                  const raw = href.slice("chat-inline-des:".length);
+                  let text = "";
                   try {
                     // Decode base64url back to original text
                     text = decodeURIComponent(
-                      escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/')))
+                      escape(atob(raw.replace(/-/g, "+").replace(/_/g, "/"))),
                     );
                   } catch {
                     text = raw;
                   }
                   return <span className="markdown-des">{text}</span>;
                 }
+
+                if (
+                  href &&
+                  (getRenderableVideoSource(href) || extractYouTubeUrl(href))
+                ) {
+                  const heading = getChildrenText(children);
+                  return (
+                    <McpVideoRenderer
+                      videos={[{ url: href, heading: heading || undefined }]}
+                    />
+                  );
+                }
+
                 return (
-                  <a href={href} className="markdown-a" target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={href}
+                    className="markdown-a"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {children}
                   </a>
                 );
@@ -127,9 +171,13 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
               ),
 
               code({ className, children }) {
-                const isBlock = typeof className === 'string' && className.includes('language-');
+                const isBlock =
+                  typeof className === "string" &&
+                  className.includes("language-");
                 if (!isBlock) {
-                  return <code className="markdown-code-inline">{children}</code>;
+                  return (
+                    <code className="markdown-code-inline">{children}</code>
+                  );
                 }
 
                 return (

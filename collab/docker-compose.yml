@@ -1,0 +1,27 @@
+services:
+  collab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reinvention-ai/canvas-collab:latest
+    container_name: canvas-collab
+    ports:
+      - '8002:8002'
+    env_file:
+      - .env
+    environment:
+      CANVAS_COLLAB_HOST: 0.0.0.0
+      CANVAS_COLLAB_PORT: 8002
+      # Uses the shared Redis infrastructure exposed on the host.
+      CANVAS_COLLAB_REDIS_URL: redis://host.docker.internal:6379
+      # If backend runs outside this compose, use host.docker.internal.
+      ENVIRONMENT_URL: http://host.docker.internal:8000
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    networks:
+      - backend-network
+    restart: unless-stopped
+
+networks:
+  backend-network:
+    external: true

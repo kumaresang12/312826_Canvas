@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
@@ -308,6 +309,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
@@ -1157,6 +1160,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
+        {inviteResponseToast && (
+          <Toast
+            title={inviteResponseToast.title}
+            message={inviteResponseToast.message}
+            variant={inviteResponseToast.variant}
+            onClose={() => setInviteResponseToast(null)}
+          />
+        )}
         <div
           className={`app-shell ${hasGradientBackground ? "app-shell--gradient-bg" : "bg-bg-canvas"} ${isCanvasFullscreen ? "app-shell--canvas-fullscreen" : ""}`}
         >
