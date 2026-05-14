@@ -49,12 +49,23 @@ class VisualizationService:
             step_id=step_id,
             tenant_id=tenant_id,
         )
-        return is_user_journey_owner(
-            self.db,
-            user_id=user_id,
-            tenant_id=tenant_id,
-            journey_id=journey_id,
-        )
+        if journey_id is None:
+            return False
+
+        owner_link = self.db.exec(
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.tenant_id == tenant_id,
+                JourneyChatSession.user_id == user_id,
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == user_id,
+                ChatSession.is_deleted == False,
+                ChatSession.type == "standard-chat",
+            )
+        ).first()
+        return owner_link is not None
 
     def get_edit_mode_for_step(
         self,
