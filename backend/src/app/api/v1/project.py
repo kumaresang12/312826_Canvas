@@ -29,6 +29,7 @@ from app.core.config import settings
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
 from app.db.postgres import get_connection
 from app.models.project import (
+    ProjectCapabilitiesResponse,
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
     ProjectCreateRequest as ProjectCreateRequestLegacy,
@@ -1844,6 +1845,58 @@ async def get_roles(credentials: HTTPAuthorizationCredentials | None = Depends(s
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list roles",
+        ) from e
+
+
+@router.get("/{project_id}/capabilities", response_model=ProjectCapabilitiesResponse)
+async def get_project_capabilities(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        # Enforce visibility first so unauthorized users do not probe project existence.
+        ProjectAuthorizationService.require_project_access(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+        )
+
+        permission_checks = {
+            "can_view_metadata": ProjectPermission.READ,
+            "can_edit_metadata": ProjectPermission.METADATA_EDIT,
+            "can_manage_members": ProjectPermission.MEMBER_MANAGE,
+            "can_archive": ProjectPermission.PROJECT_ARCHIVE,
+            "can_delete": ProjectPermission.PROJECT_DELETE,
+        }
+
+        resolved: dict[str, bool] = {}
+        for field_name, permission in permission_checks.items():
+            try:
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=project_id,
+                    user_id=str(user_id),
+                    permission=permission,
+                )
+                resolved[field_name] = True
+            except ForbiddenError:
+                resolved[field_name] = False
+
+        return ProjectCapabilitiesResponse(project_id=project_id, **resolved)
+    except HTTPException:
+        raise
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=e.message,
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error in get project capabilities: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to load project capabilities",
         ) from e
 
 
