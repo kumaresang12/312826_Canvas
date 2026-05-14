@@ -173,6 +173,24 @@ const CheckIcon: FC = () => (
   </svg>
 );
 
+const DashIcon: FC = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 16 16"
+    fill="none"
+    className="h-3.5 w-3.5"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 8h10"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 const areStringArraysEqual = (left: string[], right: string[]): boolean =>
   left.length === right.length &&
   left.every((value, index) => value === right[index]);
@@ -508,7 +526,9 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                       <div className="flex items-center gap-[10px]">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
-                            draftFilters.length > 0
+                            availableSectionOptions.length > 0 && draftFilters.length === availableSectionOptions.length
+                              ? "border-[#1B203C] bg-[#1B203C] text-white"
+                              : draftFilters.length > 0
                               ? "border-[#1B203C] bg-[#1B203C] text-white"
                               : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                           }`}
@@ -525,7 +545,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                             }
                           }}
                         >
-                          <CheckIcon />
+                          {availableSectionOptions.length > 0 && draftFilters.length === availableSectionOptions.length ? (
+                            <CheckIcon />
+                          ) : draftFilters.length > 0 ? (
+                            <DashIcon />
+                          ) : null}
                         </span>
                         <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
                           Section ({sectionCount})
@@ -551,11 +575,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                               <span
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                                   isSelected
-                                    ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                    ? "border-[#1B203C] bg-[var(--color-bg-white)] text-[#1B203C]"
                                     : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                                 }`}
                               >
-                                <CheckIcon />
+                                {isSelected ? <CheckIcon /> : null}
                               </span>
                               <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)]">
                                 {category}
@@ -584,7 +608,9 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                       <div className="flex items-center gap-[10px]">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
-                            draftSelectedUsers.length > 0
+                            (users ?? []).length > 0 && draftSelectedUsers.length === (users ?? []).length
+                              ? "border-[#1B203C] bg-[#1B203C] text-white"
+                              : draftSelectedUsers.length > 0
                               ? "border-[#1B203C] bg-[#1B203C] text-white"
                               : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                           }`}
@@ -603,7 +629,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                             }
                           }}
                         >
-                          <CheckIcon />
+                          {(users ?? []).length > 0 && draftSelectedUsers.length === (users ?? []).length ? (
+                            <CheckIcon />
+                          ) : draftSelectedUsers.length > 0 ? (
+                            <DashIcon />
+                          ) : null}
                         </span>
                         <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
                           Users ({usersCount})
@@ -630,11 +660,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                               <span
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                                   isSelected
-                                    ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                    ? "border-[#1B203C] bg-[var(--color-bg-white)] text-[#1B203C]"
                                     : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                                 }`}
                               >
-                                <CheckIcon />
+                                {isSelected ? <CheckIcon /> : null}
                               </span>
                               <div className="flex min-w-0 items-center gap-2">
                                 <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[12px] font-medium text-[color:var(--color-text-primary)]">
@@ -673,7 +703,9 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                         <div className="flex items-center gap-[10px]">
                           <span
                             className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
-                              draftSelectedActivityTypes.length > 0
+                                activityTypeOptions.length > 0 && draftSelectedActivityTypes.length === activityTypeOptions.length
+                                ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                : draftSelectedActivityTypes.length > 0
                                 ? "border-[#1B203C] bg-[#1B203C] text-white"
                                 : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                             }`}
@@ -694,7 +726,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                               }
                             }}
                           >
-                            <CheckIcon />
+                            {activityTypeOptions.length > 0 && draftSelectedActivityTypes.length === activityTypeOptions.length ? (
+                              <CheckIcon />
+                            ) : draftSelectedActivityTypes.length > 0 ? (
+                              <DashIcon />
+                            ) : null}
                           </span>
                           <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
                             Activity Type ({activityTypeCount})
@@ -725,11 +761,11 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                                 <span
                                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                                     isSelected
-                                      ? "border-[#1B203C] bg-[#1B203C] text-white"
+                                      ? "border-[#1B203C] bg-[var(--color-bg-white)] text-[#1B203C]"
                                       : "border-[#D7DCEA] bg-[var(--color-bg-white)] text-transparent"
                                   }`}
                                 >
-                                  <CheckIcon />
+                                  {isSelected ? <CheckIcon /> : null}
                                 </span>
                                 <span className="font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)]">
                                   {activityType.label}
