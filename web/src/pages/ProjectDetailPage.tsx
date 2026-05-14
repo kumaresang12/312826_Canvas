@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type {
   GetProjectResponse,
@@ -21,6 +21,8 @@ import type {
   UpdateProjectRequest,
 } from '../api/session-api';
 import {
+  fetchGetArchiveProjects,
+  fetchListProjects,
   useDeleteProject,
   useGetArchivedProjectDetail,
   useGetProject,
@@ -33,9 +35,12 @@ import {
   useEditProjectContext,
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
+import AppTooltip from '../components/AppTooltip';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
@@ -65,9 +70,7 @@ interface AddContextFormData {
 
 /** Shared input border style: thin light-grey border, rounded corners, matches reference design */
 const INPUT_STYLE =
-  'w-full rounded-md border border-[#e1e6ea] bg-white px-3 py-2 text-[15px] text-[#1b203c] placeholder:text-[#9ca3af] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
-const INPUT_READONLY_STYLE =
-  'w-full rounded-md border border-[#e1e6ea] bg-[#f3f4f6] px-3 py-2 text-[15px] text-[#ABB2B3]';
+  'w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 py-2 text-[15px] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
 
 /** Minimum time the update overlay stays visible so the spinner is not a flash. */
 const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
@@ -320,6 +323,7 @@ interface AddContextDocumentInputProps {
   onFileChange: (file: File | null) => void;
   onFilesChange: (files: File[]) => void;
   multiple?: boolean;
+  hasError?: boolean;
 }
 
 function AddContextDocumentInput({
@@ -329,6 +333,7 @@ function AddContextDocumentInput({
   onFileChange,
   onFilesChange,
   multiple = false,
+  hasError = false,
 }: AddContextDocumentInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState('');
@@ -405,9 +410,11 @@ function AddContextDocumentInput({
               className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
             >
               <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-              <Typography variant="body-sm" as="span" title={`${f.name} (${formatFileSize(f.size)})`}>
-                {`${f.name} (${formatFileSize(f.size)})`}
-              </Typography>
+              <AppTooltip content={`${f.name} (${formatFileSize(f.size)})`} multiline>
+                <Typography variant="body-sm" as="span">
+                  {`${f.name} (${formatFileSize(f.size)})`}
+                </Typography>
+              </AppTooltip>
               <IconButton
                 icon={MdClose}
                 aria-label="Remove document"
@@ -428,9 +435,11 @@ function AddContextDocumentInput({
         <div className="mb-2 flex flex-wrap gap-2">
           <div className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1">
             <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-            <Typography variant="body-sm" as="span" title={`${file.name} (${formatFileSize(file.size)})`}>
-              {`${file.name} (${formatFileSize(file.size)})`}
-            </Typography>
+            <AppTooltip content={`${file.name} (${formatFileSize(file.size)})`} multiline>
+              <Typography variant="body-sm" as="span">
+                {`${file.name} (${formatFileSize(file.size)})`}
+              </Typography>
+            </AppTooltip>
             <IconButton
               icon={MdClose}
               aria-label="Remove document"
@@ -471,14 +480,14 @@ function AddContextDocumentInput({
           e.stopPropagation();
           setIsDragOver(false);
         }}
-        className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${
-          isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
+        className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm text-[color:var(--color-text-secondary)] cursor-pointer transition-colors ${
+          isDragOver ? 'border-primary bg-[var(--color-bg-hover-light)]' : hasError ? 'border-[var(--color-danger)] bg-[var(--color-bg-muted)]' : 'border-[var(--color-border-default)] bg-[var(--color-bg-muted)]'
         }`}
         aria-label="Drag and drop document or click to browse"
       >
         Drag and Drop / Browse
       </div>
-      {error && <p className="text-[12px] text-[#dc2626] mt-1">{error}</p>}
+      {error && <p className="text-[12px] text-[color:var(--color-danger)] mt-1">{error}</p>}
     </>
   );
 }
@@ -583,6 +592,26 @@ function normalizeEditDate(value: string | null | undefined): string {
   return value ? String(value).slice(0, 10) : '';
 }
 
+function normalizeProjectNameForComparison(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase();
+}
+
+function buildUniqueProjectName(baseName: string, takenNames: string[]): string {
+  const base = baseName.trim();
+  const normalizedTaken = new Set(takenNames.map((name) => normalizeProjectNameForComparison(name)));
+  if (!normalizedTaken.has(normalizeProjectNameForComparison(base))) {
+    return base;
+  }
+
+  let suffix = 1;
+  let candidate = `${base}_${suffix}`;
+  while (normalizedTaken.has(normalizeProjectNameForComparison(candidate))) {
+    suffix += 1;
+    candidate = `${base}_${suffix}`;
+  }
+  return candidate;
+}
+
 function normalizeTeamMembersForComparison(members: TeamMember[]): string[] {
   return members
     .map((member) => {
@@ -623,10 +652,12 @@ interface GeneralEditForm {
 
 interface ProjectDetailLocationState {
   shouldEditOnLoad?: boolean;
+  restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
 }
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const getProject = useGetProject();
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
@@ -639,6 +670,7 @@ export default function ProjectDetailPage() {
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
+  const { user } = useAuth();
   const { favoritedProjectIds, favoritedChatSessionIds, hydrateFavorites, toggleFavorite } =
     useFavoriteActions();
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
@@ -698,12 +730,31 @@ export default function ProjectDetailPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [contextFormErrors, setContextFormErrors] = useState<{ name?: string; file?: string }>({});
+  const [activeProjectNameEntries, setActiveProjectNameEntries] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>([]);
+  const [showDuplicateNameModal, setShowDuplicateNameModal] = useState(false);
+  const [duplicateEnteredName, setDuplicateEnteredName] = useState('');
+  const [duplicateSuggestedName, setDuplicateSuggestedName] = useState('');
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
+  const projectNameInputRef = useRef<HTMLInputElement>(null);
+  const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(null);
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const hasAppliedEditOnLoadRef = useRef(false);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
-
+  const locationState = (location as unknown as { state?: ProjectDetailLocationState | null })
+    .state;
+  const isCurrentUserProjectOwner = useMemo(() => {
+    const currentUserId = (user?.id ?? '').trim();
+    if (!currentUserId) return false;
+    return teamMembers.some(
+      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
+    );
+  }, [teamMembers, user?.id]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const closeAddContextModal = useCallback(() => {
@@ -711,14 +762,37 @@ export default function ProjectDetailPage() {
     setEditingContextId(null);
     setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
     setSaveError(null);
+    setContextFormErrors({});
   }, []);
 
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
-    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
     const pid = api?.project_id ?? "";
-    const incoming = api?.team_members ?? [];
+    const incoming: {
+      user_id: string;
+      role?: string;
+      name?: string;
+      email?: string;
+    }[] = (api?.team_members ?? []).reduce((acc, member) => {
+          const user_id = (member.user_id ?? member.id ?? '').trim();
+          if (!user_id) return acc;
+          const first = (member.first_name ?? '').trim();
+          const last = (member.last_name ?? '').trim();
+          const name = [first, last].filter(Boolean).join(' ') || undefined;
+          acc.push({
+            user_id,
+            role: member.role ?? undefined,
+            name,
+            email: member.email ?? undefined,
+          });
+          return acc;
+        }, [] as {
+          user_id: string;
+          role?: string;
+          name?: string;
+          email?: string;
+        }[]);
     try {
       const existing = useCanvasSessionStore.getState().projectTeamMembers?.[pid] ?? null;
       const same = existing && JSON.stringify(existing) === JSON.stringify(incoming);
@@ -776,6 +850,27 @@ export default function ProjectDetailPage() {
   }, []);
 
   useEffect(() => {
+    if (!user) return;
+    let isCancelled = false;
+
+    Promise.all([fetchListProjects(), fetchGetArchiveProjects()])
+      .then(([activeProjects, archivedProjects]) => {
+        if (isCancelled) return;
+        setActiveProjectNameEntries(
+          activeProjects.all.map((item) => ({ id: item.project_id, name: item.project_name }))
+        );
+        setArchivedProjectNames(archivedProjects.map((item) => item.project_name));
+      })
+      .catch((err) => {
+        console.warn('[ProjectDetailPage] Failed to fetch project names for duplicate check', err);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
     if (!isMenuOpen) return;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeMenu();
@@ -794,6 +889,10 @@ export default function ProjectDetailPage() {
   }, [isAddContextModalOpen, closeAddContextModal]);
 
   useEffect(() => {
+    hasAppliedEditOnLoadRef.current = false;
+  }, [projectId]);
+
+  useEffect(() => {
     if (!isReadOnlyArchive) return;
     setIsMenuOpen(false);
     setIsGeneralEditing(false);
@@ -801,11 +900,7 @@ export default function ProjectDetailPage() {
   }, [isReadOnlyArchive]);
 
   useEffect(() => {
-    const state = location.state as
-      | {
-          restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
-        }
-      | null;
+    const state = locationState;
 
     if (!state?.restoreToast) return;
     setFavoriteToast(state.restoreToast);
@@ -814,7 +909,7 @@ export default function ProjectDetailPage() {
       replace: true,
       state: {},
     });
-  }, [location.pathname, location.state, navigate]);
+  }, [location.pathname, locationState, navigate]);
 
 
   useEffect(() => {
@@ -851,7 +946,9 @@ export default function ProjectDetailPage() {
   ]);
 
   useEffect(() => {
-    if (!loading && project && (location.state as ProjectDetailLocationState)?.shouldEditOnLoad) {
+    if (hasAppliedEditOnLoadRef.current) return;
+    if (!loading && project && locationState?.shouldEditOnLoad) {
+      hasAppliedEditOnLoadRef.current = true;
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? '',
@@ -872,14 +969,8 @@ export default function ProjectDetailPage() {
         'team-members': true,
       }));
       setIsGeneralEditing(true);
-      // Remove state from history so reloading doesn't re-trigger edit mode
-      try {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      } catch {
-        /* ignore */
-      }
     }
-  }, [loading, project, teamMembers, location.state]);
+  }, [loading, project, teamMembers, locationState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -916,14 +1007,7 @@ export default function ProjectDetailPage() {
 
   if (!isRestoredCurrentArchivedProject) return;
 
-  navigate(`${ROUTE_PATHS.HOME}/projects`, {
-    state: {
-      archiveToast: {
-        title: `${project?.title ?? 'Project'} restored successfully.`,
-        variant: 'success',
-      },
-    },
-  });
+  navigate(`${ROUTE_PATHS.HOME}/projects`);
 }, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
@@ -972,7 +1056,22 @@ export default function ProjectDetailPage() {
       return;
     }
 
-    const title = addContextForm.title || 'New Context';
+    // Validate inline: Context name and file
+    const title = addContextForm.title.trim();
+    const hasNewFile = addContextForm.files.length > 0 || addContextForm.attachment !== null;
+    const hasExistingFile = addContextForm.existingAttachments.length > 0;
+    const hasFile = hasNewFile || (!!contextId && hasExistingFile);
+
+    const errors: { name?: string; file?: string } = {};
+    if (!title) errors.name = 'Context name is required.';
+    if (!hasFile) errors.file = contextId ? 'At least one file is required.' : 'At least one file is required to create a context.';
+
+    if (errors.name || errors.file) {
+      setContextFormErrors(errors);
+      return;
+    }
+    setContextFormErrors({});
+
     const description = addContextForm.description || 'Context added';
      // Build attachment display string from files array (for editing) or single file (for new)
     let attachmentFromFile: string | null = null;
@@ -1123,6 +1222,18 @@ export default function ProjectDetailPage() {
     [clientOptions]
   );
 
+  const industryDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      _industryOptions
+        .filter((i) => i.is_active)
+        .map((i) => ({
+          id: String(i.id),
+          label: i.value,
+          value: i.value,
+        })),
+    [_industryOptions]
+  );
+
   const projectTypeDropdownOptions: DropdownOption[] = useMemo(() => {
     const selected = editForm.projectType.trim();
     if (!selected) {
@@ -1195,6 +1306,40 @@ export default function ProjectDetailPage() {
     const previousProjectName = normalizeEditText(baseline.title);
     if (nextProjectName !== previousProjectName) {
       payload.project_name = nextProjectName;
+    }
+
+    if (payload.project_name !== undefined) {
+      const activeTakenNames = activeProjectNameEntries
+        .filter((entry) => entry.id !== projectId)
+        .map((entry) => entry.name);
+      const allTakenNames = [...activeTakenNames, ...archivedProjectNames];
+      const hasDuplicateName = allTakenNames.some(
+        (name) =>
+          normalizeProjectNameForComparison(name) ===
+          normalizeProjectNameForComparison(payload.project_name)
+      );
+
+      if (hasDuplicateName) {
+        const suggestedName = buildUniqueProjectName(payload.project_name, allTakenNames);
+        setDuplicateEnteredName(payload.project_name);
+        setDuplicateSuggestedName(suggestedName);
+        setShowDuplicateNameModal(true);
+
+        const shouldProceed = await new Promise<boolean>((resolve) => {
+          duplicateNameResolveRef.current = resolve;
+        });
+        duplicateNameResolveRef.current = null;
+
+        if (!shouldProceed) {
+          requestAnimationFrame(() => {
+            projectNameInputRef.current?.focus();
+            projectNameInputRef.current?.select();
+          });
+          return;
+        }
+
+        payload.project_name = suggestedName;
+      }
     }
 
     const nextProjectType = normalizeEditText(editForm.projectType);
@@ -1288,6 +1433,8 @@ export default function ProjectDetailPage() {
       setIsSaving(false);
     }
   }, [
+    activeProjectNameEntries,
+    archivedProjectNames,
     projectId,
     project,
     editForm,
@@ -1301,6 +1448,16 @@ export default function ProjectDetailPage() {
   const handleCancelEdits = useCallback(() => {
     if (!project) return;
     setSaveError(null);
+    setIsAddContextModalOpen(false);
+    setEditingContextId(null);
+    setAddContextForm({
+      title: '',
+      description: '',
+      attachment: null,
+      files: [],
+      existingAttachmentLabels: [],
+      existingAttachments: [],
+    });
     const baseline = editFormBaselineRef.current;
     if (baseline) {
       setEditForm(baseline);
@@ -1363,7 +1520,7 @@ export default function ProjectDetailPage() {
   );
 
   const handleRestoreProject = useCallback(async () => {
-    if (!projectId || isRestoringProject) return;
+    if (!projectId || isRestoringProject || !isCurrentUserProjectOwner) return;
 
     const displayProjectName = project?.title?.trim() || 'Untitled';
     try {
@@ -1454,7 +1611,6 @@ export default function ProjectDetailPage() {
       </div>
     );
   }
-
   return (
     <>
       <div
@@ -1464,7 +1620,7 @@ export default function ProjectDetailPage() {
         <button
           type="button"
           onClick={handleBack}
-          className="flex items-center gap-1.5 text-[13px] text-[#1b203c] hover:text-primary mb-5"
+          className="flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-primary)] hover:text-primary mb-5"
         >
           <svg
             width="14"
@@ -1485,17 +1641,17 @@ export default function ProjectDetailPage() {
         </button>
 
         {/* Card: px-6 py-6 (project header) */}
-        <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full overflow-hidden px-6 py-6">
+        <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden px-6 py-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-4 min-w-0">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[rgba(89,192,183,0.1)]">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-bg-muted)]">
                 <img src={FolderOpenIcon} className="w-5 h-5" alt="" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-[18px] font-semibold text-[#1a1c1e] leading-7">
+                <h2 className="text-[18px] font-semibold text-[color:var(--color-text-primary)] leading-7">
                   {project.title}
                 </h2>
-                <p className="text-[14px] text-[#75787a] mt-0.5">{project.associatedEntity}</p>
+                <p className="text-[14px] text-[color:var(--color-text-secondary)] mt-0.5">{project.associatedEntity}</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -1516,7 +1672,7 @@ export default function ProjectDetailPage() {
           </button></>) : (<>
               <button
                 type="button"
-                className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
+                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
                 aria-label={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 onClick={() => {
                   void handleProjectFavoriteToggle();
@@ -1531,7 +1687,7 @@ export default function ProjectDetailPage() {
               <button
                 ref={menuButtonRef}
                 type="button"
-                className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
+                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
                 aria-label="More options"
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
@@ -1559,7 +1715,7 @@ export default function ProjectDetailPage() {
                 />
                 <div
                   role="menu"
-                  className="fixed z-[999] min-w-[140px] rounded-xl border border-[#e1e6ea] bg-white py-2 shadow-lg"
+                  className="fixed z-[999] min-w-[140px] rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-2 shadow-lg"
                   style={{
                     left: menuButtonRef.current.getBoundingClientRect().right - 140,
                     top: menuButtonRef.current.getBoundingClientRect().bottom + 4,
@@ -1568,10 +1724,13 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    disabled={isGeneralEditing}
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleEditClick();
+                      if (!isGeneralEditing) {
+                        handleEditClick();
+                      }
                     }}
                   >
                     Edit
@@ -1579,7 +1738,7 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
@@ -1595,18 +1754,18 @@ export default function ProjectDetailPage() {
               </>,
               document.body
             )}
-          <p className="text-[14px] text-[#75787a] leading-[22px] mt-4">{project.description}</p>
-          <div className="flex items-center gap-2 mt-4 text-[14px] text-[#75787a]">
+          <p className="text-[14px] text-[color:var(--color-text-secondary)] leading-[22px] mt-4">{project.description}</p>
+          <div className="flex items-center gap-2 mt-4 text-[14px] text-[color:var(--color-text-secondary)]">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0">
               <path
                 d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
-                stroke="#75787A"
+                stroke="currentColor"
                 strokeWidth="1.17"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="font-medium text-[#1b203c]">Created on</span>
+            <span className="font-medium text-[color:var(--color-text-primary)]">Created on</span>
             <span>{project.createdFormatted || project.date}</span>
           </div>
         </div>
@@ -1623,8 +1782,8 @@ export default function ProjectDetailPage() {
                 onClick={() => setActiveTab('overview')}
                 className={`pb-3 pt-4 text-[14px] transition-colors ${
                   activeTab === 'overview'
-                    ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
-                    : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                    ? 'text-[color:var(--color-text-primary)] font-medium border-b-2 border-primary -mb-px'
+                    : 'text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]'
                 }`}
               >
                 Overview
@@ -1634,8 +1793,8 @@ export default function ProjectDetailPage() {
                 onClick={() => setActiveTab('chat-sessions')}
                 className={`pb-3 pt-4 text-[14px] transition-colors ${
                   activeTab === 'chat-sessions'
-                    ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
-                    : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                    ? 'text-[color:var(--color-text-primary)] font-medium border-b-2 border-primary -mb-px'
+                    : 'text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]'
                 }`}
               >
                 Chat Sessions
@@ -1649,7 +1808,7 @@ export default function ProjectDetailPage() {
 
         {/* Tab-specific content */}
         {activeTab === 'chat-sessions' ? (
-          <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full overflow-hidden mb-5">
+          <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden mb-5">
             <ChatSessionsList
               projectId={project.id}
               chatSessions={chatSessions}
@@ -1677,7 +1836,9 @@ export default function ProjectDetailPage() {
                       ? 'Activity log'
                       : section === 'context'
                         ? isAddContextModalOpen
-                          ? 'Add New Context'
+                          ? editingContextId
+                            ? 'Update Context'
+                            : 'Add New Context'
                           : 'Context'
                         : 'Policies';
               const isOpen = expandedSections[section] ?? true;
@@ -1686,7 +1847,7 @@ export default function ProjectDetailPage() {
                 <Fragment key={section}>
                   {idx > 0 && <div className="h-4 shrink-0" aria-hidden />}
                   <div
-                    className={`bg-white rounded-2xl border border-[#e1e6ea] w-full px-4 ${
+                    className={`bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full px-4 ${
                       section === 'team-members' && isOpen
                         ? 'relative z-20 overflow-visible'
                         : 'overflow-hidden'
@@ -1697,7 +1858,7 @@ export default function ProjectDetailPage() {
                       onClick={() => toggleSection(section)}
                       className="w-full flex items-center justify-between py-4 hover:bg-bg-muted/50 transition-colors"
                     >
-                      <span className="text-[15px] font-medium text-[#1b203c]">{label}</span>
+                      <span className="text-[15px] font-medium text-[color:var(--color-text-primary)]">{label}</span>
                       <ChevronIcon open={isOpen} />
                     </button>
                     {isOpen && (
@@ -1706,11 +1867,13 @@ export default function ProjectDetailPage() {
                           <div className="py-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Project Name
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
+                                    ref={projectNameInputRef}
+                                    id="project-detail-project-name"
                                     type="text"
                                     value={editForm.title}
                                     onChange={(e) =>
@@ -1720,11 +1883,11 @@ export default function ProjectDetailPage() {
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">{project.title}</p>
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">{project.title}</p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Project Type
                                 </label>
                                 {isGeneralEditing ? (
@@ -1738,27 +1901,33 @@ export default function ProjectDetailPage() {
                                     className="w-full"
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.projectType || '—'}
                                   </p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Industry
                                 </label>
                                 {isGeneralEditing ? (
-                                  <div className={INPUT_READONLY_STYLE}>
-                                    {project.industry ?? 'Healthcare'}
-                                  </div>
+                                  <Dropdown
+                                    options={industryDropdownOptions}
+                                    value={editForm.industry}
+                                    onChange={(value) =>
+                                      setEditForm((prev) => ({ ...prev, industry: value }))
+                                    }
+                                    placeholder="Select industry"
+                                    className="w-full"
+                                  />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.industry ?? 'Healthcare'}
                                   </p>
                                 )}
                               </div>
                               <div className="md:col-span-3">
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Description
                                 </label>
                                 {isGeneralEditing ? (
@@ -1774,13 +1943,13 @@ export default function ProjectDetailPage() {
                                     className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c] leading-6">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)] leading-6">
                                     {project.description}
                                   </p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Client
                                 </label>
                                 {isGeneralEditing ? (
@@ -1797,13 +1966,13 @@ export default function ProjectDetailPage() {
                                     className="w-full"
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.associatedEntity}
                                   </p>
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   Start date
                                 </label>
                                 {isGeneralEditing ? (
@@ -1819,7 +1988,7 @@ export default function ProjectDetailPage() {
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.projectStartDate
                                       ? new Date(project.projectStartDate).toLocaleDateString(
                                           'en-US'
@@ -1829,7 +1998,7 @@ export default function ProjectDetailPage() {
                                 )}
                               </div>
                               <div>
-                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                   End date
                                 </label>
                                 {isGeneralEditing ? (
@@ -1845,7 +2014,7 @@ export default function ProjectDetailPage() {
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">
+                                  <p className="text-[15px] text-[color:var(--color-text-primary)]">
                                     {project.projectEndDate
                                       ? new Date(project.projectEndDate).toLocaleDateString('en-US')
                                       : '—'}
@@ -1858,27 +2027,30 @@ export default function ProjectDetailPage() {
                         {section === 'context' && (
                           <div className="py-4">
                             {isAddContextModalOpen ? (
-                              <div className="w-full rounded-lg border border-[#ABB2B3] bg-white p-4">
+                              <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4">
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
-                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                    <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                       Context Name
                                     </label>
                                     <input
                                       type="text"
                                       value={addContextForm.title}
-                                      onChange={(e) =>
-                                        setAddContextForm((prev) => ({
-                                          ...prev,
-                                          title: e.target.value,
-                                        }))
-                                      }
+                                      onChange={(e) => {
+                                        setAddContextForm((prev) => ({ ...prev, title: e.target.value }));
+                                        if (contextFormErrors.name) setContextFormErrors((prev) => ({ ...prev, name: undefined }));
+                                      }}
                                       placeholder="Enter context name"
-                                      className={INPUT_STYLE}
+                                      className={`${INPUT_STYLE} ${contextFormErrors.name ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]' : ''}`}
                                     />
+                                    {contextFormErrors.name && (
+                                      <p className="mt-1 flex items-center gap-1 text-[12px] text-[color:var(--color-danger)]">
+                                        <span aria-hidden>⊙</span>{contextFormErrors.name}
+                                      </p>
+                                    )}
                                   </div>
                                   <div className="flex flex-col w-full">
-                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                    <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                       Description
                                     </label>
                                     <textarea
@@ -1894,7 +2066,7 @@ export default function ProjectDetailPage() {
                                     />
                                   </div>
                                   <div className="flex flex-col w-full">
-                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                    <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                        Document{editingContextId ? 's' : ''}
                                     </label>
                                     {editingContextId ? (
@@ -1902,7 +2074,7 @@ export default function ProjectDetailPage() {
                                         {/* ── Existing documents (Scenario 2: remove by clicking ×) ── */}
                                         {addContextForm.existingAttachmentLabels.length > 0 && (
                                           <div className="flex flex-col gap-1.5">
-                                            <p className="text-[11px] font-medium text-[#75787a] uppercase tracking-wide">
+                                            <p className="text-[11px] font-medium text-[color:var(--color-text-secondary)] uppercase tracking-wide">
                                               Existing Documents
                                             </p>
                                             <div className="flex flex-wrap gap-2">
@@ -1912,9 +2084,11 @@ export default function ProjectDetailPage() {
                                                   className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
                                                 >
                                                   <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-                                                  <Typography variant="body-sm" as="span" title={label}>
-                                                    {label}
-                                                  </Typography>
+                                                  <AppTooltip content={label} multiline>
+                                                    <Typography variant="body-sm" as="span">
+                                                      {label}
+                                                    </Typography>
+                                                  </AppTooltip>
                                                   <IconButton
                                                     icon={MdClose}
                                                     aria-label={`Remove ${label}`}
@@ -1958,8 +2132,10 @@ export default function ProjectDetailPage() {
                                                   (att) => !newFileNames.has(att.filename)
                                                 ),
                                               }));
+                                              if (newFiles.length > 0) setContextFormErrors((prev) => ({ ...prev, file: undefined }));
                                             }}
                                             multiple={true}
+                                            hasError={!!contextFormErrors.file}
                                           />
                                         </div>
                                       </div>
@@ -1968,30 +2144,36 @@ export default function ProjectDetailPage() {
                                         file={addContextForm.attachment}
                                         files={addContextForm.files}
                                         existingFileCount={0}
-                                        onFileChange={(file) =>
-                                          setAddContextForm((prev) => ({ ...prev, attachment: file }))
-                                        }
-                                        onFilesChange={(files) =>
-                                          setAddContextForm((prev) => ({ ...prev, files }))
-                                        }
+                                        onFileChange={(file) => {
+                                          setAddContextForm((prev) => ({ ...prev, attachment: file }));
+                                          if (file) setContextFormErrors((prev) => ({ ...prev, file: undefined }));
+                                        }}
+                                        onFilesChange={(files) => {
+                                          setAddContextForm((prev) => ({ ...prev, files }));
+                                          if (files.length > 0) setContextFormErrors((prev) => ({ ...prev, file: undefined }));
+                                        }}
                                         multiple={true}
+                                        hasError={!!contextFormErrors.file}
                                       />
+                                    )}
+                                    {contextFormErrors.file && (
+                                      <p className="mt-1 flex items-center gap-1 text-[12px] text-[color:var(--color-danger)]">
+                                        <span aria-hidden>⊙</span>{contextFormErrors.file}
+                                      </p>
                                     )}
                                   </div>
                                 </div>
                                 {saveError && (
-                                  <div className="mt-4 p-3 rounded-md bg-red-50 border border-red-200">
-                                    <p className="text-[13px] text-red-600" role="alert">
-                                      {saveError}
-                                    </p>
-                                  </div>
+                                  <p className="mt-3 text-[13px] text-[color:var(--color-danger)]" role="alert">
+                                    {saveError}
+                                  </p>
                                 )}
                                 <div className="flex justify-end gap-2 mt-4">
                                   <button
                                     type="button"
                                     onClick={closeAddContextModal}
                                     disabled={isSaving}
-                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     Cancel
                                   </button>
@@ -2009,7 +2191,7 @@ export default function ProjectDetailPage() {
                               <>
                                 {isGeneralEditing && (
                                   <div className="flex items-center justify-between mb-4">
-                                    <span className="text-[15px] font-medium text-[#1b203c]">
+                                    <span className="text-[15px] font-medium text-[color:var(--color-text-primary)]">
                                       Context ({contextItems.length})
                                     </span>
                                     <button
@@ -2027,26 +2209,27 @@ export default function ProjectDetailPage() {
                                     </button>
                                   </div>
                                 )}
-                                <div ref={contextTilesRef} className="space-y-3">
+                                <div ref={contextTilesRef} className="space-y-1">
+                                  {contextItems.length === 0 && (
+                                    <div className="flex min-h-[80px] items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-sm text-[color:var(--color-text-secondary)]">
+                                      No contexts available for this project yet.
+                                    </div>
+                                  )}
                                   {contextItems.map((item) => (
                                     <div
                                       key={item.id}
-                                      className={`flex items-center justify-between gap-4 rounded-lg p-4 ${
-                                        isGeneralEditing
-                                          ? 'border border-[#ABB2B3] bg-white'
-                                          : 'border border-[#e5e7eb] bg-white'
-                                      }`}
+                                      className="flex items-center justify-between gap-4 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4"
                                     >
                                       <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2 mb-1">
-                                          <p className="text-[14px] font-medium text-[#1d163d]">
+                                          <p className="text-[14px] font-medium text-[color:var(--color-text-primary)]">
                                             {item.title}
                                           </p>
-                                          <span className="shrink-0 text-[12px] text-[#6a7282]">
+                                          <span className="shrink-0 text-[12px] text-[color:var(--color-text-secondary)]">
                                             {item.date}
                                           </span>
                                         </div>
-                                        <p className="text-[12px] text-[#6a7282] mb-2">
+                                        <p className="text-[12px] text-[color:var(--color-text-secondary)] mb-2">
                                           {item.description}
                                         </p>
                                         {item.attachment && (
@@ -2060,9 +2243,11 @@ export default function ProjectDetailPage() {
                                                   className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
                                                 >
                                                   <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
-                                                  <Typography variant="body-sm" as="span" title={trimmed}>
-                                                    {trimmed}
-                                                  </Typography>
+                                                  <AppTooltip content={trimmed} multiline>
+                                                    <Typography variant="body-sm" as="span">
+                                                      {trimmed}
+                                                    </Typography>
+                                                  </AppTooltip>
                                                 </div>
                                               );
                                             })}
@@ -2087,22 +2272,25 @@ export default function ProjectDetailPage() {
                                             }))
                                           }
                                           className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-                                            contextToggles[item.id] ? 'bg-primary' : 'bg-[#d1d5db]'
+                                            contextToggles[item.id] ? 'bg-primary' : 'bg-[var(--color-border-default-alt)]'
                                           }`}
                                         >
                                           <span
-                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-[var(--color-bg-white)] shadow-sm transition-transform ${
                                               contextToggles[item.id]
                                                 ? 'translate-x-4'
                                                 : 'translate-x-0'
                                             }`}
                                           />
                                         </button>
-                                        <div className="h-5 w-px bg-[#e5e7eb]" aria-hidden />
+                                        <div
+                                          className="h-5 w-px bg-[var(--color-border-default-alt)]"
+                                          aria-hidden
+                                        />
                                         <button
                                           type="button"
                                           disabled={!isGeneralEditing}
-                                          className="flex size-8 items-center justify-center rounded hover:bg-[#f3f4f6] text-[#75787a] disabled:cursor-not-allowed"
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
                                           aria-label="Edit"
                                           onClick={() =>
                                             isGeneralEditing && handleEditContext(item)
@@ -2113,7 +2301,7 @@ export default function ProjectDetailPage() {
                                         <button
                                           type="button"
                                           disabled={!isGeneralEditing}
-                                          className="flex size-8 items-center justify-center rounded hover:bg-[#f3f4f6] text-[#75787a] disabled:cursor-not-allowed"
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
                                           aria-label="Copy"
                                           onClick={() =>
                                             isGeneralEditing && handleCopyContext(item)
@@ -2141,24 +2329,24 @@ export default function ProjectDetailPage() {
                                 {project.teamMembers.map((member) => (
                                   <div
                                     key={member.id}
-                                    className="flex w-full min-w-0 items-center justify-between p-4 rounded-xl border border-[#e1e6ea]"
+                                    className="flex w-full min-w-0 items-center justify-between p-4 rounded-xl border border-[var(--color-border-default)]"
                                   >
                                     <div className="flex items-center gap-4">
-                                      <div className="flex size-10 items-center justify-center rounded-full bg-[rgba(89,192,183,0.15)] text-[13px] font-medium text-[#59c0b7]">
+                                      <div className="flex size-10 items-center justify-center rounded-full bg-[var(--color-bg-muted)] text-[13px] font-medium text-[color:var(--color-primary)]">
                                         {member.initials}
                                       </div>
                                       <div>
-                                        <p className="text-[14px] font-medium text-[#1b203c]">
+                                        <p className="text-[14px] font-medium text-[color:var(--color-text-primary)]">
                                           {member.name}
                                         </p>
-                                        <p className="text-[12px] text-[#6a7282]">
+                                        <p className="text-[12px] text-[color:var(--color-text-secondary)]">
                                           {member.email.toLowerCase()}
                                         </p>
                                       </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                      <div className="w-2 h-2 rounded-full bg-[#17b530]" />
-                                      <span className="text-[14px] text-[#1b203c]">Available</span>
+                                      <div className="w-2 h-2 rounded-full bg-[var(--color-success)]" />
+                                      <span className="text-[14px] text-[color:var(--color-text-primary)]">Available</span>
                                     </div>
                                   </div>
                                 ))}
@@ -2166,9 +2354,18 @@ export default function ProjectDetailPage() {
                             )}
                           </div>
                         )}
-                        {section === 'policies' && <div className="py-4">No Policy Available</div>}
-                        {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId} showTitle={false}/>
+                        {section === 'policies' && (
+                          <div className="py-4 text-[color:var(--color-text-secondary)]">
+                            No Policy Available
+                          </div>
+                        )}
+                        {section === 'activity-log' && (                          
+                          <ProjectActivityLog
+                            projectId={projectId}
+                            projectName={project?.title}
+                            showTitle={false}
+                            isReadOnly={isReadOnlyArchive}
+                          />
                         )}
                       </div>
                     )}
@@ -2204,11 +2401,11 @@ export default function ProjectDetailPage() {
       {isGeneralEditing &&
         createPortal(
           <div
-            className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-white shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+            className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-[var(--color-bg-white)] shadow-[var(--shadow-card)]"
             aria-label="Edit actions"
           >
             {saveError && (
-              <p className="text-[14px] text-[#dc2626]" role="alert">
+              <p className="text-[14px] text-[color:var(--color-danger)]" role="alert">
                 {saveError}
               </p>
             )}
@@ -2216,7 +2413,7 @@ export default function ProjectDetailPage() {
               <button
                 type="button"
                 onClick={handleCancelEdits}
-                className="h-10 px-6 rounded-full border border-[#d1d5db] bg-transparent text-[#1b203c] text-[14px] font-medium hover:bg-[#f9fafb] transition-colors"
+                className="h-10 px-6 rounded-full border border-[var(--color-border-default-alt)] bg-transparent text-[color:var(--color-text-primary)] text-[14px] font-medium hover:bg-[var(--color-bg-muted)] transition-colors"
               >
                 Cancel
               </button>
@@ -2224,11 +2421,8 @@ export default function ProjectDetailPage() {
                 type="button"
                 onClick={handleSaveEdits}
                 disabled={isSaving}
-                className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[0_2px_8px_rgba(70,175,184,0.35)]"
-                style={{
-                  background:
-                    'linear-gradient(90deg, rgb(70, 175, 184) 0%, rgb(217, 164, 57) 100%)',
-                }}
+                className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[var(--shadow-md)]"
+                style={{ background: 'var(--gradient-reinvent)' }}
               >
                 {isSaving ? 'Saving...' : 'Save'}
               </button>
@@ -2244,6 +2438,25 @@ export default function ProjectDetailPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <DuplicateProjectNameDialog
+        isOpen={showDuplicateNameModal}
+        enteredName={duplicateEnteredName}
+        suggestedName={duplicateSuggestedName}
+        continueLabelPrefix="save the project as"
+        onEditName={() => {
+          duplicateNameResolveRef.current?.(false);
+          setShowDuplicateNameModal(false);
+          requestAnimationFrame(() => {
+            projectNameInputRef.current?.focus();
+            projectNameInputRef.current?.select();
+          });
+        }}
+        onContinue={() => {
+          duplicateNameResolveRef.current?.(true);
+          setShowDuplicateNameModal(false);
+        }}
+      />
 
       <ProjectDeleteConfirmationDialog
         isOpen={isProjectDeleteDialogOpen}
@@ -2285,7 +2498,13 @@ function getChatSessionDisplayTitle(title: string | null | undefined): string {
 
 function ChatSessionCardIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-[#75787A] shrink-0">
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      className="text-[color:var(--color-text-secondary)] shrink-0"
+    >
       <path
         d="M2.5 6.66667C2.5 5.28595 2.5 4.59564 2.77248 4.06086C3.01217 3.59046 3.39462 3.20801 3.86502 2.96833C4.3998 2.69583 5.09987 2.69583 6.5 2.69583H13.5C14.9001 2.69583 15.6002 2.69583 16.135 2.96833C16.6054 3.20801 16.9878 3.59046 17.2275 4.06086C17.5 4.59564 17.5 5.28595 17.5 6.66667V14.1667C17.5 14.7667 17.5 15.0667 17.363 15.3017C17.2383 15.5152 17.0484 15.6828 16.8233 15.7799C16.5741 15.8875 16.2617 15.8875 15.6367 15.8875H10.8333L7.5 18.3333V15.8875H6.5C5.09987 15.8875 4.3998 15.8875 3.86502 15.615C3.39462 15.3753 3.01217 14.9929 2.77248 14.5225C2.5 13.9877 2.5 13.2974 2.5 11.9167V6.66667Z"
         stroke="currentColor"
@@ -2330,31 +2549,31 @@ function ChatSessionsList({
 
   if (!chatSessions || chatSessions.length === 0) {
     return (
-      <div className="flex flex-col w-full border-t border-[#e1e6ea] px-6 py-12 text-center text-[#75787a]">
+      <div className="flex flex-col w-full border-t border-[var(--color-border-default)] px-6 py-12 text-center text-[color:var(--color-text-secondary)]">
         No chat sessions for this project.
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col w-full border-t border-[#e1e6ea]">
+    <div className="flex flex-col w-full border-t border-[var(--color-border-default)]">
       {chatSessions.map((session, idx) => {
         const isChatSessionFavorite = favoritedChatSessionIds.has(session.chat_id);
 
         return (
           <div
             key={session.chat_id}
-            className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
+            className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[var(--color-border-default)]' : ''}`}
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-bg-muted)]">
                 <ChatSessionCardIcon />
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
+                <h2 className="truncate text-[15px] font-semibold leading-5 text-[color:var(--color-text-primary)]">
                   {getChatSessionDisplayTitle(session.title)}
                 </h2>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
+                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-secondary)]">
                   <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
                     <path
                       d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
@@ -2364,15 +2583,16 @@ function ChatSessionsList({
                       strokeLinejoin="round"
                     />
                   </svg>
-                  <span className="font-medium text-[#1b203c]">Last accessed</span>
+                  <span className="font-medium text-[color:var(--color-text-primary)]">Last accessed</span>
                   <span>{formatLastAccessed(session.last_accessed)}</span>
                 </div>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {!readOnly && (<>
               <button
                 type="button"
-                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 aria-label={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 disabled={readOnly}
                 onClick={() => {
@@ -2387,19 +2607,17 @@ function ChatSessionsList({
               </button>
               <button
                 type="button"
-                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
+                className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted"
                 aria-label="More options"
               >
                 <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
               </button>
+              </>)}
               <button
                 type="button"
                 onClick={() => handleOpenChat(session.chat_id)}
                 className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
-                style={{
-                  background:
-                    'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
-                }}
+                style={{ background: 'var(--gradient-reinvent)' }}
                 aria-label="Open chat"
               >
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">

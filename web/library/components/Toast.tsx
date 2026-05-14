@@ -78,45 +78,81 @@ const Toast: React.FC<ToastProps> = ({
   onClose,
   variant = "success",
 }) => {
+  const AUTO_DISMISS_MS = 3000;
   const [visible, setVisible] = React.useState(true);
   const styles = variantStyles[variant];
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remainingMsRef = useRef<number>(AUTO_DISMISS_MS);
+  const timerStartedAtRef = useRef<number | null>(null);
 
-  const handleClose = useCallback(() => {
-    setVisible(false);
-    // Clear timeout if manually closed
+  const clearTimer = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+    timerStartedAtRef.current = null;
+  }, []);
+
+  const startTimer = useCallback((durationMs: number) => {
+    clearTimer();
+
+    const safeDuration = Math.max(0, durationMs);
+    remainingMsRef.current = safeDuration;
+    timerStartedAtRef.current = Date.now();
+
+    timeoutRef.current = setTimeout(() => {
+      setVisible(false);
+      onClose();
+    }, safeDuration);
+  }, [clearTimer, onClose]);
+
+  const handleClose = useCallback(() => {
+    setVisible(false);
+    clearTimer();
     try {
       onClose();
     } catch (err) {
       console.error(err);
     }
-  }, [onClose]);
+  }, [clearTimer, onClose]);
+
+  const handleMouseEnter = useCallback(() => {
+    if (timerStartedAtRef.current === null) {
+      return;
+    }
+
+    const elapsedMs = Date.now() - timerStartedAtRef.current;
+    remainingMsRef.current = Math.max(0, remainingMsRef.current - elapsedMs);
+    clearTimer();
+  }, [clearTimer]);
+
+  const handleMouseLeave = useCallback(() => {
+    if (remainingMsRef.current <= 0) {
+      handleClose();
+      return;
+    }
+
+    startTimer(remainingMsRef.current);
+  }, [handleClose, startTimer]);
 
   // Auto-dismiss after 3 seconds (3000ms)
   useEffect(() => {
-    timeoutRef.current = setTimeout(() => {
-      handleClose();
-    }, 3000);
+    startTimer(AUTO_DISMISS_MS);
 
     // Cleanup timeout on unmount
     return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
+      clearTimer();
     };
-  }, [handleClose]);
+  }, [AUTO_DISMISS_MS, clearTimer, startTimer]);
 
   if (!visible) return null;
 
   const content = (
     <div
       role="status"
-      className={`pointer-events-auto fixed bottom-6 left-6 z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-full border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`pointer-events-auto fixed top-6 right-6 z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-[4px] border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-[var(--size-toast-gap)]">
         <div

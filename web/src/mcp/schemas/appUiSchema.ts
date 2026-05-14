@@ -7,7 +7,7 @@ export const APP_UI_SCHEMA = {
   // At least one valid discriminator
   required: ["uiKind"],
   properties: {
-    uiKind: { type: "string", enum: ["inputForm", "button"] },
+    uiKind: { type: "string", enum: ["inputForm", "button", "mdRenderer", "videoRenderer", "imageRenderer"] },
     responseType: { type: "string" },
     title: { type: "string" },
 
@@ -27,23 +27,63 @@ export const APP_UI_SCHEMA = {
       type: "object",
       required: ["type"],
       properties: {
-        type: { type: "string", enum: ["text", "multiselect"] },
+        type: {
+          type: "string",
+          enum: ["text", "multiselect", "documentViewer", "document"],
+        },
         label: { type: "string", minLength: 1, pattern: "\\S" },
         name: { type: "string", minLength: 1, pattern: "\\S" },
         placeholder: { type: "string" },
         required: { type: "boolean" },
-
-        data: {
+        url: { type: "string", minLength: 1 },
+        src: { type: "string", minLength: 1 },
+        fileName: { type: "string" },
+        fileType: { type: "string" },
+        viewer: { type: "string", enum: ["auto", "office", "google"] },
+        height: { type: "number", minimum: 240 },
+        downloadUrl: { type: "string", minLength: 1 },
+        documents: {
           type: "array",
+          minItems: 1,
           items: {
             type: "object",
-            required: ["label"],
             properties: {
-              label: { type: "string", minLength: 1 },
-              value: { type: "string" },
+              label: { type: "string" },
+              url: { type: "string", minLength: 1 },
+              src: { type: "string", minLength: 1 },
+              fileName: { type: "string" },
+              fileType: { type: "string" },
+              viewer: {
+                type: "string",
+                enum: ["auto", "office", "google"],
+              },
+              height: { type: "number", minimum: 240 },
+              downloadUrl: { type: "string", minLength: 1 },
             },
-            additionalProperties: false,
+            anyOf: [{ required: ["url"] }, { required: ["src"] }],
+            additionalProperties: true,
           },
+        },
+
+        data: {
+          anyOf: [
+            {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["label"],
+                properties: {
+                  label: { type: "string", minLength: 1 },
+                  value: { type: "string" },
+                },
+                additionalProperties: false,
+              },
+            },
+            {
+              type: "object",
+              additionalProperties: true,
+            },
+          ],
         },
       },
 
@@ -60,6 +100,55 @@ export const APP_UI_SCHEMA = {
           type: "array",
           minItems: 1,
           items: { $ref: "#/$defs/formField" },
+        },
+      },
+    },
+
+    // 🔹 Video item
+    videoItem: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        heading: { type: "string" },
+        url: { type: "string", minLength: 1 },
+      },
+      additionalProperties: false,
+    },
+
+    // 🔹 Video data
+    videoData: {
+      type: "object",
+      required: ["videos"],
+      properties: {
+        videos: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/videoItem" },
+        },
+      },
+    },
+
+    // 🔹 Image item
+    imageItem: {
+      type: "object",
+      required: ["url"],
+      properties: {
+        heading: { type: "string" },
+        url: { type: "string", minLength: 1 },
+        alt: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+
+    // 🔹 Image data
+    imageData: {
+      type: "object",
+      required: ["images"],
+      properties: {
+        images: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/imageItem" },
         },
       },
     },
@@ -110,6 +199,39 @@ export const APP_UI_SCHEMA = {
       then: {
         required: ["data"],
         properties: { data: { $ref: "#/$defs/buttonData" } },
+      },
+    },
+
+    // video renderer
+    {
+      if: { properties: { uiKind: { const: "videoRenderer" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/videoData" } },
+      },
+    },
+
+    // image renderer
+    {
+      if: { properties: { uiKind: { const: "imageRenderer" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/imageData" } },
+      },
+    },
+
+    // form (markdown display)
+    {
+      if: { properties: { uiKind: { const: "mdRenderer" } } },
+      then: {
+        required: ["data"],
+        properties: {
+          data: {
+            type: "object",
+            required: ["markdown"],
+            properties: { markdown: { type: "string" } },
+          },
+        },
       },
     },
 

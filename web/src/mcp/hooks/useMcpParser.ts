@@ -23,10 +23,36 @@ export interface McpFieldConfig {
   /** API may send !placeholder for text fields */
   placeholder?: string;
   /** Button field may have data = array of { label, action, value } */
-  data?: Array<{
+  data?:
+    | Array<{
+        label?: string;
+        action?: string;
+        value?: string;
+        [key: string]: unknown;
+      }>
+    | Record<string, unknown>;
+  buttons?: Array<{
     label?: string;
     action?: string;
     value?: string;
+    [key: string]: unknown;
+  }>;
+  url?: string;
+  src?: string;
+  fileName?: string;
+  fileType?: string;
+  viewer?: "auto" | "office" | "google";
+  height?: number;
+  downloadUrl?: string;
+  documents?: Array<{
+    label?: string;
+    url?: string;
+    src?: string;
+    fileName?: string;
+    fileType?: string;
+    viewer?: "auto" | "office" | "google";
+    height?: number;
+    downloadUrl?: string;
     [key: string]: unknown;
   }>;
   [key: string]: unknown;
@@ -85,6 +111,28 @@ function normalizeApiPayload(
 
   let fields: McpFieldConfig[];
 
+  if (uiKind === "mdRenderer") {
+    const markdown =
+      typeof (data as Record<string, unknown>)?.markdown === "string"
+        ? ((data as Record<string, unknown>).markdown as string)
+        : "";
+    return { uiKind, fields: [], markdown, ...parsed };
+  }
+
+  if (uiKind === "videoRenderer") {
+    const videos = Array.isArray((data as Record<string, unknown>)?.videos)
+      ? ((data as Record<string, unknown>).videos as Array<{ heading?: string; url: string }>)
+      : [];
+    return { uiKind, fields: [], videos, ...parsed };
+  }
+
+  if (uiKind === "imageRenderer") {
+    const images = Array.isArray((data as Record<string, unknown>)?.images)
+      ? ((data as Record<string, unknown>).images as Array<{ heading?: string; url: string; alt?: string }>)
+      : [];
+    return { uiKind, fields: [], images, ...parsed };
+  }
+
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
     fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];
@@ -94,10 +142,23 @@ function normalizeApiPayload(
       (parsed.fields as McpFieldConfig[] | undefined);
     fields = Array.isArray(rawFields)
       ? rawFields.map((f: McpFieldConfig) => {
-          if (f.type === "multiselect" && Array.isArray(f.data)) {
-            const options = (
-              f.data as Array<{ value?: string; label?: string }>
-            ).map((d) => d.label ?? d.value ?? "");
+          if (f.type === "multiselect") {
+            // Normalize options: may arrive via f.data (object array) or f.options (string[] or object array)
+            let options: string[];
+            if (Array.isArray(f.data) && f.data.length > 0) {
+              options = (
+                f.data as Array<{ value?: string; label?: string }>
+              ).map((d) => d.label ?? d.value ?? "");
+            } else if (Array.isArray(f.options)) {
+              options = (
+                f.options as Array<string | { value?: string; label?: string }>
+              ).map((o) => {
+                if (typeof o === "string") return o;
+                return o.label ?? o.value ?? "";
+              });
+            } else {
+              return f;
+            }
             return { ...f, options };
           }
           if (f.type === "button" && Array.isArray(f.data)) {
@@ -176,7 +237,7 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
   const parsed = parseMcpMessageContent(content);
   if (!parsed) return false;
   const ui = parsed.uiKind;
-  if (ui === "inputForm" || ui === "button") return true;
+  if (ui === "inputForm" || ui === "button" || ui === "mdRenderer") return true;
   return Array.isArray(parsed.fields) && parsed.fields.length > 0;
 }
 

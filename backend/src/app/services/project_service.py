@@ -68,6 +68,7 @@ LEFT JOIN LATERAL (
                 FROM chat_session cs
                 WHERE cs.project_id = p.project_id
                   AND cs.tenant_id = %s
+                  AND cs.is_deleted = FALSE
             ) x
         ),
         '[]'::jsonb
@@ -95,6 +96,7 @@ LEFT JOIN LATERAL (
                 WHERE cs.project_id = p.project_id
                   AND cs.tenant_id = %s
                   AND cs.user_id = %s
+                  AND cs.is_deleted = FALSE
             ) x
         ),
         '[]'::jsonb
@@ -392,7 +394,7 @@ def get_chat_sessions_for_project(
                     SELECT
                         chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                     FROM chat_session
-                    WHERE project_id = %s AND user_id = %s
+                    WHERE project_id = %s AND user_id = %s AND is_deleted = FALSE
                     ORDER BY created_at DESC
                     """,
                     (str(project_id), user_id),
@@ -403,7 +405,7 @@ def get_chat_sessions_for_project(
                     SELECT
                         chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                     FROM chat_session
-                    WHERE project_id = %s
+                    WHERE project_id = %s AND is_deleted = FALSE
                     ORDER BY created_at DESC
                     """,
                     (str(project_id),),
@@ -445,7 +447,7 @@ def get_chat_sessions_detail_for_project(
                         cs.title,
                         (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
                     FROM chat_session cs
-                    WHERE cs.project_id = %s AND cs.user_id = %s
+                    WHERE cs.project_id = %s AND cs.user_id = %s AND cs.is_deleted = FALSE
                     ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
                     """,
                     (str(project_id), user_id),
@@ -458,7 +460,7 @@ def get_chat_sessions_detail_for_project(
                         cs.title,
                         (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
                     FROM chat_session cs
-                    WHERE cs.project_id = %s
+                    WHERE cs.project_id = %s AND cs.is_deleted = FALSE
                     ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
                     """,
                     (str(project_id),),
@@ -881,11 +883,23 @@ def list_projects_for_user_categorized(
                     p.updated_at,
                     p.deleted_at,
                     (p.user_id = %s) AS is_created_by_me,
-                    EXISTS (
-                        SELECT 1
-                        FROM project_team_member ptm
-                        WHERE ptm.project_id = p.project_id
-                          AND ptm.user_id = %s
+                    (
+                        EXISTS (
+                            SELECT 1
+                            FROM project_team_member ptm
+                            WHERE ptm.project_id = p.project_id
+                              AND ptm.user_id = %s
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM jsonb_array_elements(
+                                CASE jsonb_typeof(p.team_members)
+                                    WHEN 'array' THEN p.team_members
+                                    ELSE '[]'::jsonb
+                                END
+                            ) tm
+                            WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
+                        )
                     ) AS is_assigned_to_me
                 FROM project p
                 {CHAT_SESSIONS_LATERAL_SQL}
@@ -898,7 +912,7 @@ def list_projects_for_user_categorized(
                 ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
-                                    AND (%s::text IS NULL OR LOWER(p.project_type) = LOWER(%s::text))
+                  AND (%s::text IS NULL OR LOWER(p.project_type) = LOWER(%s::text))
                   AND (
                       p.user_id = %s
                       OR EXISTS (
@@ -907,18 +921,30 @@ def list_projects_for_user_categorized(
                           WHERE ptm.project_id = p.project_id
                             AND ptm.user_id = %s
                       )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(
+                              CASE jsonb_typeof(p.team_members)
+                                  WHEN 'array' THEN p.team_members
+                                  ELSE '[]'::jsonb
+                              END
+                          ) tm
+                          WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
+                      )
                   )
                 ORDER BY p.created_at DESC
                 """,
                 (
-                    user_id,
-                    user_id,
-                    tenant_id,
-                    tenant_id,
-                    project_type,
-                    project_type,
-                    user_id,
-                    user_id,
+                    user_id,      # 1  is_created_by_me
+                    user_id,      # 2  is_assigned_to_me — project_team_member table
+                    user_id,      # 3  is_assigned_to_me — team_members JSONB
+                    tenant_id,    # 4  CHAT_SESSIONS_LATERAL_SQL: cs.tenant_id = %s
+                    tenant_id,    # 5  WHERE p.tenant_id
+                    project_type, # 6  WHERE project_type IS NULL check
+                    project_type, # 7  WHERE project_type LOWER comparison
+                    user_id,      # 8  WHERE p.user_id
+                    user_id,      # 9  WHERE project_team_member table
+                    user_id,      # 10 WHERE team_members JSONB
                 ),
             )
             rows = cur.fetchall()
@@ -1288,6 +1314,7 @@ def create_project(
                     project_id=project.project_id,
                     title="",
                     status="Active",
+                    type="standard-chat",
                     created_at=datetime.now(timezone.utc),
                     last_activity_at=datetime.now(timezone.utc),
                 )
@@ -1500,6 +1527,19 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
             project.deleted_at = now
             project.updated_at = now
 
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.project_id == project_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == False,
+                )
+                .values(
+                    is_deleted=True,
+                    deleted_at=now,
+                )
+            )
+
             session.add(project)
             session.commit()
 
@@ -1546,6 +1586,19 @@ def restore_project(project_id: UUID, tenant_id: str) -> None:
             project.deleted_at = None
             project.updated_at = datetime.now(timezone.utc)
 
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.project_id == project_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == True,
+                )
+                .values(
+                    is_deleted=False,
+                    deleted_at=None,
+                )
+            )
+
             session.add(project)
             session.commit()
 
@@ -1563,3 +1616,74 @@ def restore_project(project_id: UUID, tenant_id: str) -> None:
             message="Failed to restore project",
             details=str(e),
         ) from e
+
+
+def get_project_creator_id(project_id: UUID, tenant_id: str) -> str | None:
+    """Return the user_id of the project creator, or None if not found."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                "SELECT user_id FROM project WHERE project_id = %s AND tenant_id = %s LIMIT 1",
+                (str(project_id), tenant_id),
+            )
+            row = cur.fetchone()
+        return str(row["user_id"]) if row and row.get("user_id") else None
+    except Exception as e:
+        logger.error("Error fetching creator for project %s: %s", project_id, e)
+        return None
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def get_project_notification_data(
+    project_id: UUID, tenant_id: str
+) -> tuple[str | None, str, list[str]]:
+    """Return ``(creator_user_id, project_name, member_user_ids)`` for notification use.
+
+    Fetches project creator, title, and all ``project_team_member`` user IDs in
+    a single query.  Returns ``(None, "", [])`` when the project is not found.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    p.user_id         AS creator_user_id,
+                    p.title           AS project_name,
+                    COALESCE(
+                        (
+                            SELECT array_agg(ptm.user_id::text)
+                            FROM project_team_member ptm
+                            WHERE ptm.project_id = p.project_id
+                        ),
+                        ARRAY[]::text[]
+                    ) AS member_user_ids
+                FROM project p
+                WHERE p.project_id = %s AND p.tenant_id = %s
+                LIMIT 1
+                """,
+                (str(project_id), tenant_id),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None, "", []
+        creator = str(row["creator_user_id"]) if row.get("creator_user_id") else None
+        name = str(row.get("project_name") or "")
+        members = [str(uid) for uid in (row.get("member_user_ids") or []) if uid]
+        return creator, name, members
+    except Exception as e:
+        logger.error(
+            "Error fetching notification data for project %s: %s", project_id, e
+        )
+        return None, "", []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+

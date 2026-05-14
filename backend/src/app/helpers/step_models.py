@@ -21,6 +21,7 @@ class StepModel(BaseModel):
     stepIndex: Optional[int] = None
     phaseTitle: Optional[str] = None
     phaseDescription: Optional[str] = None
+    subPhaseDescription: Optional[str] = None
     stepNo: Optional[str] = None
     step_id: Optional[str] = None
     stepName: Optional[str] = None
@@ -38,7 +39,7 @@ class StepModel(BaseModel):
     phase: Optional[Dict[str, Any]] = Field(default_factory=dict)
 
     class Config:
-        allow_population_by_field_name = True
+        validate_by_name = True
 
     @validator("agent_matches", pre=True, always=True)
     def normalize_agent_matches(cls, v):

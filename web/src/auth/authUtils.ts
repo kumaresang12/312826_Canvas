@@ -21,6 +21,7 @@ const STORAGE_KEYS = {
   PKCE_STATE: 'pkce_state',
   PKCE_TIMESTAMP: 'pkce_timestamp',
   AUTH_REDIRECT: 'auth_redirect_path',
+  LOGOUT_IN_PROGRESS: 'auth_logout_in_progress',
 } as const;
 
 export { STORAGE_KEYS };

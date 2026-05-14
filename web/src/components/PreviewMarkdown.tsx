@@ -7,12 +7,15 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
+import { useTheme } from '../contexts/ThemeProvider';
 import {
   useRightPanel,
   useStepProgress,
   useStrategyFlowStore,
   useTabContentStore,
 } from '../stores';
+import MermaidDiagram from './markdown/MermaidDiagram';
+import { splitMarkdownByMermaid } from '../utils/mermaidMarkdown';
 import '../styles/PreviewMarkdown.scss';
 // interface PreviewStepInMarkdownProps {
 //   stepUuid: string;
@@ -70,7 +73,9 @@ function getMarkdownFromPreviewResponse(
   return '';
 }
 
+
 const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
+  const { mode } = useTheme();
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isFetchingPreview, setIsFetchingPreview] = useState(false);
@@ -118,6 +123,10 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const effectiveStepId = selectedStepUuid || currentStepId || null;
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+  const markdownSegments = useMemo(
+    () => splitMarkdownByMermaid(markdownContent),
+    [markdownContent]
+  );
 
   useEffect(() => {
     if (!effectiveStepId) {
@@ -280,6 +289,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
       </div>
     );
   }
+
   if (!effectiveStepId || !apiMarkdown) {
     if (noPreview && effectiveStepId) {
       return (
@@ -415,9 +425,27 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
           ref={contentRef}
           className="col-span-9 pl-4 overflow-y-auto h-full md-preview-markdown markdown-body"
         >
-          <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
-            {markdownContent}
-          </ReactMarkdown>
+          {markdownSegments.map((segment, index) => {
+            if (segment.type === 'mermaid') {
+              return (
+                <MermaidDiagram
+                  key={`mermaid-${index}`}
+                  chart={segment.content}
+                  theme={mode === 'dark' ? 'dark' : 'default'}
+                />
+              );
+            }
+
+            return (
+              <ReactMarkdown
+                key={`markdown-${index}`}
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeSanitize, rehypeSlug]}
+              >
+                {segment.content}
+              </ReactMarkdown>
+            );
+          })}
         </main>
       </div>
     </div>

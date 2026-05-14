@@ -76,6 +76,47 @@ const INPUT_FORM_PAYLOAD = {
   },
 };
 
+const DOCUMENT_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "inputForm",
+  title: "Document Preview",
+  data: {
+    fields: [
+      {
+        type: "documentViewer",
+        label: "Proposal Document",
+        url: "https://example.com/docs/sample.pdf",
+        fileName: "sample.pdf",
+      },
+    ],
+  },
+};
+
+const MULTI_DOCUMENT_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "inputForm",
+  title: "Multi Document Preview",
+  data: {
+    fields: [
+      {
+        type: "documentViewer",
+        label: "Supporting Files",
+        documents: [
+          {
+            url: "https://example.com/docs/first.pdf",
+            fileName: "first.pdf",
+          },
+          {
+            url: "https://example.com/docs/second.docx",
+            fileName: "second.docx",
+            viewer: "office",
+          },
+        ],
+      },
+    ],
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Parser tests
 // ---------------------------------------------------------------------------
@@ -90,7 +131,11 @@ describe("MCP parser – valid payloads", () => {
     // Button array is normalised into a single field of type "button"
     expect(parsed!.fields).toHaveLength(1);
     expect(parsed!.fields![0].type).toBe("button");
-    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
+    const buttons = parsed!.fields![0].buttons as Array<{
+      label?: string;
+      action?: string;
+      value?: string;
+    }>;
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toMatchObject({
       label: "Generate ppt",
@@ -124,6 +169,17 @@ describe("MCP parser – valid payloads", () => {
     expect(parsed!.fields![2].type).toBe("text");
   });
 
+  it("parses document viewer fields for inline document rendering", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(DOCUMENT_PAYLOAD));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("inputForm");
+    expect(parsed!.fields).toHaveLength(1);
+    expect(parsed!.fields![0].type).toBe("documentViewer");
+    expect(parsed!.fields![0].url).toBe("https://example.com/docs/sample.pdf");
+  });
+
   it("treats responseType=ui + uiKind=inputForm together as inputForm", async () => {
     const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
     const parsed = parseMcpMessageContent(
@@ -149,7 +205,11 @@ describe("MCP parser – valid payloads", () => {
     );
     expect(parsed).not.toBeNull();
     expect(parsed!.uiKind).toBe("button");
-    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
+    const buttons = parsed!.fields![0].buttons as Array<{
+      label?: string;
+      action?: string;
+      value?: string;
+    }>;
     expect(buttons[0].label).toBe("Go");
   });
 
@@ -212,7 +272,10 @@ describe("MCP parser – valid payloads", () => {
         data: {
           fields: [
             { type: "text", label: "Topic" },
-            { type: "button", buttons: [{ label: "Submit", action: "invokeTool" }] },
+            {
+              type: "button",
+              buttons: [{ label: "Submit", action: "invokeTool" }],
+            },
           ],
         },
       }),
@@ -431,9 +494,7 @@ describe("McpRenderer – button-only payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }}
         />
       </CustomMessageProvider>,
     );
@@ -454,9 +515,7 @@ describe("McpRenderer – button-only payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }}
           onAddUserMessageOnly={onAddUserMessage}
           chatSessionId="sess-1"
           onAppendPPTArtifact={vi.fn()}
@@ -480,9 +539,7 @@ describe("McpRenderer – inputForm payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }}
           onConfirmSubmit={vi.fn()}
         />
       </CustomMessageProvider>,
@@ -535,6 +592,59 @@ describe("McpRenderer – inputForm payload", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onConfirmSubmit).toHaveBeenCalledTimes(1);
     expect(onConfirmSubmit).toHaveBeenCalledWith("Title: HDFC\nVersion: 1.0");
+  });
+
+  it("renders an inline iframe preview and download link for documentViewer fields", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{ type: "MCP_UI", content: toContent(DOCUMENT_PAYLOAD) }}
+          onConfirmSubmit={vi.fn()}
+        />
+      </CustomMessageProvider>,
+    );
+
+    const iframe = screen.getByTitle("sample.pdf") as HTMLIFrameElement;
+    expect(iframe).toBeTruthy();
+    expect(iframe.src).toContain("https://example.com/docs/sample.pdf");
+    expect(screen.getByRole("link", { name: "Download" })).toBeTruthy();
+  });
+
+  it("renders multiple documents stacked in a single viewer", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{
+            type: "MCP_UI",
+            content: toContent(MULTI_DOCUMENT_PAYLOAD),
+          }}
+          onConfirmSubmit={vi.fn()}
+        />
+      </CustomMessageProvider>,
+    );
+
+    const firstFrame = screen.getByTitle("first.pdf") as HTMLIFrameElement;
+    expect(firstFrame.src).toContain("https://example.com/docs/first.pdf");
+
+    const secondFrame = screen.getByTitle("second.docx") as HTMLIFrameElement;
+    expect(secondFrame.src).toContain(
+      "https://view.officeapps.live.com/op/embed.aspx?src=",
+    );
+    expect(secondFrame.src).toContain(
+      encodeURIComponent("https://example.com/docs/second.docx"),
+    );
+
+    expect(screen.queryByLabelText("File")).toBeNull();
   });
 });
 

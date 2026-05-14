@@ -140,6 +140,7 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         "stepIndex": current_step,
         "phaseTitle": None,
         "phaseDescription": None,
+        "subPhaseDescription": None,
         "stepNo": f"{current_step}",
         "step_id": f"Step {current_step}",
         "stepName": step_name,
@@ -193,6 +194,15 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         if phase_name:
             step["phase"]["phaseName"] = phase_name
             step["phaseTitle"] = phase_name
+
+        # phase and subphase descriptions
+        phase_description = event_payload.get("phase_description") or event_payload.get("phaseDescription") or event_payload.get("PhaseDescription")
+        if phase_description:
+            step["phaseDescription"] = phase_description
+
+        sub_phase_description = event_payload.get("sub_phase_description") or event_payload.get("subPhaseDescription") or event_payload.get("SubPhaseDescription")
+        if sub_phase_description:
+            step["subPhaseDescription"] = sub_phase_description
 
         # agent matches
         agent_matches = event_payload.get("agent_matches") or event_payload.get("agentMatches")

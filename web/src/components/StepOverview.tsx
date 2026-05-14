@@ -10,8 +10,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
+import AppTooltip from './AppTooltip';
+
 const STEP_TYPE_OPTIONS: DropdownOption[] = [
+  { id: 'task', label: 'Task', value: 'task' },
+  { id: 'checkpoint', label: 'Checkpoint', value: 'checkpoint' },
+  { id: 'action', label: 'Action', value: 'action' },
   { id: 'independent', label: 'Independent', value: 'independent' },
+  { id: 'dependent', label: 'Dependent', value: 'dependent' },
+  { id: 'parallel', label: 'Parallel', value: 'parallel' },
+  { id: 'container', label: 'Container', value: 'container' },
+  { id: 'sub-journey', label: 'Sub-Journey', value: 'sub-journey' },
   { id: 'prerequisite', label: 'Prerequisite', value: 'prerequisite' },
   { id: 'decision', label: 'Decision', value: 'decision' },
   { id: 'review', label: 'Review', value: 'review' },
@@ -22,7 +31,7 @@ const inputLikeClass =
   'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-white text-body-sm text-text-primary tracking-[-0.01em] placeholder:text-text-secondary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
 const ACCEPT_PLACEHOLDER =
-  '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  '.pdf,.doc,application/pdf,application/msword';
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   const files: File[] = [];
@@ -60,7 +69,7 @@ export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   stepName: '',
   description: '',
   stepType: '',
-  execution_mode: 'human',
+  execution_mode: 'agent',
   mappedStepId: undefined,
   selectedFile: null,
 });
@@ -78,7 +87,7 @@ interface StepOverviewProps {
 
 const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [], step }) => {
   const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
-  const execution_mode = formData.execution_mode ?? 'human';
+  const execution_mode = formData.execution_mode ?? 'agent';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -442,9 +451,11 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           <div className="mt-3 flex items-center">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/70 rounded-full border border-border-muted">
               <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
-              <Typography variant="body-sm" as="span" title={selectedFile.name}>
-                {selectedFile.name}
-              </Typography>
+              <AppTooltip content={selectedFile.name} multiline>
+                <Typography variant="body-sm" as="span">
+                  {selectedFile.name}
+                </Typography>
+              </AppTooltip>
               <IconButton
                 icon={MdClose}
                 aria-label={`Remove ${selectedFile.name}`}

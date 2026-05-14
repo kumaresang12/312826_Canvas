@@ -14,7 +14,7 @@
   max-width: calc(var(--os-vw, 1vw) * 100);
   overflow: hidden;
   background: transparent;
-  transition: grid-template-columns 0.3s ease;
+  transition: grid-template-columns var(--transition-base) ease-in-out;
 
   /* Gradient pages (e.g. playground): no underlying background so only BackgroundGradient shows */
   &--gradient-bg {

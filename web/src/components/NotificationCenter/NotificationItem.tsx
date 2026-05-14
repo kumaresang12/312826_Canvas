@@ -2,9 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
-import { ROUTE_PATHS } from '../../router/routes';
+import { exportAndDownloadArtifact } from '../../api/artifacts-api';
+import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
+import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
+import AppTooltip from '../AppTooltip';
 
 import { NotificationIcon } from './notificationIcons';
 
@@ -25,24 +28,6 @@ function formatRelativeTime(createdAt: string | number): string {
   return d.toLocaleDateString();
 }
 
-const priorityTagClasses: Record<string, string> = {
-  High:
-    'bg-[var(--color-notification-priority-high-bg)] text-[var(--color-notification-priority-high-text)]',
-  Medium:
-    'bg-[var(--color-notification-priority-medium-bg)] text-[var(--color-notification-priority-medium-text)]',
-  Low:
-    'bg-[var(--color-notification-priority-low-bg)] text-[var(--color-notification-priority-low-text)]',
-};
-
-const priorityIconClasses: Record<string, string> = {
-  High:
-    'bg-[var(--color-notification-priority-high-bg)] text-[var(--color-notification-priority-high-text)]',
-  Medium:
-    'bg-[var(--color-notification-priority-medium-bg)] text-[var(--color-notification-priority-medium-text)]',
-  Low:
-    'bg-[var(--color-notification-priority-low-bg)] text-[var(--color-notification-priority-low-text)]',
-};
-
 interface NotificationItemProps {
   notification: Notification;
   /** When set, row click selects instead of only marking as read (used in expanded view). */
@@ -54,18 +39,46 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   // Hide/Delete: commented per design (menu shows only Mark as read/unread). Uncomment when needed.
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
   const navigate = useNavigate();
+  const createChatSession = useCreateChatSession();
+  const respondToCollabInvite = useRespondToCollabInvite();
+  const patchWorklistTask = useUpdateWorklistTask();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
+  // Temporary fix: hide invite actions locally after a successful response.
+  // This will be removed once notification state is handled properly end-to-end.
+  const [hasHandledCollabInvite, setHasHandledCollabInvite] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
 
   const isUnread = notification.status === 'unread';
-  const hasTaskAction = Boolean(notification.taskContext);
+  const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
+  const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
+  const keyDetails = notification.keyDetails ?? [];
+  const keyDetailValue = (label: string): string => {
+    const target = label.trim().toLowerCase();
+    return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+  };
+  const collabInviteStepId =
+    String(notification.raw?.step_id ?? '').trim() ||
+    keyDetailValue('Step ID') ||
+    keyDetailValue('Step') ||
+    String(notification.relatedObject?.id ?? '').trim();
+  const collabInviteCollabId =
+    String(notification.raw?.collab_id ?? '').trim() ||
+    keyDetailValue('Collaboration') ||
+    keyDetailValue('Collab ID');
+  const hasCollabInviteAction =
+    notification.type === 'collaboration_invited' &&
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !hasHandledCollabInvite;
 
   const handleClick = () => {
     if (onSelect) {
@@ -75,31 +88,49 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     }
   };
 
-  const handleGoToTask = (e: React.MouseEvent) => {
+  const handleGoToTask = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!notification.taskContext) return;
-    const { projectId, projectName, journeyId, stepId, taskStatus } = notification.taskContext;
-    if (taskStatus === 'completed' || taskStatus === 'reassigned') {
-      // Show status message; for now still navigate
+    const { projectId, chatId: existingChatId, projectName, journeyId, stepId, stepName, taskId } = notification.taskContext;
+
+    try {
+      let chatId = (existingChatId ?? '').trim();
+      if (!chatId) {
+        const chatResp = await createChatSession({
+          project_id: projectId,
+          journey_ids: journeyId ? [journeyId] : [],
+          created_from: 'worklist',
+        });
+        chatId = ((chatResp as { chat_id?: string })?.chat_id ?? '').trim();
+        if (!chatId) {
+          throw new Error('Missing chat_id from create chat response');
+        }
+        if (taskId) {
+          await patchWorklistTask(taskId, { chat_id: chatId });
+        }
+      }
+
+      if (isUnread) {
+        markAsRead(notification.id);
+      }
+      closePanel();
+      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+        state: {
+          sessionId: chatId,
+          conversationTitle: projectName ?? notification.relatedObject?.name,
+          journey_ids: journeyId ? [journeyId] : [],
+          project_id: projectId,
+          projectId,
+          task_id: taskId,
+          step_id: stepId,
+          step_name: stepName,
+          isViewTask: true,
+        },
+      });
+      setMenuOpen(false);
+    } catch (error) {
+      console.error('Failed to open task from notification:', error);
     }
-    if (isUnread) {
-      markAsRead(notification.id);
-    }
-    // Use URL path so when already on project/journey screen the route param changes and the session loads.
-    // State matches Sidebar "Recent Sessions" for useSession resume/hydration.
-    closePanel();
-    const path = `${ROUTE_PATHS.PLAYGROUND}/${projectId}`;
-    navigate(path, {
-      state: {
-        sessionId: projectId,
-        conversationTitle: projectName ?? notification.relatedObject?.name,
-        journey_ids: journeyId ? [journeyId] : [],
-        project_id: projectId,
-        projectId,
-        stepId,
-      },
-    });
-    setMenuOpen(false);
   };
 
   const handleMarkAsRead = (e: React.MouseEvent) => {
@@ -112,6 +143,71 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     e.stopPropagation();
     markAsUnread(notification.id);
     setMenuOpen(false);
+  };
+
+  const handleDownload = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!notification.exportContext) return;
+    const { artifactId, fileName, exportFormat } = notification.exportContext;
+
+    try {
+      setIsDownloading(true);
+      const format = exportFormat ?? 'json';
+      const downloadFileName = fileName || `document.${format}`;
+
+      await exportAndDownloadArtifact(
+        artifactId,
+        downloadFileName,
+        {
+          format,
+          options: {
+            watermark: true,
+            include_metadata: true,
+          },
+        }
+      );
+
+      if (isUnread) {
+        markAsRead(notification.id);
+      }
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleInviteResponse = async (e: React.MouseEvent, _action: 'accept' | 'decline') => {
+    e.stopPropagation();
+    if (!hasCollabInviteAction) return;
+
+    try {
+      setIsSubmittingInviteResponse(true);
+      const response = await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+
+      setInviteResponseToast({
+        title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
+        message: response.message?.trim() || (_action === 'accept'
+          ? 'The collaboration invitation was accepted successfully.'
+          : 'The collaboration invitation was declined successfully.'),
+        variant: 'success',
+      });
+      setHasHandledCollabInvite(true);
+
+      if (isUnread) {
+        markAsRead(notification.id);
+      }
+      setMenuOpen(false);
+    } catch (error) {
+      setInviteResponseToast({
+        title: 'Failed to respond to invitation',
+        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
+        variant: 'error',
+      });
+      console.error('Failed to respond to collaboration invite:', error);
+    } finally {
+      setIsSubmittingInviteResponse(false);
+    }
   };
 
   // Hide/Delete handlers: commented per design. Uncomment when Hide/Delete are re-enabled in the menu.
@@ -157,7 +253,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     >
       <div className="flex items-start gap-3 flex-1 min-w-0">
         <span
-          className={`notification-icon-badge relative flex-shrink-0 w-8 h-8 flex items-center justify-center ${priorityIconClasses[notification.priority] ?? 'bg-[var(--color-bg-muted)] text-[var(--color-icon-default)]'}`}
+          className="notification-icon-badge relative flex h-8 w-8 flex-shrink-0 items-center justify-center bg-[var(--color-bg-muted)] text-[var(--color-icon-default)]"
         >
           <NotificationIcon iconKey={notification.icon} width={20} height={20} />
           {isUnread && (
@@ -174,93 +270,118 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
             >
               {notification.title}
             </span>
-            <span
-              className={`notification-priority-tag flex-shrink-0 text-notification-caption font-medium px-2 py-1 ${priorityTagClasses[notification.priority] ?? 'bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]'}`}
-            >
-              {notification.priority}
-            </span>
           </div>
           <p className="notification-item-description text-notification-body text-[var(--color-text-secondary)] mt-2 mb-2">
             {notification.description.length > MAX_DESCRIPTION_LENGTH
               ? `${notification.description.slice(0, MAX_DESCRIPTION_LENGTH).trim()}…`
               : notification.description}
           </p>
-          <div className="flex items-center justify-between gap-3 min-w-0">
-            <span className="text-notification-caption text-[var(--color-text-tertiary)] flex-1 min-w-0 truncate flex items-center gap-1">
+          <span className="text-notification-caption text-[var(--color-text-tertiary)] flex items-center gap-1 min-w-0 truncate">
               <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
               {relatedLabel && (
                 <>
                   <span className="shrink-0"> · </span>
-                  <span className="min-w-0 truncate" title={relatedLabel}>{relatedLabel}</span>
+                  <AppTooltip content={relatedLabel} multiline>
+                    <span className="min-w-0 truncate">{relatedLabel}</span>
+                  </AppTooltip>
                 </>
               )}
             </span>
-            {hasTaskAction && (
-              <button
-                type="button"
-                onClick={handleGoToTask}
-                className="notification-view-task-btn text-notification-caption font-medium hover:underline shrink-0 px-2 py-1"
-              >
-                View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
-              </button>
-            )}
-          </div>
+            
         </div>
       </div>
-      <div className="flex-shrink-0 relative" ref={menuRef}>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
-            setMenuAnchor({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
-            setMenuOpen((o) => !o);
-          }}
-          className="rounded-lg text-[var(--color-icon-default)] hover:bg-bg-hover"
-          aria-label="Notification options"
-          aria-expanded={menuOpen}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <circle cx="12" cy="6" r="1.5" />
-            <circle cx="12" cy="12" r="1.5" />
-            <circle cx="12" cy="18" r="1.5" />
-          </svg>
-        </button>
-        {menuOpen &&
-          menuAnchor &&
-          createPortal(
-            <div
-              ref={menuPortalRef}
-              className="fixed z-[var(--z-popover)] py-1 min-w-[140px] bg-[var(--color-bg-white)] border border-[var(--color-border-default)] rounded-lg shadow-dropdown text-notification-body"
-              role="menu"
-              style={{ top: menuAnchor.top, right: menuAnchor.right }}
+      {/* Right column: 3-dots at top, action button at bottom — both share the same right edge */}
+      <div className="flex flex-shrink-0 flex-col items-end justify-between self-stretch">
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+              setMenuAnchor({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+              setMenuOpen((o) => !o);
+            }}
+            className="rounded-lg text-[var(--color-icon-default)] hover:bg-bg-hover"
+            aria-label="Notification options"
+            aria-expanded={menuOpen}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <circle cx="12" cy="6" r="1.5" />
+              <circle cx="12" cy="12" r="1.5" />
+              <circle cx="12" cy="18" r="1.5" />
+            </svg>
+          </button>
+          {menuOpen &&
+            menuAnchor &&
+            createPortal(
+              <div
+                ref={menuPortalRef}
+                className="fixed z-[var(--z-popover)] py-1 min-w-[140px] bg-[var(--color-bg-white)] border border-[var(--color-border-default)] rounded-lg shadow-dropdown text-notification-body"
+                role="menu"
+                style={{ top: menuAnchor.top, right: menuAnchor.right }}
+              >
+                {isUnread ? (
+                  <button
+                    type="button"
+                    onClick={handleMarkAsRead}
+                    className="notification-options-menuitem w-full px-3 py-2 text-left text-notification-body text-[var(--color-text-primary)] hover:bg-bg-hover rounded-lg"
+                    role="menuitem"
+                  >
+                    Mark as read
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleMarkAsUnread}
+                    className="notification-options-menuitem w-full px-3 py-2 text-left text-notification-body text-[var(--color-text-primary)] hover:bg-bg-hover rounded-lg"
+                    role="menuitem"
+                  >
+                    Mark as unread
+                  </button>
+                )}
+              </div>,
+              document.body
+            )}
+        </div>
+        {hasTaskAction && (
+          <button
+            type="button"
+            onClick={handleGoToTask}
+            className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
+          >
+            View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
+          </button>
+        )}
+        {hasExportAction && (
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={isDownloading}
+            className="notification-download-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+          </button>
+        )}
+        {hasCollabInviteAction && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => handleInviteResponse(e, 'accept')}
+              disabled={isSubmittingInviteResponse}
+              className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isUnread ? (
-                <button
-                  type="button"
-                  onClick={handleMarkAsRead}
-                  className="notification-options-menuitem w-full px-3 py-2 text-left text-notification-body text-[var(--color-text-primary)] hover:bg-bg-hover rounded-lg"
-                  role="menuitem"
-                >
-                  Mark as read
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleMarkAsUnread}
-                  className="notification-options-menuitem w-full px-3 py-2 text-left text-notification-body text-[var(--color-text-primary)] hover:bg-bg-hover rounded-lg"
-                  role="menuitem"
-                >
-                  Mark as unread
-                </button>
-              )}
-              {/* Hide / Delete: commented per design (menu shows only Mark as read/unread). Uncomment to re-enable.
-              <button type="button" onClick={handleHide} className="..." role="menuitem">Hide</button>
-              <button type="button" onClick={handleDelete} className="... text-[var(--color-danger)]" role="menuitem">Delete</button>
-              */}
-            </div>,
-            document.body
-          )}
+              {isSubmittingInviteResponse ? 'Processing…' : 'Accept'}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleInviteResponse(e, 'decline')}
+              disabled={isSubmittingInviteResponse}
+              className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

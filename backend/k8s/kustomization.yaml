@@ -8,9 +8,12 @@ resources:
   - serviceaccount.yaml
   - configmap.yaml
   - secret.yaml
+  - external-services/redis.yaml
+  - kafka-topic/notification-topics.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - ingress-assets.yaml
 
 # Common labels applied to all resources
 commonLabels:

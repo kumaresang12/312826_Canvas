@@ -1,0 +1,1165 @@
+"""Fire-and-forget notification helper for Canvas project events.
+
+All public ``fire_*`` functions schedule async work in the background and
+return immediately so they never block an API response. If
+``NOTIFICATION_ENABLED`` is false, every call is a silent no-op.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Optional
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+
+# Cache user lookups within a request to avoid repeated DB queries
+_user_cache: dict[tuple[str, str], Optional[str]] = {}
+_project_name_cache: dict[tuple[str, str], Optional[str]] = {}
+_journey_name_cache: dict[tuple[str, str], Optional[str]] = {}
+_step_name_cache: dict[tuple[str, str, str], Optional[str]] = {}
+
+
+class Priority:
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class SourceProduct:
+    CANVAS = "canvas"
+
+
+class KeyDetail:
+    def __init__(self, *, label: str, value: str):
+        self.label = label
+        self.value = value
+
+    def to_payload(self) -> dict[str, str]:
+        return {"label": self.label, "value": self.value}
+
+
+class Notification:
+    def __init__(
+        self,
+        *,
+        title: str,
+        description: str,
+        priority: str,
+        type: str,
+        source_product: str,
+        org_id: str,
+        org_name: str,
+        recipient_user_id: str,
+        action_url: str | None = None,
+        action_label: str | None = None,
+        detail_body: str | None = None,
+        notes: str | None = None,
+        key_details: list[KeyDetail] | None = None,
+        attachments: list[dict] | None = None,
+        actor_name: str | None = None,
+        actor_id: str | None = None,
+        entity_id: str | None = None,
+        entity_type: str | None = None,
+        tags: list[str] | None = None,
+        expires_at: str | None = None,
+    ):
+        self.title = title
+        self.description = description
+        self.priority = priority
+        self.type = type
+        self.source_product = source_product
+        self.org_id = org_id
+        self.org_name = org_name
+        self.recipient_user_id = recipient_user_id
+        self.action_url = action_url
+        self.action_label = action_label
+        self.detail_body = detail_body
+        self.notes = notes
+        self.key_details = key_details or []
+        self.attachments = attachments or []
+        self.actor_name = actor_name
+        self.actor_id = actor_id
+        self.entity_id = entity_id
+        self.entity_type = entity_type
+        self.tags = tags or []
+        self.expires_at = expires_at
+
+    def to_payload(self) -> dict:
+        payload = {
+            "title": self.title,
+            "description": self.description,
+            "priority": self.priority,
+            "type": self.type,
+            "source_product": self.source_product,
+            "org_id": self.org_id,
+            "org_name": self.org_name,
+            "recipient_user_id": self.recipient_user_id,
+            "action_url": self.action_url,
+            "action_label": self.action_label,
+            "detail_body": self.detail_body,
+            "notes": self.notes,
+            "key_details": [item.to_payload() for item in self.key_details],
+            "attachments": self.attachments,
+            "actor_name": self.actor_name,
+            "actor_id": self.actor_id,
+            "entity_id": self.entity_id,
+            "entity_type": self.entity_type,
+            "tags": self.tags,
+            "expires_at": self.expires_at,
+        }
+        return {k: v for k, v in payload.items() if v is not None}
+
+
+def _get_user_name(user_id: str, tenant_id: str) -> str:
+    """Resolve user ID to user name, with caching and fallback.
+    
+    Args:
+        user_id: User ID (UUID)
+        tenant_id: Tenant ID
+        
+    Returns:
+        User name if found, otherwise returns the user_id
+    """
+    # Check cache first
+    cache_key = (user_id, tenant_id)
+    if cache_key in _user_cache:
+        cached_name = _user_cache[cache_key]
+        return cached_name if cached_name else user_id
+    
+    try:
+        from sqlmodel import select
+        from app.db.models import User
+        from app.db.postgres import SessionLocal
+        
+        session = SessionLocal()
+        try:
+            query = select(User).where(
+                (User.user_id == user_id) & (User.tenant_id == tenant_id)
+            )
+            user = session.exec(query).first()
+            if user:
+                # Try to get the best available name field
+                if user.name:
+                    _user_cache[cache_key] = user.name
+                    logger.debug(f"Resolved user {user_id} to name: {user.name}")
+                    return user.name
+                elif user.display_name:
+                    _user_cache[cache_key] = user.display_name
+                    logger.debug(f"Resolved user {user_id} to display_name: {user.display_name}")
+                    return user.display_name
+                elif user.preferred_username:
+                    _user_cache[cache_key] = user.preferred_username
+                    logger.debug(f"Resolved user {user_id} to preferred_username: {user.preferred_username}")
+                    return user.preferred_username
+                elif user.email:
+                    _user_cache[cache_key] = user.email
+                    logger.debug(f"Resolved user {user_id} to email: {user.email}")
+                    return user.email
+                else:
+                    logger.debug(f"User {user_id} found but no name fields available")
+                    _user_cache[cache_key] = None
+                    return user_id
+            else:
+                logger.debug(f"User {user_id} not found in database for tenant {tenant_id}")
+                _user_cache[cache_key] = None
+                return user_id
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug(f"Failed to resolve user name for {user_id}: {type(e).__name__}: {e}")
+        _user_cache[cache_key] = None
+        return user_id
+
+
+def _iter_flow_steps(flow_json: dict | None) -> list[dict]:
+    if not isinstance(flow_json, dict):
+        return []
+
+    steps = [step for step in list(flow_json.get("steps") or []) if isinstance(step, dict)]
+    if steps:
+        return steps
+
+    nested_steps: list[dict] = []
+    for phase in list(flow_json.get("phases") or []):
+        if not isinstance(phase, dict):
+            continue
+        for subphase in list(phase.get("subPhases") or []):
+            if not isinstance(subphase, dict):
+                continue
+            for step in list(subphase.get("steps") or []):
+                if isinstance(step, dict):
+                    nested_steps.append(step)
+
+    return nested_steps
+
+
+def _first_non_empty_string(*values: object) -> str:
+    for value in values:
+        if value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return ""
+
+
+def _get_project_name(project_id: str, tenant_id: str) -> str:
+    cache_key = (project_id, tenant_id)
+    if cache_key in _project_name_cache:
+        return _project_name_cache[cache_key] or project_id
+
+    try:
+        from sqlmodel import select
+        from app.db.models import Project
+        from app.db.postgres import SessionLocal
+
+        session = SessionLocal()
+        try:
+            project = session.exec(
+                select(Project).where(
+                    (Project.project_id == project_id) & (Project.tenant_id == tenant_id)
+                )
+            ).first()
+            if project is not None:
+                project_name = _first_non_empty_string(getattr(project, "project_name", None))
+                if project_name:
+                    _project_name_cache[cache_key] = project_name
+                    return project_name
+            _project_name_cache[cache_key] = None
+            return project_id
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug(f"Failed to resolve project name for {project_id}: {type(e).__name__}: {e}")
+        _project_name_cache[cache_key] = None
+        return project_id
+
+
+def _get_journey_and_step_names(*, journey_id: str, step_id: str, tenant_id: str) -> tuple[str, str]:
+    journey_cache_key = (journey_id, tenant_id)
+    step_cache_key = (journey_id, step_id, tenant_id)
+
+    cached_journey_name = _journey_name_cache.get(journey_cache_key)
+    cached_step_name = _step_name_cache.get(step_cache_key)
+    if journey_cache_key in _journey_name_cache and step_cache_key in _step_name_cache:
+        return (cached_journey_name or journey_id, cached_step_name or step_id)
+
+    try:
+        from sqlmodel import select
+        from app.db.models import Journey, JourneyDraft
+        from app.db.postgres import SessionLocal
+
+        session = SessionLocal()
+        try:
+            draft = session.exec(
+                select(JourneyDraft)
+                .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
+                .where(
+                    Journey.journey_id == journey_id,
+                    Journey.tenant_id == tenant_id,
+                )
+                .order_by(JourneyDraft.updated_at.desc())
+            ).first()
+
+            flow_json = getattr(draft, "flow_json", None) if draft is not None else None
+            journey_name = _first_non_empty_string(
+                (flow_json or {}).get("title") if isinstance(flow_json, dict) else None,
+                (flow_json or {}).get("name") if isinstance(flow_json, dict) else None,
+                (flow_json or {}).get("journey_name") if isinstance(flow_json, dict) else None,
+                (flow_json or {}).get("journeyName") if isinstance(flow_json, dict) else None,
+            )
+            if not journey_name:
+                journey_name = journey_id
+
+            step_name = ""
+            for step in _iter_flow_steps(flow_json if isinstance(flow_json, dict) else None):
+                step_id_candidate = _first_non_empty_string(step.get("id"), step.get("step_id"))
+                if step_id_candidate != step_id:
+                    continue
+                step_name = _first_non_empty_string(
+                    step.get("name"),
+                    step.get("title"),
+                    step.get("step_name"),
+                    step.get("label"),
+                )
+                break
+
+            if not step_name:
+                step_name = step_id
+
+            _journey_name_cache[journey_cache_key] = journey_name if journey_name != journey_id else None
+            _step_name_cache[step_cache_key] = step_name if step_name != step_id else None
+
+            return journey_name, step_name
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug(
+            "Failed to resolve journey/step names for journey=%s step=%s: %s: %s",
+            journey_id,
+            step_id,
+            type(e).__name__,
+            e,
+        )
+        _journey_name_cache[journey_cache_key] = None
+        _step_name_cache[step_cache_key] = None
+        return journey_id, step_id
+
+
+# ---------------------------------------------------------------------------
+# Internal plumbing
+# ---------------------------------------------------------------------------
+
+def _is_enabled() -> bool:
+    try:
+        from app.core.config import settings  # local import to avoid circular deps
+
+        return bool(settings.notification_enabled)
+    except Exception:
+        return False
+
+
+async def _publish(notifications: list, access_token: str | None = None) -> None:
+    """Publish notifications via Notification Service API."""
+    try:
+        from app.core.config import settings
+
+        publish_url = f"{settings.notification_service_base_url.rstrip('/')}/api/v1/notifications/publish"
+        headers: dict[str, str] = {}
+        if access_token:
+            headers["Authorization"] = f"Bearer {access_token}"
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for notif in notifications:
+                try:
+                    response = await client.post(
+                        publish_url,
+                        json=notif.to_payload(),
+                        headers=headers,
+                    )
+                    response.raise_for_status()
+                    logger.debug(
+                        "Notification sent: type=%s recipient=%s",
+                        getattr(notif, "type", "?"),
+                        getattr(notif, "recipient_user_id", "?"),
+                    )
+                except httpx.HTTPStatusError as exc:
+                    logger.warning(
+                        "Notification publish failed with status type=%s status=%s url=%s",
+                        getattr(notif, "type", "?"),
+                        exc.response.status_code,
+                        str(exc.request.url),
+                    )
+                except httpx.RequestError as exc:
+                    logger.warning(
+                        "Notification publish request failed type=%s error=%s",
+                        getattr(notif, "type", "?"),
+                        str(exc),
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed to send notification type=%s",
+                        getattr(notif, "type", "?"),
+                    )
+    except Exception:
+        logger.exception("Notification publisher error; notifications skipped")
+
+
+def _fire(coro) -> None:
+    """Schedule *coro* as a background task without awaiting it."""
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(coro)
+    except RuntimeError:
+        logger.debug("No running event loop; notification skipped")
+    except Exception:
+        logger.exception("Failed to schedule notification task")
+
+
+def _build_task_key_details(
+    *,
+    key_detail_cls,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+    step_name: str,
+    task_id: str,
+    task_type: str,
+    task_status: str,
+    chat_id: str,
+):
+    """Build task key details for API consumers and task-context reconstruction."""
+    return [
+        key_detail_cls(label="Project", value=project_name),
+        key_detail_cls(label="Project ID", value=project_id),
+        key_detail_cls(label="Journey ID", value=journey_id),
+        key_detail_cls(label="Phase", value=f"{phase_name} ({phase_id})" if phase_id else phase_name),
+        key_detail_cls(label="Phase ID", value=phase_id),
+        key_detail_cls(label="Step", value=f"{step_name} ({step_id})" if step_id else step_name),
+        key_detail_cls(label="Step ID", value=step_id),
+        key_detail_cls(label="Task ID", value=task_id),
+        key_detail_cls(label="Task type", value=task_type),
+        key_detail_cls(label="Task status", value=task_status),
+        key_detail_cls(label="Chat ID", value=chat_id),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Notification builders
+# ---------------------------------------------------------------------------
+
+async def _notify_project_details_updated(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        notif = Notification(
+            title="Project details updated",
+            description="Project details have been updated.",
+            priority=Priority.MEDIUM,
+            type="project_details_updated",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=owner_user_id,
+            action_url=f"/canvas/playground?project_id={project_id}",
+            action_label="Open project",
+            detail_body=(
+                f'{actor_name} updated project details for "{project_name}". '
+                "Review the latest project metadata, policy, and team configuration."
+            ),
+            key_details=[
+                KeyDetail(label="Project", value=project_name),
+                KeyDetail(label="Updated by", value=actor_name),
+            ],
+            actor_name=actor_name,
+            actor_id=actor_id,
+            entity_id=project_id,
+            entity_type="project",
+            tags=["project", "update"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building project_details_updated notification")
+
+
+async def _notify_team_member_added(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    added_user_id: str,
+    added_user_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        recipients = list({added_user_id, owner_user_id})
+        notifications = [
+            Notification(
+                title="Team member added",
+                description="A new team member was added.",
+                priority=Priority.MEDIUM,
+                type="team_member_added",
+                source_product=SourceProduct.CANVAS,
+                org_id=tenant_id,
+                org_name=tenant_id,
+                recipient_user_id=recipient_id,
+                action_url=f"/canvas/playground?project_id={project_id}",
+                action_label="View project",
+                detail_body=(
+                    f'{actor_name} added {added_user_name} to project "{project_name}". '
+                    "Permissions and project visibility were updated for the new member."
+                ),
+                key_details=[
+                    KeyDetail(label="Project", value=project_name),
+                    KeyDetail(label="Added member", value=added_user_name),
+                ],
+                actor_name=actor_name,
+                actor_id=actor_id,
+                entity_id=project_id,
+                entity_type="project",
+                tags=["project", "member", "added"],
+            )
+            for recipient_id in recipients
+        ]
+        await _publish(notifications, access_token=access_token)
+    except Exception:
+        logger.exception("Error building team_member_added notification")
+
+
+async def _notify_team_member_removed(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    removed_user_id: str,
+    removed_user_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        recipients = list({removed_user_id, owner_user_id})
+        notifications = [
+            Notification(
+                title="Team member removed",
+                description="A team member was removed.",
+                priority=Priority.MEDIUM,
+                type="team_member_removed",
+                source_product=SourceProduct.CANVAS,
+                org_id=tenant_id,
+                org_name=tenant_id,
+                recipient_user_id=recipient_id,
+                action_url=f"/canvas/playground?project_id={project_id}",
+                action_label="View project",
+                detail_body=(
+                    f'{actor_name} removed {removed_user_name} from project "{project_name}". '
+                    "Project access and assignment visibility were updated accordingly."
+                ),
+                key_details=[
+                    KeyDetail(label="Project", value=project_name),
+                    KeyDetail(label="Removed member", value=removed_user_name),
+                ],
+                actor_name=actor_name,
+                actor_id=actor_id,
+                entity_id=project_id,
+                entity_type="project",
+                tags=["project", "member", "removed"],
+            )
+            for recipient_id in recipients
+        ]
+        await _publish(notifications, access_token=access_token)
+    except Exception:
+        logger.exception("Error building team_member_removed notification")
+
+
+async def _notify_project_archived(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    owner_user_id: str,
+    all_member_user_ids: list[str],
+    access_token: str | None = None,
+) -> None:
+    try:
+        recipients = list({owner_user_id} | set(all_member_user_ids))
+        notifications = [
+            Notification(
+                title="Project archived",
+                description="The project has been archived.",
+                priority=Priority.HIGH,
+                type="project_archived",
+                source_product=SourceProduct.CANVAS,
+                org_id=tenant_id,
+                org_name=tenant_id,
+                recipient_user_id=recipient_id,
+                action_url="/canvas/projects",
+                action_label="View projects",
+                detail_body=(
+                    f'{actor_name} archived project "{project_name}". '
+                    "The project is now read-only in active views and moved under archived projects."
+                ),
+                key_details=[
+                    KeyDetail(label="Project", value=project_name),
+                    KeyDetail(label="Archived by", value=actor_name),
+                ],
+                actor_name=actor_name,
+                actor_id=actor_id,
+                entity_id=project_id,
+                entity_type="project",
+                tags=["project", "archived"],
+            )
+            for recipient_id in recipients
+        ]
+        await _publish(notifications, access_token=access_token)
+    except Exception:
+        logger.exception("Error building project_archived notification")
+
+
+async def _notify_project_restored(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    owner_user_id: str,
+    all_member_user_ids: list[str],
+    access_token: str | None = None,
+) -> None:
+    try:
+        recipients = list({owner_user_id} | set(all_member_user_ids))
+        notifications = [
+            Notification(
+                title="Project restored",
+                description="The project has been restored.",
+                priority=Priority.HIGH,
+                type="project_restored",
+                source_product=SourceProduct.CANVAS,
+                org_id=tenant_id,
+                org_name=tenant_id,
+                recipient_user_id=recipient_id,
+                action_url=f"/canvas/playground?project_id={project_id}",
+                action_label="View project",
+                detail_body=(
+                    f'{actor_name} restored project "{project_name}". '
+                    "The project is active again and available in normal project listings."
+                ),
+                key_details=[
+                    KeyDetail(label="Project", value=project_name),
+                    KeyDetail(label="Restored by", value=actor_name),
+                ],
+                actor_name=actor_name,
+                actor_id=actor_id,
+                entity_id=project_id,
+                entity_type="project",
+                tags=["project", "restored"],
+            )
+            for recipient_id in recipients
+        ]
+        await _publish(notifications, access_token=access_token)
+    except Exception:
+        logger.exception("Error building project_restored notification")
+
+
+# ---------------------------------------------------------------------------
+# Public fire-and-forget API
+# ---------------------------------------------------------------------------
+
+def fire_project_details_updated(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a project_details_updated notification to the project owner."""
+    if not _is_enabled():
+        return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_project_details_updated: actor_id={actor_id}, actor_name={actor_name}, resolved={resolved_actor_name}")
+    _fire(
+        _notify_project_details_updated(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            owner_user_id=owner_user_id,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_team_member_added(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    added_user_id: str,
+    added_user_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule team_member_added notifications to the added user and the project owner."""
+    if not _is_enabled():
+        return
+    # Resolve names if they look like UUIDs
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    resolved_added_user_name = _get_user_name(added_user_id, tenant_id) if added_user_name == added_user_id else added_user_name
+    logger.debug(f"fire_team_member_added: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}, added_user {added_user_id} resolved from {added_user_name} to {resolved_added_user_name}")
+    _fire(
+        _notify_team_member_added(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            added_user_id=added_user_id,
+            added_user_name=resolved_added_user_name,
+            owner_user_id=owner_user_id,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_team_member_removed(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    removed_user_id: str,
+    removed_user_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule team_member_removed notifications to the removed user and the project owner."""
+    if not _is_enabled():
+        return
+    # Resolve names if they look like UUIDs
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    resolved_removed_user_name = _get_user_name(removed_user_id, tenant_id) if removed_user_name == removed_user_id else removed_user_name
+    logger.debug(f"fire_team_member_removed: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}, removed_user {removed_user_id} resolved from {removed_user_name} to {resolved_removed_user_name}")
+    _fire(
+        _notify_team_member_removed(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            removed_user_id=removed_user_id,
+            removed_user_name=resolved_removed_user_name,
+            owner_user_id=owner_user_id,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_project_archived(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    owner_user_id: str,
+    all_member_user_ids: list[str],
+    access_token: str | None = None,
+) -> None:
+    """Schedule project_archived notifications to the owner and all team members."""
+    if not _is_enabled():
+        return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_project_archived: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
+    _fire(
+        _notify_project_archived(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            owner_user_id=owner_user_id,
+            all_member_user_ids=all_member_user_ids,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_project_restored(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    owner_user_id: str,
+    all_member_user_ids: list[str],
+    access_token: str | None = None,
+) -> None:
+    """Schedule project_restored notifications to the owner and all team members."""
+    if not _is_enabled():
+        return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_project_restored: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
+    _fire(
+        _notify_project_restored(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            owner_user_id=owner_user_id,
+            all_member_user_ids=all_member_user_ids,
+            access_token=access_token,
+        )
+    )
+
+
+async def _notify_collaboration_invited(
+    *,
+    tenant_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    collab_id: str | None = None,
+    invited_user_id: str,
+    inviter_user_id: str,
+    inviter_name: str,
+    project_name: str,
+    journey_name: str,
+    step_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if collab_id:
+            action_params.append(f"collab_id={collab_id}")
+
+        # Build detail body, handling empty strings gracefully
+        if inviter_name and project_name and journey_name and step_name:
+            detail_body = (
+                f'{inviter_name} invited you to collaborate on step "{step_name}" '
+                f'in journey "{journey_name}" for project "{project_name}". '
+            )
+        elif inviter_name:
+            detail_body = f'{inviter_name} invited you to collaborate on a canvas step.'
+        else:
+            detail_body = "You have been invited to collaborate on a canvas step."
+
+        # Build key details, only including non-empty values
+        key_details = []
+        if project_name:
+            key_details.append(KeyDetail(label="Project", value=project_name))
+        if journey_name:
+            key_details.append(KeyDetail(label="Journey", value=journey_name))
+        if step_name:
+            key_details.append(KeyDetail(label="Step", value=step_name))
+        if inviter_name:
+            key_details.append(KeyDetail(label="Invited by", value=inviter_name))
+        key_details.append(KeyDetail(label="Step ID", value=step_id or ""))
+        key_details.append(KeyDetail(label="Collab ID", value=collab_id or ""))
+
+        notif = Notification(
+            title="Collaboration invitation",
+            description="You have been invited to collaborate on a canvas step.",
+            priority=Priority.HIGH,
+            type="collaboration_invited",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=invited_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open canvas",
+            detail_body=detail_body,
+            key_details=key_details,
+            actor_name=inviter_name if inviter_name else None,
+            actor_id=inviter_user_id,
+            entity_id=step_id,
+            entity_type="journey_step",
+            tags=["collaboration", "invite"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building collaboration_invited notification")
+
+
+def fire_collaboration_invited(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    journey_name: str,
+    step_id: str,
+    step_name: str,
+    collab_id: str | None = None,
+    invited_user_id: str,
+    inviter_user_id: str,
+    inviter_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a collaboration_invited notification to the invited user.
+    
+    Args:
+        project_name: Resolved project name (never UUID)
+        journey_name: Resolved journey name (never UUID)
+        step_name: Resolved step name (never UUID)
+        inviter_name: Resolved inviter name (never UUID)
+        
+    Note: Caller is responsible for resolving all names. If lookup fails,
+    pass a meaningful fallback like "Unknown project" rather than UUID.
+    """
+    if not _is_enabled():
+        return
+    logger.debug(
+        f"fire_collaboration_invited: inviter={inviter_name} project={project_name} "
+        f"journey={journey_name} step={step_name} collab_id={collab_id}"
+    )
+    _fire(
+        _notify_collaboration_invited(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            collab_id=collab_id,
+            invited_user_id=invited_user_id,
+            inviter_user_id=inviter_user_id,
+            inviter_name=inviter_name,
+            project_name=project_name,
+            journey_name=journey_name,
+            step_name=step_name,
+            access_token=access_token,
+        )
+    )
+
+
+async def _notify_task_assigned(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+    step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
+    task_type: str,
+    assigned_user_id: str,
+    actor_id: str,
+    actor_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if chat_id:
+            action_params.append(f"chat_id={chat_id}")
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if phase_id:
+            action_params.append(f"phase_id={phase_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if task_id:
+            action_params.append(f"task_id={task_id}")
+
+        notif = Notification(
+            title="Task assigned",
+            description="You have been assigned a new task.",
+            priority=Priority.HIGH,
+            type="task_assigned",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=assigned_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open task",
+            detail_body=(
+                f'{actor_name} assigned you a "{task_type}" worklist task in phase "{phase_name}" '
+                f'for step "{step_name}" under project "{project_name}".'
+            ),
+            key_details=_build_task_key_details(
+                key_detail_cls=KeyDetail,
+                project_id=project_id,
+                project_name=project_name,
+                journey_id=journey_id,
+                phase_id=phase_id,
+                phase_name=phase_name,
+                step_id=step_id,
+                step_name=step_name,
+                task_id=task_id,
+                task_type=task_type,
+                task_status=task_status,
+                chat_id=chat_id,
+            ),
+            actor_name=actor_name,
+            actor_id=actor_id,
+            entity_id=project_id,
+            entity_type="task",
+            tags=["task", "assigned"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building task_assigned notification")
+
+
+def fire_task_assigned(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+    step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
+    task_type: str,
+    assigned_user_id: str,
+    actor_id: str,
+    actor_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a task_assigned notification to the assigned user."""
+    if not _is_enabled():
+        return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_task_assigned: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
+    _fire(
+        _notify_task_assigned(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            journey_id=journey_id,
+            phase_id=phase_id,
+            phase_name=phase_name,
+            step_id=step_id,
+            step_name=step_name,
+            task_id=task_id,
+            chat_id=chat_id,
+            task_status=task_status,
+            task_type=task_type,
+            assigned_user_id=assigned_user_id,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            access_token=access_token,
+        )
+    )
+
+
+async def _notify_task_unassigned(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+    step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
+    task_type: str,
+    unassigned_user_id: str,
+    actor_id: str,
+    actor_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if chat_id:
+            action_params.append(f"chat_id={chat_id}")
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if phase_id:
+            action_params.append(f"phase_id={phase_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if task_id:
+            action_params.append(f"task_id={task_id}")
+
+        notif = Notification(
+            title="Task unassigned",
+            description="You have been removed from a task.",
+            priority=Priority.MEDIUM,
+            type="task_unassigned",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=unassigned_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open project",
+            detail_body=(
+                f'{actor_name} removed your "{task_type}" worklist assignment in phase "{phase_name}" '
+                f'for step "{step_name}" under project "{project_name}".'
+            ),
+            key_details=_build_task_key_details(
+                key_detail_cls=KeyDetail,
+                project_id=project_id,
+                project_name=project_name,
+                journey_id=journey_id,
+                phase_id=phase_id,
+                phase_name=phase_name,
+                step_id=step_id,
+                step_name=step_name,
+                task_id=task_id,
+                task_type=task_type,
+                task_status=task_status,
+                chat_id=chat_id,
+            ),
+            actor_name=actor_name,
+            actor_id=actor_id,
+            entity_id=project_id,
+            entity_type="task",
+            tags=["task", "unassigned"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building task_unassigned notification")
+
+
+def fire_task_unassigned(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+    step_name: str,
+    task_id: str,
+    chat_id: str,
+    task_status: str,
+    task_type: str,
+    unassigned_user_id: str,
+    actor_id: str,
+    actor_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a task_unassigned notification to the user who was removed from the task."""
+    if not _is_enabled():
+        return
+    # Resolve actor name if it looks like a UUID
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    logger.debug(f"fire_task_unassigned: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}")
+    _fire(
+        _notify_task_unassigned(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            journey_id=journey_id,
+            phase_id=phase_id,
+            phase_name=phase_name,
+            step_id=step_id,
+            step_name=step_name,
+            task_id=task_id,
+            chat_id=chat_id,
+            task_status=task_status,
+            task_type=task_type,
+            unassigned_user_id=unassigned_user_id,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            access_token=access_token,
+        )
+    )
