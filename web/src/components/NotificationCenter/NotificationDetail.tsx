@@ -36,6 +36,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const markInviteResponded = useNotificationStore((s) => s.markInviteResponded);
+  const respondedInviteIds = useNotificationStore((s) => s.respondedInviteIds);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const respondToCollabInvite = useRespondToCollabInvite();
@@ -71,7 +73,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteStepId && collabInviteCollabId);
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !respondedInviteIds.has(notification.id);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -159,6 +162,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
         message: '',
         variant: 'success',
       });
+      markInviteResponded(notification.id);
       if (notification.status === 'unread') {
         markAsRead(notification.id);
       }

@@ -40,6 +40,8 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const markInviteResponded = useNotificationStore((s) => s.markInviteResponded);
+  const respondedInviteIds = useNotificationStore((s) => s.respondedInviteIds);
   // Hide/Delete: commented per design (menu shows only Mark as read/unread). Uncomment when needed.
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
@@ -74,7 +76,8 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteStepId && collabInviteCollabId);
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !respondedInviteIds.has(notification.id);
 
   const handleClick = () => {
     if (onSelect) {
@@ -187,6 +190,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
         variant: 'success',
       });
 
+      markInviteResponded(notification.id);
       if (isUnread) {
         markAsRead(notification.id);
       }
