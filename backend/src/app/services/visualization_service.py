@@ -331,8 +331,15 @@ class VisualizationService:
                             if isinstance(step, dict) and step.get("id") == str(step_id):
                                 step_name = step.get("name") or step.get("title") or ""
                                 break
+
+                chat_title = self._get_inviter_chat_title(
+                    tenant_id=tenant_id,
+                    inviter_user_id=invited_by,
+                    journey_id=UUID(str(journey_id)),
+                )
             except Exception as e:
                 logger.warning(f"Failed to resolve names for collaboration invite: {e}")
+                chat_title = ""
             
             for result in raw_results:
                 if result.get("action") not in {"invited_new", "reinvited"}:
@@ -349,6 +356,7 @@ class VisualizationService:
                     journey_id=str(journey_id),
                     step_id=str(step_id),
                     step_name=step_name,
+                    chat_title=chat_title,
                     collab_id=str(result.get("collab_id")) if result.get("collab_id") else None,
                     invited_user_id=invited_user_id,
                     inviter_user_id=invited_by,

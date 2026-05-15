@@ -721,6 +721,7 @@ async def _notify_collaboration_invited(
     inviter_user_id: str,
     inviter_name: str,
     project_name: str,
+    chat_title: str,
     step_name: str,
     access_token: str | None = None,
 ) -> None:
@@ -734,7 +735,12 @@ async def _notify_collaboration_invited(
             action_params.append(f"collab_id={collab_id}")
 
         # Build detail body, handling empty strings gracefully
-        if inviter_name and project_name and step_name:
+        if inviter_name and project_name and step_name and chat_title:
+            detail_body = (
+                f'{inviter_name} invited you to collaborate on step "{step_name}" '
+                f'for project "{project_name}" in chat "{chat_title}". '
+            )
+        elif inviter_name and project_name and step_name:
             detail_body = (
                 f'{inviter_name} invited you to collaborate on step "{step_name}" '
                 f'for project "{project_name}". '
@@ -787,6 +793,7 @@ def fire_collaboration_invited(
     journey_id: str,
     step_id: str,
     step_name: str,
+    chat_title: str = "",
     collab_id: str | None = None,
     invited_user_id: str,
     inviter_user_id: str,
@@ -807,7 +814,7 @@ def fire_collaboration_invited(
         return
     logger.debug(
         f"fire_collaboration_invited: inviter={inviter_name} project={project_name} "
-        f"step={step_name} collab_id={collab_id}"
+        f"step={step_name} chat_title={chat_title} collab_id={collab_id}"
     )
     _fire(
         _notify_collaboration_invited(
@@ -820,6 +827,7 @@ def fire_collaboration_invited(
             inviter_user_id=inviter_user_id,
             inviter_name=inviter_name,
             project_name=project_name,
+            chat_title=chat_title,
             step_name=step_name,
             access_token=access_token,
         )
