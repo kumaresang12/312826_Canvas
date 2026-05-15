@@ -1,0 +1,81 @@
+.mermaid-block {
+  margin: 16px 0;
+  border: 1px solid var(--color-border-default-alt);
+  border-radius: 8px;
+  background: var(--color-bg-white);
+}
+
+.mermaid-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  border-bottom: 1px solid var(--color-border-default-alt);
+  background: var(--color-bg-muted-alt);
+}
+
+.mermaid-action {
+  border: 1px solid var(--color-border-default-alt);
+  border-radius: 6px;
+  background: var(--color-bg-white);
+  color: var(--color-text-primary);
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.mermaid-action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mermaid-viewport {
+  overflow: auto;
+  padding: 12px;
+}
+
+.mermaid-diagram {
+  min-width: fit-content;
+}
+
+.mermaid-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-diagram svg text,
+.mermaid-diagram svg .nodeLabel,
+.mermaid-diagram svg .edgeLabel {
+  fill: var(--color-text-primary, #111827) !important;
+  color: var(--color-text-primary, #111827) !important;
+}
+
+.mermaid-diagram svg foreignObject,
+.mermaid-diagram svg foreignObject div,
+.mermaid-diagram svg foreignObject span,
+.mermaid-diagram svg foreignObject p {
+  color: var(--color-text-primary, #111827) !important;
+}
+
+.mermaid-error {
+  margin: 10px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--color-error, #ef4444);
+  background: color-mix(in srgb, var(--color-error, #ef4444) 8%, transparent);
+}
+
+.mermaid-error-title {
+  margin: 0 0 6px;
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.mermaid-error-message {
+  margin: 0 0 10px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-monospace, monospace);
+  white-space: pre-wrap;
+}

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
 import { exportAndDownloadArtifact } from '../../api/artifacts-api';
-import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
+import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
@@ -39,15 +39,21 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   // Hide/Delete: commented per design (menu shows only Mark as read/unread). Uncomment when needed.
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
+  // Temporary fix: hide invite actions locally after a successful response.
+  // This will be removed once notification state is handled properly end-to-end.
+  const [hasHandledCollabInvite, setHasHandledCollabInvite] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
 
@@ -55,6 +61,24 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
+  const keyDetails = notification.keyDetails ?? [];
+  const keyDetailValue = (label: string): string => {
+    const target = label.trim().toLowerCase();
+    return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+  };
+  const collabInviteStepId =
+    String(notification.raw?.step_id ?? '').trim() ||
+    keyDetailValue('Step ID') ||
+    keyDetailValue('Step') ||
+    String(notification.relatedObject?.id ?? '').trim();
+  const collabInviteCollabId =
+    String(notification.raw?.collab_id ?? '').trim() ||
+    keyDetailValue('Collaboration') ||
+    keyDetailValue('Collab ID');
+  const hasCollabInviteAction =
+    notification.type === 'collaboration_invited' &&
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !hasHandledCollabInvite;
 
   const handleClick = () => {
     if (onSelect) {
@@ -150,6 +174,39 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
       console.error('Failed to download document:', error);
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleInviteResponse = async (e: React.MouseEvent, _action: 'accept' | 'decline') => {
+    e.stopPropagation();
+    if (!hasCollabInviteAction) return;
+
+    try {
+      setIsSubmittingInviteResponse(true);
+      const response = await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+
+      setInviteResponseToast({
+        title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
+        message: response.message?.trim() || (_action === 'accept'
+          ? 'The collaboration invitation was accepted successfully.'
+          : 'The collaboration invitation was declined successfully.'),
+        variant: 'success',
+      });
+      setHasHandledCollabInvite(true);
+
+      if (isUnread) {
+        markAsRead(notification.id);
+      }
+      setMenuOpen(false);
+    } catch (error) {
+      setInviteResponseToast({
+        title: 'Failed to respond to invitation',
+        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
+        variant: 'error',
+      });
+      console.error('Failed to respond to collaboration invite:', error);
+    } finally {
+      setIsSubmittingInviteResponse(false);
     }
   };
 
@@ -304,6 +361,26 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
           >
             {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
           </button>
+        )}
+        {hasCollabInviteAction && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => handleInviteResponse(e, 'accept')}
+              disabled={isSubmittingInviteResponse}
+              className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmittingInviteResponse ? 'Processing…' : 'Accept'}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleInviteResponse(e, 'decline')}
+              disabled={isSubmittingInviteResponse}
+              className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
+            </button>
+          </div>
         )}
       </div>
     </div>

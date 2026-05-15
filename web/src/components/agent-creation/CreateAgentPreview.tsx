@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import { maskSecrets } from "../../chat/utils/secretMasking";
@@ -122,7 +122,7 @@ const BuildingState: React.FC<{
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
         {timedOut
           ? "Taking longer than expected — still checking…"
-          : (buildMessage ?? "This usually takes 5–10 minutes.")}
+          : (buildMessage ?? "This usually takes 5–10 minutes. Feel free to come back later to check the status — we'll have it ready for you.")}
       </p>
     </div>
     {timedOut && (
@@ -152,6 +152,27 @@ const BuildingState: React.FC<{
   </div>
 );
 
+const WarmingState: React.FC<{ agentName: string }> = ({ agentName }) => (
+  <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
+    <div
+      className="w-14 h-14 rounded-full animate-spin"
+      style={{
+        background: "conic-gradient(from 0deg, #46AFB8, #D9A439, #46AFB8)",
+        WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+        mask: "radial-gradient(farthest-side, transparent calc(100% - 4px), #000 0)",
+      }}
+    />
+    <div>
+      <p className="text-sm font-medium text-text-primary">
+        Starting up <span className="font-semibold">{agentName || "your agent"}</span>…
+      </p>
+      <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
+        Almost ready — first launch takes about 30 seconds.
+      </p>
+    </div>
+  </div>
+);
+
 const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
   error,
   onRebuild,
@@ -177,6 +198,7 @@ const ChatPanel: React.FC<{
   agentDescription?: string;
   messages: PreviewMessage[];
   isStreaming: boolean;
+  isWarmingUp?: boolean;
   onNewMessages: (
     updater: (prev: PreviewMessage[]) => PreviewMessage[],
   ) => void;
@@ -187,6 +209,7 @@ const ChatPanel: React.FC<{
   agentDescription,
   messages,
   isStreaming,
+  isWarmingUp,
   onNewMessages,
   onStreamingChange,
 }) => {
@@ -202,6 +225,7 @@ const ChatPanel: React.FC<{
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sessionId = useRef(`preview-${agentId}-${Date.now()}`);
+  const a2aContextIdRef = useRef<string | null>(null); // A2A contextId threaded across turns
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInputText(e.target.value);
@@ -264,6 +288,13 @@ const ChatPanel: React.FC<{
               : m,
           ),
         );
+      },
+      {
+        a2aContextId: a2aContextIdRef.current ?? undefined,
+        onA2AContext: (contextId) => { a2aContextIdRef.current = contextId; },
+        history: messages
+          .filter((m) => !m.isStreaming && m.content)
+          .map((m) => ({ role: m.role, content: m.content })),
       },
     );
 
@@ -328,6 +359,40 @@ const ChatPanel: React.FC<{
         <div ref={messagesEndRef} />
       </div>
 
+      {isWarmingUp && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            padding: "0.5rem 0.875rem",
+            margin: "0 0.75rem 0.5rem",
+            borderRadius: "0.5rem",
+            background: "color-mix(in srgb, #46AFB8 12%, transparent)",
+            border: "1px solid color-mix(in srgb, #46AFB8 35%, transparent)",
+            fontSize: "0.75rem",
+            color: "var(--color-text-secondary)",
+          }}
+          role="status"
+          aria-live="polite"
+        >
+          <div
+            className="animate-spin"
+            style={{
+              width: 12,
+              height: 12,
+              borderRadius: "50%",
+              border: "2px solid #46AFB8",
+              borderTopColor: "transparent",
+              flexShrink: 0,
+            }}
+          />
+          <span>
+            Agent is starting up — your first message may take up to 30 seconds.
+          </span>
+        </div>
+      )}
+
       <div className="agent-preview__mini-chat-input">
         <div className={`chatTextareaContainer${canSend ? " active" : ""}`}>
           <textarea
@@ -378,6 +443,7 @@ interface CreateAgentPreviewProps {
   buildStep?: string | null;
   buildMessage?: string | null;
   buildTimedOut?: boolean;
+  lambdaWarming?: boolean;
   onRebuild?: () => void;
   onCheckStatus?: () => void;
   hasChanges?: boolean;
@@ -392,19 +458,65 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   buildStep,
   buildMessage,
   buildTimedOut,
+  lambdaWarming,
   onRebuild,
   onCheckStatus,
   hasChanges,
   onRebuildWithChanges,
 }) => {
-  const [messages, setMessages] = useState<PreviewMessage[]>([]);
+  const storageKey = agentId ? `canvas:preview-chat:${agentId}` : null;
+
+  const [messages, setMessages] = useState<PreviewMessage[]>(() => {
+    if (!storageKey) return [];
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      return raw ? (JSON.parse(raw) as PreviewMessage[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isStreaming, setIsStreaming] = useState(false);
+  const [chatKey, setChatKey] = useState(0);
+
+  // Reload messages when the active agent changes (different agentId => different chat).
+  useEffect(() => {
+    if (!storageKey) {
+      setMessages([]);
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      setMessages(raw ? (JSON.parse(raw) as PreviewMessage[]) : []);
+    } catch {
+      setMessages([]);
+    }
+  }, [storageKey]);
+
+  // Persist messages on change. Strip isStreaming so a refresh mid-stream
+  // doesn't restore a half-streamed message as "still streaming".
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const persistable = messages.map(({ isStreaming: _ignored, ...rest }) => rest);
+      sessionStorage.setItem(storageKey, JSON.stringify(persistable));
+    } catch {
+      /* sessionStorage quota or disabled — ignore */
+    }
+  }, [messages, storageKey]);
 
   const agentName = agentState.agentName.trim() || "Your Agent";
 
   const handleClearChat = () => {
     setMessages([]);
     setIsStreaming(false);
+    setChatKey((k) => k + 1);
+    if (storageKey) {
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        /* ignore */
+      }
+    }
   };
 
   return (
@@ -473,6 +585,9 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
               onRebuild={onRebuild}
             />
           )}
+          {buildStatus === "warming" && (
+            <WarmingState agentName={agentName} />
+          )}
           {buildStatus === "failed" && (
             <FailedState
               error={buildError ?? "An unexpected error occurred."}
@@ -481,11 +596,13 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           )}
           {buildStatus === "ready" && agentId && (
             <ChatPanel
+              key={chatKey}
               agentId={agentId}
               agentName={agentName}
               agentDescription={agentState.agentDescription}
               messages={messages}
               isStreaming={isStreaming}
+              isWarmingUp={lambdaWarming}
               onNewMessages={setMessages}
               onStreamingChange={setIsStreaming}
             />
