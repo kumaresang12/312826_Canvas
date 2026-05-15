@@ -62,7 +62,7 @@ import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
-import AmsWorkspaceView from "./ams/AmsWorkspaceView";
+import CanvasWorkspaceView from "./canvas-workspace/CanvasWorkspaceView";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
@@ -257,7 +257,7 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || "New tab";
-  const isAmsFlow = useFlowKindStore((s) => s.isAms);
+  const isCanvasWorkspace = useFlowKindStore((s) => s.isCanvasWorkspace);
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
     // Read route state synchronously so the correct tab is active on the very
     // first render (avoids a flash of the journey canvas before the effect fires).
@@ -2688,8 +2688,8 @@ const Canvas: React.FC<CanvasProps> = ({
                             </div>
                           </div>
                         )}
-                        {pendingChatBindingTabRef.current ? null : isAmsFlow ? (
-                          <AmsWorkspaceView />
+                        {pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
+                          <CanvasWorkspaceView />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             document={hierarchicalDocument}

@@ -4,36 +4,55 @@ A ``flow_name`` is the authoritative signal. The orchestrator emits it on
 the ``journey_source`` SSE event and the backend persists it into
 ``JourneyDraft.flow_metadata.flow_name``.
 
+Flows enrolled in :data:`CANVAS_WORKSPACE_FLOW_NAMES` render via the canvas
+workspace layout (canvas pane + chat pane + agent-emitted ``canvas_view``
+events). Other flows render the default hierarchical journey view.
+
 When ``flow_name`` is absent (legacy flows, mid-rollout), fall back to
 agent-name inspection on the flow JSON: any step whose
-``primaryAgent.agentId`` starts with one of the AMS orchestrator prefixes
-counts as an AMS flow.
+``primaryAgent.agentId`` starts with one of the registered workspace
+orchestrator prefixes counts as a canvas workspace flow.
 """
 
 from __future__ import annotations
 
 from typing import Any, Iterable
 
-AMS_FLOW_NAMES: frozenset[str] = frozenset({"itsm_engineering"})
+# Flow names that render in the generic canvas workspace layout. Add new
+# usecases here; no other backend code needs to change.
+CANVAS_WORKSPACE_FLOW_NAMES: frozenset[str] = frozenset({"itsm_engineering"})
 
-_AMS_AGENT_ID_PREFIXES: tuple[str, ...] = ("itsm-orchestrator",)
+# Agent-id prefixes that imply a canvas workspace flow when ``journey_source``
+# hasn't been emitted yet. Used as a fallback during agent prompt rollout.
+_CANVAS_WORKSPACE_AGENT_PREFIXES: tuple[str, ...] = ("itsm-orchestrator",)
+
+# Mapping prefix → fallback flow_name to assign when only the agent id is
+# known. Extend per usecase if you want the fallback to recognize new agents.
+_AGENT_PREFIX_TO_FLOW_NAME: dict[str, str] = {
+    "itsm-orchestrator": "itsm_engineering",
+}
 
 
-def is_ams_flow_name(flow_name: str | None) -> bool:
-    return bool(flow_name) and str(flow_name).strip().lower() in AMS_FLOW_NAMES
+def is_canvas_workspace_flow(flow_name: str | None) -> bool:
+    """True when ``flow_name`` should render in the canvas workspace layout."""
+    if not flow_name:
+        return False
+    return str(flow_name).strip().lower() in CANVAS_WORKSPACE_FLOW_NAMES
 
 
 def detect_flow_name_from_flow_json(flow_json: Any) -> str | None:
     """Return a recognized ``flow_name`` derived from the flow JSON, or None.
 
     Fallback used when the orchestrator hasn't emitted ``journey_source`` yet.
-    Currently only recognizes the ITSM AMS flow via agent-id prefix.
+    Recognizes any step whose primary agent matches a registered prefix.
     """
-    steps = _iter_steps(flow_json)
-    for step in steps:
+    for step in _iter_steps(flow_json):
         agent_id = _primary_agent_id(step)
-        if agent_id and any(agent_id.startswith(p) for p in _AMS_AGENT_ID_PREFIXES):
-            return "itsm_engineering"
+        if not agent_id:
+            continue
+        for prefix in _CANVAS_WORKSPACE_AGENT_PREFIXES:
+            if agent_id.startswith(prefix):
+                return _AGENT_PREFIX_TO_FLOW_NAME.get(prefix)
     return None
 
 

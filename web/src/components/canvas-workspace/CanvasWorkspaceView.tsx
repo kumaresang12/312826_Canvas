@@ -8,20 +8,21 @@ import { useCanvasStore } from "../../stores/useCanvasStore";
 
 /**
  * Replaces HierarchicalJourneyFlowView on the canvas pane when the active
- * flow is an AMS-style flow (e.g. `flow_name: "itsm_engineering"`).
+ * flow is enrolled as a canvas-workspace flow (see
+ * `CANVAS_WORKSPACE_FLOW_NAMES` in `useFlowKindStore`).
  *
  * Renders the current canvas MCP UI view (from `useCanvasStore`) plus a
  * back/forward navigator across all canvas views captured in this session.
  *
  * Note: the right-side ChatPanel is mounted by AppShell and is not embedded
- * here — the AMS layout is just the existing chat layout with a different
- * canvas-pane component.
+ * here — the canvas-workspace layout is just the existing chat layout with
+ * a different canvas-pane component.
  *
- * The actual MCP UI primitives (recordView, table, keyValueGrid, …) are
- * added in Phase 3; until those land, this component renders a placeholder
- * for any view content so the routing can be verified end-to-end.
+ * Domain-agnostic: works for any usecase whose agent emits
+ * `canvas_view` events (or whose assistant content contains a markdown
+ * table the BFF can split). No usecase-specific code lives here.
  */
-export const AmsWorkspaceView: React.FC = () => {
+export const CanvasWorkspaceView: React.FC = () => {
   const views = useCanvasStore((s) => s.views);
   const currentIndex = useCanvasStore((s) => s.currentIndex);
   const goBack = useCanvasStore((s) => s.goBack);
@@ -67,7 +68,7 @@ export const AmsWorkspaceView: React.FC = () => {
           .filter((x): x is NonNullable<typeof x> => x !== null);
         hydrate(hydrated);
       } catch (err) {
-        console.warn("[AmsWorkspaceView] failed to hydrate canvas views:", err);
+        console.warn("[CanvasWorkspaceView] failed to hydrate canvas views:", err);
       }
     })();
     return () => {
@@ -156,4 +157,4 @@ const CanvasBody: React.FC<{ currentView: ReturnType<typeof useCanvasStore.getSt
   );
 };
 
-export default AmsWorkspaceView;
+export default CanvasWorkspaceView;

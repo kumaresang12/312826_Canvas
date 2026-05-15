@@ -7,7 +7,7 @@ from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import patch_draft_flow_metadata, persist_flow_json_and_emit_event
-from app.helpers.flow_kind import detect_flow_name_from_flow_json, is_ams_flow_name
+from app.helpers.flow_kind import detect_flow_name_from_flow_json, is_canvas_workspace_flow
 from app.helpers.canvas_intent import (
     derive_quick_actions,
     split_markdown_table,
@@ -919,8 +919,8 @@ async def _intercept_tabular_content(
         return emitted, content_str
 
     flow_name = state.get("flow_name") if isinstance(state, dict) else None
-    is_ams = is_ams_flow_name(flow_name)
-    placement = "canvas" if is_ams else "chat"
+    is_canvas_workspace = is_canvas_workspace_flow(flow_name)
+    placement = "canvas" if is_canvas_workspace else "chat"
     journey_id = _extract_journey_id_from_state_or_event(state, event_data)
 
     # Build the table MCP UI.
