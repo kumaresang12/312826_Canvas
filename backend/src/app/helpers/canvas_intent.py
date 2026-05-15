@@ -20,6 +20,31 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+# Cheap structure markers used to decide if a content event is worth
+# sending to the LLM classifier. Avoids paying for an LLM call on every
+# plain prose response.
+_STRUCTURE_HINTS: tuple[re.Pattern, ...] = (
+    re.compile(r"^\s*\|.*\|\s*$", re.MULTILINE),       # markdown table row
+    re.compile(r"\*\*[^*]{1,40}\*\*\s*[:|—-]"),         # **Key:** value / **Title** —
+    re.compile(r"^\s*\d+\.\s+\*\*", re.MULTILINE),     # 1. **Bold item**
+    re.compile(r"^#{1,3}\s+", re.MULTILINE),            # markdown header
+)
+
+
+def has_structure_markers(text: str) -> bool:
+    """Return True when ``text`` shows any sign of structured content.
+
+    Cheap pre-filter used by the BFF content interceptor: when False, we
+    skip the LLM classifier entirely and let the assistant content flow
+    through as plain markdown. False positives are cheap (one extra LLM
+    call); false negatives miss the canvas-render opportunity but never
+    break correctness.
+    """
+    if not text or len(text) < 40:
+        return False
+    return any(p.search(text) for p in _STRUCTURE_HINTS)
+
+
 _TABLE_LINE = re.compile(r"^\s*\|.*\|\s*$")
 # Separator: | --- | --- | (also accept :---, ---: alignment hints)
 _SEPARATOR_LINE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$")

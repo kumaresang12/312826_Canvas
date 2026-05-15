@@ -10,12 +10,14 @@ from app.helpers.journey_helpers import patch_draft_flow_metadata, persist_flow_
 from app.helpers.flow_kind import detect_flow_name_from_flow_json
 from app.helpers.canvas_intent import (
     derive_quick_actions,
+    has_structure_markers,
     split_markdown_table,
 )
 from app.services.canvas_ui_service import (
     build_canvas_view_ui,
     build_quick_actions,
     build_table_view,
+    classify_and_build_canvas_ui,
     generate_quick_actions_via_llm,
 )
 from app.helpers.streaming_helpers import assign_step_icon
@@ -893,23 +895,65 @@ async def _intercept_tabular_content(
     state: Dict[str, Any],
     event_data: Dict[str, Any],
 ) -> Tuple[List[str], str]:
-    """Split a markdown table out of ``content_str`` into MCP UI events.
+    """Promote structured assistant content into MCP UI primitives.
 
-    Returns ``(emitted_events, replacement_content)``.
+    Decision flow:
 
-    If no table is detected returns ``([], content_str)`` — caller should
-    forward the original content unchanged.
+      1. Cheap pre-filter: skip entirely when ``content_str`` has no
+         structural markers (plain prose responses cost nothing extra).
+      2. LLM classifier (:func:`classify_and_build_canvas_ui`) picks the
+         best primitive — ``record`` / ``table`` / ``keyValueGrid`` — and
+         emits a ready-to-render MCP UI payload plus a short lead-in and
+         optional quickActions.
+      3. Fallback: when the classifier declines or fails AND the content
+         actually contains a markdown table, use the deterministic markdown
+         table parser as a safety net so structured tables still surface.
 
-    When a table is detected:
-      * a ``mcp-ui`` SSE event is emitted with the structured table payload,
-        placed on the canvas for AMS flows and inline in chat otherwise;
-      * the canvas-placed table is persisted to the ``visualization`` table;
-      * a chat-placed ``quickActions`` is emitted derived from the first
-        column of the first few rows;
-      * ``replacement_content`` is the lead-in text (everything before the
-        table) so chat keeps the agent's framing without the table itself.
+    Returns ``(emitted_events, replacement_content)``. Empty events list
+    means caller should forward the original content unchanged.
+
+    When primitives are emitted:
+      * the primary primitive lands on the canvas (``placement: "canvas"``)
+        and is persisted into the ``visualization`` table for replay,
+      * follow-up quickActions are emitted in chat (``placement: "chat"``),
+      * the chat content is replaced with the classifier's lead-in so the
+        assistant's framing remains in the chat thread.
     """
     emitted: List[str] = []
+
+    # Step 1: cheap pre-filter.
+    if not has_structure_markers(content_str):
+        return emitted, content_str
+
+    journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+
+    # Step 2: LLM classifier.
+    classified: dict | None = None
+    try:
+        classified = await classify_and_build_canvas_ui(content_str)
+    except Exception:
+        logger.exception("canvas_intent: classifier call failed")
+        classified = None
+
+    if classified and classified.get("ui"):
+        ui_payload = classified["ui"]
+        lead_in = classified.get("lead_in") or ""
+        quick_actions = classified.get("quick_actions") or []
+        return _emit_canvas_primitive(
+            emitted=emitted,
+            ui_payload=ui_payload,
+            quick_actions=quick_actions,
+            lead_in=lead_in,
+            journey_id=journey_id,
+            raw_source={
+                "source": "content_classifier_llm",
+                "kind": classified.get("kind"),
+                "content": content_str,
+            },
+        )
+
+    # Step 3: deterministic markdown-table fallback when the classifier
+    # didn't return anything but the content is clearly tabular.
     try:
         split = split_markdown_table(content_str)
     except Exception:
@@ -918,20 +962,60 @@ async def _intercept_tabular_content(
     if split is None:
         return emitted, content_str
 
-    journey_id = _extract_journey_id_from_state_or_event(state, event_data)
-
-    # Build the table MCP UI.
     try:
-        table_ui = build_table_view(
-            {"columns": split.columns, "rows": split.rows}
-        )
-        table_serialized = json.dumps(table_ui, ensure_ascii=False, separators=(",", ":"))
+        table_ui = build_table_view({"columns": split.columns, "rows": split.rows})
     except Exception:
         logger.exception("canvas_intent: build_table_view failed")
         return emitted, content_str
 
-    # Tables always land on the canvas (never inline in chat) and are
-    # persisted to the visualization table for replay on session resume.
+    # Best-effort LLM quickActions; fall back to deterministic primary-column derivation.
+    qa_items: list[dict[str, str]] = []
+    try:
+        qa_items = await generate_quick_actions_via_llm(
+            lead_in=split.before,
+            trailer=split.after,
+            columns=split.columns,
+            rows=split.rows,
+        )
+    except Exception:
+        logger.exception("canvas_intent: quickActions LLM failed")
+    if not qa_items:
+        qa_items = derive_quick_actions(split)
+
+    return _emit_canvas_primitive(
+        emitted=emitted,
+        ui_payload=table_ui,
+        quick_actions=qa_items,
+        lead_in=split.before,
+        journey_id=journey_id,
+        raw_source={
+            "source": "content_markdown_table_fallback",
+            "before": split.before,
+            "after": split.after,
+        },
+    )
+
+
+def _emit_canvas_primitive(
+    *,
+    emitted: List[str],
+    ui_payload: dict,
+    quick_actions: list[dict[str, str]],
+    lead_in: str,
+    journey_id: Any,
+    raw_source: dict,
+) -> Tuple[List[str], str]:
+    """Persist + emit a canvas-placed primitive and chat-placed quickActions.
+
+    Shared by both the LLM-classified and deterministic fallback paths so
+    the persistence + SSE shape stays consistent.
+    """
+    try:
+        primitive_serialized = json.dumps(ui_payload, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        logger.exception("canvas_intent: primitive serialization failed")
+        return emitted, lead_in
+
     if journey_id:
         try:
             from sqlmodel import Session  # noqa: PLC0415
@@ -942,12 +1026,8 @@ async def _intercept_tabular_content(
 
             with Session(engine) as session:
                 VisualizationService(session).save_mcp_ui_visualization(
-                    ui_payload=table_ui,
-                    raw_event={
-                        "source": "content_intent_split",
-                        "before": split.before,
-                        "after": split.after,
-                    },
+                    ui_payload=ui_payload,
+                    raw_event=raw_source,
                     journey_id=journey_id,
                 )
         except Exception:
@@ -958,23 +1038,15 @@ async def _intercept_tabular_content(
             {
                 "type": "mcp-ui",
                 "placement": "canvas",
-                "content": table_serialized,
+                "content": primitive_serialized,
                 "workflow_id": str(journey_id) if journey_id else None,
             }
         )
     )
 
-    try:
-        qa_items = await generate_quick_actions_via_llm(
-            lead_in=split.before,
-            trailer=split.after,
-            columns=split.columns,
-            rows=split.rows,
-        )
-        if not qa_items:
-            qa_items = derive_quick_actions(split)
-        if qa_items:
-            qa_ui = build_quick_actions({"items": qa_items})
+    if quick_actions:
+        try:
+            qa_ui = build_quick_actions({"items": quick_actions})
             qa_serialized = json.dumps(qa_ui, ensure_ascii=False, separators=(",", ":"))
             emitted.append(
                 _make_sse(
@@ -985,13 +1057,10 @@ async def _intercept_tabular_content(
                     }
                 )
             )
-    except Exception:
-        logger.exception("canvas_intent: quickActions emit failed")
+        except Exception:
+            logger.exception("canvas_intent: quickActions emit failed")
 
-    # Drop the table from chat content — keep the lead-in only. The trailer
-    # prose ("Would you like to resolve…") is replaced by quickActions, so
-    # not duplicating it in chat.
-    return emitted, split.before
+    return emitted, lead_in
 
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
@@ -2209,7 +2278,7 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                         "type": "hitl-mcp-ui",
                         "content": mcp_ui_json,
                         "request_id": req_id,
-                        "workflow_id": workflow_id,
+                        "workflow_id": str(workflow_id) if workflow_id else None,
                         "step_id": _ev.get("step_id") or _step_obj.get("step_id") or _step_obj.get("stepId"),
                         "step_name": _ev.get("step_name") or _step_obj.get("name"),
                         "scenario": _ev.get("scenario"),

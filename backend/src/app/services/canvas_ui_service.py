@@ -375,6 +375,148 @@ async def generate_quick_actions_via_llm(
     return _parse_quick_actions_llm_output(raw or "")
 
 
+_CONTENT_CLASSIFIER_SYSTEM_PROMPT = (
+    "You analyze an assistant chat message and decide if it contains structured "
+    "information that should render as a UI primitive on the canvas instead of "
+    "inline markdown. Pick ONE kind: \"none\", \"record\", \"table\", or \"keyValueGrid\". "
+    "Return JSON only, no prose, no markdown fences.\n\n"
+    "Shapes:\n"
+    "{\"kind\":\"record\",\"kicker\":\"Incident · INC0012841\" (optional),"
+    "\"title\":\"Short title\",\"fields\":[{\"label\":\"Priority\",\"value\":\"Critical\","
+    "\"tone\":\"danger\"},...],\"description\":\"optional free text\","
+    "\"primary_action\":{\"label\":\"Generate plan\",\"prompt\":\"...\"} (optional),"
+    "\"quick_actions\":[{\"label\":\"...\",\"prompt\":\"...\"}] (optional, max 3),"
+    "\"lead_in\":\"Short chat narration <=120 chars\"}\n"
+    "{\"kind\":\"table\",\"columns\":[{\"key\":\"ticket\",\"label\":\"Ticket\"},...],"
+    "\"rows\":[{\"ticket\":\"INC0000055\",\"priority\":{\"value\":\"Critical\","
+    "\"tone\":\"danger\"}},...],\"lead_in\":\"...\","
+    "\"quick_actions\":[...] (optional, max 5)}\n"
+    "{\"kind\":\"keyValueGrid\",\"items\":[{\"label\":\"Priority\",\"value\":\"Critical\","
+    "\"tone\":\"danger\"},...],\"lead_in\":\"...\","
+    "\"quick_actions\":[...] (optional, max 3)}\n"
+    "{\"kind\":\"none\"}\n\n"
+    "Pick \"record\" for a single entity (one ticket, one PR). Pick \"table\" for "
+    "lists of multiple similar entities. Pick \"keyValueGrid\" for labeled values "
+    "without a clear title. Pick \"none\" when the content is plain prose.\n"
+    "tone is one of: neutral, info, success, warning, danger — use only for "
+    "status/priority/severity-like categorical values. Omit otherwise.\n"
+    "Always include lead_in for non-none kinds; it stays in chat while the "
+    "canvas shows the structured view."
+)
+
+
+def _parse_classifier_output(raw: str | None) -> dict | None:
+    if not raw or not str(raw).strip():
+        return None
+    text = str(raw).strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:].strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        try:
+            parsed = json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            return None
+    if not isinstance(parsed, dict):
+        return None
+    return parsed
+
+
+def _build_ui_from_classification(classified: dict) -> dict | None:
+    """Turn the classifier's structured output into a renderable MCP UI payload."""
+    kind = classified.get("kind")
+    if kind == "table":
+        return build_table_view(
+            {
+                "columns": classified.get("columns") or [],
+                "rows": classified.get("rows") or [],
+            }
+        )
+    if kind == "keyValueGrid":
+        return build_key_value_grid({"items": classified.get("items") or []})
+    if kind == "record":
+        record_data: dict[str, Any] = {
+            "kicker": classified.get("kicker"),
+            "title": classified.get("title"),
+            "description": classified.get("description"),
+        }
+        if classified.get("primary_action"):
+            record_data["primaryAction"] = classified["primary_action"]
+        if classified.get("fields"):
+            record_data["fields"] = classified["fields"]
+        # Strip None values so build_record_view's optional checks behave.
+        record_data = {k: v for k, v in record_data.items() if v}
+        return build_record_view(record_data)
+    return None
+
+
+async def classify_and_build_canvas_ui(content: str) -> dict | None:
+    """Classify assistant content via LLM and build the matching MCP UI primitive.
+
+    Returns a dict::
+
+        {
+          "kind": "record" | "table" | "keyValueGrid",
+          "ui": {<MCP UI payload>},
+          "lead_in": "<chat narration>",
+          "quick_actions": [{"label","prompt"}, ...] | [],
+        }
+
+    Returns ``None`` when the LLM picks ``none``, declines, or errors.
+    """
+    if not content or not content.strip():
+        return None
+
+    client = LLMClient()
+    try:
+        raw = await client.complete(
+            messages=[
+                {"role": "system", "content": _CONTENT_CLASSIFIER_SYSTEM_PROMPT},
+                {"role": "user", "content": content},
+            ],
+            extra_body={"temperature": 0},
+        )
+    except Exception:
+        logger.exception("canvas_ui_service.classify_and_build_canvas_ui: LLM call failed")
+        return None
+
+    parsed = _parse_classifier_output(raw or "")
+    if not parsed:
+        return None
+    if parsed.get("kind") == "none":
+        return None
+
+    ui_obj = _build_ui_from_classification(parsed)
+    if not ui_obj:
+        return None
+
+    quick_actions: list[dict[str, str]] = []
+    qa_raw = parsed.get("quick_actions")
+    if isinstance(qa_raw, list):
+        for item in qa_raw[:5]:
+            if isinstance(item, dict) and item.get("label"):
+                quick_actions.append(
+                    {
+                        "label": str(item["label"]),
+                        "prompt": str(item.get("prompt") or item["label"]),
+                    }
+                )
+
+    return {
+        "kind": parsed["kind"],
+        "ui": ui_obj,
+        "lead_in": str(parsed.get("lead_in") or "").strip(),
+        "quick_actions": quick_actions,
+    }
+
+
 __all__: Iterable[str] = (
     "build_view",
     "build_canvas_view_ui",
@@ -384,4 +526,5 @@ __all__: Iterable[str] = (
     "build_composite",
     "build_quick_actions",
     "generate_quick_actions_via_llm",
+    "classify_and_build_canvas_ui",
 )
