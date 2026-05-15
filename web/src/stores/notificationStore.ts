@@ -60,6 +60,8 @@ export interface NotificationStore {
   projectOptions: { id: string; name: string }[];
   currentUser: User | null;
   inviteResponseToast: NotificationToast | null;
+  /** Notification IDs for which a collab invite response (accept/decline) succeeded — used to hide buttons without a backend round-trip. */
+  respondedInviteIds: Set<string>;
 
   openPanel: () => void;
   closePanel: () => void;
@@ -69,6 +71,7 @@ export interface NotificationStore {
   setSortBy: (sort: NotificationSortOption) => void;
   setCurrentUser: (user: User | null) => void;
   setInviteResponseToast: (toast: NotificationToast | null) => void;
+  markInviteResponded: (notificationId: string) => void;
   markAsRead: (id: string) => void;
   markAsUnread: (id: string) => void;
   markAllAsRead: () => Promise<void>;
@@ -94,6 +97,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   projectOptions: [],
   currentUser: null,
   inviteResponseToast: null,
+  respondedInviteIds: new Set<string>(),
 
   openPanel: () => set({ isOpen: true }),
   closePanel: () => set({ isOpen: false, isExpanded: false }),
@@ -111,6 +115,14 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   setCurrentUser: (user) => set({ currentUser: user }),
 
   setInviteResponseToast: (toast) => set({ inviteResponseToast: toast }),
+
+  markInviteResponded: (notificationId) => {
+    set((s) => {
+      const next = new Set(s.respondedInviteIds);
+      next.add(notificationId);
+      return { respondedInviteIds: next };
+    });
+  },
 
   markAsRead: (id) => {
     const state = get();

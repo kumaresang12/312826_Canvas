@@ -1409,6 +1409,12 @@ export default function ProjectDetailPage() {
           previous_project_name: previousProjectName || undefined,
           kind: 'renamed',
         });
+      } else {
+        markProjectUpdated({
+          projectId,
+          project_name: (project.title ?? '').trim(),
+          kind: 'updated',
+        });
       }
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh);
