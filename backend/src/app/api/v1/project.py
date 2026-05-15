@@ -68,6 +68,7 @@ from app.services.project_service import (
     restore_project,
 )
 from app.services.project_service_new import (
+    batch_evaluate_capabilities_for_projects,
     create_project,
     get_project_entity,
     is_duplicate_project_name,
@@ -1699,7 +1700,24 @@ async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | No
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
-        return list_projects_for_user_categorized(tenant_id, str(user_id), project_type=project_type)
+        result = list_projects_for_user_categorized(tenant_id, str(user_id), project_type=project_type)
+
+        # Collect all project UUIDs from both lists for a single batch capability query
+        all_projects = result.created_by_me + result.assigned_to_me
+        project_ids = [p.project_id for p in all_projects]
+
+        capabilities_map = batch_evaluate_capabilities_for_projects(tenant_id, project_ids)
+
+        # Enrich each project's team members with capabilities in-place
+        for project in all_projects:
+            project_cap = capabilities_map.get(str(project.project_id), {})
+            for member in project.team_members:
+                member_caps = project_cap.get(member.id)
+                if member_caps:
+                    from app.models.project import ProjectTeamMemberCapabilities
+                    member.capabilities = ProjectTeamMemberCapabilities(**member_caps)
+
+        return result
 
     except HTTPException:
         raise

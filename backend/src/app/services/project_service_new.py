@@ -295,6 +295,76 @@ def _sync_rbac_assignments(
             session.add(assignment)
 
 
+_CAPABILITY_PERMISSION_MAP = {
+    "view_metadata": "project.metadata.view",
+    "edit_metadata": "project.metadata.edit",
+    "manage_members": "project.member.manage",
+    "archive_project": "project.archive",
+    "delete_project": "project.delete",
+}
+
+
+def batch_evaluate_capabilities_for_projects(
+    tenant_id: str,
+    project_ids: list[UUID],
+) -> dict[str, dict[str, dict[str, bool]]]:
+    """Evaluate capabilities for all team members across multiple projects in 3 DB queries.
+
+    Returns a nested dict: ``{project_id_str: {user_id: {capability_key: bool}}}``.
+    Projects/users not in the result have no active RBAC assignment.
+    """
+    from app.db.models import RbacPermission, RbacRole, RbacRoleAssignment, RbacRolePermission
+
+    if not project_ids:
+        return {}
+
+    project_id_strs = [str(pid) for pid in project_ids]
+
+    with Session(engine) as session:
+        # Query 1: all active project-scope assignments for the given projects
+        assignments_rows = session.exec(
+            select(RbacRoleAssignment, RbacRole)
+            .join(RbacRole, RbacRole.role_id == RbacRoleAssignment.role_id)
+            .where(
+                RbacRoleAssignment.tenant_id == tenant_id,
+                RbacRoleAssignment.scope_type == "project",
+                RbacRoleAssignment.scope_id.in_(project_id_strs),
+                RbacRoleAssignment.is_active == True,  # noqa: E712
+                RbacRole.is_active == True,  # noqa: E712
+            )
+        ).all()
+
+        if not assignments_rows:
+            return {}
+
+        role_ids = {role.role_id for _, role in assignments_rows}
+
+        # Query 2: permission keys for those roles
+        rp_rows = session.exec(
+            select(RbacRolePermission.role_id, RbacPermission.permission_key)
+            .join(RbacPermission, RbacPermission.permission_id == RbacRolePermission.permission_id)
+            .where(
+                RbacRolePermission.tenant_id == tenant_id,
+                RbacRolePermission.role_id.in_(role_ids),
+                RbacPermission.is_active == True,  # noqa: E712
+            )
+        ).all()
+
+    # Build role_id -> set of permission keys
+    role_to_perms: dict[UUID, set[str]] = {}
+    for role_id, perm_key in rp_rows:
+        role_to_perms.setdefault(role_id, set()).add(perm_key)
+
+    # Build {project_id_str: {user_id: {capability: bool}}}
+    result: dict[str, dict[str, dict[str, bool]]] = {}
+    for assignment, role in assignments_rows:
+        perms = role_to_perms.get(role.role_id, set())
+        capabilities = {cap: perm_key in perms for cap, perm_key in _CAPABILITY_PERMISSION_MAP.items()}
+        result.setdefault(assignment.scope_id, {})[assignment.user_id] = capabilities
+
+    return result
+
+
 def list_project_chat_sessions_for_project(
     session: Session,
     project_id: UUID,

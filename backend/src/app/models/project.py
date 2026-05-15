@@ -217,6 +217,16 @@ class ProjectAgentSelectionPolicyDropdownResponse(BaseModel):
     description: str
 
 
+class ProjectTeamMemberCapabilities(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    view_metadata: bool = False
+    edit_metadata: bool = False
+    manage_members: bool = False
+    archive_project: bool = False
+    delete_project: bool = False
+
+
 class ProjectTeamMember(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -225,7 +235,9 @@ class ProjectTeamMember(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
     last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
     role: str
+    role_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("role_id", "roleId"))
     email: str = Field(validation_alias=AliasChoices("email", "email"))
+    capabilities: Optional[ProjectTeamMemberCapabilities] = None
 
 
 class ProjectTeamMemberDropdownResponse(ProjectTeamMember):
