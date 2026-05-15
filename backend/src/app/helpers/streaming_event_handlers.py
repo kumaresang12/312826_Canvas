@@ -1724,10 +1724,8 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
             if v is not None:
                 metadata.setdefault(k, v)
 
-        # If the plan has been approved, update the journey status to APPROVED.
         if est == "Plan Approved":
             journey_id = _extract_journey_id_from_state_or_event(state, event_data)
-            # Fallback: look up the journey for this chat session if not already in state/event
             if journey_id is None:
                 try:
                     get_journey_for_chat = context.get("get_journey_for_chat")

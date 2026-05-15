@@ -32,6 +32,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(sa.text("ALTER TABLE journey DROP CONSTRAINT IF EXISTS journey_status_check"))
+    op.execute(sa.text("UPDATE journey SET status = 'DRAFT' WHERE status = 'APPROVED'"))
     op.execute(sa.text(
         "ALTER TABLE journey ADD CONSTRAINT journey_status_check "
         "CHECK (status IN ("
