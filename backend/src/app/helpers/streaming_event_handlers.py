@@ -16,6 +16,7 @@ from app.services.canvas_ui_service import (
     build_canvas_view_ui,
     build_quick_actions,
     build_table_view,
+    generate_quick_actions_via_llm,
 )
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
@@ -778,7 +779,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     return events, state
 
 
-def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
     # Return early if there's no content; avoid emitting "None" to the stream
@@ -870,11 +871,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
         logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
         return events, state
 
-    # Canvas-intent interception: when the assistant content contains a
-    # markdown table, split it into structured MCP UI primitives so the
-    # canvas (AMS) or chat (others) gets a real table renderer + quickActions,
-    # and the chat content keeps only the surrounding narration.
-    intercepted_events, replacement_content = _intercept_tabular_content(
+    intercepted_events, replacement_content = await _intercept_tabular_content(
         content_str, state, event_data
     )
     if intercepted_events:
@@ -891,7 +888,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
     return events, state
 
 
-def _intercept_tabular_content(
+async def _intercept_tabular_content(
     content_str: str,
     state: Dict[str, Any],
     event_data: Dict[str, Any],
@@ -969,9 +966,15 @@ def _intercept_tabular_content(
         )
     )
 
-    # Derived quickActions always render in chat.
     try:
-        qa_items = derive_quick_actions(split)
+        qa_items = await generate_quick_actions_via_llm(
+            lead_in=split.before,
+            trailer=split.after,
+            columns=split.columns,
+            rows=split.rows,
+        )
+        if not qa_items:
+            qa_items = derive_quick_actions(split)
         if qa_items:
             qa_ui = build_quick_actions({"items": qa_items})
             qa_serialized = json.dumps(qa_ui, ensure_ascii=False, separators=(",", ":"))
@@ -2406,7 +2409,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         return handle_workflow_step_generation_complete(work_data, state, context)
     
     if event_name_str == "content":
-        return handle_content_event(work_data, state, context)
+        return await handle_content_event(work_data, state, context)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="started"):
         return handle_step_started(work_data, state, context, event_name=event_name_str)

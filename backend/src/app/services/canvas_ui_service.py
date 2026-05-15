@@ -15,6 +15,8 @@ import json
 import logging
 from typing import Any, Iterable
 
+from app.core.llm_client import LLMClient
+
 logger = logging.getLogger(__name__)
 
 
@@ -259,6 +261,120 @@ def build_canvas_view_ui(event_data: dict) -> tuple[dict | None, str | None]:
         return None, None
 
 
+_QUICK_ACTIONS_SYSTEM_PROMPT = (
+    "You produce up to 5 quick-action buttons for a chat UI. "
+    "Given an assistant's lead-in and trailer text plus the column headers + first-column values "
+    "of a table the assistant just presented, suggest follow-up prompts the user might want to send. "
+    "Each item must be {\"label\": <short button text, <=4 words>, verb-led if natural>, "
+    "\"prompt\": <full sentence the agent will receive, <=80 chars>}. "
+    "Prefer verb-led labels like \"Resolve INC0000055\" over bare identifiers. "
+    "If the trailer suggests a verb (e.g. \"resolve any tickets\"), use that verb. "
+    "Respond with exactly: {\"emit\":true,\"items\":[{\"label\":...,\"prompt\":...},...]}. "
+    "No markdown fences. If the input is unclear, respond with {\"emit\":false}."
+)
+
+
+def _extract_primary_samples(columns: list[dict], rows: list[dict], limit: int = 5) -> list[dict]:
+    """Reduce rows to a compact summary the LLM can reason over."""
+    samples: list[dict] = []
+    for row in rows[:limit]:
+        sample: dict[str, str] = {}
+        for col in columns:
+            key = col.get("key")
+            if not key:
+                continue
+            cell = row.get(key)
+            text = cell.get("text") if isinstance(cell, dict) else cell
+            if text is None:
+                continue
+            sample[col.get("label", key)] = str(text)
+        samples.append(sample)
+    return samples
+
+
+def _parse_quick_actions_llm_output(raw: str | None) -> list[dict[str, str]]:
+    if not raw or not str(raw).strip():
+        return []
+    text = str(raw).strip()
+    # Strip simple ```json fences if the model added them.
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:].strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start < 0 or end <= start:
+            return []
+        try:
+            parsed = json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            return []
+    if not isinstance(parsed, dict):
+        return []
+    if parsed.get("emit") is False:
+        return []
+    items = parsed.get("items")
+    if not isinstance(items, list):
+        return []
+    cleaned: list[dict[str, str]] = []
+    for item in items[:5]:
+        if not isinstance(item, dict):
+            continue
+        label = item.get("label")
+        prompt = item.get("prompt") or label
+        if isinstance(label, str) and label.strip():
+            cleaned.append(
+                {"label": label.strip(), "prompt": str(prompt).strip() or label.strip()}
+            )
+    return cleaned
+
+
+async def generate_quick_actions_via_llm(
+    *,
+    lead_in: str,
+    trailer: str,
+    columns: list[dict],
+    rows: list[dict],
+    max_items: int = 5,
+) -> list[dict[str, str]]:
+    """Ask the configured LLM for verb-led quick actions given a table context.
+
+    Returns ``[]`` when the LLM declines (`emit: false`), errors out, or
+    produces an unparseable response. Caller should fall back to the
+    deterministic ``canvas_intent.derive_quick_actions`` in that case.
+    """
+    if not columns or not rows:
+        return []
+
+    column_labels = [c.get("label") for c in columns if c.get("label")]
+    samples = _extract_primary_samples(columns, rows, limit=max_items)
+    source = {
+        "lead_in": lead_in,
+        "trailer": trailer,
+        "column_labels": column_labels,
+        "sample_rows": samples,
+        "max_items": max_items,
+    }
+
+    client = LLMClient()
+    try:
+        raw = await client.complete(
+            messages=[
+                {"role": "system", "content": _QUICK_ACTIONS_SYSTEM_PROMPT},
+                {"role": "user", "content": json.dumps(source, ensure_ascii=False)},
+            ],
+            extra_body={"temperature": 0},
+        )
+    except Exception:
+        logger.exception("canvas_ui_service.generate_quick_actions_via_llm: LLM call failed")
+        return []
+
+    return _parse_quick_actions_llm_output(raw or "")
+
+
 __all__: Iterable[str] = (
     "build_view",
     "build_canvas_view_ui",
@@ -267,4 +383,5 @@ __all__: Iterable[str] = (
     "build_key_value_grid",
     "build_composite",
     "build_quick_actions",
+    "generate_quick_actions_via_llm",
 )
