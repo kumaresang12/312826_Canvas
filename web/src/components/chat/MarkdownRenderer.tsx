@@ -29,6 +29,7 @@ import {
 import { normalizeMarkdown } from "../../utils/normalizeMarkdown";
 import { splitMarkdownByMermaid } from "../../utils/mermaidMarkdown";
 import MermaidDiagram from "../markdown/MermaidDiagram";
+import LinkChip from "./LinkChip";
 
 interface MarkdownRendererProps {
   content: string;
@@ -167,6 +168,15 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                   return (
                     <McpVideoRenderer
                       videos={[{ url: href, heading: heading || undefined }]}
+                    />
+                  );
+                }
+
+                if (href && /^https?:\/\//i.test(href)) {
+                  return (
+                    <LinkChip
+                      href={href}
+                      linkText={getChildrenText(children)}
                     />
                   );
                 }

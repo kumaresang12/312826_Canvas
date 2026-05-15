@@ -237,6 +237,126 @@
   color: var(--color-primary-hover);
 }
 
+.markdown-link-chip-wrapper {
+  display: inline-flex;
+  vertical-align: baseline;
+  max-width: 100%;
+}
+
+.markdown-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  padding: 1px 10px;
+  margin: 0 2px;
+  border-radius: 999px;
+  background: var(--color-bg-hover);
+  border: 1px solid var(--color-border-default);
+  color: var(--color-text-primary);
+  font-size: 0.85em;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.markdown-link-chip:hover {
+  background: var(--color-bg-muted);
+  border-color: var(--color-border-strong, var(--color-border-default));
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.markdown-link-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markdown-link-chip__icon {
+  font-size: 0.85em;
+  flex-shrink: 0;
+  display: none;
+}
+
+.markdown-link-chip:hover .markdown-link-chip__icon {
+  display: inline-flex;
+}
+
+/* Clickable hover popover for link chips (rendered in a portal) */
+.link-chip-popover {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-bg-elevated, var(--color-bg-white));
+  color: var(--color-text-primary);
+  box-shadow: var(
+    --shadow-md,
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1)
+  );
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.link-chip-popover:hover,
+.link-chip-popover:active,
+.link-chip-popover:focus,
+.link-chip-popover:focus-visible,
+.link-chip-popover:visited {
+  background: var(--color-bg-hover);
+  border-color: var(--color-border-strong, var(--color-border-default));
+  color: var(--color-text-primary);
+  text-decoration: none;
+  outline: none;
+}
+
+.link-chip-popover__title {
+  font-size: var(--font-size-body-sm, 13px);
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.link-chip-popover__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-helper, 12px);
+  font-weight: 400;
+}
+
+.link-chip-popover__favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.link-chip-popover__sitename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .markdown-strong {
   margin-top: 10px;
   font-weight: 500;

@@ -27,6 +27,7 @@ import {
 import { useAuth } from "../auth/hooks/useAuth";
 import { useProjects } from "../contexts/ProjectsContext";
 import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
+import { getProjectCapabilitiesForUser } from "../hooks/useProjectRbac";
 import { useProjectRestore } from "../hooks/useProjectRestore";
 import chatIcon from "../icons/chat.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
@@ -1159,12 +1160,32 @@ const Sidebar: React.FC<SidebarProps> = ({
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
 
-  // Archive is owner-only: disable for projects the current user did not create.
+  // RBAC: read the current user's caps from the project's team_members entry
+  // (carried by the projects list response). Falls back to "created by me"
+  // when team_members hasn't loaded yet (optimistic create / cold cache) so
+  // the menu doesn't flash a disabled state.
+  const contextMenuProjectTeamMembers =
+    sidebarContextMenu?.kind === "project"
+      ? projects.find((p) => p.project_id === sidebarContextMenu.projectId)
+          ?.team_members
+      : undefined;
+  const contextMenuProjectCaps = contextMenuProjectTeamMembers
+    ? getProjectCapabilitiesForUser(contextMenuProjectTeamMembers, user)
+    : null;
   const isContextMenuProjectOwner =
     sidebarContextMenu?.kind !== "project" ||
     createdByMeProjectIds.has(sidebarContextMenu.projectId);
+  const canRenameContextMenuProject = contextMenuProjectCaps
+    ? contextMenuProjectCaps.edit_metadata
+    : isContextMenuProjectOwner;
+  const canArchiveContextMenuProject = contextMenuProjectCaps
+    ? contextMenuProjectCaps.archive_project
+    : isContextMenuProjectOwner;
 
   // Restore is owner-only: check team_members role for archived projects.
+  // Role match is case-insensitive substring on "owner" so legacy
+  // ("Sub Journey Owner") and new ("Project Owner") data both work during
+  // the RBAC migration.
   const isArchivedContextMenuProjectOwner = (() => {
     if (!archivedProjectContextMenu) return true;
     const project = archivedProjects.find(
@@ -1172,10 +1193,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
     return (
       project?.team_members?.some(
-          (m) =>
-            m.id === user?.id &&
-            typeof m.role === 'string' &&
-            m.role.toLowerCase().includes('owner'),
+        (m) =>
+          m.id === user?.id &&
+          typeof m.role === 'string' &&
+          m.role.trim().toLowerCase().includes('owner'),
       ) ?? false
     );
   })();
@@ -2481,12 +2502,23 @@ const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {(
               [
-                { label: "Rename" },
+                {
+                  label: "Rename",
+                  // AC1/AC3 — Editor + Owner can rename, Member cannot. For
+                  // chat rows we keep the existing behaviour (no gate).
+                  disabled:
+                    sidebarContextMenu.kind === "project" && !canRenameContextMenuProject,
+                  muted:
+                    sidebarContextMenu.kind === "project" && !canRenameContextMenuProject,
+                },
                 { label: "Share", muted: true, disabled: true },
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
-                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
-                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                  // AC9 — Editor cannot archive; gate by archive_project (Owner only).
+                  disabled:
+                    sidebarContextMenu.kind === "project" && !canArchiveContextMenuProject,
+                  muted:
+                    sidebarContextMenu.kind === "project" && !canArchiveContextMenuProject,
                 },
               ] as {
                 label: string;

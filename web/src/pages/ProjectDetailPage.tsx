@@ -37,11 +37,16 @@ import {
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
 import AppTooltip from '../components/AppTooltip';
-import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
-import type { TeamMember } from '../components/TeamMembersManager';
+import TeamMembersManager, { type TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
+import {
+  findProjectRoleId,
+  getProjectCapabilitiesForUser,
+  useProjectRoles,
+  useResolveProjectRoleId,
+} from '../hooks/useProjectRbac';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
@@ -509,10 +514,9 @@ function getInitials(firstName: string, lastName: string): string {
 }
 
 const LEGACY_ROLE_MAP: Record<string, TeamMember['role']> = {
-  Owner: 'Project Owner',
-  Editor: 'Project Editor',
-  Contributor: 'Project Member',
-  Viewer: 'Project Member',
+  Owner: 'Owner',
+  Editor: 'Editor',
+  Member: 'Member',
 };
 
 function isOwnerRole(role: string | undefined): boolean {
@@ -749,6 +753,25 @@ export default function ProjectDetailPage() {
       (member) => (member.id ?? '').trim() === currentUserId && isOwnerRole(member.role)
     );
   }, [teamMembers, user?.id]);
+
+  // RBAC capabilities ride with each team_members entry on the project
+  // response — pick out the current user's row. Read-only archive view is
+  // always non-editing regardless of caps.
+  const capabilities = useMemo(
+    () => getProjectCapabilitiesForUser(teamMembers, user),
+    [teamMembers, user],
+  );
+  // Roles are fetched once per session and reused to attach role_id to each
+  // team_members entry in the PUT /v1/projects/{id} payload — no separate
+  // /v1/rbac/assignments call.
+  const { roles: projectRoles } = useProjectRoles();
+  // Async resolver: ensures Editor / Member entries carry their real role_id
+  // even when save fires before useProjectRoles has hydrated.
+  const resolveProjectRoleId = useResolveProjectRoleId();
+  const canEditMetadata = isReadOnlyArchive ? false : capabilities.edit_metadata;
+  const canManageMembers = isReadOnlyArchive ? false : capabilities.manage_members;
+  const canArchive = isReadOnlyArchive ? false : capabilities.archive_project;
+  const canDelete = isReadOnlyArchive ? false : capabilities.delete_project;
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const closeAddContextModal = useCallback(() => {
@@ -1257,6 +1280,8 @@ export default function ProjectDetailPage() {
 
   const handleEditClick = useCallback(() => {
     if (!project) return;
+    // AC9/AC10 — fail-safe even if the menu item slips through.
+    if (!canEditMetadata) return;
     const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? '',
@@ -1278,7 +1303,7 @@ export default function ProjectDetailPage() {
     }));
     setIsGeneralEditing(true);
     closeMenu();
-  }, [project, teamMembers, closeMenu]);
+  }, [project, teamMembers, closeMenu, canEditMetadata]);
 
   const handleSaveEdits = useCallback(async () => {
     if (!projectId || !project || isSaving) return;
@@ -1374,13 +1399,18 @@ export default function ProjectDetailPage() {
 
     const baselineTeamMembers = teamMembersBaselineRef.current ?? [];
     if (!areTeamMembersEquivalent(teamMembers, baselineTeamMembers)) {
-      payload.team_members = teamMembers.map((member) => ({
-        id: (member.id ?? '').trim(),
-        first_name: member.first_name ?? '',
-        last_name: member.last_name ?? '',
-        role: member.role ?? '',
-        email: member.email ?? '',
-      }));
+      payload.team_members = await Promise.all(
+        teamMembers.map(async (member) => ({
+          id: (member.id ?? '').trim(),
+          first_name: member.first_name ?? '',
+          last_name: member.last_name ?? '',
+          role: member.role ?? '',
+          role_id:
+            findProjectRoleId(projectRoles, member.role) ??
+            (await resolveProjectRoleId(member.role)),
+          email: member.email ?? '',
+        })),
+      );
     }
 
     if (Object.keys(payload).length === 0) {
@@ -1396,6 +1426,8 @@ export default function ProjectDetailPage() {
     const saveStartedAt = Date.now();
     try {
       await updateProject(projectId, payload);
+      // The subsequent getProject() refetch below re-reads team_members with
+      // their embedded capabilities, so no separate cache invalidation needed.
       if (payload.project_name !== undefined) {
         markProjectUpdated({
           projectId,
@@ -1605,6 +1637,10 @@ export default function ProjectDetailPage() {
       </div>
     );
   }
+
+  // AC7/AC8: the project endpoint itself returns 403/404 when the actor has
+  // no role on the project — that's already handled by the `error || !project`
+  // branch above, so no extra gate is needed here.
   return (
     <>
       <div
@@ -1678,20 +1714,22 @@ export default function ProjectDetailPage() {
                   alt={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 />
               </button>
-              <button
-                ref={menuButtonRef}
-                type="button"
-                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
-                aria-label="More options"
-                aria-expanded={isMenuOpen}
-                aria-haspopup="menu"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsMenuOpen((prev) => !prev);
-                }}
-              >
-                <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
-              </button>
+              {(canEditMetadata || canArchive || canDelete) && (
+                <button
+                  ref={menuButtonRef}
+                  type="button"
+                  className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
+                  aria-label="More options"
+                  aria-expanded={isMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsMenuOpen((prev) => !prev);
+                  }}
+                >
+                  <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
+                </button>
+              )}
               </>)}
               
             </div>
@@ -1715,35 +1753,46 @@ export default function ProjectDetailPage() {
                     top: menuButtonRef.current.getBoundingClientRect().bottom + 4,
                   }}
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isGeneralEditing}
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!isGeneralEditing) {
-                        handleEditClick();
-                      }
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeMenu();
-                      requestProjectArchiveConfirmation({
-                        projectId,
-                        projectName: project.title,
-                      });
-                    }}
-                  >
-                    Archive
-                  </button>
+                  {/* AC1/AC3/AC10 — Edit hidden when actor lacks edit_metadata. */}
+                  {canEditMetadata && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isGeneralEditing}
+                      className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isGeneralEditing) {
+                          handleEditClick();
+                        }
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                  {/* AC9 — Editor cannot archive; gate by archive_project (Owner only). */}
+                  {canArchive && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeMenu();
+                        requestProjectArchiveConfirmation({
+                          projectId,
+                          projectName: project.title,
+                        });
+                      }}
+                    >
+                      Archive
+                    </button>
+                  )}
+                  {!canEditMetadata && !canArchive && !canDelete && (
+                    <p className="px-4 py-2.5 text-[13px] text-[color:var(--color-text-secondary)]">
+                      You do not have permission to modify this project.
+                    </p>
+                  )}
                 </div>
               </>,
               document.body
@@ -2314,9 +2363,10 @@ export default function ProjectDetailPage() {
                         {section === 'team-members' && (
                           <div className="py-4">
                             {isGeneralEditing ? (
-                              <ProjectTeamMembers
-                                teamMembers={teamMembers}
-                                onTeamMembersChange={setTeamMembers}
+                              <TeamMembersManager
+                                initialMembers={teamMembers}
+                                onMembersChange={setTeamMembers}
+                                canManageMembers={canManageMembers}
                               />
                             ) : (
                               <div className="grid grid-cols-1 gap-3">

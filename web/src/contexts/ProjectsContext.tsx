@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-import type { ListProjectItem } from '../api/session-api';
+import type { ListProjectItem, ProjectTeamMemberItem } from '../api/session-api';
 import { useListProjects } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 
@@ -12,6 +12,12 @@ import { useAuth } from '../auth/hooks/useAuth';
 export interface Project {
   project_id: string;
   project_name: string;
+  /**
+   * Each member's `capabilities` block carries the current user's gating for
+   * this project (sidebar context menu uses it to enable/disable Rename + Archive).
+   * Optional because optimistically-added rows have no team_members yet.
+   */
+  team_members?: ProjectTeamMemberItem[];
 }
 
 export interface ProjectsContextValue {
@@ -32,7 +38,11 @@ export interface ProjectsContextValue {
 const ProjectsContext = createContext<ProjectsContextValue | undefined>(undefined);
 
 function toProject(item: ListProjectItem): Project {
-  return { project_id: item.project_id, project_name: item.project_name };
+  return {
+    project_id: item.project_id,
+    project_name: item.project_name,
+    team_members: item.team_members,
+  };
 }
 
 export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {

@@ -25,12 +25,21 @@ import { useAuth } from '../../auth/hooks/useAuth';
 import type { User } from '../../auth/types';
 import DuplicateProjectNameDialog from '../../components/DuplicateProjectNameDialog';
 import { useProjects } from '../../contexts/ProjectsContext';
+import {
+  findProjectRoleId,
+  getProjectCapabilitiesForUser,
+  useProjectRoles,
+  useResolveProjectRoleId,
+} from '../../hooks/useProjectRbac';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
-import type { TeamMember, TeamMemberRole } from '../TeamMembersManager';
+import TeamMembersManager, {
+  type TeamMember,
+  type TeamMemberRole,
+} from '../TeamMembersManager';
 
 import ProjectActivityLog from './ProjectActivityLog';
 import type {
@@ -45,7 +54,6 @@ import ProjectGeneral, {
 } from './ProjectGeneral';
 import type { ProjectPropertiesData } from './ProjectProperties';
 import ProjectProperties from './ProjectProperties';
-import ProjectTeamMembers from './ProjectTeamMembers';
 import { emitCustomChatMessage } from '@/utils/customMessageUtils';
 
 type TabId = 'general' | 'context' | 'team-members' | 'properties' | 'activity-log';
@@ -311,6 +319,12 @@ function buildUniqueProjectName(baseName: string, takenNames: string[]): string 
   return candidate;
 }
 
+/**
+ * Roles are dynamic (GET /v1/projects/roles). We accept any non-empty string
+ * from the API response — gating is enforced server-side via /capabilities.
+ * The owner role is recognised by substring so legacy data ("Owner", "Project
+ * Owner", "Sub Journey Owner") keeps working until migration completes.
+ */
 function normalizeTeamMemberRole(value: unknown): TeamMember['role'] {
   if (typeof value !== 'string') return undefined;
   const role = value.trim();
@@ -457,6 +471,23 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+
+  // RBAC: gates Save / member-management UI. Capabilities ride with each
+  // team_members entry on the project response — look up the current user's
+  // row. During create flow the actor is the implicit owner so caps are open.
+  const capabilities = isEditMode
+    ? getProjectCapabilitiesForUser(teamMembers, user)
+    : null;
+  const canEditMetadata = isEditMode ? capabilities?.edit_metadata ?? false : true;
+  const canManageMembers = isEditMode ? capabilities?.manage_members ?? false : true;
+
+  // Fetched once on panel open (GET /v1/projects/roles) and reused at save
+  // time to resolve a role_id for each team_members entry sent in the
+  // POST/PUT /v1/projects payload. No separate /v1/rbac/assignments call.
+  const { roles: projectRoles } = useProjectRoles();
+  // Async resolver: guarantees Editor / Member rows carry their real role_id
+  // even when save fires before useProjectRoles has hydrated.
+  const resolveProjectRoleId = useResolveProjectRoleId();
 
   // --- Duplicate name modal state ---
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
@@ -801,6 +832,11 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const handleSaveClick = async () => {
     if (isSaving) return;
     setSaveError(null);
+    // AC9/AC10: server enforces, but block the request client-side too.
+    if (isEditMode && !canEditMetadata) {
+      setSaveError('You do not have permission to edit this project.');
+      return;
+    }
     if (!validate()) return;
 
     const mappedTeamMembers = teamMembers.map((member) => ({
@@ -948,18 +984,25 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
+        const updatedTeamMembers = await Promise.all(
+          formData.teamMembers.map(async (m) => ({
+            id: m.id,
+            first_name: m.first_name,
+            last_name: m.last_name,
+            role: m.role,
+            role_id:
+              findProjectRoleId(projectRoles, m.role) ??
+              (await resolveProjectRoleId(m.role)),
+            email: m.email,
+          })),
+        );
+
         await updateProject(editProjectId, {
           project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
           industry: industryArray.length > 0 ? industryArray : null,
-          team_members: formData.teamMembers.map((m) => ({
-            id: m.id,
-            first_name: m.first_name,
-            last_name: m.last_name,
-            role: m.role,
-            email: m.email
-          })),
+          team_members: updatedTeamMembers,
           models: modelsArray.length > 0 ? modelsArray : null,
           agent_selection_policy: formData.agentSelectionPolicy || null,
           description: formData.description || null,
@@ -1013,19 +1056,26 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
+        const createdTeamMembers = await Promise.all(
+          formData.teamMembers.map(async (m) => ({
+            id: m.id,
+            first_name: m.first_name,
+            last_name: m.last_name,
+            role: m.role,
+            role_id:
+              findProjectRoleId(projectRoles, m.role) ??
+              (await resolveProjectRoleId(m.role)),
+            email: m.email,
+          })),
+        );
+
         const res = await createProjectCreate({
           project_name: finalProjectName,
           project_type: formData.projectType ?? '',
           chat_session_id: resolvedChatSessionId,
           client: formData.client,
           industry: industryArray.length > 0 ? industryArray.join(',') : formData.industry,
-          team_members: formData.teamMembers.map((m) => ({
-            id: m.id,
-            first_name: m.first_name,
-            last_name: m.last_name,
-            role: m.role,
-            email:m.email
-          })),
+          team_members: createdTeamMembers,
           models: modelsArray.length > 0 ? modelsArray.join(',') : formData.models,
           agent_selection_policy: formData.agentSelectionPolicy,
           description: formData.description,
@@ -1182,8 +1232,13 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           <button
             type="button"
             onClick={handleSaveClick}
-            disabled={loadingProject || isSaving}
+            disabled={loadingProject || isSaving || (isEditMode && !canEditMetadata)}
             aria-label={isEditMode ? 'Update project' : 'Save project'}
+            title={
+              isEditMode && !canEditMetadata
+                ? 'You do not have permission to edit this project'
+                : undefined
+            }
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <MdCheck className={`w-4 h-4 ${isSaving ? 'animate-pulse' : ''}`} aria-hidden />
@@ -1311,7 +1366,11 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             </div>
             {activeTab === 'team-members' && (
-              <ProjectTeamMembers teamMembers={teamMembers} onTeamMembersChange={setTeamMembers} />
+              <TeamMembersManager
+                initialMembers={teamMembers}
+                onMembersChange={setTeamMembers}
+                canManageMembers={canManageMembers}
+              />
             )}
             {activeTab === 'properties' && (
               <ProjectProperties

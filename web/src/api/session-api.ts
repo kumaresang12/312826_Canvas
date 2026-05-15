@@ -404,12 +404,31 @@ export function useCreateProject() {
 }
 
 // ── List user projects ────────────────────────────────────────────────
+
+/**
+ * Per-project capabilities for the team-member this entry represents.
+ * Embedded inside each `team_members[]` row on project responses — there is
+ * 
+ */
+export interface ProjectCapabilities {
+  view_metadata: boolean;
+  edit_metadata: boolean;
+  manage_members: boolean;
+  archive_project: boolean;
+  delete_project: boolean;
+}
+
 /** Team member object returned by the backend. */
 export interface ProjectTeamMemberItem {
   id: string;
   first_name: string;
   last_name: string;
   role: string;
+  /** Resolved from GET /v1/projects/roles; round-tripped on every save. */
+  role_id?: string;
+  email?: string;
+  /** Capabilities for this user on this project — server is source of truth. */
+  capabilities?: ProjectCapabilities | null;
 }
 
 /** Attachment object returned by the backend. */
@@ -1205,6 +1224,9 @@ export interface CreateProjectCreateTeamMember {
   first_name: string;
   last_name: string;
   role: string;
+  /** Resolved from GET /v1/projects/roles. Backend uses this to create the RBAC assignment. */
+  role_id?: string;
+  email?: string;
 }
 
 export interface CreateProjectCreateRequest {
@@ -1688,6 +1710,52 @@ export function useGetAgentSelectionPolicies() {
 
     const data: ProjectAgentSelectionPolicyOption[] = await response.json();
     return data;
+  }, [user]);
+}
+
+// ── Project RBAC: dynamic roles ───────────────────────────────────────────
+// (Per-project capabilities ride along with each team_members[] entry on the
+//  existing project responses — no separate endpoint.)
+
+export interface ProjectRoleOption {
+  role_id: string;
+  role_name: string;
+  description?: string | null;
+}
+
+/**
+ * Fetch project-scope roles (Owner / Editor / Member) from the backend.
+ * GET /v1/projects/roles
+ */
+export function useGetProjectRoles() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectRoleOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/roles`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return (await response.json()) as ProjectRoleOption[];
   }, [user]);
 }
 
@@ -2229,7 +2297,11 @@ export interface GetProjectTeamMember {
   first_name: string;
   last_name: string;
   role?: string | null;
+  /** Round-tripped on every save so subsequent updates carry it back. */
+  role_id?: string | null;
   email?: string | null;
+  /** Per-user capabilities on this project — server is source of truth. */
+  capabilities?: ProjectCapabilities | null;
 }
 
 export interface GetProjectResponse {
@@ -2335,6 +2407,9 @@ export interface UpdateProjectRequest {
     first_name: string;
     last_name: string;
     role: string;
+    /** Resolved from GET /v1/projects/roles. Backend uses this to create the RBAC assignment. */
+    role_id?: string;
+    email?: string;
   }[];
   context?: ProjectContextPayloadItem[];
   models?: string[] | null;
