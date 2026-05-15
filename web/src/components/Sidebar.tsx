@@ -1971,6 +1971,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         project_id:
                                           chat.project_id ?? undefined,
                                         projectId: chat.project_id,
+                                        chatType: chat.type,
                                       },
                                     });
                                   }}
@@ -2150,6 +2151,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         project_id:
                                           chat.project_id ?? undefined,
                                         projectId: chat.project_id,
+                                        chatType: chat.type,
                                       },
                                     });
                                   }}
