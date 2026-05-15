@@ -52,21 +52,24 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   // Mask secrets first, then sanitize for XSS.
   const maskedContent = useMemo(() => maskSecrets(content ?? ""), [content]);
 
-  if (!maskedContent || maskedContent.trim() === "") return null;
-
   // Sanitize before rendering: removes <script>, <style>, <iframe> and all event-handler
   // attributes that could be injected via user or bot messages.
   // sanitizeMarkdownContent (DOMPurify) preserves valid markdown HTML (headings, code,
   // tables, etc.) while stripping dangerous execution contexts.
-  const safeContent = sanitizeMarkdownContent(maskedContent);
+  // NB: every hook must be called unconditionally on every render — the
+  // empty-content early return below is placed AFTER all hooks to satisfy
+  // the React Rules of Hooks (else the hook count would change between
+  // renders, e.g. as a streaming chat message transitions from "" to text).
   const normalizedContent = useMemo(
-    () => normalizeMarkdown(safeContent),
-    [safeContent],
+    () => normalizeMarkdown(sanitizeMarkdownContent(maskedContent)),
+    [maskedContent],
   );
   const markdownSegments = useMemo(
     () => splitMarkdownByMermaid(normalizedContent),
     [normalizedContent],
   );
+
+  if (!maskedContent || maskedContent.trim() === "") return null;
 
   return (
     <div className={`markdown-content ${className}`}>
