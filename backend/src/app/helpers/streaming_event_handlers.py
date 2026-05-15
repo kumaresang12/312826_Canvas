@@ -7,7 +7,7 @@ from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import patch_draft_flow_metadata, persist_flow_json_and_emit_event
-from app.helpers.flow_kind import detect_flow_name_from_flow_json, is_canvas_workspace_flow
+from app.helpers.flow_kind import detect_flow_name_from_flow_json
 from app.helpers.canvas_intent import (
     derive_quick_actions,
     split_markdown_table,
@@ -918,9 +918,6 @@ async def _intercept_tabular_content(
     if split is None:
         return emitted, content_str
 
-    flow_name = state.get("flow_name") if isinstance(state, dict) else None
-    is_canvas_workspace = is_canvas_workspace_flow(flow_name)
-    placement = "canvas" if is_canvas_workspace else "chat"
     journey_id = _extract_journey_id_from_state_or_event(state, event_data)
 
     # Build the table MCP UI.
@@ -933,8 +930,9 @@ async def _intercept_tabular_content(
         logger.exception("canvas_intent: build_table_view failed")
         return emitted, content_str
 
-    # Persist canvas-placed tables to the visualization table.
-    if placement == "canvas" and journey_id:
+    # Tables always land on the canvas (never inline in chat) and are
+    # persisted to the visualization table for replay on session resume.
+    if journey_id:
         try:
             from sqlmodel import Session  # noqa: PLC0415
             from app.db.engine import engine  # noqa: PLC0415
@@ -959,7 +957,7 @@ async def _intercept_tabular_content(
         _make_sse(
             {
                 "type": "mcp-ui",
-                "placement": placement,
+                "placement": "canvas",
                 "content": table_serialized,
                 "workflow_id": str(journey_id) if journey_id else None,
             }

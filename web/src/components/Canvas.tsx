@@ -64,6 +64,7 @@ import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
 import CanvasWorkspaceView from "./canvas-workspace/CanvasWorkspaceView";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
+import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
 import Preview from "./Preview";
@@ -257,7 +258,9 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || "New tab";
-  const isCanvasWorkspace = useFlowKindStore((s) => s.isCanvasWorkspace);
+  const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
+  const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
+  const isCanvasWorkspace = isCanvasWorkspaceFlow || hasCanvasViews;
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
     // Read route state synchronously so the correct tab is active on the very
     // first render (avoids a flash of the journey canvas before the effect fires).
