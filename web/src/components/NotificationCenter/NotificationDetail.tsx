@@ -35,12 +35,16 @@ interface NotificationDetailProps {
 export function NotificationDetail({ notification }: NotificationDetailProps) {
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
   const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  // Temporary fix: hide invite actions locally after a successful response.
+  // This will be removed once notification state is handled properly end-to-end.
+  const [hasHandledCollabInvite, setHasHandledCollabInvite] = useState(false);
 
   if (!notification) {
     return (
@@ -70,7 +74,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteStepId && collabInviteCollabId);
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !hasHandledCollabInvite;
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -151,12 +156,26 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
     try {
       setIsSubmittingInviteResponse(true);
-      await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+      const response = await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
+
+      setInviteResponseToast({
+        title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
+        message: response.message?.trim() || (_action === 'accept'
+          ? 'The collaboration invitation was accepted successfully.'
+          : 'The collaboration invitation was declined successfully.'),
+        variant: 'success',
+      });
+      setHasHandledCollabInvite(true);
       if (notification.status === 'unread') {
         markAsRead(notification.id);
       }
       closePanel();
     } catch (error) {
+      setInviteResponseToast({
+        title: 'Failed to respond to invitation',
+        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
+        variant: 'error',
+      });
       console.error('Failed to respond to collaboration invite:', error);
     } finally {
       setIsSubmittingInviteResponse(false);

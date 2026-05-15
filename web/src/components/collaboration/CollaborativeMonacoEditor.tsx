@@ -146,7 +146,7 @@ export interface CollaborativeMonacoEditorProps {
   onSaved?: (content: string) => void;
   className?: string;
   style?: React.CSSProperties;
-  /** Enable WebSocket/Yjs realtime sync only when collaborators are present */
+  /** Enable WebSocket/Yjs realtime sync only when the API says edit_mode is collab. */
   enableRealtime?: boolean;
 }
 
