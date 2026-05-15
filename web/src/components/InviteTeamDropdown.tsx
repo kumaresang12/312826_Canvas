@@ -10,6 +10,8 @@ type Collaborator = {
   user_id?: string;
   name?: string;
   user_name?: string;
+  email?: string;
+  user_email?: string;
   collab_status?: string;
   [key: string]: unknown;
 };
@@ -69,7 +71,8 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     return filteredTeamMembers.filter((member) => {
       const collab = member as Collaborator;
       const name = String(collab.name || collab.user_name || collab.user_id || '').toLowerCase();
-      return name.includes(query);
+      const email = String(collab.email || collab.user_email || '').toLowerCase();
+      return name.includes(query) || email.includes(query);
     });
   }, [searchQuery, filteredTeamMembers]);
 
@@ -263,7 +266,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
               const collabStatus =
                 typeof collab.collab_status === 'string' ? collab.collab_status : undefined;
               const displayName = String(collab.name || collab.user_name || collab.user_id || '');
-              const displayEmail = '';
+              const displayEmail = String(collab.email || collab.user_email || '').trim();
 
               if (!memberId) return null;
 
