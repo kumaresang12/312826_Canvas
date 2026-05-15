@@ -26,6 +26,17 @@ class ProjectContextInput(BaseModel):
     attachments: Optional[list[ContextAttachmentInput]] = None
 
 
+class ProjectTeamMemberCapabilities(BaseModel):
+    """Capabilities for a team member on a project."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    view_metadata: bool = False
+    edit_metadata: bool = False
+    manage_members: bool = False
+    archive_project: bool = False
+    delete_project: bool = False
+
+
 class ProjectTeamMemberInput(BaseModel):
     """Team member input from the request payload."""
     model_config = ConfigDict(populate_by_name=True)
@@ -34,7 +45,21 @@ class ProjectTeamMemberInput(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("firstName", "first_name"))
     last_name: str = Field(validation_alias=AliasChoices("lastName", "last_name"))
     role: str
+    role_id: str = Field(validation_alias=AliasChoices("roleId", "role_id"))
     email: Optional[str] = None
+
+
+class ProjectTeamMemberResponse(BaseModel):
+    """Team member response with capabilities from project endpoints."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    id: str = Field(validation_alias=AliasChoices("id", "user_id"))
+    first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
+    last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
+    role: str
+    role_id: str = Field(validation_alias=AliasChoices("role_id", "roleId"))
+    email: str = Field(validation_alias=AliasChoices("email", "email"))
+    capabilities: ProjectTeamMemberCapabilities = Field(default_factory=ProjectTeamMemberCapabilities)
 
 
 class CreateProjectRequest(BaseModel):
@@ -138,7 +163,7 @@ class ProjectEntityResponse(BaseModel):
     project_type: Optional[str] = None
     client: Optional[str] = None
     industry: list[str] = Field(default_factory=list)
-    team_members: list[dict] = Field(default_factory=list)
+    team_members: list[ProjectTeamMemberResponse | dict] = Field(default_factory=list)
     context: list[ProjectContextEntityResponse] = Field(default_factory=list)
     chat_sessions: list[ProjectChatSessionInfo] = Field(
         default_factory=list,

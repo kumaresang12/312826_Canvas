@@ -48,7 +48,9 @@ from app.models.project_new import (
     CreateProjectRequest,
     CreateProjectResponse,
     ProjectEntityResponse,
+    ProjectTeamMemberCapabilities,
     ProjectTeamMemberInput,
+    ProjectTeamMemberResponse,
     UpdateProjectRequest,
     UpdateProjectResponse,
 )
