@@ -312,6 +312,19 @@
       color: var(--color-text-primary);
     }
   }
+
+  &.fmp-step-item--disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+
+    &:hover {
+      background-color: transparent;
+    }
+
+    .fmp-step-title {
+      color: var(--color-text-tertiary);
+    }
+  }
 }
 
 .fmp-status-dot {

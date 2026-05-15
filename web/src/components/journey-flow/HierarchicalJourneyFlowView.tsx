@@ -3776,13 +3776,26 @@ const HierarchicalJourneyFlowView: React.FC<
   const viewOptionsButtonRef = useRef<HTMLButtonElement>(null);
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState("Journey");
+  const [activeTab, setActiveTab] = useState(() =>
+    isCollabChat ? "Deliverables" : "Journey",
+  );
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
+  const [showJourneyDisabledTooltip, setShowJourneyDisabledTooltip] = useState(false);
   const [flowFitViewRequest, setFlowFitViewRequest] = useState(0);
   const [sectionFitViewRequest, setSectionFitViewRequest] = useState(0);
   const [isFlowCollapsedAll, setIsFlowCollapsedAll] = useState(false);
   const [isPanModeActive, setIsPanModeActive] = useState(false);
+
+  useEffect(() => {
+    if (!isCollabChat) return;
+    if (activeTab !== "Deliverables") {
+      setActiveTab("Deliverables");
+    }
+    if (isJourneyModeView) {
+      setIsJourneyModeView(false);
+    }
+  }, [isCollabChat, activeTab, isJourneyModeView]);
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -4487,7 +4500,10 @@ const HierarchicalJourneyFlowView: React.FC<
         <div className="flex items-center justify-between px-6">
           <div className="flex items-center gap-8">
             {["Journey", "Deliverables"].map((tab) => {
-              const isDisabled = tab === "Deliverables" && !journeyRunStarted;
+              const isJourneyDisabled = isCollabChat && tab === "Journey";
+              const isDeliverablesDisabled =
+                !isCollabChat && tab === "Deliverables" && !journeyRunStarted;
+              const isDisabled = isJourneyDisabled || isDeliverablesDisabled;
               return (
                 <div key={tab} className="relative group">
                   <button
@@ -4495,26 +4511,37 @@ const HierarchicalJourneyFlowView: React.FC<
                     onMouseEnter={() => {
                       if (isDisabled && tab === "Deliverables")
                         setShowDeliverablesTooltip(true);
+                      if (isDisabled && tab === "Journey")
+                        setShowJourneyDisabledTooltip(true);
                     }}
                     onMouseLeave={() => {
                       if (tab === "Deliverables")
                         setShowDeliverablesTooltip(false);
+                      if (tab === "Journey")
+                        setShowJourneyDisabledTooltip(false);
                     }}
                     onFocus={() => {
                       if (isDisabled && tab === "Deliverables")
                         setShowDeliverablesTooltip(true);
+                      if (isDisabled && tab === "Journey")
+                        setShowJourneyDisabledTooltip(true);
                     }}
                     onBlur={() => {
                       if (tab === "Deliverables")
                         setShowDeliverablesTooltip(false);
+                      if (tab === "Journey")
+                        setShowJourneyDisabledTooltip(false);
                     }}
                     onClick={() => {
                       if (isDisabled) {
                         if (tab === "Deliverables")
                           setShowDeliverablesTooltip(true);
+                        if (tab === "Journey")
+                          setShowJourneyDisabledTooltip(true);
                         return;
                       }
                       setShowDeliverablesTooltip(false);
+                      setShowJourneyDisabledTooltip(false);
                       setActiveTab(tab);
                       if (tab !== "Journey") {
                         setIsJourneyModeView(false);
@@ -4538,6 +4565,13 @@ const HierarchicalJourneyFlowView: React.FC<
                       className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? "block" : "hidden"} group-hover:block`}
                     >
                       Deliverables will be available after journey execution
+                    </div>
+                  )}
+                  {isDisabled && tab === "Journey" && (
+                    <div
+                      className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showJourneyDisabledTooltip ? "block" : "hidden"} group-hover:block`}
+                    >
+                      Journey is disabled in collab chat
                     </div>
                   )}
                 </div>
@@ -4600,7 +4634,11 @@ const HierarchicalJourneyFlowView: React.FC<
             chatSessionId={chatSessionId}
             projectId={projectId}
             onOpenPublishedCode={onOpenPublishedCode}
-            onClose={() => setActiveTab("Journey")}
+            onClose={() => {
+              if (!isCollabChat) {
+                setActiveTab("Journey");
+              }
+            }}
           />
         </div>
       )}
@@ -4757,6 +4795,7 @@ const HierarchicalJourneyFlowView: React.FC<
               onDependencyViewChange={setDependencyView}
               onSectionClick={() => setIsJourneyModeView(false)}
               onFlowClick={() => {
+                if (isCollabChat) return;
                 setActiveTab("Journey");
                 setIsJourneyModeView(true);
               }}

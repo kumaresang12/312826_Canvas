@@ -11,7 +11,10 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 
-import type { VisualizationApiResponse } from "../api/session-api";
+import type {
+  CollabStepAccessFromApi,
+  VisualizationApiResponse,
+} from "../api/session-api";
 import { useTheme } from "../contexts/ThemeProvider";
 import {
   useCanEditVisualization,
@@ -96,6 +99,14 @@ const canEditPermissionRequests = new Map<
     collaborators: StepCollaborator[];
   }>
 >();
+
+function isCollabStepAccessible(status: string | null | undefined): boolean {
+  if (typeof status !== "string" || status.trim().length === 0) {
+    return true;
+  }
+  const normalizedStatus = status.trim().toLowerCase();
+  return normalizedStatus === "accepted" || normalizedStatus === "invited";
+}
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined,
@@ -689,6 +700,36 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return map;
   }, [orderedJourneySteps]);
 
+  const activeTabSnapshot = useTabContentStore((state) =>
+    chatSessionId ? state.contentByChatId[chatSessionId] : undefined,
+  );
+  const isCollabChatSession = activeTabSnapshot?.chatType === "collab-chat";
+  const collabStepAccess = activeTabSnapshot?.collab;
+  const allowedCollabStepIds = useMemo(() => {
+    if (!isCollabChatSession) return null;
+
+    const allowedStepIds = new Set<string>();
+    (collabStepAccess ?? []).forEach((entry: CollabStepAccessFromApi) => {
+      const stepId =
+        typeof entry?.step_id === "string" ? entry.step_id.trim() : "";
+      if (!stepId || !isCollabStepAccessible(entry.collab_status)) return;
+      allowedStepIds.add(stepId);
+    });
+
+    return allowedStepIds;
+  }, [isCollabChatSession, collabStepAccess]);
+  const isStepSelectable = useCallback(
+    (stepId: string) =>
+      allowedCollabStepIds === null || allowedCollabStepIds.has(stepId),
+    [allowedCollabStepIds],
+  );
+  const firstSelectableStepId = useMemo(
+    () =>
+      orderedJourneySteps.find((step) => isStepSelectable(step.id))?.id ??
+      null,
+    [orderedJourneySteps, isStepSelectable],
+  );
+
   // ── Initial step: prefer the step that was active on the canvas ────────────
   const initialStepId = useMemo(() => {
     if (!journeyDocument) return null;
@@ -696,18 +737,24 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       journeyDocument.steps,
       activeStepId,
     );
-    if (activeStep) {
+    if (activeStep && isStepSelectable(activeStep.id)) {
       return activeStep.id;
     }
     const currentStep = findStepByIdentifier(
       journeyDocument.steps,
       currentStepId,
     );
-    if (currentStep) {
+    if (currentStep && isStepSelectable(currentStep.id)) {
       return currentStep.id;
     }
-    return orderedJourneySteps[0]?.id ?? null;
-  }, [journeyDocument, activeStepId, currentStepId, orderedJourneySteps]);
+    return firstSelectableStepId;
+  }, [
+    journeyDocument,
+    activeStepId,
+    currentStepId,
+    firstSelectableStepId,
+    isStepSelectable,
+  ]);
 
   const [selectedStepId, setSelectedStepId] = useState<string | null>(
     initialStepId,
@@ -720,13 +767,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       ? findStepByIdentifier(journeyDocument.steps, selectedStepId)
       : null;
 
-    if (selectedStepExists) return;
+    if (selectedStepExists && isStepSelectable(selectedStepExists.id)) return;
 
-    const nextStepId = initialStepId ?? orderedJourneySteps[0]?.id ?? null;
-    if (nextStepId && nextStepId !== selectedStepId) {
+    const nextStepId = initialStepId ?? firstSelectableStepId;
+    if (nextStepId !== selectedStepId) {
       setSelectedStepId(nextStepId);
     }
-  }, [journeyDocument, initialStepId, orderedJourneySteps, selectedStepId]);
+  }, [
+    journeyDocument,
+    initialStepId,
+    firstSelectableStepId,
+    selectedStepId,
+    isStepSelectable,
+  ]);
 
   // ── Initially expand the phase that contains the selected step ─────────────
   const [expandedPhaseIds, setExpandedPhaseIds] = useState<Set<string>>(() => {
@@ -1265,12 +1318,21 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         const phaseSteps = journeyDocument.steps
           .filter((s) => s.phaseId === phaseId)
           .sort((a, b) => a.order - b.order);
-        if (phaseSteps.length > 0) {
-          setSelectedStepId(phaseSteps[0].id);
+        const firstSelectablePhaseStep = phaseSteps.find((step) =>
+          isStepSelectable(step.id),
+        );
+        if (firstSelectablePhaseStep) {
+          setSelectedStepId(firstSelectablePhaseStep.id);
         }
       }
     },
-    [journeyDocument, expandedPhaseIds, isEditMode, hasUnsavedEdits],
+    [
+      journeyDocument,
+      expandedPhaseIds,
+      isEditMode,
+      hasUnsavedEdits,
+      isStepSelectable,
+    ],
   );
 
   const handleStepSelect = useCallback(
@@ -1279,6 +1341,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         window.alert(
           "You have unsaved changes. Please Save or Discard the changes before proceeding.",
         );
+        return;
+      }
+      if (!isStepSelectable(stepId)) {
         return;
       }
 
@@ -1292,7 +1357,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         return next;
       });
     },
-    [isEditMode, hasUnsavedEdits, selectedStepId],
+    [isEditMode, hasUnsavedEdits, selectedStepId, isStepSelectable],
   );
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -1389,7 +1454,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
 
     const phaseSteps = stepsByPhaseId[firstExpandedPhase.id] ?? [];
-    const nextStepId = phaseSteps[0]?.id;
+    const nextStepId =
+      phaseSteps.find((step) => isStepSelectable(step.id))?.id ?? null;
     if (nextStepId && nextStepId !== selectedStepId) {
       setSelectedStepId(nextStepId);
     }
@@ -1398,6 +1464,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     phases,
     expandedPhaseIds,
     stepsByPhaseId,
+    isStepSelectable,
     selectedStepId,
   ]);
 
@@ -1595,6 +1662,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <ul className="fmp-steps-list" role="list">
                     {phaseSteps.map((step) => {
                       const isActive = selectedStepId === step.id;
+                      const isStepDisabled = !isStepSelectable(step.id);
                       const status = isActive
                         ? selectedStepStatus
                         : getStepStatus(
@@ -1620,10 +1688,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
                           <button
                             type="button"
-                            className={`fmp-step-item${isActive ? " fmp-step-item--active" : ""}`}
+                            className={`fmp-step-item${isActive ? " fmp-step-item--active" : ""}${isStepDisabled ? " fmp-step-item--disabled" : ""}`}
                             onClick={() =>
                               handleStepSelect(step.id, step.phaseId)
                             }
+                            disabled={isStepDisabled}
+                            aria-disabled={isStepDisabled ? "true" : undefined}
                             aria-current={isActive ? "true" : undefined}
                           >
                             <div className="fmp-step-icon-wrapper">
