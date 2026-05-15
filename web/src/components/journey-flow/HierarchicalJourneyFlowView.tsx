@@ -1052,14 +1052,30 @@ async function consumeExecuteStepsSse(
 
     if (eventType === "stream_end") return { done: true };
 
-    // HITL MCP UI — BFF generated an MCP UI payload; takes priority over legacy event
     if (eventType === "hitl-mcp-ui") {
       hitlMcpHandled = true;
       onHitlRequest(payload);
       return {};
     }
 
-    // Canvas-placed MCP UI (recordView, table, etc.) → push into useCanvasStore.
+    if (eventType === "mcp-ui") {
+      const content = typeof payload.content === "string" ? payload.content : "";
+      let hasHitl = false;
+      if (content) {
+        try {
+          const parsed = JSON.parse(content) as Record<string, unknown>;
+          hasHitl = parsed && typeof parsed === "object" && "_hitl" in parsed;
+        } catch {
+          hasHitl = false;
+        }
+      }
+      if (hasHitl || (payload as Record<string, unknown>).hitl === true) {
+        hitlMcpHandled = true;
+        onHitlRequest(payload);
+        return {};
+      }
+    }
+
     if (eventType === "mcp-ui" && payload.placement === "canvas") {
       const content = typeof payload.content === "string" ? payload.content : null;
       if (content) {

@@ -150,10 +150,36 @@ async def upload_hitl_file_and_get_presigned_url(
     return presigned_url
 
 
+def _resolve_ih_workflow_id(workflow_id: str) -> str:
+    """If ``workflow_id`` is a Canvas journey UUID, return the latest draft's
+    ``ih_workflow_id``. Otherwise return ``workflow_id`` unchanged.
+    """
+    try:
+        UUID(str(workflow_id))
+    except (ValueError, TypeError):
+        return workflow_id
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == UUID(str(workflow_id)))
+                .where(JourneyDraft.ih_workflow_id.isnot(None))
+                .order_by(desc(JourneyDraft.updated_at))
+                .limit(1)
+            )
+            draft = session.exec(stmt).first()
+            if draft and draft.ih_workflow_id:
+                return str(draft.ih_workflow_id).strip()
+    except Exception:
+        logger.exception("Failed to resolve ih_workflow_id for %s", workflow_id)
+    return workflow_id
+
+
 async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
     """Forward a HITL response to the IH journey input endpoint."""
     base = settings.ih_url.rstrip("/")
-    url = f"{base}/v1/journeys/{workflow_id}/input"
+    ih_workflow_id = _resolve_ih_workflow_id(workflow_id)
+    url = f"{base}/v1/journeys/{ih_workflow_id}/input"
 
     headers = {"Content-Type": "application/json"}
     if ih_access_token:

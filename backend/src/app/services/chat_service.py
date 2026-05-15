@@ -388,6 +388,10 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
         return True
     if name_lc.startswith("step"):
         return True
+    if name_lc == "hitl_request":
+        return True
+    if name_lc == "canvas_view":
+        return True
     return False
 
 

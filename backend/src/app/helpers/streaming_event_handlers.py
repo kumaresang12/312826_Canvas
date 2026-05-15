@@ -2275,7 +2275,8 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                     _ev = event_data if isinstance(event_data, dict) else {}
                     _step_obj = _ev.get("step") if isinstance(_ev.get("step"), dict) else {}
                     hitl_mcp_payload: Dict[str, Any] = {
-                        "type": "hitl-mcp-ui",
+                        "type": "mcp-ui",
+                        "placement": "chat",
                         "content": mcp_ui_json,
                         "request_id": req_id,
                         "workflow_id": str(workflow_id) if workflow_id else None,
@@ -2284,6 +2285,7 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                         "scenario": _ev.get("scenario"),
                         "tool_name": _ev.get("tool_name") or _ev.get("toolName"),
                         "input_type": _ev.get("input_type"),
+                        "hitl": True,
                     }
                     events.append(_make_sse(hitl_mcp_payload))
                 except Exception:

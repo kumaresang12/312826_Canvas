@@ -175,6 +175,35 @@ function getFieldRenderers(): Record<
         />
       );
     },
+    password: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      return (
+        <McpInput
+          key={key}
+          type="password"
+          label={field.label}
+          name={field.name}
+          placeholder={field.placeholder}
+          value={(ctx.formData[fieldKey] as string) ?? ""}
+          error={ctx.fieldErrors[fieldKey]}
+          onChange={ctx.onChange}
+        />
+      );
+    },
+    checkbox: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      const checked = ctx.formData[fieldKey] === true || ctx.formData[fieldKey] === "true";
+      return (
+        <label key={key} className="mcp-field mcp-field--checkbox">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => ctx.onChange(fieldKey, e.target.checked ? "true" : "")}
+          />
+          <span>{field.label ?? field.name}</span>
+        </label>
+      );
+    },
     multiselect: (field, ctx, key) => {
       const fieldKey = ctx.getFieldKey(field);
       return (

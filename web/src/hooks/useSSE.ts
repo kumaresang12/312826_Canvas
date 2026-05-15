@@ -10,7 +10,8 @@ export interface SSEMessage {
     | 'error'
     | 'system_generated'
     | 'upload_complete'
-    | 'mcp-ui';
+    | 'mcp-ui'
+    | 'hitl-mcp-ui';
   content?: string;
   error?: string;
   file_name?: string;
