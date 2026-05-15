@@ -36,15 +36,14 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const markInviteResponded = useNotificationStore((s) => s.markInviteResponded);
+  const respondedInviteIds = useNotificationStore((s) => s.respondedInviteIds);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
   const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  // Temporary fix: hide invite actions locally after a successful response.
-  // This will be removed once notification state is handled properly end-to-end.
-  const [hasHandledCollabInvite, setHasHandledCollabInvite] = useState(false);
 
   if (!notification) {
     return (
@@ -75,7 +74,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
     Boolean(collabInviteStepId && collabInviteCollabId) &&
-    !hasHandledCollabInvite;
+    !respondedInviteIds.has(notification.id);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -160,19 +159,17 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
       setInviteResponseToast({
         title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
-        message: response.message?.trim() || (_action === 'accept'
-          ? 'The collaboration invitation was accepted successfully.'
-          : 'The collaboration invitation was declined successfully.'),
+        message: '',
         variant: 'success',
       });
-      setHasHandledCollabInvite(true);
+      markInviteResponded(notification.id);
       if (notification.status === 'unread') {
         markAsRead(notification.id);
       }
       closePanel();
     } catch (error) {
       setInviteResponseToast({
-        title: 'Failed to respond to invitation',
+        title: _action === 'accept' ? 'Failed to accept invitation' : 'Failed to decline invitation',
         message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
         variant: 'error',
       });
