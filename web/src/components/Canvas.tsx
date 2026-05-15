@@ -534,7 +534,7 @@ const Canvas: React.FC<CanvasProps> = ({
     ? hasActiveDocTabSessionSnapshot
       ? (activeDocTabSessionSnapshot.journeyStatus ?? undefined)
       : journeyStatus
-    : journeyStatus;
+    : undefined;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
   useEffect(() => {
@@ -545,7 +545,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
 
   // Load hierarchical journey data (V3) from /drafts API only.
-  // journeyId is undefined for pending tabs → hook returns EMPTY_V3_DOCUMENT
+  // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
   const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
     useHierarchicalJourneyFlow({
@@ -2713,7 +2713,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             key={activeDocTabId}
                             document={hierarchicalDocument}
                             journeyTitle={activeJourneyHeaderTitle}
-                            journeyStatus={journeyStatus}
+                            journeyStatus={resolvedJourneyStatusForActiveTab}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
                             onFileExplorerClick={() =>
@@ -2730,6 +2730,12 @@ const Canvas: React.FC<CanvasProps> = ({
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}
                           />
+                        ) : isHierarchicalLoading ? (
+                          <div className="flex min-h-0 flex-1 items-center justify-center">
+                            <Typography color="secondary">
+                              Loading journey flow...
+                            </Typography>
+                          </div>
                         ) : (
                           <div className="flex min-h-0 flex-1">
                             <JourneyFlowEmptyState />

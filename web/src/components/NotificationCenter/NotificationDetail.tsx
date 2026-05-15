@@ -170,7 +170,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     } catch (error) {
       setInviteResponseToast({
         title: _action === 'accept' ? 'Failed to accept invitation' : 'Failed to decline invitation',
-        message: '',
+        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
         variant: 'error',
       });
       console.error('Failed to respond to collaboration invite:', error);

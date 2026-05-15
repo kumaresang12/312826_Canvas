@@ -719,9 +719,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return allowedStepIds;
   }, [isCollabChatSession, collabStepAccess]);
   const isStepSelectable = useCallback(
-    (stepId: string) =>
-      allowedCollabStepIds === null || allowedCollabStepIds.has(stepId),
-    [allowedCollabStepIds],
+    (stepId: string) => {
+      if (allowedCollabStepIds === null) return true;
+      const matchedStep = journeyDocument
+        ? findStepByIdentifier(journeyDocument.steps, stepId)
+        : null;
+      const resolvedStepUuid = matchedStep
+        ? resolveStepUuid(matchedStep, stepUuidByStepKey)
+        : null;
+      if (resolvedStepUuid && allowedCollabStepIds.has(resolvedStepUuid)) {
+        return true;
+      }
+      return allowedCollabStepIds.has(stepId);
+    },
+    [allowedCollabStepIds, journeyDocument, stepUuidByStepKey],
   );
   const firstSelectableStepId = useMemo(
     () =>
