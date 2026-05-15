@@ -1068,6 +1068,7 @@ async def api_save_promptlibrary_template(
                 draft_id=str(request.draft_id),
                 template_title=request.template_title,
                 template_prompt=request.template_prompt,
+                mode=request.mode.value,
                 role=request.role,
                 buyer_persona=[item.model_dump() for item in request.buyer_persona],
                 industry=request.industry,
@@ -1077,6 +1078,7 @@ async def api_save_promptlibrary_template(
             template = create_prompt_template_for_user(
                 template_title=request.template_title,
                 template_prompt=request.template_prompt,
+                mode=request.mode.value,
                 role=request.role,
                 buyer_persona=[item.model_dump() for item in request.buyer_persona],
                 industry=request.industry,

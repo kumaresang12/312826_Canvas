@@ -217,10 +217,15 @@ class Settings(BaseSettings):
         default=(
             "application/pdf,application/msword,"
             "application/vnd.ms-excel,"
+            "application/vnd.ms-excel.sheet.macroenabled.12,"
+            "application/vnd.ms-excel.sheet.binary.macroenabled.12,"
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,"
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
-            "text/csv,text/plain,"
-            ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+            "application/vnd.ms-powerpoint,"
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation,"
+            "application/xml,text/xml,"
+            "text/csv,text/plain,text/html,"
+            ".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
         ),
         description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
     )
@@ -259,6 +264,8 @@ class Settings(BaseSettings):
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
 
     # AWS Bedrock agent creation settings
     aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")

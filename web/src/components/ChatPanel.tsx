@@ -28,6 +28,9 @@ import {
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
 import type { ChatMessage, FileUploadItem } from "../hooks/useSession";
+import { maskSecrets } from "../chat/utils/secretMasking";
+import { useSecureChatInput } from "../chat/hooks/useSecureChatInput";
+import SecretMaskedNotification from "./chat/SecretMaskedNotification";
 import arrowClose from "../icons/arrow-close.svg";
 import thumbsDownFilledIcon from "../icons/thumbs-down-filled.svg";
 import thumbsDownIcon from "../icons/thumbs-down.svg";
@@ -122,6 +125,11 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
+const COLLAB_CHAT_LOCK_REASON =
+  "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions.";
+const COLLAB_CHAT_LOCK_PLACEHOLDER =
+  "Messaging is disabled for collaboration chat";
+
 function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
   if (!toolName) return null;
   const lower = toolName.toLowerCase();
@@ -162,12 +170,38 @@ function isWordArtifactType(artifactType: string): boolean {
   return ["doc", "docx", "word"].includes(lower);
 }
 
+const VIEWABLE_FILE_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "xlsm",
+  "xlsb",
+  "csv",
+  "ppt",
+  "pptx",
+  "html",
+  "htm",
+  "bpmn",
+  "txt",
+]);
+
+function isViewableFileType(fileType?: string): boolean {
+  if (!fileType) return false;
+  return VIEWABLE_FILE_EXTENSIONS.has(fileType.toLowerCase());
+}
+
+function resolveDocumentViewerMode(fileType?: string): "auto" | "office" {
+  return isWordArtifactType(fileType ?? "") ? "office" : "auto";
+}
+
 /** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
 async function forceDownloadFromUrl(
   url: string,
   fileName: string,
 ): Promise<void> {
-  const res = await fetch(url, { mode: "cors" });
+  const res = await fetch(url, { mode: "cors", credentials: "include" });
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
@@ -208,7 +242,8 @@ const ArtifactCard: React.FC<{
   const displayName =
     fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
   const typeLabel = getArtifactTypeLabel(artifactType);
-  const canPreviewAsWord = isWordArtifactType(artifactType);
+  const normalizedArtifactType = artifactType.toLowerCase();
+  const canViewFile = isViewableFileType(normalizedArtifactType);
 
   const resolveArtifactUrl = useCallback(async (): Promise<string | null> => {
     if (url) return url;
@@ -248,7 +283,7 @@ const ArtifactCard: React.FC<{
   }, [resolveArtifactUrl, url, displayName]);
 
   const handleCardClick = useCallback(async () => {
-    if (!canPreviewAsWord) return;
+    if (!canViewFile) return;
     setOpeningViewer(true);
     try {
       const resolvedUrl = await resolveArtifactUrl();
@@ -266,8 +301,8 @@ const ArtifactCard: React.FC<{
           label: displayName,
           url: resolvedUrl,
           fileName: displayName,
-          fileType: "docx",
-          viewer: "office",
+          fileType: normalizedArtifactType,
+          viewer: resolveDocumentViewerMode(normalizedArtifactType),
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -276,11 +311,12 @@ const ArtifactCard: React.FC<{
       setOpeningViewer(false);
     }
   }, [
-    canPreviewAsWord,
+    canViewFile,
     resolveArtifactUrl,
     chatSessionId,
     messageId,
     displayName,
+    normalizedArtifactType,
   ]);
 
   return (
@@ -289,25 +325,24 @@ const ArtifactCard: React.FC<{
       role="article"
       key={messageId}
     >
-      <div
-        className={`pptCard ${canPreviewAsWord ? "pptCard--clickable" : ""}`}
-        role={canPreviewAsWord ? "button" : undefined}
-        tabIndex={canPreviewAsWord ? 0 : undefined}
-        onClick={() => {
-          void handleCardClick();
-        }}
-        onKeyDown={(e) => {
-          if (!canPreviewAsWord) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            void handleCardClick();
-          }
-        }}
-      >
+      <div className={`pptCard ${canViewFile ? "pptCard--with-link" : ""}`}>
         <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
         <div className="pptCard__text">
           <div className="pptTitle">{displayName}</div>
           <div className="pptSub">{typeLabel}</div>
+          {canViewFile && (
+            <button
+              type="button"
+              className="fileBubble__link"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleCardClick();
+              }}
+              disabled={openingViewer}
+            >
+              {openingViewer ? "Opening..." : "View file"}
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -361,7 +396,7 @@ const FileBubbleWithDownload: React.FC<{
     f.minioBucketName && f.documentPath && chatSessionId,
   );
   const fileExt = f.fileName.split(".").pop()?.toLowerCase() ?? "";
-  const isPdf = fileExt === "pdf";
+  const canViewFile = isViewableFileType(fileExt);
   const canViewInDocViewer =
     !f.uploading && (hasDirectDownload || hasMinioDownload);
 
@@ -414,7 +449,7 @@ const FileBubbleWithDownload: React.FC<{
   }, [runMinioDownload]);
 
   const handleViewFile = useCallback(async () => {
-    if (!isPdf || !canViewInDocViewer) return;
+    if (!canViewInDocViewer || !canViewFile) return;
 
     setOpeningViewer(true);
     try {
@@ -434,8 +469,8 @@ const FileBubbleWithDownload: React.FC<{
           label: f.fileName,
           url: resolvedUrl,
           fileName: f.fileName,
-          fileType: "pdf",
-          viewer: "auto",
+          fileType: fileExt,
+          viewer: resolveDocumentViewerMode(fileExt),
           downloadUrl: resolvedUrl,
           height: 560,
         },
@@ -445,11 +480,18 @@ const FileBubbleWithDownload: React.FC<{
     } finally {
       setOpeningViewer(false);
     }
-  }, [isPdf, canViewInDocViewer, resolveFileUrl, chatSessionId, f.fileName]);
+  }, [
+    canViewFile,
+    canViewInDocViewer,
+    resolveFileUrl,
+    chatSessionId,
+    f.fileName,
+    fileExt,
+  ]);
 
   return (
     <div
-      className={`fileBubble ${isPdf && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
+      className={`fileBubble ${canViewFile && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
       key={`${f.fileName}`}
     >
       <img
@@ -469,7 +511,7 @@ const FileBubbleWithDownload: React.FC<{
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
           </span>
         )}
-        {isPdf && canViewInDocViewer && (
+        {canViewFile && canViewInDocViewer && (
           <button
             type="button"
             className="fileBubble__link"
@@ -622,6 +664,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renameChatSession = useRenameChatSession();
   const markChatUpdated = useEntitySyncStore((s) => s.markChatUpdated);
   const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
+  const tabChatType = useTabContentStore((state) =>
+    chatSessionId
+      ? (state.contentByChatId[chatSessionId]?.chatType ?? null)
+      : null,
+  );
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
   const storeDocument = strategyFlowDocument;
@@ -673,7 +720,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const prevScrollSessionRef = useRef<string | undefined>(undefined);
 
-  const [inputText, setInputText] = useState("");
+  const {
+    displayValue: inputText,
+    setDisplayValue: setInputText,
+    resolveBeforeSend: resolveInputForSend,
+    reset: resetInputText,
+    notification: secretNotification,
+    dismissNotification: dismissSecretNotification,
+  } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
@@ -699,12 +753,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     if (!chatSessionId) {
-      setInputText("");
+      resetInputText();
       return;
     }
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
-  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+  }, [
+    chatSessionId,
+    ensureTabUi,
+    getChatInputDraft,
+    resetInputText,
+    setInputText,
+  ]);
+
+  // Persist the masked draft, never the raw text. `inputText` is always the
+  // post-mask string from the secure input hook.
+  useEffect(() => {
+    if (!chatSessionId) return;
+    setChatInputDraft(chatSessionId, inputText);
+  }, [chatSessionId, inputText, setChatInputDraft]);
 
   useEffect(() => {
     const nextAgent = initialAgent?.trim() || "Ask";
@@ -993,13 +1060,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   //   onCloseChat?.();
   // };
 
+  const isCollabChat = tabChatType === "collab-chat";
+  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+
   const handleFileUploadClick = () => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     fileInputRef.current?.click();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     const files = Array.from(e.target.files || []);
     const validation = validateFiles([], files);
     if (!validation.valid) {
@@ -1016,7 +1086,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleRemoveFile = (index: number) => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -1083,13 +1153,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   );
 
   const startFileUploadFlow = useCallback(async () => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream)
       return;
     const filesToUpload = [...selectedFiles];
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
-    setInputText("");
+    resetInputText();
     setChatInputDraft(chatSessionId, "");
     onStartUploadStream();
     try {
@@ -1101,7 +1171,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       clearUploadStreaming?.();
     }
   }, [
-    isReadOnly,
+    isChatMessageSendBlocked,
     projectId,
     chatSessionId,
     selectedFiles,
@@ -1166,21 +1236,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       window.removeEventListener("step-agent-assigned-stream", handler);
   }, [onAddUserMessageOnly, chatSessionId]);
 
-  const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+  const canSend =
+    !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
   const streamOptions = { askMode: isAskModeSelected } as const;
 
   const handleSend = async () => {
-    if (isReadOnly) return;
-    if (!canSend || isLoading || isActivelyStreaming) return;
+    if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
+      return;
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolveInputForSend(inputText).trim();
         onAddFileUploadMessages(filesToUpload, content || undefined, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
@@ -1203,11 +1274,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolveInputForSend(inputText).trim();
 
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
@@ -1285,8 +1356,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
-      setInputText("");
+      await onSendMessage(
+        resolveInputForSend(inputText).trim(),
+        selectedModel,
+        streamOptions,
+      );
+      resetInputText();
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
       }
@@ -1295,7 +1370,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isReadOnly) {
+    if (isChatMessageSendBlocked) {
       e.preventDefault();
       return;
     }
@@ -1310,6 +1385,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
+  const areChatControlsDisabled =
+    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
+  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -1442,7 +1520,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleThumbVote = useCallback(
     (messageId: string, vote: "up" | "down") => {
-      if (isReadOnly) return;
+      if (isChatMessageSendBlocked) return;
       setThumbVoteByMessageId((prev) => {
         if (prev[messageId] === vote) {
           const next = { ...prev };
@@ -1652,7 +1730,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
-              if (isReadOnly) return;
+              if (isChatMessageSendBlocked) return;
               if (onSendMessage && responseText.trim()) {
                 try {
                   await onSendMessage(
@@ -1708,7 +1786,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className={`app-chat__message app-chat__message--${message.role}`}
         >
           {hasContent && (
-            <p className="app-chat__message-text">{message.content}</p>
+            <p className="app-chat__message-text">
+              {maskSecrets(message.content)}
+            </p>
           )}
           {hasFileUploads && (
             <div className="fileBubbles">
@@ -1769,7 +1849,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
-            if (isReadOnly) return;
+            if (isChatMessageSendBlocked) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -1865,7 +1945,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     formId={formId}
                     messageId={message.id}
                     onFormSubmit={async (responseText) => {
-                      if (isReadOnly) return;
+                      if (isChatMessageSendBlocked) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
                           await onSendMessage(
@@ -1915,7 +1995,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <GlobalMetadataSubmit
                 allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
-                  if (isReadOnly) return;
+                  if (isChatMessageSendBlocked) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
                       await onSendMessage(
@@ -2008,7 +2088,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
-            if (isReadOnly) return;
+            if (isChatMessageSendBlocked) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -2098,7 +2178,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
-      if (isReadOnly) return;
+      if (isChatMessageSendBlocked) return;
       if (!journeyId || restoringVersionId) return;
       setRestoringVersionId(v.journey_version_id);
       try {
@@ -2310,9 +2390,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             hidden
             className="app-chat__file-input"
             onChange={handleFileSelect}
-            accept=".pdf,.xlsx,.xls,.csv,.txt"
+            accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
             aria-label="File upload"
-            disabled={isLoading || isActivelyStreaming || isToolLockActive}
+            disabled={areChatControlsDisabled}
           />
           {selectedFiles.length > 0 && (
             <div className="filePreviewContainer">
@@ -2334,9 +2414,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     className="filePreviewCard__remove"
                     onClick={() => handleRemoveFile(i)}
                     aria-label={`Remove ${file.name}`}
-                    disabled={
-                      isLoading || isActivelyStreaming || isToolLockActive
-                    }
+                    disabled={areChatControlsDisabled}
                   >
                     ×
                   </button>
@@ -2347,18 +2425,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder="Ask anything"
+            placeholder={
+              isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
+            }
             value={inputText}
             onChange={(e) => {
-              const nextValue = e.target.value;
-              setInputText(nextValue);
-              if (chatSessionId) {
-                setChatInputDraft(chatSessionId, nextValue);
-              }
+              if (isTextAreaDisabled) return;
+              // The hook intercepts and masks any newly-typed credentials
+              // before storing — `inputText` is always safe to persist.
+              setInputText(e.target.value);
             }}
             onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isToolLockActive}
+            disabled={isTextAreaDisabled}
             rows={1}
+          />
+          <SecretMaskedNotification
+            event={secretNotification}
+            onDismiss={dismissSecretNotification}
+            className="mx-3 mt-1 self-start"
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
@@ -2366,7 +2450,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 options={AGENT_OPTIONS}
                 value={selectedAgent}
                 onChange={(value) => setSelectedAgent(value)}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
                 size="sm"
                 dropdownDirection="auto"
                 className="!w-auto chat-agent-dropdown"
@@ -2379,18 +2463,38 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
                 dropdownDirection="auto"
               />
             </div>
             <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
+              {isCollabChat && (
+                <AppTooltip content={COLLAB_CHAT_LOCK_REASON}>
+                  <span
+                    aria-label="Why messaging is disabled"
+                    style={{
+                      fontSize: "11px",
+                      color: "var(--color-text-secondary)",
+                      border: "1px solid var(--color-border-default)",
+                      borderRadius: "9999px",
+                      padding: "2px 8px",
+                      lineHeight: 1.4,
+                      userSelect: "none",
+                      cursor: "help",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Collab chat locked
+                  </span>
+                </AppTooltip>
+              )}
               <button
                 type="button"
                 className="bubbleIcon"
                 aria-label="Attach file"
                 onClick={handleFileUploadClick}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
               >
                 <img src={plusIcon} alt="" width="18" height="18" />
               </button>
@@ -2399,12 +2503,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 className={`bubbleIcon sendBubble sendBtn ${canSend ? "active" : ""}`}
                 aria-label="Send"
                 onClick={handleSend}
-                disabled={
-                  isLoading ||
-                  isActivelyStreaming ||
-                  isToolLockActive ||
-                  !canSend
-                }
+                disabled={areChatControlsDisabled || !canSend}
               >
                 <img
                   src={sendIcon}

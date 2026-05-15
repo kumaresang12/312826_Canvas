@@ -952,6 +952,7 @@ def create_journey_template_for_user(
     draft_id: str,
     template_title: str,
     template_prompt: str,
+    mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],    
     industry: list[str],
@@ -979,6 +980,7 @@ def create_journey_template_for_user(
             template = JourneyTemplate(
                 title=template_title,
                 template_prompt=template_prompt,
+                mode=mode,
                 flow_json=draft.flow_json,
                 execution_payload=draft.execution_payload,
                 role=role,
@@ -1011,6 +1013,7 @@ def create_journey_template_for_user(
 def create_prompt_template_for_user(
     template_title: str,
     template_prompt: str,
+    mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],    
     industry: list[str],
@@ -1023,6 +1026,7 @@ def create_prompt_template_for_user(
                 session=session,
                 template_title=template_title,
                 template_prompt=template_prompt,
+                mode=mode,
                 role=role,
                 buyer_persona=buyer_persona,
                 industry=industry,
@@ -1055,6 +1059,7 @@ def _prompt_template_has_changes(
     *,
     template_title: str,
     template_prompt: str,
+    mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
     industry: list[str],
@@ -1064,6 +1069,7 @@ def _prompt_template_has_changes(
         (
             existing.title != template_title,
             existing.template_prompt != template_prompt,
+            existing.mode != mode,
             existing.role != role,
             existing.buyer_persona != buyer_persona,
             existing.industry != industry,
@@ -1077,6 +1083,7 @@ def _save_prompt_template(
     session: Session,
     template_title: str,
     template_prompt: str,
+    mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
     industry: list[str],
@@ -1096,6 +1103,7 @@ def _save_prompt_template(
             existing,
             template_title=template_title,
             template_prompt=template_prompt,
+            mode=mode,
             role=role,
             buyer_persona=buyer_persona,
             industry=industry,
@@ -1103,6 +1111,7 @@ def _save_prompt_template(
         ):
             existing.title = template_title
             existing.template_prompt = template_prompt
+            existing.mode = mode
             existing.role = role
             existing.buyer_persona = buyer_persona
             existing.industry = industry
@@ -1115,6 +1124,7 @@ def _save_prompt_template(
     template = JourneyTemplate(
         title=template_title,
         template_prompt=template_prompt,
+        mode=mode,
         role=role,
         buyer_persona=buyer_persona,
         industry=industry,
@@ -1195,6 +1205,7 @@ def seed_prompt_templates_from_json_content(
                     template = JourneyTemplate(
                         title=validated.template_title,
                         template_prompt=validated.template_prompt,
+                        mode=validated.mode.value,
                         role=validated.role,
                         buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
                         industry=validated.industry,
@@ -1344,6 +1355,7 @@ def get_journey_template_for_user(
                     "template_id": template.template_id,
                     "title": template.title,
                     "template_prompt": template.template_prompt,
+                    "mode": template.mode,
                     "template_type": template.template_type,
                     "role": template.role,
                     "buyer_persona": template.buyer_persona,
@@ -1403,6 +1415,7 @@ def get_journey_template_details(
                 "template_id": template.template_id,
                 "title": template.title,
                 "template_prompt": template.template_prompt,
+                "mode": template.mode,
                 "template_type": template.template_type,
                 "flow_json": template.flow_json or {"steps": []},
                 "execution_payload": template.execution_payload or {},

@@ -1,14 +1,17 @@
 """Early Access API Router"""
 
 import logging
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import ValidationError
+from app.core.security import require_any_role
 from app.models.early_access import EarlyAccessResponse, EarlyPreviewAccessRequest
 from app.services.earlyaccess_service import get_all_early_access_requests, process_early_access_request
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+security = HTTPBearer(auto_error=False)
 
 @router.post("/request", status_code=status.HTTP_201_CREATED)
 def request_early_preview_access(request: EarlyPreviewAccessRequest):
@@ -45,11 +48,16 @@ def request_early_preview_access(request: EarlyPreviewAccessRequest):
         ) from e
     
 @router.get("/requests", response_model=list[EarlyAccessResponse], status_code=status.HTTP_200_OK)
-def get_early_access_requests():
-    '''Endpoint to retrieve all early access requests.'''
+def get_early_access_requests(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    '''Endpoint to retrieve all early access requests. Restricted to privileged roles.'''
     try:
+        require_any_role(credentials, {"admin", "manager", "riai-sec"})
         requests = get_all_early_access_requests()
         return requests
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Unexpected error retrieving early access requests: %s", e, exc_info=True)
         raise HTTPException(

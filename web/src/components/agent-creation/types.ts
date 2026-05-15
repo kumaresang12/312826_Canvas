@@ -8,7 +8,7 @@ export type AgentCreationStep =
   | "preview"
   | "publish";
 
-export type AgentProtocol = "http" | "sdk";
+export type AgentProtocol = "http" | "a2a";
 
 export interface AgentCreationState {
   agentName: string;

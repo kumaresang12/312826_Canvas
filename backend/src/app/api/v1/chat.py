@@ -60,16 +60,21 @@ async def create_collab_chat_session_handler(
     payload: CollabChatCreateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Create a collab chat session and persist linkage in collaboration_status."""
+    """Create a collab chat session and persist linkage in journey_collaborators.
+    
+    The user extracted from the token becomes the owner (inviter).
+    The invited_user_id from payload becomes the collaborator.
+    """
     try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, owner_user_id = _require_tenant_and_user(credentials)
 
         row = create_collab_chat_session(
             tenant_id=tenant_id,
-            user_id=user_id,
+            user_id=owner_user_id,
             project_id=str(payload.project_id),
             journey_id=str(payload.journey_id),
             step_id=str(payload.step_id),
+            invited_user_id=payload.invited_user_id,
         )
 
         return CollabChatCreateResponse(

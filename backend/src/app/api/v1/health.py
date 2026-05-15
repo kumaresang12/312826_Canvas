@@ -41,10 +41,10 @@ async def get_db_health():
             "checked_at": datetime.now(UTC),
         }
     error_msg = db_init_error or "Database not initialized"
-    logger.error(f"Database health check failed: {error_msg}")
+    logger.error("Database health check failed: %s", error_msg)
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail=f"Database unavailable: {error_msg}",
+        detail="Database unavailable",
     )
 
 
