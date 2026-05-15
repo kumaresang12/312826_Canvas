@@ -7,8 +7,16 @@ from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import patch_draft_flow_metadata, persist_flow_json_and_emit_event
-from app.helpers.flow_kind import detect_flow_name_from_flow_json
-from app.services.canvas_ui_service import build_canvas_view_ui
+from app.helpers.flow_kind import detect_flow_name_from_flow_json, is_ams_flow_name
+from app.helpers.canvas_intent import (
+    derive_quick_actions,
+    split_markdown_table,
+)
+from app.services.canvas_ui_service import (
+    build_canvas_view_ui,
+    build_quick_actions,
+    build_table_view,
+)
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 from app.services.hitl_service import register_request, attach_workflow_id_to_pending
@@ -862,12 +870,127 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
         logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
         return events, state
 
+    # Canvas-intent interception: when the assistant content contains a
+    # markdown table, split it into structured MCP UI primitives so the
+    # canvas (AMS) or chat (others) gets a real table renderer + quickActions,
+    # and the chat content keeps only the surrounding narration.
+    intercepted_events, replacement_content = _intercept_tabular_content(
+        content_str, state, event_data
+    )
+    if intercepted_events:
+        events.extend(intercepted_events)
+        content_str = replacement_content
+        if not content_str.strip():
+            _append_chat_response_content(state, "")
+            return events, state
+
     _append_chat_response_content(state, content_str)
     stream_content_event = {"type": "content", "content": f"{content_str}"}
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
     return events, state
 
+
+def _intercept_tabular_content(
+    content_str: str,
+    state: Dict[str, Any],
+    event_data: Dict[str, Any],
+) -> Tuple[List[str], str]:
+    """Split a markdown table out of ``content_str`` into MCP UI events.
+
+    Returns ``(emitted_events, replacement_content)``.
+
+    If no table is detected returns ``([], content_str)`` — caller should
+    forward the original content unchanged.
+
+    When a table is detected:
+      * a ``mcp-ui`` SSE event is emitted with the structured table payload,
+        placed on the canvas for AMS flows and inline in chat otherwise;
+      * the canvas-placed table is persisted to the ``visualization`` table;
+      * a chat-placed ``quickActions`` is emitted derived from the first
+        column of the first few rows;
+      * ``replacement_content`` is the lead-in text (everything before the
+        table) so chat keeps the agent's framing without the table itself.
+    """
+    emitted: List[str] = []
+    try:
+        split = split_markdown_table(content_str)
+    except Exception:
+        logger.exception("canvas_intent: split_markdown_table failed")
+        return emitted, content_str
+    if split is None:
+        return emitted, content_str
+
+    flow_name = state.get("flow_name") if isinstance(state, dict) else None
+    is_ams = is_ams_flow_name(flow_name)
+    placement = "canvas" if is_ams else "chat"
+    journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+
+    # Build the table MCP UI.
+    try:
+        table_ui = build_table_view(
+            {"columns": split.columns, "rows": split.rows}
+        )
+        table_serialized = json.dumps(table_ui, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        logger.exception("canvas_intent: build_table_view failed")
+        return emitted, content_str
+
+    # Persist canvas-placed tables to the visualization table.
+    if placement == "canvas" and journey_id:
+        try:
+            from sqlmodel import Session  # noqa: PLC0415
+            from app.db.engine import engine  # noqa: PLC0415
+            from app.services.visualization_service import (  # noqa: PLC0415
+                VisualizationService,
+            )
+
+            with Session(engine) as session:
+                VisualizationService(session).save_mcp_ui_visualization(
+                    ui_payload=table_ui,
+                    raw_event={
+                        "source": "content_intent_split",
+                        "before": split.before,
+                        "after": split.after,
+                    },
+                    journey_id=journey_id,
+                )
+        except Exception:
+            logger.exception("canvas_intent: persist failed")
+
+    emitted.append(
+        _make_sse(
+            {
+                "type": "mcp-ui",
+                "placement": placement,
+                "content": table_serialized,
+                "workflow_id": str(journey_id) if journey_id else None,
+            }
+        )
+    )
+
+    # Derived quickActions always render in chat.
+    try:
+        qa_items = derive_quick_actions(split)
+        if qa_items:
+            qa_ui = build_quick_actions({"items": qa_items})
+            qa_serialized = json.dumps(qa_ui, ensure_ascii=False, separators=(",", ":"))
+            emitted.append(
+                _make_sse(
+                    {
+                        "type": "mcp-ui",
+                        "placement": "chat",
+                        "content": qa_serialized,
+                    }
+                )
+            )
+    except Exception:
+        logger.exception("canvas_intent: quickActions emit failed")
+
+    # Drop the table from chat content — keep the lead-in only. The trailer
+    # prose ("Would you like to resolve…") is replaced by quickActions, so
+    # not duplicating it in chat.
+    return emitted, split.before
 
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
