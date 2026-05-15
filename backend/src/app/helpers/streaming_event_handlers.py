@@ -2237,7 +2237,7 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                         _step_obj = _ev.get("step") if isinstance(_ev.get("step"), dict) else {}
                         _ui["_hitl"] = {
                             "request_id": req_id,
-                            "workflow_id": workflow_id,
+                            "workflow_id": str(workflow_id) if workflow_id else None,
                             "step_id": _ev.get("step_id") or _step_obj.get("step_id") or _step_obj.get("stepId"),
                             "step_name": _ev.get("step_name") or _step_obj.get("name"),
                             "tool_name": _ev.get("tool_name") or _ev.get("toolName"),
