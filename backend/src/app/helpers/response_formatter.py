@@ -485,68 +485,6 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
         return False, None
 
 
-_HITL_MCP_UI_SYSTEM_PROMPT = (
-    "You receive a JSON object describing a Human-In-The-Loop (HITL) request from an automated journey execution. "
-    "Your task: produce an MCP UI payload that presents the HITL situation to the user and asks them to choose one of the provided options. "
-    "Respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. No extra keys outside emit/mcpUi. "
-    "The mcpUi MUST be exactly this shape: "
-    "{\"responseType\":\"ui\",\"uiKind\":\"inputForm\",\"title\":\"<short title>\",\"data\":{\"fields\":[<fields>]}}. "
-    "Fields: include ONE multiselect field with the available options. "
-    "The multiselect field must have: {\"type\":\"multiselect\",\"label\":\"<question or 'What would you like to do?'>\","
-    "\"required\":true,\"data\":[{\"value\":\"<option>\",\"label\":\"<Option>\"},...]}. "
-    "Use the 'message' field from the input as the title of the form. "
-    "Keep the title concise (under 10 words). "
-    "Do NOT add a free-text 'Additional Details' field for HITL requests — only the multiselect. "
-    "Never include more than one field."
-)
-
-
-async def generate_hitl_mcp_ui(event_data: dict) -> tuple[bool, str | None]:
-    """Generate an MCP UI payload for a HITL request event.
-
-    Returns:
-        (True, serialized_mcpUi) — caller should emit hitl-mcp-ui SSE with this content.
-        (False, None) — generation failed; caller should fall back.
-    """
-    if not isinstance(event_data, dict):
-        return False, None
-
-    message = str(event_data.get("message") or "Action required").strip()
-    options = event_data.get("options") or []
-    if not isinstance(options, list) or not options:
-        return False, None
-
-    source = {
-        "message": message,
-        "options": [str(o) for o in options],
-        "step_name": event_data.get("step_name"),
-        "scenario": event_data.get("scenario"),
-    }
-    source_json = json.dumps(source, ensure_ascii=False)
-
-    client = LLMClient()
-    try:
-        raw = await client.complete(
-            messages=[
-                {"role": "system", "content": _HITL_MCP_UI_SYSTEM_PROMPT},
-                {"role": "user", "content": source_json},
-            ],
-            extra_body={"temperature": 0},
-        )
-    except Exception:
-        logger.exception("HITL MCP UI LLM call failed")
-        return False, None
-
-    emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
-    if not emit or not ui_obj:
-        return False, None
-    try:
-        return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
-    except (TypeError, ValueError):
-        logger.exception("HITL MCP UI serialization failed")
-        return False, None
-
-
 async def stream_formatted_response(
     raw_text: str,
     use_html: bool = False,

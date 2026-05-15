@@ -6,12 +6,14 @@ import os
 from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
-from app.helpers.journey_helpers import persist_flow_json_and_emit_event
+from app.helpers.journey_helpers import patch_draft_flow_metadata, persist_flow_json_and_emit_event
+from app.helpers.flow_kind import detect_flow_name_from_flow_json
+from app.services.canvas_ui_service import build_canvas_view_ui
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 from app.services.hitl_service import register_request, attach_workflow_id_to_pending
 from app.helpers.conversation_helpers import log_conversation_message
-from app.helpers.response_formatter import generate_hitl_mcp_ui
+from app.services.hitl_ui_service import generate_hitl_mcp_ui
 
 logger = logging.getLogger(__name__)
 
@@ -1881,6 +1883,114 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
+def handle_canvas_view(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Transform an agent ``canvas_view`` event into a canvas-placed MCP UI SSE.
+
+    Also persists the rendered UI into the ``visualization`` table with
+    ``visualization_type="mcp-ui"`` so the FE can hydrate on session resume.
+    """
+    _ = context
+    events: List[str] = []
+    try:
+        ev = event_data if isinstance(event_data, dict) else {}
+        _, serialized = build_canvas_view_ui(ev)
+        if not serialized:
+            return events, state
+
+        journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+        step_obj = ev.get("step") if isinstance(ev.get("step"), dict) else {}
+
+        # Persist to visualization table (best-effort — never block the stream).
+        if journey_id:
+            try:
+                from sqlmodel import Session  # noqa: PLC0415
+                from app.db.engine import engine  # noqa: PLC0415
+                from app.services.visualization_service import VisualizationService  # noqa: PLC0415
+
+                step_id_val = None
+                try:
+                    raw_step_id = ev.get("step_id") or step_obj.get("step_id") or step_obj.get("stepId")
+                    if raw_step_id:
+                        step_id_val = UUID(str(raw_step_id))
+                except Exception:
+                    step_id_val = None
+
+                ui_obj_for_db = json.loads(serialized)
+                with Session(engine) as session:
+                    VisualizationService(session).save_mcp_ui_visualization(
+                        ui_payload=ui_obj_for_db,
+                        raw_event=ev,
+                        journey_id=journey_id,
+                        step_id=step_id_val,
+                    )
+            except Exception:
+                logger.exception("handle_canvas_view: failed to persist mcp-ui visualization")
+
+        # Emit canvas-placed mcp-ui SSE so live sessions paint immediately.
+        try:
+            payload: Dict[str, Any] = {
+                "type": "mcp-ui",
+                "placement": "canvas",
+                "content": serialized,
+                "workflow_id": str(journey_id) if journey_id else None,
+                "step_id": ev.get("step_id") or step_obj.get("step_id") or step_obj.get("stepId"),
+                "step_name": ev.get("step_name") or step_obj.get("name"),
+                "kind": ev.get("kind"),
+            }
+            events.append(_make_sse(payload))
+        except Exception:
+            logger.exception("handle_canvas_view: failed to emit mcp-ui SSE")
+    except Exception:
+        logger.exception("handle_canvas_view: unexpected error")
+    return events, state
+
+
+def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Capture the ``flow_name`` declared by the orchestrator for a journey.
+
+    Persists ``flow_name`` (and any other useful source metadata) into the
+    latest ``JourneyDraft.flow_metadata`` so it survives session reload, then
+    forwards the event verbatim to the frontend.
+    """
+    _ = context  # context unused; kept for handler-signature consistency
+    events: List[str] = []
+    try:
+        ev = event_data if isinstance(event_data, dict) else {}
+        flow_name = ev.get("flow_name") or ev.get("flowName")
+
+        # Fallback: derive flow_name from primaryAgent.agentId when not provided.
+        if not flow_name:
+            flow_name = detect_flow_name_from_flow_json(state.get("flow_json") if isinstance(state, dict) else None)
+
+        if flow_name:
+            try:
+                state["flow_name"] = flow_name
+            except Exception:
+                logger.debug("handle_journey_source: failed to write flow_name to state", exc_info=True)
+
+            journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+            if journey_id:
+                try:
+                    patch_draft_flow_metadata(
+                        journey_id,
+                        {
+                            "flow_name": flow_name,
+                            "event_source": ev.get("eventSource") or ev.get("event_source"),
+                            "model": ev.get("model"),
+                        },
+                    )
+                except Exception:
+                    logger.exception("handle_journey_source: failed to persist flow_name to draft")
+
+        try:
+            events.append(_make_sse(ev))
+        except Exception:
+            logger.exception("handle_journey_source: failed to forward event")
+    except Exception:
+        logger.exception("handle_journey_source: unexpected error")
+    return events, state
+
+
 async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Normalize IH hitl_request events into a consistent SSE payload,
     generate an MCP UI via LLM, persist to conversation history, and
@@ -1901,11 +2011,21 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                 except Exception:
                     logger.debug("handle_hitl_request: failed to persist workflow_id to state", exc_info=True)
             try:
-                register_request(req_id, {"workflow_id": workflow_id, "event": event_data})
+                register_request(
+                    req_id,
+                    {
+                        "workflow_id": workflow_id,
+                        "event": event_data,
+                        "chat_id": context.get("chat_id"),
+                        "project_id": context.get("project_id"),
+                        "tenant_id": context.get("tenant_id"),
+                        "user_id": context.get("user_id"),
+                    },
+                )
             except Exception:
                 logger.exception("Failed to register HITL pending request")
 
-            # Generate MCP UI via LLM and persist to conversation history
+            # Generate MCP UI and persist to conversation history
             mcp_ui_json: str | None = None
             try:
                 emit_mcp, mcp_ui_json = await generate_hitl_mcp_ui(event_data if isinstance(event_data, dict) else {})
@@ -1914,6 +2034,27 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
             except Exception:
                 logger.exception("handle_hitl_request: MCP UI generation failed")
                 mcp_ui_json = None
+
+            # Inject _hitl correlation block so FE can pair the request with its later response row.
+            if mcp_ui_json:
+                try:
+                    _ui = json.loads(mcp_ui_json)
+                    if isinstance(_ui, dict):
+                        _ev = event_data if isinstance(event_data, dict) else {}
+                        _step_obj = _ev.get("step") if isinstance(_ev.get("step"), dict) else {}
+                        _ui["_hitl"] = {
+                            "request_id": req_id,
+                            "workflow_id": workflow_id,
+                            "step_id": _ev.get("step_id") or _step_obj.get("step_id") or _step_obj.get("stepId"),
+                            "step_name": _ev.get("step_name") or _step_obj.get("name"),
+                            "tool_name": _ev.get("tool_name") or _ev.get("toolName"),
+                            "scenario": _ev.get("scenario"),
+                            "input_type": _ev.get("input_type"),
+                            "responded": False,
+                        }
+                        mcp_ui_json = json.dumps(_ui, ensure_ascii=False, separators=(",", ":"))
+                except Exception:
+                    logger.exception("handle_hitl_request: failed to inject _hitl metadata into mcp_ui")
 
             if mcp_ui_json:
                 try:
@@ -1938,14 +2079,18 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
             # Emit hitl-mcp-ui SSE so the frontend can render the MCP UI inline
             if mcp_ui_json:
                 try:
+                    _ev = event_data if isinstance(event_data, dict) else {}
+                    _step_obj = _ev.get("step") if isinstance(_ev.get("step"), dict) else {}
                     hitl_mcp_payload: Dict[str, Any] = {
                         "type": "hitl-mcp-ui",
                         "content": mcp_ui_json,
                         "request_id": req_id,
                         "workflow_id": workflow_id,
-                        "step_id": event_data.get("step_id") if isinstance(event_data, dict) else None,
-                        "step_name": event_data.get("step_name") if isinstance(event_data, dict) else None,
-                        "scenario": event_data.get("scenario") if isinstance(event_data, dict) else None,
+                        "step_id": _ev.get("step_id") or _step_obj.get("step_id") or _step_obj.get("stepId"),
+                        "step_name": _ev.get("step_name") or _step_obj.get("name"),
+                        "scenario": _ev.get("scenario"),
+                        "tool_name": _ev.get("tool_name") or _ev.get("toolName"),
+                        "input_type": _ev.get("input_type"),
                     }
                     events.append(_make_sse(hitl_mcp_payload))
                 except Exception:
@@ -2034,6 +2179,12 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
             if ih_estatus == "failed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
+
+        if ih_en == "journey_source":
+            return handle_journey_source(work_data, state, context)
+
+        if ih_en == "canvas_view":
+            return handle_canvas_view(work_data, state, context)
 
         if ih_en == "hitl_request":
             return await handle_hitl_request(work_data, state, context)

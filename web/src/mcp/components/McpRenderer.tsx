@@ -11,6 +11,7 @@ import { useMcpParser } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
 import { McpForm } from "./McpForm";
 import { McpImageRenderer } from "./McpImageRenderer";
+import { McpPrimitiveDispatch } from "./McpPrimitiveDispatch";
 import { McpVideoRenderer } from "./McpVideoRenderer";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
@@ -236,6 +237,23 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
             Continue
           </button>
         )}
+      </div>
+    );
+  }
+
+  // Canvas primitives can also appear inline in chat (e.g. quickActions
+  // suggestions, or a small inline recordView). Dispatch through the
+  // primitive renderer for those.
+  if (
+    uiKind === "recordView" ||
+    uiKind === "table" ||
+    uiKind === "keyValueGrid" ||
+    uiKind === "composite" ||
+    uiKind === "quickActions"
+  ) {
+    return (
+      <div className="mcp-primitive">
+        <McpPrimitiveDispatch payload={parsed} />
       </div>
     );
   }

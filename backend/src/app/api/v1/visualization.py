@@ -547,3 +547,53 @@ async def api_save_visualization(
             detail="Failed to save visualization",
         ) from e
 
+
+@router.get("/visualization/canvas/{journey_id}")
+async def api_list_canvas_mcp_ui(
+    journey_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    """Return all ``mcp-ui`` visualizations for a journey, oldest first.
+
+    Used by the FE to hydrate ``useCanvasStore`` on session resume so the
+    canvas history (back/forward navigation) survives reloads.
+
+    Response shape::
+
+        { "items": [
+            { "visualization_id": "...",
+              "step_id": "..." | null,
+              "ui": { "responseType":"ui", "uiKind":"...", ... },
+              "raw_output": { ...original canvas_view event... },
+              "created_at": "..." },
+            ...
+        ] }
+    """
+    try:
+        journey_uuid = UUID(journey_id)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid journey_id format. Must be a valid UUID.") from exc
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for list canvas mcp-ui: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+    if not tenant_id or not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
+
+    rows = service.list_mcp_ui_for_journey(journey_id=journey_uuid)
+    items = [
+        {
+            "visualization_id": str(v.visualization_id),
+            "step_id": str(v.step_id) if v.step_id else None,
+            "ui": v.data,
+            "raw_output": v.raw_output,
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        }
+        for v in rows
+    ]
+    return {"items": items}
+

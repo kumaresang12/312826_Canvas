@@ -1007,6 +1007,69 @@ def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
         return False
 
 
+def patch_draft_flow_metadata(journey_id: UUID, fields: dict) -> bool:
+    """Merge ``fields`` into the latest draft's ``flow_metadata`` and save a new draft row.
+
+    Same in-place-via-new-row pattern as :func:`patch_draft_top_level_fields`, but
+    targets the ``flow_metadata`` JSONB column. Only the provided keys are written;
+    existing keys are preserved. ``None`` values are skipped.
+    """
+    if not fields:
+        return False
+    try:
+        _jid = UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id
+    except Exception:
+        return False
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .order_by(
+                    desc(JourneyDraft.updated_at),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            draft = session.exec(stmt).first()
+            if not draft:
+                return False
+
+            existing_meta = draft.flow_metadata or {}
+            if isinstance(existing_meta, str):
+                try:
+                    existing_meta = json.loads(existing_meta)
+                except Exception:
+                    existing_meta = {}
+
+            updated_meta = dict(existing_meta)
+            for k, v in fields.items():
+                if v is not None:
+                    updated_meta[k] = v
+
+            if updated_meta == existing_meta:
+                return True
+
+            new_draft = JourneyDraft(
+                journey_id=_jid,
+                project_id=draft.project_id,
+                flow_json=draft.flow_json or {},
+                execution_payload=draft.execution_payload,
+                flow_metadata=updated_meta,
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
+            logger.debug("patch_draft_flow_metadata: patched journey %s with keys %s", _jid, list(fields.keys()))
+            return True
+    except Exception:
+        logger.debug("patch_draft_flow_metadata failed for journey %s", journey_id, exc_info=True)
+        return False
+
+
 def persist_flow_json_and_emit_event(
     chat_id: UUID,
     project_id: UUID | None,

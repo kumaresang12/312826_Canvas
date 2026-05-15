@@ -53,6 +53,8 @@ import { useStepProgress, useStepProgressStore } from "../../stores/stepProgress
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
+import { useCanvasStore } from "../../stores/useCanvasStore";
+import { useFlowKindStore } from "../../stores/useFlowKindStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { getAccessToken } from "../../auth/authUtils";
 import { HitlActionModal } from "./HitlActionModal";
@@ -1057,10 +1059,51 @@ async function consumeExecuteStepsSse(
       return {};
     }
 
+    // Canvas-placed MCP UI (recordView, table, etc.) → push into useCanvasStore.
+    if (eventType === "mcp-ui" && payload.placement === "canvas") {
+      const content = typeof payload.content === "string" ? payload.content : null;
+      if (content) {
+        const meta = {
+          step_id:
+            typeof payload.step_id === "string" ? (payload.step_id as string) : null,
+          step_name:
+            typeof payload.step_name === "string" ? (payload.step_name as string) : null,
+          workflow_id:
+            typeof payload.workflow_id === "string"
+              ? (payload.workflow_id as string)
+              : null,
+          kind:
+            typeof (payload as Record<string, unknown>).kind === "string"
+              ? ((payload as Record<string, unknown>).kind as string)
+              : null,
+        };
+        useCanvasStore.getState().push({
+          id: `canvas-${Date.now()}`,
+          content,
+          meta,
+        });
+      }
+      return {};
+    }
+
     // Legacy HITL request fallback — only fire if no hitl-mcp-ui was already handled
     const eventName = String(payload.eventName ?? "").toLowerCase();
     if (eventName === "hitl_request" && !hitlMcpHandled) {
       onHitlRequest(payload);
+      return {};
+    }
+
+    // Capture flow_name signal for AMS render-mode routing.
+    if (eventName === "journey_source") {
+      const flowName =
+        typeof payload.flow_name === "string"
+          ? (payload.flow_name as string)
+          : typeof (payload as Record<string, unknown>).flowName === "string"
+            ? ((payload as Record<string, unknown>).flowName as string)
+            : null;
+      if (flowName) {
+        useFlowKindStore.getState().setFlowName(flowName);
+      }
       return {};
     }
 

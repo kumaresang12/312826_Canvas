@@ -1873,6 +1873,37 @@ export const useSession = (
       const sseType = (sseMessage as { type: string }).type;
       if (sseType === "mcp-ui") {
         const mcpContent = (sseMessage as { content?: string }).content;
+
+        // Canvas-placed payloads (AMS workspace) go to the canvas store, not chat.
+        const placement = (sseMessage as { placement?: string }).placement;
+        if (placement === "canvas" && mcpContent && mcpContent.trim() !== "") {
+          try {
+            const sseFields = sseMessage as unknown as Record<string, unknown>;
+            const meta = {
+              step_id:
+                typeof sseFields.step_id === "string" ? (sseFields.step_id as string) : null,
+              step_name:
+                typeof sseFields.step_name === "string" ? (sseFields.step_name as string) : null,
+              workflow_id:
+                typeof sseFields.workflow_id === "string"
+                  ? (sseFields.workflow_id as string)
+                  : null,
+              kind: typeof sseFields.kind === "string" ? (sseFields.kind as string) : null,
+            };
+            // Lazy import to avoid circular deps in this large file.
+            import("../stores/useCanvasStore").then(({ useCanvasStore }) => {
+              useCanvasStore.getState().push({
+                id: `canvas-${Date.now()}`,
+                content: mcpContent,
+                meta,
+              });
+            });
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
         if (mcpContent != null && mcpContent.trim() !== "") {
           // mdRenderer = ask-mode canvas; attach canvasData to the current streaming message
           try {

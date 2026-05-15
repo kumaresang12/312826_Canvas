@@ -11,6 +11,7 @@ import { getConfig } from "../config/runtime";
 import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
   isJourneyDetailsListResponse,
@@ -3171,6 +3172,15 @@ export function useGetJourneyDraft() {
         if (data?.draft_id) {
           useCanvasSessionStore.getState().setDraftId(data.draft_id);
         }
+        // Hydrate flow_name from persisted flow_metadata so the AMS workspace
+        // shows on session resume without waiting for a fresh journey_source event.
+        const flowNameFromMeta =
+          data?.flow_metadata && typeof data.flow_metadata === "object"
+            ? (data.flow_metadata as Record<string, unknown>).flow_name
+            : undefined;
+        if (typeof flowNameFromMeta === "string" && flowNameFromMeta) {
+          useFlowKindStore.getState().setFlowName(flowNameFromMeta);
+        }
         const raw = data?.flow_json ?? data;
         // Skip list-response flattening when flow_json already has hierarchical phases with subPhases
         const rawObj =
@@ -3202,6 +3212,39 @@ export function useGetJourneyDraft() {
     [user],
   );
 }
+
+/** A persisted canvas MCP UI item returned by GET /v1/visualization/canvas/{journey_id}. */
+export interface CanvasMcpUiItem {
+  visualization_id: string;
+  step_id: string | null;
+  ui: Record<string, unknown>;
+  raw_output: Record<string, unknown> | null;
+  created_at: string | null;
+}
+
+/**
+ * Fetch all persisted ``mcp-ui`` canvas views for a journey, oldest first.
+ * Used by the AMS workspace to hydrate ``useCanvasStore`` on session resume.
+ */
+export async function fetchCanvasMcpUiForJourney(
+  journeyId: string,
+): Promise<CanvasMcpUiItem[]> {
+  const token = getAccessToken();
+  const endpoint = `${API_BASE_URL}/v1/visualization/canvas/${encodeURIComponent(journeyId)}`;
+  const response = await authFetch(endpoint, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token ?? ""}`,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch canvas mcp-ui: HTTP ${response.status}`);
+  }
+  const data = (await response.json()) as { items?: CanvasMcpUiItem[] };
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
 
 /**
  * Fetch journey and load into canvas: calls GET /v1/journeys/{journeyId}/draft.

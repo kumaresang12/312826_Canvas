@@ -7,11 +7,31 @@ export const APP_UI_SCHEMA = {
   // At least one valid discriminator
   required: ["uiKind"],
   properties: {
-    uiKind: { type: "string", enum: ["inputForm", "button", "mdRenderer", "videoRenderer", "imageRenderer"] },
+    uiKind: {
+      type: "string",
+      enum: [
+        "inputForm",
+        "button",
+        "mdRenderer",
+        "videoRenderer",
+        "imageRenderer",
+        // Canvas-targeted primitives (Phase 3+).
+        "recordView",
+        "table",
+        "keyValueGrid",
+        "composite",
+        "quickActions",
+      ],
+    },
     responseType: { type: "string" },
     title: { type: "string" },
 
-    // data can be object (inputForm) or array (button); shape constrained per uiKind in allOf
+    // Optional placement: "chat" (default) or "canvas". The SSE router uses
+    // this to decide whether to land the payload in the chat thread or the
+    // canvas pane (AMS layout).
+    placement: { type: "string", enum: ["chat", "canvas"] },
+
+    // data can be object (inputForm, recordView, kvg, composite, table, qa) or array (button); shape constrained per uiKind in allOf
     data: { anyOf: [{ type: "object" }, { type: "array" }] },
 
     // legacy support
@@ -29,7 +49,14 @@ export const APP_UI_SCHEMA = {
       properties: {
         type: {
           type: "string",
-          enum: ["text", "multiselect", "documentViewer", "document"],
+          enum: [
+            "text",
+            "password",
+            "checkbox",
+            "multiselect",
+            "documentViewer",
+            "document",
+          ],
         },
         label: { type: "string", minLength: 1, pattern: "\\S" },
         name: { type: "string", minLength: 1, pattern: "\\S" },
@@ -181,6 +208,153 @@ export const APP_UI_SCHEMA = {
         },
       ],
     },
+
+    // ====================================================================
+    // Shared primitives for canvas uiKinds (recordView / table / kvg / qa)
+    // ====================================================================
+
+    // Semantic tone driving chip colors. FE owns the palette; agents only
+    // declare intent.
+    tone: {
+      type: "string",
+      enum: ["neutral", "info", "success", "warning", "danger"],
+    },
+
+    // A cell value used by both `table` rows and `keyValueGrid` items. Can
+    // be a plain string OR a typed object with optional chip styling.
+    cellValue: {
+      anyOf: [
+        { type: "string" },
+        { type: "number" },
+        { type: "boolean" },
+        { type: "null" },
+        {
+          type: "object",
+          required: ["kind"],
+          properties: {
+            kind: { type: "string", enum: ["text", "chip"] },
+            text: { type: "string" },
+            tone: { $ref: "#/$defs/tone" },
+          },
+          additionalProperties: true,
+        },
+      ],
+    },
+
+    // Suggested user prompt — used by quickActions items and recordView's
+    // primaryAction. Click submits `prompt` (falling back to `label`).
+    actionItem: {
+      type: "object",
+      required: ["label"],
+      properties: {
+        label: { type: "string", minLength: 1 },
+        prompt: { type: "string" },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 recordView — top bar (kicker / title / primaryAction / meta) + body
+    recordViewData: {
+      type: "object",
+      properties: {
+        kicker: { type: "string" },
+        title: { type: "string" },
+        primaryAction: { $ref: "#/$defs/actionItem" },
+        meta: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { text: { type: "string" } },
+            additionalProperties: true,
+          },
+        },
+        body: {
+          type: "array",
+          items: { type: "object" }, // each item is itself an MCP UI payload
+        },
+        description: { type: "string" },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 table — column-headed data table
+    tableData: {
+      type: "object",
+      required: ["columns", "rows"],
+      properties: {
+        columns: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            required: ["key", "label"],
+            properties: {
+              key: { type: "string", minLength: 1 },
+              label: { type: "string" },
+            },
+            additionalProperties: true,
+          },
+        },
+        rows: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: { $ref: "#/$defs/cellValue" },
+          },
+        },
+        emptyText: { type: "string" },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 keyValueGrid — labeled values (chips or text)
+    keyValueGridData: {
+      type: "object",
+      required: ["items"],
+      properties: {
+        items: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            required: ["label"],
+            properties: {
+              label: { type: "string", minLength: 1 },
+              value: { $ref: "#/$defs/cellValue" },
+            },
+            additionalProperties: true,
+          },
+        },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 composite — generic stacker
+    compositeData: {
+      type: "object",
+      required: ["children"],
+      properties: {
+        children: {
+          type: "array",
+          items: { type: "object" }, // each child is itself an MCP UI payload
+        },
+      },
+      additionalProperties: true,
+    },
+
+    // 🔹 quickActions — suggested prompts
+    quickActionsData: {
+      type: "object",
+      required: ["items"],
+      properties: {
+        items: {
+          type: "array",
+          minItems: 1,
+          items: { $ref: "#/$defs/actionItem" },
+        },
+      },
+      additionalProperties: true,
+    },
   },
 
   allOf: [
@@ -232,6 +406,51 @@ export const APP_UI_SCHEMA = {
             properties: { markdown: { type: "string" } },
           },
         },
+      },
+    },
+
+    // recordView
+    {
+      if: { properties: { uiKind: { const: "recordView" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/recordViewData" } },
+      },
+    },
+
+    // table
+    {
+      if: { properties: { uiKind: { const: "table" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/tableData" } },
+      },
+    },
+
+    // keyValueGrid
+    {
+      if: { properties: { uiKind: { const: "keyValueGrid" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/keyValueGridData" } },
+      },
+    },
+
+    // composite
+    {
+      if: { properties: { uiKind: { const: "composite" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/compositeData" } },
+      },
+    },
+
+    // quickActions
+    {
+      if: { properties: { uiKind: { const: "quickActions" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/quickActionsData" } },
       },
     },
 

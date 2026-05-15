@@ -7,13 +7,108 @@ Supports multiple usecases:
 
 import json
 import logging
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import extract_tenant_and_user
 from app.services import hitl_service
+from app.helpers.conversation_helpers import log_conversation_message
 from app.utils.keycloak import exchange_token_for_access
 from app.core.config import settings
+
+_PASSWORD_TYPES = {"password", "secret"}
+_PASSWORD_MASK = "***"
+
+
+def _mask_provided_inputs(provided_inputs: dict, missing_params: list | None) -> dict:
+    """Return a copy of ``provided_inputs`` with secret-typed fields masked.
+
+    Secret fields are identified by ``missing_params[*].type`` ∈ {password, secret}.
+    Falls back to a name heuristic when ``missing_params`` is unavailable.
+    """
+    if not isinstance(provided_inputs, dict):
+        return {}
+    secret_names: set[str] = set()
+    if isinstance(missing_params, list):
+        for p in missing_params:
+            if isinstance(p, dict) and str(p.get("type") or "").lower() in _PASSWORD_TYPES:
+                name = p.get("name")
+                if name:
+                    secret_names.add(str(name))
+    masked = {}
+    for k, v in provided_inputs.items():
+        key_l = str(k).lower()
+        if k in secret_names or any(s in key_l for s in ("token", "password", "secret", "api_key", "apikey")):
+            masked[k] = _PASSWORD_MASK if v not in (None, "") else v
+        else:
+            masked[k] = v
+    return masked
+
+
+def _persist_hitl_response(
+    pending_meta: dict | None,
+    request_id: str | None,
+    workflow_id: str | None,
+    step_id: str | None,
+    tool_name: str | None,
+    scenario: str | None,
+    provided_inputs: dict,
+) -> None:
+    """Persist the user's HITL response as a conversation row.
+
+    Stores correlation + masked submitted inputs in the existing ``mcp_ui``
+    JSON column under a top-level ``_hitl`` block so the FE can pair it with
+    the original ``hitl_request`` row on session hydration. No schema changes.
+    """
+    if not isinstance(pending_meta, dict):
+        return
+    chat_id = pending_meta.get("chat_id")
+    tenant_id = pending_meta.get("tenant_id")
+    user_id = pending_meta.get("user_id")
+    project_id = pending_meta.get("project_id")
+    if not chat_id or not tenant_id or not user_id:
+        logger.info("persist_hitl_response: missing chat/tenant/user in pending meta; skipping persistence")
+        return
+
+    event = pending_meta.get("event") if isinstance(pending_meta.get("event"), dict) else {}
+    missing_params = event.get("missing_params") if isinstance(event, dict) else None
+    masked = _mask_provided_inputs(provided_inputs, missing_params)
+
+    submitted_summary = ", ".join(masked.keys()) if masked else ""
+    content_text = f"Submitted: {submitted_summary}" if submitted_summary else "HITL response submitted"
+
+    payload = {
+        "_hitl": {
+            "request_id": request_id,
+            "workflow_id": workflow_id,
+            "step_id": step_id,
+            "tool_name": tool_name,
+            "scenario": scenario,
+            "responded": True,
+            "submitted_inputs": masked,
+        }
+    }
+
+    try:
+        chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
+    except Exception:
+        chat_uuid = chat_id  # let DB layer raise if truly invalid
+
+    try:
+        log_conversation_message(
+            chat_id=chat_uuid,
+            project_id=project_id,
+            tenant_id=str(tenant_id),
+            user_id=str(user_id),
+            message=content_text,
+            raw_message=json.dumps(payload, ensure_ascii=False),
+            role="user",
+            message_type="hitl_response",
+            mcp_ui=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        )
+    except Exception:
+        logger.exception("persist_hitl_response: failed to write conversation row")
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -103,7 +198,7 @@ async def post_hitl_response(
     pending_meta = None
     pending_event = None
     try:
-        if not workflow_id and request_id:
+        if request_id:
             pending_meta = hitl_service.get_pending_request(request_id)
             if pending_meta and isinstance(pending_meta, dict):
                 workflow_id = workflow_id or pending_meta.get("workflow_id")
@@ -181,12 +276,36 @@ async def post_hitl_response(
     try:
         if workflow_id:
             resp = await hitl_service.forward_response_to_execution(workflow_id, body_to_forward, ih_access_token=ih_token)
-            return {"status": "ok", "ih_response": resp}
-
-        resp = await hitl_service.forward_response_to_ih(request_id, body_to_forward, ih_access_token=ih_token)
-        return {"status": "ok", "ih_response": resp}
+        else:
+            resp = await hitl_service.forward_response_to_ih(request_id, body_to_forward, ih_access_token=ih_token)
     except Exception as e:
         logger.exception("Failed to forward HITL response (workflow=%s request=%s): %s", workflow_id, request_id, e)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
+
+    # Persist the user's HITL submission to conversation history (passwords masked).
+    submitted_inputs: dict = {}
+    if isinstance(body_to_forward.get("provided_inputs"), dict):
+        submitted_inputs = dict(body_to_forward["provided_inputs"])
+    else:
+        for k, v in body_to_forward.items():
+            if k in {"workflow_id", "workflowId", "request_id", "requestId", "step_id", "stepId",
+                     "tool_name", "toolName", "mcp_tool_name", "mcpToolName", "scenario",
+                     "usecase", "response", "signal", "decision", "comment", "user_message",
+                     "file_content", "fileContent", "file_name", "fileName",
+                     "content_type", "contentType"}:
+                continue
+            submitted_inputs[k] = v
+
+    _persist_hitl_response(
+        pending_meta=pending_meta,
+        request_id=request_id,
+        workflow_id=workflow_id,
+        step_id=step_id,
+        tool_name=tool_name,
+        scenario=body_to_forward.get("scenario") or "missing_input",
+        provided_inputs=submitted_inputs,
+    )
+
+    return {"status": "ok", "ih_response": resp}
 
 
