@@ -2713,6 +2713,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             key={activeDocTabId}
                             document={hierarchicalDocument}
                             journeyTitle={activeJourneyHeaderTitle}
+                            journeyStatus={journeyStatus}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
                             onFileExplorerClick={() =>

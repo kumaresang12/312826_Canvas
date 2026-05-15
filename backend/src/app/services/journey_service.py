@@ -24,7 +24,7 @@ from app.helpers.authorization_helpers import (
     is_user_in_project_team,
 )
 from app.helpers.journey_helpers import append_or_create_draft
-from app.models.journey import JourneyTemplateRequest, TemplateType
+from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 
 logger = logging.getLogger(__name__)
 
@@ -1469,4 +1469,53 @@ def delete_template(
         )
         raise DatabaseError(
             message="Failed to delete journey template", details=str(e)
-        ) from e 
+        ) from e
+        
+def update_journey_status(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    new_status: JourneyStatus,
+) -> dict:
+    """Update the status of a Journey."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+
+            journey_statement = (
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+                .with_for_update()
+            )
+            journey_result = session.exec(journey_statement)
+            journey = journey_result.first()
+
+            if not journey:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+            journey.status = new_status
+            session.add(journey)
+            session.commit()
+            session.refresh(journey)
+            return {
+                "journey_id": str(journey.journey_id),
+                "status": str(journey.status),
+            }
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error updating status for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update journey status", details=str(e)
+        ) from e

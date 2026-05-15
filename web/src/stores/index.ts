@@ -10,7 +10,7 @@ export { useRightPanel, useRightPanelStore } from './rightPanelStore';
 
 export { useConversationTitle, useConversationTitleStore } from './conversationTitleStore';
 
-export { useStepProgress, useStepProgressStore } from './stepProgressStore';
+export { useStepProgress, useStepProgressStore, useIsStepLocked } from './stepProgressStore';
 export type { StepProgressStore } from './stepProgressStore';
 
 export { useCanvasSessionStore } from './canvasSessionStore';
