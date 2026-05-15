@@ -7,7 +7,7 @@ import noActivityLogIcon from '../icons/No_activity_log.svg';
 import SearchSvg from '../icons/search.svg';
 import agentIcon from '../icons/bot.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 type StatusFilter = 'all' | 'ready' | 'published' | 'failed';
 
