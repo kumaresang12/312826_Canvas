@@ -20,7 +20,6 @@ import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import CalendarIcon from '../icons/calendar.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
-import EyeIcon from '../icons/eye.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import FolderIcon from '../icons/folder.svg';
 import ArrowRightIcon from '../icons/right-arrow.svg';
@@ -419,17 +418,6 @@ export default function ProjectsPage() {
                 >
                   {/* Action Icons - Top Right (always visible) */}
                   <div className="absolute right-4 top-6 flex items-center gap-0 opacity-100">
-                    <button
-                      type="button"
-                      className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label="View project"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
-                      }}
-                    >
-                      <img src={EyeIcon} className="w-4 h-4" alt="View project" />
-                    </button>
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
