@@ -49,7 +49,7 @@ import draftIcon from "../../icons/edit-02.svg";
 import readyForExecutionIcon from "../../icons/ready-for-execution.svg";
 import reviewIcon from "../../icons/review.svg";
 import xCloseIcon from "../../icons/x-close.svg";
-import { useStepProgress } from "../../stores/stepProgressStore";
+import { useStepProgress, useStepProgressStore } from "../../stores/stepProgressStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
@@ -803,20 +803,14 @@ function extractDisplayText(value: unknown, depth = 0): string | null {
 }
 
 function resolveSubPhaseDisplayTitle(subPhase: StrategyFlowSubPhase): string {
-  // First, try to get title from steps[0].title
-  if (subPhase.steps && subPhase.steps.length > 0) {
-    const firstStepTitle = extractDisplayText(subPhase.steps[0].title);
-    if (firstStepTitle) {
-      return firstStepTitle;
-    }
-  }
-
-  // Fallback to subPhase.title if available
+  // Prefer explicit sub-phase title from API payload.
   const rawSubPhase = subPhase as unknown as Record<string, unknown>;
   const subPhaseTitleCandidates = [
     rawSubPhase.title,
     rawSubPhase.subPhaseTitle,
     rawSubPhase.sub_phase_title,
+    rawSubPhase.subPhase,
+    rawSubPhase.sub_phase,
     rawSubPhase.name,
     rawSubPhase.label,
   ];
@@ -827,6 +821,14 @@ function resolveSubPhaseDisplayTitle(subPhase: StrategyFlowSubPhase): string {
 
   if (resolvedSubPhaseTitle) {
     return resolvedSubPhaseTitle;
+  }
+
+  // As a last resort, derive from the first step title.
+  if (subPhase.steps && subPhase.steps.length > 0) {
+    const firstStepTitle = extractDisplayText(subPhase.steps[0].title);
+    if (firstStepTitle) {
+      return firstStepTitle;
+    }
   }
 
   return subPhase.title || "Sub Phase";
@@ -4274,6 +4276,14 @@ const HierarchicalJourneyFlowView: React.FC<
     currentStartedStepKey,
     stepUuidByStepKey,
   ]);
+
+  // Sync the computed liveStatusByStepId into the progress store so that
+  // step config panels (StepConfigPanel / StepsList) can check lock state.
+  useEffect(() => {
+    const record: Record<string, string> = {};
+    liveStatusByStepId.forEach((status, id) => { record[id] = status; });
+    useStepProgressStore.getState().setLiveStatusByStepId(record);
+  }, [liveStatusByStepId]);
 
   const handleDeleteStep = useCallback(
     async (
