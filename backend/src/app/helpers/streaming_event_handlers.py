@@ -1395,6 +1395,7 @@ async def generate_ask_mode_output(
     user_question: str,
     ih_content: str,
     model: str | None = None,
+    ask_mode_context_data: Dict[str, Any] | None = None,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1463,6 +1464,7 @@ Extract all relevant detail from the retrieved information."""
     canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
+    streamed_chat_parts: List[str] = []
     try:
         async for chunk in client.stream_complete(
             messages=[
@@ -1471,10 +1473,22 @@ Extract all relevant detail from the retrieved information."""
             ]
         ):
             if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
+                streamed_chat_parts.append(chunk)
                 yield "chat", chunk
+
+        links_block = _build_ask_mode_links_markdown(
+            ih_content=ih_content,
+            ask_mode_context_data=ask_mode_context_data,
+            exclude_text="".join(streamed_chat_parts),
+        )
+        if links_block:
+            yield "chat", f"\n\n{links_block}"
     except Exception:
         logger.exception("generate_ask_mode_output: chat streaming failed, falling back")
-        yield "chat", condense_ask_mode_chat_response(ih_content, {})
+        fallback_state: Dict[str, Any] = {}
+        if isinstance(ask_mode_context_data, dict):
+            fallback_state["ask_mode_context_data"] = ask_mode_context_data
+        yield "chat", condense_ask_mode_chat_response(ih_content, fallback_state)
 
     # Chat done — notify UI that canvas is still being prepared
     yield "status", "Generating Canvas"
@@ -1659,6 +1673,125 @@ def _extract_canvas_subject(first_sentence: str) -> str:
     return " ".join(words).rstrip(".,") if words else ""
 
 
+def _url_label_from_url(url: str) -> str:
+    try:
+        match = re.match(r"https?://([^/]+)", str(url or "").strip(), flags=re.IGNORECASE)
+        if match:
+            return match.group(1)
+    except Exception:
+        pass
+    return "View Resource"
+
+
+def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
+    """Extract markdown links and plain URLs from IH text, preserving first-seen order."""
+    if not isinstance(text, str) or not text.strip():
+        return []
+
+    links: List[Tuple[str, str]] = []
+    seen: set[str] = set()
+
+    for label, url in re.findall(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", text, flags=re.IGNORECASE):
+        clean_url = str(url or "").strip().rstrip(".,)")
+        if not clean_url:
+            continue
+        key = clean_url.lower()
+        if key in seen:
+            continue
+        clean_label = str(label or "").strip() or _url_label_from_url(clean_url)
+        links.append((clean_label, clean_url))
+        seen.add(key)
+
+    for raw_url in re.findall(r"https?://\S+", text, flags=re.IGNORECASE):
+        clean_url = str(raw_url or "").strip().rstrip(".,)")
+        if not clean_url:
+            continue
+        key = clean_url.lower()
+        if key in seen:
+            continue
+        links.append((_url_label_from_url(clean_url), clean_url))
+        seen.add(key)
+
+    return links
+
+
+def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] | None) -> List[Tuple[str, str]]:
+    """Extract link components from ask_mode_context event payload."""
+    if not isinstance(ask_mode_context_data, dict):
+        return []
+
+    root = ask_mode_context_data.get("data")
+    if not isinstance(root, dict):
+        root = ask_mode_context_data
+
+    entities = root.get("entities")
+    if not isinstance(entities, list):
+        return []
+
+    links: List[Tuple[str, str]] = []
+    seen: set[str] = set()
+    for entity in entities:
+        if not isinstance(entity, dict):
+            continue
+        components = entity.get("components")
+        if not isinstance(components, list):
+            continue
+        for component in components:
+            if not isinstance(component, dict):
+                continue
+            if str(component.get("type") or "").strip().lower() != "link":
+                continue
+            url = str(component.get("url") or "").strip().rstrip(".,)")
+            if not url or not re.match(r"^https?://", url, flags=re.IGNORECASE):
+                continue
+            key = url.lower()
+            if key in seen:
+                continue
+            label = str(component.get("label") or "").strip() or _url_label_from_url(url)
+            links.append((label, url))
+            seen.add(key)
+
+    return links
+
+
+def _build_ask_mode_links_markdown(
+    ih_content: str,
+    ask_mode_context_data: Dict[str, Any] | None = None,
+    *,
+    exclude_text: str = "",
+    max_links: int = 8,
+) -> str:
+    """Build a markdown links section for ask-mode chat without duplicating existing links."""
+    extracted: List[Tuple[str, str]] = []
+    extracted.extend(_extract_links_from_ih_text(ih_content))
+    extracted.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
+
+    if not extracted:
+        return ""
+
+    deduped: List[Tuple[str, str]] = []
+    seen: set[str] = set()
+    lowered_exclude = str(exclude_text or "").lower()
+    for label, url in extracted:
+        key = str(url).lower()
+        if key in seen:
+            continue
+        if lowered_exclude and key in lowered_exclude:
+            continue
+        deduped.append((label, url))
+        seen.add(key)
+        if len(deduped) >= max_links:
+            break
+
+    if not deduped:
+        return ""
+
+    lines = ["Useful links:"]
+    for label, url in deduped:
+        lines.append(f"- [{label}]({url})")
+    return "\n".join(lines)
+
+
 def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
     """Condense the verbose IH chat response to a short Markdown summary for the chat box.
 
@@ -1677,10 +1810,14 @@ def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
         first_sentence = _extract_first_sentence(full_response)
         lines.append(first_sentence)
 
-        # 2 — main link from IH content text (if any URL is present)
-        link_label, link_url = _extract_first_url_from_content(full_response)
-        if link_label and link_url:
-            lines.append(f"[{link_label}]({link_url})")
+        # 2 — links from IH content and ask_mode_context (if present)
+        links_block = _build_ask_mode_links_markdown(
+            ih_content=full_response,
+            ask_mode_context_data=(state or {}).get("ask_mode_context_data") if isinstance(state, dict) else None,
+            exclude_text="",
+        )
+        if links_block:
+            lines.append(links_block)
 
         # 3 — numbered follow-up questions with intro label
         subject = _extract_canvas_subject(first_sentence)

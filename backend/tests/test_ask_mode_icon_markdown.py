@@ -2,6 +2,7 @@ import unittest
 
 import app.helpers.streaming_event_handlers as streaming_event_handlers
 from app.helpers.streaming_event_handlers import _inject_icons_into_ask_mode_markdown
+from app.helpers.streaming_event_handlers import _build_ask_mode_links_markdown
 
 
 class AskModeIconMarkdownTest(unittest.TestCase):
@@ -62,6 +63,40 @@ Body
         rendered = _inject_icons_into_ask_mode_markdown(source)
 
         self.assertEqual(rendered, source)
+
+    def test_builds_links_block_from_ih_text(self):
+        ih_text = """Useful docs:
+- React docs: https://react.dev/
+- [React Router](https://reactrouter.com/)
+"""
+
+        block = _build_ask_mode_links_markdown(ih_text)
+
+        self.assertIn("Useful links:", block)
+        self.assertIn("[react.dev](https://react.dev/)", block)
+        self.assertIn("[React Router](https://reactrouter.com/)", block)
+
+    def test_builds_links_block_from_context_and_dedupes(self):
+        ask_mode_context_data = {
+            "data": {
+                "entities": [
+                    {
+                        "components": [
+                            {"type": "link", "label": "View in Console", "url": "https://example.com/console"},
+                            {"type": "link", "label": "View in Console", "url": "https://example.com/console"},
+                        ]
+                    }
+                ]
+            }
+        }
+
+        block = _build_ask_mode_links_markdown(
+            "Reference: https://example.com/console",
+            ask_mode_context_data=ask_mode_context_data,
+            exclude_text="https://example.com/console",
+        )
+
+        self.assertEqual(block, "")
 
 
 if __name__ == "__main__":
