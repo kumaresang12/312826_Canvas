@@ -1,0 +1,2428 @@
+import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MdAdd, MdClose } from "react-icons/md";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+
+import {
+  useCreateJourneyVersion,
+  useGetJourneyDetails,
+  type PublishedCodeSource,
+} from "../api/session-api";
+import type { RightPanelContentProps } from "../contexts/RightPanelContext";
+import Collections from "../pages/CollectionsPage";
+import FavoritesPage from "../pages/FavoritesPage";
+import ProjectsPage from "../pages/ProjectsPage";
+import {
+  useCanvasSessionStore,
+  useConversationTitleStore,
+  useRightPanel,
+  useStepProgress,
+  useStrategyFlowChannel,
+  useStrategyFlowStore,
+  useTabContentStore,
+} from '../stores';
+import type { TabMetadataStore } from '../stores/useTabMetadataStore';
+import { useTabMetadataStore } from '../stores/useTabMetadataStore';
+import type { ProjectConfigPanelMode } from '../stores/useTabUiStore';
+import {
+  getStepDisplayDescription,
+  parseAndValidateStrategyFlow,
+} from '../utils/journeyFlowTypes';
+import type { StrategyFlowStep as StrategyFlowPanelStep } from '../utils/journeyFlowTypes';
+import type {
+  StrategyFlowPhase,
+  StrategyFlowStep as StrategyFlowStepV3,
+  StrategyFlowSubStep as StrategyFlowSubStepV3,
+} from '../utils/journeyFlowTypesV3';
+
+import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+import { AskModeToolbar } from "./AskModeToolbar";
+import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AppTooltip from './AppTooltip';
+import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
+import ErrorState from './ErrorState';
+import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
+import HierarchicalJourneyFlowView from './journey-flow/HierarchicalJourneyFlowView';
+import MonacoExplorer from "./MonacoExplorer";
+import { useHierarchicalJourneyFlow } from '../hooks/useHierarchicalJourneyFlow';
+import Preview from './Preview';
+import PreviewMarkdown from './PreviewMarkdown';
+import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
+import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView';
+import StepsList from './StepsList';
+import Worklist from './WorklistView';
+
+interface PublishedCodeLaunchRequest {
+  source: PublishedCodeSource;
+  folderPath?: string;
+  repoId?: string;
+  ref?: string;
+  phaseTitle: string;
+  stepTitle: string;
+}
+
+interface CanvasProps {
+  isLoading?: boolean;
+  error?: Error | null;
+  onRetry?: () => void;
+  sessionTitle?: string;
+  onFullscreenToggle?: (isFullscreen: boolean) => void;
+  canvasState?: unknown;
+  /** From session (avoids duplicate useSession() which caused stream to fire twice) */
+  sessionJourneyId?: string;
+  sessionProjectId?: string;
+  activeChatSessionId?: string;
+  onRequestNewChatTabStart?: () => void;
+  onRequestNewChatTab?: () => void;
+  onSelectChatTab?: (chatSessionId: string) => void;
+  onCloseChatTab?: (chatSessionId: string) => void;
+  /** Journey status from session API (journey_started, journey_completed, etc.) */
+  journeyStatus?: string;
+  /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
+  onActiveTabChange?: (isJourneyTab: boolean) => void;
+}
+
+/**
+ * Canvas Component
+ *
+ * Middle workspace area with:
+ * - Loading state during session initialization
+ * - Error state with retry option
+ * - Default placeholder content when ready
+ */
+type DocTab = {
+  id: string;
+  title: string;
+  chatSessionId?: string;
+  isMarketplace?: boolean;
+  isWorklist?: boolean;
+  isCollections?: boolean;
+  isProjects?: boolean;
+  isFavorites?: boolean;
+  isDashboard?: boolean;
+};
+type ViewTab = "journey-canvas" | "preview";
+
+const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 50;
+const BOTTOM_PANEL_HEIGHT_MIN_VH = 20;
+const BOTTOM_PANEL_HEIGHT_MAX_VH = 75;
+
+const PROJECT_PANEL_HEIGHT_DEFAULT_PX = 426;
+const PROJECT_PANEL_HEIGHT_MIN_PX = 426;
+const PROJECT_PANEL_HEIGHT_MAX_PERCENT = 60;
+
+const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
+/** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
+const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
+const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
+
+function createPanelStepFromHierarchicalStep(
+  step: StrategyFlowStepV3,
+  phaseId?: string | null
+): StrategyFlowPanelStep {
+  const resolvedDescription = getStepDisplayDescription(step as Record<string, unknown>);
+
+  // Spread the full V3 step first so every extra field — agent_matches, agentMatches,
+  // agentId, primaryAgent, primaryAgentId, primaryAgentName, etc. — is preserved on
+  // the panel step. StepAgent relies on these fields to resolve the assigned agent;
+  // omitting them causes "No agent assigned" even when the draft has agent data.
+  return {
+    ...(step as unknown as StrategyFlowPanelStep),
+    // Override only the fields that need processing or canonical naming:
+    id: step.id,
+    phaseId: phaseId ?? step.phaseId ?? '',
+    parentStepId: step.parentStepId ?? null,
+    title: step.title,
+    description: resolvedDescription,
+    count: step.count ?? null,
+    order: step.order,
+    stepIndex: step.stepIndex,
+    stepUuid: step.stepUuid,
+    status: step.status,
+    stepType: step.stepType,
+    mapStepId: step.mapStepId ?? null,
+    hasActions: step.hasActions,
+    layout: step.layout,
+    agent: step.agent ?? null,
+    users: step.users,
+    documents: step.documents,
+    icon: step.icon,
+  };
+}
+
+function createPanelStepFromHierarchicalSubStep(
+  subStep: StrategyFlowSubStepV3,
+  parentStep: StrategyFlowStepV3,
+  fallbackDescription?: string
+): StrategyFlowPanelStep {
+  const resolvedSubStepDescription = getStepDisplayDescription(
+    subStep as Record<string, unknown>
+  );
+  const resolvedParentDescription = getStepDisplayDescription(
+    parentStep as Record<string, unknown>
+  );
+
+  // Spread parentStep first then subStep so extra fields (agent_matches, agentId,
+  // primaryAgent, etc.) are preserved. SubStep fields win over parentStep fields,
+  // and the explicit overrides below win over both.
+  return {
+    ...(parentStep as unknown as StrategyFlowPanelStep),
+    ...(subStep as unknown as StrategyFlowPanelStep),
+    id: subStep.id,
+    phaseId: parentStep.phaseId ?? '',
+    parentStepId: subStep.parentStepId ?? parentStep.id,
+    title: subStep.title,
+    description: resolvedSubStepDescription || resolvedParentDescription || fallbackDescription || '',
+    order: subStep.order,
+    status: subStep.status,
+    stepType: subStep.stepType,
+    mapStepId: null,
+    agent: subStep.agent ?? parentStep.agent ?? null,
+    documents: subStep.documents,
+  };
+}
+
+const arePanelPropsEquivalent = (
+  a?: RightPanelContentProps,
+  b?: RightPanelContentProps,
+): boolean => {
+  if (a == null && b == null) return true;
+  if (a == null || b == null) return false;
+
+  const aStep = a.step as Record<string, unknown> | null | undefined;
+  const bStep = b.step as Record<string, unknown> | null | undefined;
+
+  return (
+    (a.stepId ?? null) === (b.stepId ?? null) &&
+    (a.phaseId ?? null) === (b.phaseId ?? null) &&
+    (a.selectionToken ?? null) === (b.selectionToken ?? null) &&
+    (a.journeyId ?? null) === (b.journeyId ?? null) &&
+    (a.step?.id ?? null) === (b.step?.id ?? null) &&
+    (aStep?.stepUuid ?? null) === (bStep?.stepUuid ?? null) &&
+    (aStep?.parentStepId ?? null) === (bStep?.parentStepId ?? null)
+  );
+};
+
+const Canvas: React.FC<CanvasProps> = ({
+  error = null,
+  onRetry,
+  sessionTitle,
+  onFullscreenToggle,
+  sessionJourneyId,
+  sessionProjectId,
+  activeChatSessionId,
+  onRequestNewChatTabStart,
+  onRequestNewChatTab,
+  onSelectChatTab,
+  onCloseChatTab,
+  journeyStatus,
+  onActiveTabChange,
+}) => {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const defaultTitle = sessionTitle || "New tab";
+  const [docTabs, setDocTabs] = useState<DocTab[]>(() => [
+    { id: "default", title: defaultTitle, chatSessionId: activeChatSessionId },
+  ]);
+  const [activeDocTabId, setActiveDocTabId] = useState<string>("default");
+  const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
+  const [journeyRunStarted, setJourneyRunStarted] = useState(false);
+  /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
+  const [contentPanelOnly, setContentPanelOnly] = useState(false);
+  const [isMonacoExplorerOpenByChatSessionId, setIsMonacoExplorerOpenByChatSessionId] = useState<
+    Record<string, boolean>
+  >({});
+  const [monacoExplorerSourceByChatSessionId, _setMonacoExplorerSourceByChatSessionId] = useState<
+    Record<string, 'local' | 'published'>
+  >({});
+  const [previewPublishedCodeSourceByChatSessionId, setPreviewPublishedCodeSourceByChatSessionId] =
+    useState<Record<string, PublishedCodeSource | null>>({});
+  const [previewPublishedCodeLabelByChatSessionId, setPreviewPublishedCodeLabelByChatSessionId] =
+    useState<Record<string, { phaseTitle: string; stepTitle: string } | null>>({});
+  const [previewPublishedCodeRequestByChatSessionId, setPreviewPublishedCodeRequestByChatSessionId] =
+    useState<Record<string, PublishedCodeLaunchRequest | null>>({});
+  const [publishedExplorerSourceByChatSessionId, _setPublishedExplorerSourceByChatSessionId] = useState<
+    Record<string, PublishedCodeSource>
+  >({});
+  const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
+  const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
+  const [askModeMarkdown, setAskModeMarkdown] = useState<string | null>(null);
+  const [projectPanelHeightPx, setProjectPanelHeightPx] = useState(PROJECT_PANEL_HEIGHT_DEFAULT_PX);
+  const [mountedProjectConfigByChatId, setMountedProjectConfigByChatId] = useState<
+    Record<string, boolean>
+  >({});
+  const [mountedStepConfigByChatId, setMountedStepConfigByChatId] = useState<
+    Record<string, boolean>
+  >({});
+
+  const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
+  const [askModeCopied, setAskModeCopied] = useState(false);
+  const [askModeCopyToast, setAskModeCopyToast] = useState<{
+    title: string;
+    message: string;
+    variant: "success" | "error" | "info";
+  } | null>(null);
+  const [journeySaveToast, setJourneySaveToast] = useState<{
+    title: string;
+    message: string;
+    variant: "success" | "error";
+  } | null>(null);
+  const askModeCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Project create/edit save: spinner in canvas content only (not full viewport). */
+  const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] =
+    useState<null | {
+      mode: "create" | "edit";
+    }>(null);
+  const [effectiveProjectId, setEffectiveProjectId] = useState<
+    string | null | undefined
+  >(sessionProjectId);
+  const lastSyncedTitleRef = useRef(defaultTitle);
+  const pendingChatBindingTabRef = useRef<string | null>(null);
+  const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
+  const closingActiveChatSessionIdRef = useRef<string | null>(null);
+  const lastActiveChatSessionIdRef = useRef<string | undefined>(
+    activeChatSessionId,
+  );
+  const stepSelectionCounterRef = useRef(0);
+  const isRestoringStepPanelRef = useRef(false);
+  const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
+  const dragStartRef = useRef<
+    | { panel: 'content'; y: number; heightVh: number }
+    | { panel: 'step'; y: number; heightVh: number }
+    | { panel: 'project'; y: number; heightPx: number }
+    | null
+  >(null);
+  const docTabsRef = useRef(docTabs);
+  const askModePanelBodyRef = useRef<HTMLDivElement>(null);
+  const { document: journeyDocument } = useStrategyFlowStore();
+  const ensureTabMetadata = useTabMetadataStore(
+    (state: TabMetadataStore) => state.ensureTabMetadata,
+  );
+  const removeTabMetadata = useTabMetadataStore(
+    (state: TabMetadataStore) => state.removeTabMetadata,
+  );
+  const setProjectConfigOpen = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setProjectConfigOpen,
+  );
+  const setProjectConfigMode = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setProjectConfigMode,
+  );
+  const setPreviewPanelOpen = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setPreviewPanelOpen,
+  );
+  const setStepConfig = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setStepConfig,
+  );
+  const setCanvasDocument = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setCanvasDocument,
+  );
+  const getCachedCanvasDocument = useTabContentStore(
+    (state) => state.getCanvasDocument,
+  );
+  const getCachedSessionSnapshot = useTabContentStore(
+    (state) => state.getSessionSnapshot,
+  );
+  const setTabSessionSnapshot = useTabContentStore(
+    (state) => state.setSessionSnapshot,
+  );
+  const activeTabSessionSnapshot = useTabContentStore((state) =>
+    activeChatSessionId
+      ? state.contentByChatId[activeChatSessionId]
+      : undefined,
+  );
+  const tabSessionSnapshotByChatId = useTabContentStore(
+    (state) => state.contentByChatId,
+  );
+  const tabMetadataByChatId = useTabMetadataStore(
+    (state: TabMetadataStore) => state.tabs,
+  );
+  const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
+    activeChatSessionId ? state.tabs[activeChatSessionId] : undefined,
+  );
+  // Value of metadata field name="ConversationTitle" – resolved per chat tab
+  const getConversationTitle = useConversationTitleStore(
+    (s) => s.getConversationTitle,
+  );
+  const setConversationTitle = useConversationTitleStore(
+    (s) => s.setConversationTitle,
+  );
+  const resetActivityLogState = useCanvasSessionStore(
+    (s) => s.resetActivityLogState,
+  );
+  const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
+  const createJourneyVersion = useCreateJourneyVersion();
+  const { resetProgress } = useStepProgress();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = location.state as {
+    sessionId?: string;
+    conversationTitle?: string;
+    openProjectConfiguration?: boolean;
+    projectConfigMode?: ProjectConfigPanelMode;
+    projectId?: string;
+    project_id?: string;
+    isReadOnly?: boolean;
+  } | null;
+  const isReadOnly = locationState?.isReadOnly === true;
+  const requestedSidebarChatId = locationState?.sessionId;
+  
+  // Check if location state targets the active chat session
+  const isMonacoExplorerOpen = activeChatSessionId
+    ? isMonacoExplorerOpenByChatSessionId[activeChatSessionId] === true
+    : false;
+  const monacoExplorerSource = activeChatSessionId
+    ? monacoExplorerSourceByChatSessionId[activeChatSessionId] ?? 'local'
+    : 'local';
+  const previewPublishedCodeSource = activeChatSessionId
+    ? previewPublishedCodeSourceByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const previewPublishedCodeLabel = activeChatSessionId
+    ? previewPublishedCodeLabelByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const previewPublishedCodeRequest = activeChatSessionId
+    ? previewPublishedCodeRequestByChatSessionId[activeChatSessionId] ?? null
+    : null;
+  const publishedExplorerSource = activeChatSessionId
+    ? publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? 'minio'
+    : 'minio';
+  const publishedJourneyId =
+    sessionJourneyId ??
+    (activeChatSessionId ? getCachedSessionSnapshot(activeChatSessionId)?.journeyId : undefined) ??
+    undefined;
+  const publishedFolderPath = publishedJourneyId ? `source-code/${publishedJourneyId}` : undefined;
+  const locationStateTargetsActiveChat = 
+    !requestedSidebarChatId || 
+    requestedSidebarChatId === activeChatSessionId;
+
+  const resolvedJourneyId =
+    sessionJourneyId ??
+    activeTabSessionSnapshot?.journeyId ??
+    undefined;
+
+  // Keep journey id isolated per chat tab and reactive for first-load rendering.
+  useEffect(() => {
+    if (!activeChatSessionId || !sessionJourneyId) return;
+    setTabSessionSnapshot(activeChatSessionId, {
+      journeyId: sessionJourneyId,
+    });
+  }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
+
+  // Load hierarchical journey data (V3) from /drafts API only
+  // Don't show anything until API response is received
+  const { 
+    document: hierarchicalDocument, 
+    isLoading: isHierarchicalLoading 
+  } = useHierarchicalJourneyFlow({ 
+    journeyId: resolvedJourneyId,
+    contextKey: activeChatSessionId,
+    useSampleData: false  // Never use sample data - wait for API response only
+  });
+
+  // Debug logging
+  useEffect(() => {
+    console.log('[Canvas] Journey state:', {
+      sessionJourneyId,
+      persistedJourneyId,
+      resolvedJourneyId,
+      hierarchicalDocument: hierarchicalDocument ? 'present' : 'null',
+      isHierarchicalLoading,
+      phasesCount: hierarchicalDocument?.phases?.length ?? 0
+    });
+  }, [sessionJourneyId, persistedJourneyId, resolvedJourneyId, hierarchicalDocument, isHierarchicalLoading]);
+
+  // Check journey_status from session API to enable preview.
+  // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
+  // preventing state from tab 1 leaking into tab 2.
+  useEffect(() => {
+    if (
+      journeyStatus === "execution_started" ||
+      journeyStatus === "execution_completed"
+    ) {
+      setJourneyRunStarted(true);
+    } else {
+      setJourneyRunStarted(false);
+    }
+  }, [journeyStatus]);
+
+  // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
+  // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
+
+  const handleContentPanelDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = {
+        panel: "content",
+        y: e.clientY,
+        heightVh: contentPanelHeightVh,
+      };
+    },
+    [contentPanelHeightVh],
+  );
+
+  const handleBottomPanelDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = {
+        panel: "step",
+        y: e.clientY,
+        heightVh: bottomPanelHeightVh,
+      };
+    },
+    [bottomPanelHeightVh]
+  );
+
+  const _handleProjectPanelDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { panel: 'project', y: e.clientY, heightPx: projectPanelHeightPx };
+    },
+    [projectPanelHeightPx]
+  );
+
+  const handlePanelPointerMove = useCallback((e: PointerEvent) => {
+    const start = dragStartRef.current;
+    if (start === null) return;
+    const deltaY = start.y - e.clientY;
+    
+    if (start.panel === 'project') {
+      const deltaPx = deltaY;
+      const newHeightPx = start.heightPx + deltaPx;
+      const canvasElement = document.querySelector('.app-canvas__flow-and-detail');
+      const maxHeightPx = canvasElement 
+        ? canvasElement.clientHeight * (PROJECT_PANEL_HEIGHT_MAX_PERCENT / 100)
+        : window.innerHeight * 0.6;
+      const clampedHeight = Math.max(
+        PROJECT_PANEL_HEIGHT_MIN_PX,
+        Math.min(newHeightPx, maxHeightPx)
+      );
+      setProjectPanelHeightPx(clampedHeight);
+    } else {
+      const deltaVh = (deltaY / window.innerHeight) * 100;
+      if (start.panel === 'content') {
+        const next = Math.min(
+          CONTENT_PANEL_HEIGHT_MAX_VH,
+          Math.max(CONTENT_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+        );
+        setContentPanelHeightVh(next);
+      } else {
+        const next = Math.min(
+          BOTTOM_PANEL_HEIGHT_MAX_VH,
+          Math.max(BOTTOM_PANEL_HEIGHT_MIN_VH, start.heightVh + deltaVh)
+        );
+        setBottomPanelHeightVh(next);
+      }
+    }
+  }, []);
+
+  const handlePanelPointerUp = useCallback(() => {
+    dragStartRef.current = null;
+  }, []);
+
+  const toggleMonacoExplorer = useCallback(() => {
+    if (!activeChatSessionId) return;
+    setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+      ...prev,
+      [activeChatSessionId]: !prev[activeChatSessionId],
+    }));
+  }, [activeChatSessionId]);
+
+  useEffect(() => {
+    document.addEventListener("pointermove", handlePanelPointerMove);
+    document.addEventListener("pointerup", handlePanelPointerUp);
+    document.addEventListener("pointercancel", handlePanelPointerUp);
+    return () => {
+      document.removeEventListener("pointermove", handlePanelPointerMove);
+      document.removeEventListener("pointerup", handlePanelPointerUp);
+      document.removeEventListener("pointercancel", handlePanelPointerUp);
+    };
+  }, [handlePanelPointerMove, handlePanelPointerUp]);
+
+  useEffect(() => {
+    return () => {
+      if (askModeCopyTimeoutRef.current) {
+        clearTimeout(askModeCopyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Keep the first/default tab title in sync with session title when it's the only tab (only when title actually changes)
+  useEffect(() => {
+    if (lastSyncedTitleRef.current === defaultTitle) return;
+    lastSyncedTitleRef.current = defaultTitle;
+    setDocTabs((prev) => {
+      if (prev.length === 1 && prev[0].id === "default") {
+        return [
+          {
+            id: "default",
+            title: defaultTitle,
+            chatSessionId: prev[0].chatSessionId ?? activeChatSessionId,
+          },
+        ];
+      }
+      return prev;
+    });
+  }, [defaultTitle, activeChatSessionId]);
+
+  // Keep docTabsRef in sync with docTabs state for use in event listeners
+  useEffect(() => {
+    docTabsRef.current = docTabs;
+  }, [docTabs]);
+
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      lastActiveChatSessionIdRef.current = undefined;
+      return;
+    }
+
+    const didActiveChatChange =
+      lastActiveChatSessionIdRef.current !== activeChatSessionId;
+    lastActiveChatSessionIdRef.current = activeChatSessionId;
+    const currentActiveTab = docTabs.find((tab) => tab.id === activeDocTabId);
+    const isSpecialTabActive =
+      currentActiveTab !== undefined &&
+      currentActiveTab.chatSessionId === undefined;
+
+    // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
+    // Avoid forcing selection back to the previous active chat in that brief transition.
+    if (
+      requestedSidebarChatId &&
+      requestedSidebarChatId !== activeChatSessionId
+    ) {
+      return;
+    }
+
+    // Clear close-transition guard once parent active chat has switched away.
+    if (
+      closingActiveChatSessionIdRef.current != null &&
+      closingActiveChatSessionIdRef.current !== activeChatSessionId
+    ) {
+      closingActiveChatSessionIdRef.current = null;
+    }
+
+    // While a new tab is pending, keep it selected and do not bind it to the
+    // currently active chat if that chat is still owned by another tab.
+    const pendingTabId = pendingChatBindingTabRef.current;
+    if (pendingTabId) {
+      if (!docTabs.some((tab) => tab.id === pendingTabId)) {
+        pendingChatBindingTabRef.current = null;
+      } else {
+        const ownerOfActiveChat = docTabs.find(
+          (tab) => tab.chatSessionId === activeChatSessionId,
+        );
+
+        // Old tab chat is still active: keep pending tab selected with local title.
+        if (ownerOfActiveChat && ownerOfActiveChat.id !== pendingTabId) {
+          if (activeDocTabId !== pendingTabId) {
+            setActiveDocTabId(pendingTabId);
+          }
+          return;
+        }
+
+        // New chat id is ready: bind it to pending tab exactly once.
+        setDocTabs((prev) => {
+          let changed = false;
+          const next = prev.map((tab) => {
+            if (
+              tab.id === pendingTabId &&
+              tab.chatSessionId !== activeChatSessionId
+            ) {
+              changed = true;
+              return { ...tab, chatSessionId: activeChatSessionId };
+            }
+            return tab;
+          });
+          return changed ? next : prev;
+        });
+        if (activeDocTabId !== pendingTabId) {
+          setActiveDocTabId(pendingTabId);
+        }
+        pendingChatBindingTabRef.current = null;
+      }
+      return;
+    }
+
+    const existingTab = docTabs.find(
+      (tab) => tab.chatSessionId === activeChatSessionId,
+    );
+    if (existingTab) {
+      if (!didActiveChatChange && isSpecialTabActive) {
+        return;
+      }
+      if (activeDocTabId !== existingTab.id) {
+        setActiveDocTabId(existingTab.id);
+      }
+      return;
+    }
+
+    // During active-tab close, parent active chat updates one tick later.
+    // Skip auto-recreate for the just-closed chat in that transition window.
+    if (closingActiveChatSessionIdRef.current === activeChatSessionId) {
+      return;
+    }
+
+    // Sidebar/recent-session navigation changed the active chat to one that is not yet
+    // represented in canvas tabs. Create a new tab so each session remains isolated.
+    const newTabId = `chat-${activeChatSessionId}`;
+    const titleFromStore = getConversationTitle(activeChatSessionId)?.trim();
+    const titleFromRouteState =
+      locationState?.sessionId === activeChatSessionId
+        ? locationState?.conversationTitle?.trim()
+        : undefined;
+    const newTabTitle =
+      titleFromStore && titleFromStore.length > 0
+        ? titleFromStore
+        : titleFromRouteState && titleFromRouteState.length > 0
+          ? titleFromRouteState
+          : "New tab";
+
+    setDocTabs((prev) => {
+      if (prev.some((tab) => tab.chatSessionId === activeChatSessionId)) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          id: newTabId,
+          title: newTabTitle,
+          chatSessionId: activeChatSessionId,
+        },
+      ];
+    });
+
+    if (activeDocTabId !== newTabId) {
+      setActiveDocTabId(newTabId);
+    }
+  }, [
+    activeChatSessionId,
+    activeDocTabId,
+    docTabs,
+    getConversationTitle,
+    locationState,
+    requestedSidebarChatId,
+  ]);
+
+  // Sidebar recent-session clicks should resolve to a tab action exactly once per navigation.
+  // This prevents close-tab flicker caused by repeatedly replaying the same location.state intent.
+  useEffect(() => {
+    if (handledSidebarIntentLocationKeyRef.current === location.key) {
+      return;
+    }
+
+    const requestedChatId = locationState?.sessionId;
+    if (!requestedChatId) return;
+
+    handledSidebarIntentLocationKeyRef.current = location.key;
+
+    const existingTab = docTabs.find(
+      (tab) => tab.chatSessionId === requestedChatId,
+    );
+    if (existingTab) {
+      if (activeDocTabId !== existingTab.id) {
+        setActiveDocTabId(existingTab.id);
+      }
+      return;
+    }
+
+    const titleFromStore = getConversationTitle(requestedChatId)?.trim();
+    const titleFromRouteState = locationState?.conversationTitle?.trim();
+    const newTabTitle =
+      titleFromStore && titleFromStore.length > 0
+        ? titleFromStore
+        : titleFromRouteState && titleFromRouteState.length > 0
+          ? titleFromRouteState
+          : "New tab";
+    const newTabId = `chat-${requestedChatId}`;
+
+    setDocTabs((prev) => {
+      if (prev.some((tab) => tab.chatSessionId === requestedChatId)) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          id: newTabId,
+          title: newTabTitle,
+          chatSessionId: requestedChatId,
+        },
+      ];
+    });
+
+    if (activeDocTabId !== newTabId) {
+      setActiveDocTabId(newTabId);
+    }
+  }, [
+    location.key,
+    locationState?.sessionId,
+    locationState?.conversationTitle,
+    docTabs,
+    activeDocTabId,
+    getConversationTitle,
+  ]);
+
+  // Keep store + tab title in sync whenever conversation title is detected from stream/events.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ title?: string; chatSessionId?: string }>
+      ).detail;
+      const detectedTitle = detail?.title?.trim();
+      if (!detectedTitle) return;
+
+      const targetChatSessionId = detail?.chatSessionId ?? activeChatSessionId;
+      setConversationTitle(detectedTitle, targetChatSessionId);
+
+      if (!targetChatSessionId) return;
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.chatSessionId === targetChatSessionId
+            ? { ...tab, title: detectedTitle }
+            : tab,
+        ),
+      );
+    };
+
+    window.addEventListener("conversation-title-detected", handler);
+    return () =>
+      window.removeEventListener("conversation-title-detected", handler);
+  }, [activeChatSessionId, setConversationTitle]);
+
+  const { projectId } = useParams<{ projectId?: string }>();
+  const { openStepConfig, serializePanelState, contentProps, setContentProps, setContentType: _setContentType } = useRightPanel();
+  const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+
+  useEffect(() => {
+    if (!showProjectConfiguration) {
+      setCanvasProjectSaveOverlay(null);
+    }
+  }, [showProjectConfiguration]);
+
+  useEffect(() => {
+    if (!showProjectConfiguration || !activeChatSessionId) {
+      return;
+    }
+
+    setMountedProjectConfigByChatId((prev) =>
+      prev[activeChatSessionId] ? prev : { ...prev, [activeChatSessionId]: true },
+    );
+  }, [activeChatSessionId, showProjectConfiguration]);
+
+  useEffect(() => {
+    setMountedProjectConfigByChatId((prev) => {
+      const validChatIds = new Set(Object.keys(tabMetadataByChatId));
+      let changed = false;
+      const next: Record<string, boolean> = {};
+
+      Object.entries(prev).forEach(([chatId, mounted]) => {
+        if (mounted && validChatIds.has(chatId)) {
+          next[chatId] = true;
+        } else {
+          changed = true;
+        }
+      });
+
+      return changed ? next : prev;
+    });
+  }, [tabMetadataByChatId]);
+
+  useEffect(() => {
+    const activeStepId = activeTabMetadata?.ui.stepConfig?.stepId;
+    if (!activeChatSessionId || !activeStepId || contentPanelOnly) {
+      return;
+    }
+
+    setMountedStepConfigByChatId((prev) =>
+      prev[activeChatSessionId] ? prev : { ...prev, [activeChatSessionId]: true },
+    );
+  }, [activeChatSessionId, activeTabMetadata, contentPanelOnly]);
+
+  useEffect(() => {
+    setMountedStepConfigByChatId((prev) => {
+      const validChatIds = new Set(Object.keys(tabMetadataByChatId));
+      let changed = false;
+      const next: Record<string, boolean> = {};
+
+      Object.entries(prev).forEach(([chatId, mounted]) => {
+        if (mounted && validChatIds.has(chatId)) {
+          next[chatId] = true;
+        } else {
+          changed = true;
+        }
+      });
+
+      return changed ? next : prev;
+    });
+  }, [tabMetadataByChatId]);
+  const isPreviewPanelOpenForCurrentChat =
+    activeTabMetadata?.ui.isPreviewPanelOpen ?? false;
+  const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
+  const activeStepIdForCurrentChat =
+    activeStepConfigForCurrentChat?.stepId ?? undefined;
+
+  useEffect(() => {
+    if (!activeChatSessionId) return;
+    ensureTabMetadata(activeChatSessionId);
+  }, [activeChatSessionId, ensureTabMetadata]);
+
+  const setShowProjectConfigurationForActiveChat = useCallback(
+    (isOpen: boolean, mode?: ProjectConfigPanelMode) => {
+      if (!activeChatSessionId) return;
+      if (mode) {
+        setProjectConfigMode(activeChatSessionId, mode);
+      }
+      setProjectConfigOpen(activeChatSessionId, isOpen);
+    },
+    [activeChatSessionId, setProjectConfigMode, setProjectConfigOpen],
+  );
+
+  const openProjectConfigurationForActiveChat = useCallback(
+    (mode: ProjectConfigPanelMode) => {
+      const activeTabProjectId = activeTabSessionSnapshot?.projectId ?? null;
+      const normalizedMode =
+        mode === "view" && !activeTabProjectId ? "save" : mode;
+      setShowProjectConfigurationForActiveChat(true, normalizedMode);
+      resetActivityLogState();
+    },
+    [
+      activeTabSessionSnapshot?.projectId,
+      setShowProjectConfigurationForActiveChat,
+    ],
+  );
+
+  useEffect(() => {
+    if (!locationState?.openProjectConfiguration) {
+      return;
+    }
+
+    if (!activeChatSessionId) {
+      return;
+    }
+
+    if (
+      locationState.sessionId &&
+      locationState.sessionId !== activeChatSessionId
+    ) {
+      return;
+    }
+
+    const requestedMode = locationState.projectConfigMode ?? "save";
+    const requestedProjectId =
+      locationState.projectId ?? locationState.project_id;
+
+    // Explicit create intent should not reuse any previously selected project.
+    if (requestedMode === "save" && !requestedProjectId) {
+      setEffectiveProjectId(null);
+    }
+    if (requestedProjectId) {
+      setEffectiveProjectId(requestedProjectId);
+    }
+
+    openProjectConfigurationForActiveChat(requestedMode);
+
+    const nextState = { ...(locationState ?? {}) };
+    delete nextState.openProjectConfiguration;
+    delete nextState.projectConfigMode;
+    delete nextState.projectId;
+    delete nextState.project_id;
+
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: nextState,
+    });
+  }, [
+    locationState,
+    activeChatSessionId,
+    openProjectConfigurationForActiveChat,
+    setEffectiveProjectId,
+    navigate,
+    location.pathname,
+    location.search,
+  ]);
+
+  const setPreviewPanelForActiveChat = useCallback(
+    (isOpen: boolean) => {
+      if (!activeChatSessionId) {
+        setContentPanelOnly(isOpen);
+        return;
+      }
+      if (!isOpen) {
+        setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+        setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+        setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
+          ...prev,
+          [activeChatSessionId]: null,
+        }));
+      }
+      setPreviewPanelOpen(activeChatSessionId, isOpen);
+      setContentPanelOnly(isOpen);
+    },
+    [
+      activeChatSessionId,
+      setPreviewPanelOpen,
+      setPreviewPublishedCodeSourceByChatSessionId,
+      setPreviewPublishedCodeLabelByChatSessionId,
+      setPreviewPublishedCodeRequestByChatSessionId,
+    ]
+  );
+
+  const openPublishedCodeInPreviewPanel = useCallback(
+    (request: PublishedCodeLaunchRequest) => {
+      if (!activeChatSessionId) return;
+      if (request.source === 'minio' && !request.folderPath && !publishedFolderPath) return;
+
+      setPreviewPublishedCodeSourceByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: request.source,
+      }));
+      setPreviewPublishedCodeLabelByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: { phaseTitle: request.phaseTitle, stepTitle: request.stepTitle },
+      }));
+      setPreviewPublishedCodeRequestByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: request,
+      }));
+      setIsMonacoExplorerOpenByChatSessionId((prev) => ({
+        ...prev,
+        [activeChatSessionId]: false,
+      }));
+      setPreviewPanelForActiveChat(true);
+    },
+    [activeChatSessionId, publishedFolderPath, setPreviewPanelForActiveChat]
+  );
+
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      setContentPanelOnly(false);
+      return;
+    }
+
+    if (isPreviewPanelOpenForCurrentChat) {
+      setContentPanelOnly(true);
+      // Per requirement: restore panel open state only, not prior in-panel interactions.
+      setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
+      return;
+    }
+
+    setContentPanelOnly(false);
+  }, [activeChatSessionId, isPreviewPanelOpenForCurrentChat]);
+
+  // Cache the active step configuration per chat id so it disappears on tab switch
+  // and reappears when switching back to that tab.
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      return;
+    }
+    if (isRestoringStepPanelRef.current) {
+      isRestoringStepPanelRef.current = false;
+      return;
+    }
+    if (arePanelPropsEquivalent(activeStepConfigForCurrentChat, contentProps)) {
+      return;
+    }
+    setStepConfig(activeChatSessionId, contentProps);
+  }, [
+    activeChatSessionId,
+    activeStepConfigForCurrentChat,
+    contentProps,
+    setStepConfig,
+  ]);
+
+  useEffect(() => {
+    // Restore from metadata only when the active chat changes.
+    // Continuous store->panel syncing causes a feedback loop while the user is editing/choosing steps.
+    if (lastRestoredStepPanelChatRef.current === activeChatSessionId) {
+      return;
+    }
+    lastRestoredStepPanelChatRef.current = activeChatSessionId;
+
+    if (!activeChatSessionId) {
+      if (contentProps !== undefined) {
+        isRestoringStepPanelRef.current = true;
+        setContentProps(undefined);
+      }
+      return;
+    }
+    const nextForChat = activeStepConfigForCurrentChat;
+    if (arePanelPropsEquivalent(nextForChat, contentProps)) {
+      return;
+    }
+    isRestoringStepPanelRef.current = true;
+    setContentProps(nextForChat);
+  }, [
+    activeChatSessionId,
+    activeStepConfigForCurrentChat,
+    contentProps,
+    setContentProps,
+  ]);
+
+  const previousContentPropsRef = useRef<RightPanelContentProps | undefined>(undefined);
+
+  useEffect(() => {
+    const previousContentProps = previousContentPropsRef.current;
+    previousContentPropsRef.current = contentProps;
+
+    if (!showProjectConfiguration || !contentProps) {
+      return;
+    }
+
+    if (previousContentProps === contentProps) {
+      return;
+    }
+
+    setShowProjectConfigurationForActiveChat(false);
+  }, [contentProps, setShowProjectConfigurationForActiveChat, showProjectConfiguration]);
+
+  // If the stored step does not exist in the current journey, close the step panel for this chat.
+  // This avoids rendering a blank form when a different journey loads in the tab.
+  useEffect(() => {
+    if (!activeChatSessionId || !activeStepIdForCurrentChat) {
+      return;
+    }
+
+    const hasStepInClassicJourney =
+      journeyDocument?.steps?.some((step) => step.id === activeStepIdForCurrentChat) ?? false;
+
+    const hasStepInHierarchicalJourney =
+      hierarchicalDocument?.phases?.some((phase) =>
+        phase.subPhases?.some((subPhase) =>
+          subPhase.steps?.some((step) =>
+            step.id === activeStepIdForCurrentChat ||
+            step.subSteps?.some((subStep) => subStep.id === activeStepIdForCurrentChat)
+          )
+        )
+      ) ?? false;
+
+    if (hasStepInClassicJourney || hasStepInHierarchicalJourney) {
+      return;
+    }
+
+    setStepConfig(activeChatSessionId, undefined);
+
+    if (contentProps?.stepId === activeStepIdForCurrentChat) {
+      isRestoringStepPanelRef.current = true;
+      setContentProps(undefined);
+    }
+  }, [
+    activeChatSessionId,
+    activeStepIdForCurrentChat,
+    journeyDocument,
+    hierarchicalDocument,
+    contentProps,
+    setContentProps,
+    setStepConfig,
+  ]);
+
+  const _handleAddStep = useCallback(() => {
+    openStepConfig({
+      phaseId: projectId || undefined,
+      journeyId: sessionJourneyId ?? undefined,
+    });
+  }, [projectId, sessionJourneyId, openStepConfig]);
+  void _handleAddStep;
+
+  const handleHierarchicalStepClick = useCallback(
+    (step: StrategyFlowStepV3, _subPhase: unknown, phase: StrategyFlowPhase) => {
+      const panelStep = createPanelStepFromHierarchicalStep(
+        step,
+        phase.id ?? step.phaseId ?? null,
+      );
+      // Preserve the existing selectionToken when re-clicking the same step that is already
+      // open. Generating a new token changes the <StepsList> key, which causes a full remount
+      // and silently discards any unsaved form edits the user has made.
+      const existingConfig = contentProps ?? activeTabMetadata?.ui.stepConfig;
+      const isSameStep = existingConfig?.stepId === panelStep.id;
+      if (!isSameStep) {
+        stepSelectionCounterRef.current += 1;
+      }
+      const nextStepConfig: RightPanelContentProps = {
+        stepId: panelStep.id,
+        phaseId: panelStep.phaseId || phase.id,
+        selectionToken:
+          isSameStep && existingConfig?.selectionToken
+            ? existingConfig.selectionToken
+            : `${activeChatSessionId ?? 'no-chat'}:${stepSelectionCounterRef.current}`,
+        journeyId: resolvedJourneyId,
+        step: panelStep,
+      };
+      openStepConfig(nextStepConfig);
+      if (activeChatSessionId) {
+        setStepConfig(activeChatSessionId, nextStepConfig);
+      }
+    },
+    [activeChatSessionId, activeTabMetadata, contentProps, openStepConfig, resolvedJourneyId, setStepConfig],
+  );
+
+  const handleHierarchicalSubStepClick = useCallback(
+    (subStep: StrategyFlowSubStepV3, step: StrategyFlowStepV3) => {
+      const panelStep = createPanelStepFromHierarchicalSubStep(subStep, step);
+      // Same token-preservation logic as handleHierarchicalStepClick: avoid remounting
+      // the <StepsList> component when the user re-selects the same sub-step.
+      const existingConfig = contentProps ?? activeTabMetadata?.ui.stepConfig;
+      const isSameStep = existingConfig?.stepId === panelStep.id;
+      if (!isSameStep) {
+        stepSelectionCounterRef.current += 1;
+      }
+      const nextStepConfig: RightPanelContentProps = {
+        stepId: panelStep.id,
+        phaseId: panelStep.phaseId || step.phaseId || undefined,
+        selectionToken:
+          isSameStep && existingConfig?.selectionToken
+            ? existingConfig.selectionToken
+            : `${activeChatSessionId ?? 'no-chat'}:${stepSelectionCounterRef.current}`,
+        journeyId: resolvedJourneyId,
+        step: panelStep,
+      };
+      openStepConfig(nextStepConfig);
+      if (activeChatSessionId) {
+        setStepConfig(activeChatSessionId, nextStepConfig);
+      }
+    },
+    [activeChatSessionId, activeTabMetadata, contentProps, openStepConfig, resolvedJourneyId, setStepConfig],
+  );
+
+  const getJourneyDetails = useGetJourneyDetails();
+  const { loadStrategyFlowFromChat, setDocumentFreeze } =
+    useStrategyFlowChannel();
+
+  // Keep a ref to the latest handler logic so the event listener never needs to be
+  // re-registered when dependencies (e.g. activeChatSessionId) change.
+  // Re-registering the listener caused a brief gap where events fired between the
+  // removeEventListener / addEventListener calls were silently dropped — this was
+  // the root cause of the one-prompt lag on the canvas.
+  const llmSystemEventHandlerRef = useRef<(e: Event) => void>(() => {});
+
+  // Assign on every render so the ref always closes over the latest values.
+  llmSystemEventHandlerRef.current = (e: Event) => {
+    const meta = (
+      e as CustomEvent<{
+        event?: string;
+        chatSessionId?: string;
+        chat_id?: string;
+        title?: string;
+        journey_id?: string;
+        journeyId?: string;
+        step_uuid?: string;
+        stepUuid?: string;
+        project_id?: string;
+        projectId?: string;
+        message?: string;
+        markdown?: string;
+        replayedFromHistory?: boolean;
+      }>
+    ).detail;
+
+    if (!meta?.event) {
+      return;
+    }
+
+    // Handle ask_mode_context: render entity markdown in the left canvas panel
+    if (meta.event === "ask_mode_context" && meta.markdown) {
+      setAskModeMarkdown(meta.markdown);
+      // Update the active tab title dynamically from the first entity name
+      if (meta.title) {
+        const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.chatSessionId === targetSessionId
+              ? { ...tab, title: meta.title! }
+              : tab,
+          ),
+        );
+      }
+      return;
+    }
+
+    // Handle conversation_title from system_generated (backend extracts from stream)
+    if (meta.event === "conversation_title" && meta.title) {
+      const targetChatSessionId =
+        meta.chatSessionId ?? meta.chat_id ?? activeChatSessionId;
+      const titleStr = meta.title.trim();
+      setConversationTitle(titleStr, targetChatSessionId ?? undefined);
+      if (targetChatSessionId) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.chatSessionId === targetChatSessionId
+              ? { ...tab, title: titleStr }
+              : tab,
+          ),
+        );
+      }
+      return;
+    }
+
+    const isJourneyEvent =
+      meta.event === "journey_created" || meta.event === "journey_updated";
+    const isChatMismatch =
+      meta.chatSessionId != null &&
+      activeChatSessionId != null &&
+      meta.chatSessionId !== activeChatSessionId;
+
+    if (isChatMismatch && !isJourneyEvent) {
+      return;
+    }
+
+    // Handle journey events
+    if (meta.event === "journey_run_started") {
+      setJourneyRunStarted(true);
+      // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
+      setDocumentFreeze(true);
+    }
+
+    // Load journey document when journey_created or journey_updated
+    if (
+      meta.event === "journey_created" ||
+      meta.event === "journey_updated"
+    ) {
+      const isReplayedHistoryEvent = meta.replayedFromHistory === true;
+      const journeyId = meta.journey_id ?? meta.journeyId;
+      const effectiveProjectId =
+        meta.project_id ?? meta.projectId ?? sessionProjectId;
+      const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
+      const shouldRenderInActiveCanvas =
+        targetChatSessionId == null ||
+        targetChatSessionId === activeChatSessionId;
+
+      if (shouldRenderInActiveCanvas) {
+        setDocumentFreeze(false);
+      }
+
+      if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
+        // Always reset journeyRunStarted for a newly created journey.
+        // The journey_run_started event (which follows later) will set it back to true.
+        // Keeping it true here caused cross-tab state collision: tab 1's completed
+        // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
+        setJourneyRunStarted(false);
+        // Reset progress only for real-time creates. Skip replayed history events during hydration,
+        // otherwise journey_step_statuses seeded from session API are wiped for resumed sessions.
+        if (!isReplayedHistoryEvent) {
+          resetProgress();
+        }
+        // Clear ask-mode markdown so the journey flow is visible (user may have switched
+        // from ask mode to agent mode within the same chat session)
+        setAskModeMarkdown(null);
+      }
+
+      if (
+        journeyId &&
+        typeof journeyId === "string" &&
+        journeyId.length > 0
+      ) {
+        if (targetChatSessionId) {
+          setTabSessionSnapshot(targetChatSessionId, {
+            journeyId,
+          });
+        }
+        // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+        useCanvasSessionStore.getState().setJourneyId(journeyId);
+        getJourneyDetails(journeyId, effectiveProjectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) {
+              if (targetChatSessionId) {
+                setCanvasDocument(targetChatSessionId, parsed);
+              }
+              if (shouldRenderInActiveCanvas) {
+                loadStrategyFlowFromChat(parsed);
+              }
+            }
+          })
+          .catch((err) => {
+            console.warn(
+              "[Canvas] llm-system-event: failed to fetch journey:",
+              err,
+            );
+          });
+      }
+    }
+
+    // Handle project-related events
+    if (
+      meta.event === "project_init_response" ||
+      meta.event === "project_created" ||
+      meta.event === "project_updated" ||
+      meta.event === "project_configuration_requested" ||
+      meta.event === "show_project_configuration"
+    ) {
+      const eventProjectId = meta.project_id ?? meta.projectId;
+      setShowProjectConfigurationForActiveChat(
+        true,
+        eventProjectId ? "view" : "save",
+      );
+    }
+
+    // Handle project save/close events
+    if (
+      meta.event === "project_saved" ||
+      meta.event === "project_configuration_closed"
+    ) {
+      setShowProjectConfigurationForActiveChat(false);
+    }
+  };
+
+  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
+  // Registered once on mount and never torn down — the ref above always holds the latest logic.
+  useEffect(() => {
+    const stableHandler = (e: Event) => llmSystemEventHandlerRef.current(e);
+    window.addEventListener("llm-system-event", stableHandler);
+    return () => window.removeEventListener("llm-system-event", stableHandler);
+  }, []); // empty — listener is stable; latest handler logic lives in the ref above
+
+  // Clear ask-mode markdown when the user switches to a different chat tab
+  useEffect(() => {
+    setAskModeMarkdown(null);
+  }, [activeChatSessionId]);
+
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
+  // restore from zustand cache first and only fetch draft if cache is missing.
+  const draftLoadedForChatKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      draftLoadedForChatKeyRef.current = null;
+      return;
+    }
+
+    const journeyIdForActiveTab =
+      sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? null;
+
+    const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
+    if (draftLoadedForChatKeyRef.current === draftLoadKey) {
+      return;
+    }
+
+    const cachedDocument = getCachedCanvasDocument(activeChatSessionId);
+    const _cachedSessionSnapshot = getCachedSessionSnapshot(activeChatSessionId);
+
+    if (cachedDocument) {
+      draftLoadedForChatKeyRef.current = draftLoadKey;
+      // Use cached canvas document to avoid overwriting user edits with stale draft fetches.
+      loadStrategyFlowFromChat(cachedDocument);
+      return;
+    }
+
+    if (!journeyIdForActiveTab) {
+      draftLoadedForChatKeyRef.current = null;
+      return;
+    }
+
+    draftLoadedForChatKeyRef.current = draftLoadKey;
+
+    // If the tab was hydrated before but no cached document is available now,
+    // refetch the draft so switching away and back can restore the journey.
+    // This keeps the fast path when cache exists, but avoids a blank canvas when
+    // the shared journey document was reset during a tab switch.
+
+    if (activeChatSessionId) {
+      setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
+    }
+
+    getJourneyDetails(journeyIdForActiveTab, sessionProjectId)
+      .then((doc) => {
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) {
+          loadStrategyFlowFromChat(parsed);
+          if (activeChatSessionId) {
+            setCanvasDocument(activeChatSessionId, parsed);
+          }
+          // Tab title and journey header are intentionally not updated from workflow.title;
+          // they are driven by the chat session title set via the AI stream / session API.
+        }
+      })
+      .catch((err) => {
+        console.warn("[Canvas] Failed to load journey draft for session:", err);
+        draftLoadedForChatKeyRef.current = null;
+      });
+  }, [
+    activeChatSessionId,
+    sessionJourneyId,
+    activeTabSessionSnapshot,
+    sessionProjectId,
+    getCachedCanvasDocument,
+    getCachedSessionSnapshot,
+    setTabSessionSnapshot,
+    getJourneyDetails,
+    loadStrategyFlowFromChat,
+    setCanvasDocument,
+  ]);
+
+  // Handle project-configuration event (for programmatic control)
+  useEffect(() => {
+    // Listen for custom 'project-configuration' event
+    const handleProjectConfigurationEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        action?: "show" | "toggle" | "hide" | "close";
+        mode?: ProjectConfigPanelMode;
+      }>;
+      const action = customEvent.detail?.action;
+      const mode = customEvent.detail?.mode;
+
+      if (action === "toggle") {
+        if (showProjectConfiguration) {
+          setShowProjectConfigurationForActiveChat(false);
+        } else {
+          setShowProjectConfigurationForActiveChat(true, mode ?? "save");
+        }
+      } else if (action === "hide" || action === "close") {
+        setShowProjectConfigurationForActiveChat(false);
+      } else {
+        // Default to 'show'
+        setShowProjectConfigurationForActiveChat(true, mode ?? "save");
+      }
+    };
+
+    window.addEventListener(
+      "project-configuration",
+      handleProjectConfigurationEvent,
+    );
+
+    // Expose function to window for console access
+    const triggerProjectConfiguration = (
+      action: "show" | "toggle" | "hide" = "show",
+      mode?: ProjectConfigPanelMode,
+    ) => {
+      window.dispatchEvent(
+        new CustomEvent("project-configuration", {
+          detail: { action, mode },
+        }),
+      );
+    };
+
+    const windowWithTrigger = window as Window & {
+      triggerProjectConfiguration?: typeof triggerProjectConfiguration;
+    };
+
+    windowWithTrigger.triggerProjectConfiguration = triggerProjectConfiguration;
+
+    return () => {
+      window.removeEventListener(
+        "project-configuration",
+        handleProjectConfigurationEvent,
+      );
+      delete windowWithTrigger.triggerProjectConfiguration;
+    };
+  }, [showProjectConfiguration, setShowProjectConfigurationForActiveChat]);
+
+  // Keep project selection isolated per chat tab.
+  // Prefer the active tab snapshot and only use route state as a transient override.
+  useEffect(() => {
+    const locationProjectId = locationStateTargetsActiveChat
+      ? (locationState?.projectId ?? locationState?.project_id)
+      : undefined;
+    let nextProjectId: string | null = null;
+
+    if (activeChatSessionId) {
+      if (activeTabSessionSnapshot !== undefined) {
+        nextProjectId = activeTabSessionSnapshot.projectId ?? null;
+      } else if (locationProjectId) {
+        nextProjectId = locationProjectId;
+      }
+    } else {
+      nextProjectId = sessionProjectId ?? locationProjectId ?? null;
+    }
+
+    setEffectiveProjectId(nextProjectId);
+  }, [
+    activeChatSessionId,
+    activeTabSessionSnapshot,
+    sessionProjectId,
+    locationStateTargetsActiveChat,
+    locationState?.projectId,
+    locationState?.project_id,
+  ]);
+
+  // Handle project configuration save
+  const handleProjectSave = useCallback(
+    (projectId?: string) => {
+      const resolvedId = projectId ?? effectiveProjectId ?? sessionProjectId;
+      if (projectId) {
+        setEffectiveProjectId(projectId);
+      }
+      if (activeChatSessionId) {
+        setTabSessionSnapshot(activeChatSessionId, {
+          projectId: resolvedId ?? null,
+        });
+      }
+      // Dispatch event to notify other components
+      window.dispatchEvent(
+        new CustomEvent("project-saved", {
+          detail: { projectId: resolvedId },
+        }),
+      );
+      // Show success toast
+      setShowProjectSavedToast(true);
+      // Switch to details view when we have a project ID, otherwise close
+      if (resolvedId) {
+        setShowProjectConfigurationForActiveChat(true, "view");
+      } else {
+        setShowProjectConfigurationForActiveChat(false);
+      }
+      resetActivityLogState();
+    },
+    [
+      activeChatSessionId,
+      effectiveProjectId,
+      sessionProjectId,
+      setShowProjectConfigurationForActiveChat,
+      setTabSessionSnapshot,
+    ],
+  );
+
+  // Handle project configuration close
+  const handleProjectClose = useCallback(() => {
+    setShowProjectConfigurationForActiveChat(false);
+    resetActivityLogState();
+    // Dispatch event to notify other components
+    window.dispatchEvent(
+      new CustomEvent("project-configuration-closed", {
+        detail: { projectId: sessionProjectId },
+      }),
+    );
+  }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
+
+  const handleJourneySave = useCallback(async () => {
+    if (!resolvedJourneyId) {
+      setJourneySaveToast({
+        title: "Save failed",
+        message: "Journey is not available yet. Please try again.",
+        variant: "error",
+      });
+      return;
+    }
+
+    try {
+      await createJourneyVersion(
+        resolvedJourneyId,
+        draftId ? { draft_id: draftId } : undefined,
+      );
+      setJourneySaveToast({
+        title: "Journey saved",
+        message: "A new version of this journey has been saved.",
+        variant: "success",
+      });
+      window.dispatchEvent(new CustomEvent("journey-version-saved"));
+    } catch (error) {
+      console.warn("[Canvas] Failed to create journey version:", error);
+      setJourneySaveToast({
+        title: "Save failed",
+        message: "Could not save the journey. Please try again.",
+        variant: "error",
+      });
+    }
+  }, [createJourneyVersion, draftId, resolvedJourneyId]);
+
+  const handleCloseMarketplaceTab = useCallback(() => {
+    const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
+    if (marketplaceTab) {
+      const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
+      setDocTabs(
+        filtered.length === 0
+          ? [{ id: "default", title: defaultTitle }]
+          : filtered,
+      );
+      setActiveDocTabId(filtered.length > 0 ? filtered[0].id : "default");
+    }
+  }, [docTabs, defaultTitle]);
+
+  const _handleFullscreenToggle = () => {
+    const newFullscreenState = !isFullscreen;
+    setIsFullscreen(newFullscreenState);
+    onFullscreenToggle?.(newFullscreenState);
+  };
+  void _handleFullscreenToggle;
+
+  const handleNewDocTab = () => {
+    const id = `tab-${Date.now()}`;
+    pendingChatBindingTabRef.current = id;
+    setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
+    setActiveDocTabId(id);
+    setAskModeMarkdown(null);
+    onRequestNewChatTab?.();
+  };
+
+  const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
+    e.stopPropagation();
+    const closingTab = docTabs.find((tab) => tab.id === tabId);
+    const isClosingActiveTab = activeDocTabId === tabId;
+    if (isClosingActiveTab && closingTab?.chatSessionId) {
+      closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
+    }
+    if (closingTab?.chatSessionId) {
+      removeTabMetadata(closingTab.chatSessionId);
+      onCloseChatTab?.(closingTab.chatSessionId);
+    }
+
+    setDocTabs((prev) => {
+      const filtered = prev.filter((tab) => tab.id !== tabId);
+
+      // If closing the last tab, navigate to home
+      if (filtered.length === 0) {
+        navigate("/");
+        return prev; // Return unchanged to avoid state update after navigation
+      }
+
+      if (activeDocTabId === tabId) {
+        const nextTab = filtered[0];
+        setActiveDocTabId(nextTab.id);
+        if (nextTab.chatSessionId) {
+          onSelectChatTab?.(nextTab.chatSessionId);
+        }
+      }
+
+      return filtered;
+    });
+  };
+
+  const handleSelectDocTab = (tabId: string) => {
+    setActiveDocTabId(tabId);
+    const selectedTab = docTabs.find((tab) => tab.id === tabId);
+    if (selectedTab?.chatSessionId) {
+      onSelectChatTab?.(selectedTab.chatSessionId);
+    }
+  };
+
+  const _handleShare = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    const panelQuery = serializePanelState();
+    if (panelQuery) {
+      new URLSearchParams(panelQuery).forEach((value, key) => {
+        next.set(key, value);
+      });
+    } else {
+      // Remove panel-related params when panel is hidden or showing chat
+      // to ensure share URL is canonical for current panel state
+      next.delete("panel");
+      next.delete("stepId");
+      next.delete("phaseId");
+    }
+    const url = `${window.location.origin}${location.pathname}${next.toString() ? `?${next.toString()}` : ""}`;
+    void navigator.clipboard?.writeText(url);
+  }, [searchParams, location.pathname, serializePanelState]);
+
+  const _handleTogglePreview = useCallback(
+    (toPreview: boolean) => {
+      if (toPreview) {
+        setViewTab("journey-canvas");
+        setPreviewPanelForActiveChat(true);
+        setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
+      } else {
+        setPreviewPanelForActiveChat(false);
+        setViewTab("journey-canvas");
+      }
+    },
+    [setPreviewPanelForActiveChat],
+  );
+
+  useEffect(() => {
+    const handleOpenMarketplace = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if marketplace tab already exists
+      const existingMarketplaceTab = docTabsRef.current.find(
+        (tab) => tab.isMarketplace,
+      );
+      if (existingMarketplaceTab) {
+        setActiveDocTabId(existingMarketplaceTab.id);
+        return;
+      }
+      // Create new marketplace tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Marketplace", isMarketplace: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+    const handleOpenCollections = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if collections tab already exists
+      const existingCollectionsTab = docTabsRef.current.find(
+        (tab) => tab.isCollections,
+      );
+      if (existingCollectionsTab) {
+        setActiveDocTabId(existingCollectionsTab.id);
+        return;
+      }
+      // Create new collections tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Collections", isCollections: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+    const handleOpenProjects = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if projects tab already exists
+      const existingProjectsTab = docTabsRef.current.find(
+        (tab) => tab.isProjects,
+      );
+      if (existingProjectsTab) {
+        setActiveDocTabId(existingProjectsTab.id);
+        return;
+      }
+      // Create new projects tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Projects", isProjects: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+    const handleWorklist = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if worklist tab already exists
+      const existingWorklistTab = docTabsRef.current.find(
+        (tab) => tab.isWorklist,
+      );
+      if (existingWorklistTab) {
+        setActiveDocTabId(existingWorklistTab.id);
+        return;
+      }
+      // Create new worklist tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Worklist", isWorklist: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
+    const handleOpenFavorites = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if favorites tab already exists
+      const existingFavoritesTab = docTabsRef.current.find(
+        (tab) => tab.isFavorites,
+      );
+      if (existingFavoritesTab) {
+        setActiveDocTabId(existingFavoritesTab.id);
+        return;
+      }
+      // Create new favorites tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Favorites", isFavorites: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
+    const handleOpenDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if dashboard tab already exists
+      const existingDashboardTab = docTabsRef.current.find(
+        (tab) => tab.isDashboard,
+      );
+      if (existingDashboardTab) {
+        setActiveDocTabId(existingDashboardTab.id);
+        return;
+      }
+      // Create new dashboard tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Dashboard", isDashboard: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
+    window.addEventListener("open-marketplace", handleOpenMarketplace);
+    window.addEventListener("open-collections", handleOpenCollections);
+    window.addEventListener("open-projects", handleOpenProjects);
+    window.addEventListener("open-worklist", handleWorklist);
+    window.addEventListener("open-favorites", handleOpenFavorites);
+    window.addEventListener("open-dashboard", handleOpenDashboard);
+    return () => {
+      window.removeEventListener("open-marketplace", handleOpenMarketplace);
+      window.removeEventListener("open-collections", handleOpenCollections);
+      window.removeEventListener("open-projects", handleOpenProjects);
+      window.removeEventListener("open-worklist", handleWorklist);
+      window.removeEventListener("open-favorites", handleOpenFavorites);
+      window.removeEventListener("open-dashboard", handleOpenDashboard);
+    };
+  }, []);
+
+  const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
+  const activeJourneyHeaderTitle = (() => {
+    const draftJourneyTitle = journeyDocument?.journey_title?.trim();
+    if (draftJourneyTitle) return draftJourneyTitle;
+
+    const currentTitle = activeTab?.title?.trim();
+    if (!currentTitle) return "Your Journey Plan";
+    if (currentTitle.toLowerCase() === "new tab") return "Your Journey Plan";
+    return currentTitle;
+  })();
+
+  useEffect(() => {
+    const isJourneyTab = !!activeTab?.chatSessionId;
+    onActiveTabChange?.(isJourneyTab);
+  }, [activeDocTabId, docTabs, onActiveTabChange]);
+
+  const isMarketplaceActive = activeTab?.isMarketplace === true;
+  const isCollectionsActive = activeTab?.isCollections === true;
+  const isProjectsActive = activeTab?.isProjects === true;
+  const isWorklistActive = activeTab?.isWorklist === true;
+  const isFavoritesActive = activeTab?.isFavorites === true;
+  const isDashboardActive = activeTab?.isDashboard === true;
+
+  return (
+    <>
+      <main
+        className={`app-canvas ${isFullscreen ? "app-canvas--fullscreen" : ""}`}
+      >
+        {/* Top bar: Chrome-style doc tabs + new tab, then actions */}
+        <div className="app-canvas__topbar">
+          <div className="app-canvas__topbar-left">
+            <div className="app-canvas__tab-bar">
+              <div
+                className="app-canvas__doc-tabs"
+                role="tablist"
+                aria-label="Document tabs"
+              >
+                {docTabs.map((tab) => {
+                  const tabConversationTitle = tab.chatSessionId
+                    ? getConversationTitle(tab.chatSessionId)
+                    : null;
+                  const conversationTitle =
+                    tabConversationTitle != null && tabConversationTitle !== ""
+                      ? tabConversationTitle
+                      : null;
+                  const tabDisplayTitle = conversationTitle ?? tab.title;
+                  return (
+                    <div
+                      key={tab.id}
+                      role="tab"
+                      aria-selected={activeDocTabId === tab.id}
+                      aria-label={`Document: ${tabDisplayTitle}`}
+                      tabIndex={0}
+                      className={`app-canvas__doc-tab app-canvas__doc-tab--selectable ${activeDocTabId === tab.id ? "app-canvas__doc-tab--active" : ""}`}
+                      onClick={() => handleSelectDocTab(tab.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleSelectDocTab(tab.id);
+                        }
+                      }}
+                    >
+                      <span className="app-canvas__doc-tab-title">
+                        {tabDisplayTitle}
+                      </span>
+                      <span
+                        className="app-canvas__doc-tab-hover-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap"
+                        aria-hidden
+                      >
+                        {tabDisplayTitle}
+                      </span>
+                      {/* {docTabs.length > 1 && tab.id !== 'default' && ( */}
+                      <button
+                        type="button"
+                        className="app-canvas__doc-tab-close"
+                        aria-label={`Close ${tabDisplayTitle}`}
+                        onClick={(e) => handleCloseDocTab(e, tab.id)}
+                        onMouseDown={(e) => e.stopPropagation()}
+                      >
+                        <MdClose aria-hidden />
+                      </button>
+                      {/* )} */}
+                    </div>
+                  );
+                })}
+              </div>
+              <AppTooltip content="New tab">
+                <button
+                  type="button"
+                  className="app-canvas__doc-tab-new"
+                  aria-label="New tab"
+                  onPointerDown={() => onRequestNewChatTabStart?.()}
+                  onClick={handleNewDocTab}
+                >
+                  <MdAdd aria-hidden />
+                </button>
+              </AppTooltip>
+            </div>
+          </div>
+          {/* Local folder explorer button — commented out intentionally
+          <div className="app-canvas__topbar-right flex items-center gap-spacing-8 pr-spacing-16">
+            <button
+              type="button"
+              className="app-canvas__doc-tab-new"
+              aria-label="Open local Monaco explorer"
+              title="Open local folder explorer"
+              onClick={openLocalMonacoExplorer}
+            >
+              <MdFolderOpen aria-hidden />
+            </button>
+          </div>
+          */}
+        </div>
+
+        {/* Main content area */}
+        <div className="app-canvas__content">
+          {isMarketplaceActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <AgentMarketplacePanel
+                onBack={handleCloseMarketplaceTab}
+                embedded={true}
+                showHeader={false}
+                headerVariant="compact"
+              />
+            </div>
+          ) : isCollectionsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <Collections />
+            </div>
+          ) : isProjectsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <ProjectsPage />
+            </div>
+          ) : isWorklistActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <Worklist />
+            </div>
+          ) : isFavoritesActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <FavoritesPage />
+            </div>
+          ) : isDashboardActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default px-[var(--spacing-xl)]"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <MarketplaceDashboard />
+            </div>
+          ) : (
+            <>
+              {error ? (
+                <div className="app-canvas__content-body app-canvas__content-body--error">
+                  <ErrorState error={error} onRetry={onRetry || (() => {})} />
+                </div>
+              ) : (
+                <div className="app-canvas__content-body">
+                  {isMonacoExplorerOpen && activeChatSessionId ? (
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                      <MonacoExplorer
+                        key={`${activeChatSessionId}:${monacoExplorerSource}`}
+                        className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                        source={monacoExplorerSource}
+                        publishedFolderPath={publishedFolderPath}
+                        publishedSource={publishedExplorerSource}
+                        sessionKey={activeChatSessionId}
+                        onClose={toggleMonacoExplorer}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="app-canvas__flow-and-detail"
+                      style={{
+                        display:
+                          viewTab === 'journey-canvas' && (!(journeyRunStarted && contentPanelOnly) || previewPublishedCodeSource)
+                            ? 'flex'
+                            : 'none',
+                      }}
+                    >
+                      <div className="app-canvas__journey-flow-wrapper">
+                        {askModeMarkdown && (
+                          <div className="app-canvas__ask-mode-panel">
+                            <AskModeToolbar
+                              isCopied={askModeCopied}
+                              onCopy={async () => {
+                                const el = askModePanelBodyRef.current;
+                                if (!el?.innerText?.trim()) {
+                                  setAskModeCopyToast({
+                                    title: "Nothing to copy",
+                                    message: "This message has no text content to copy.",
+                                    variant: "info",
+                                  });
+                                  return;
+                                }
+                                try {
+                                  await navigator.clipboard.write([
+                                    new ClipboardItem({
+                                      "text/html": new Blob([el.innerHTML], {
+                                        type: "text/html",
+                                      }),
+                                      "text/plain": new Blob([el.innerText], {
+                                        type: "text/plain",
+                                      }),
+                                    }),
+                                  ]);
+                                  setAskModeCopyToast({
+                                    title: "Copied",
+                                    message: "Assistant message copied to clipboard.",
+                                    variant: "success",
+                                  });
+                                  if (askModeCopyTimeoutRef.current) {
+                                    clearTimeout(askModeCopyTimeoutRef.current);
+                                  }
+                                  setAskModeCopied(true);
+                                  askModeCopyTimeoutRef.current = setTimeout(() => {
+                                    setAskModeCopied(false);
+                                    askModeCopyTimeoutRef.current = null;
+                                  }, 3000);
+                                } catch {
+                                  setAskModeCopyToast({
+                                    title: "Copy failed",
+                                    message:
+                                      "Could not access the clipboard. Check your browser permissions.",
+                                    variant: "error",
+                                  });
+                                }
+                              }}
+                            />
+                            <div
+                              ref={askModePanelBodyRef}
+                              className="app-canvas__ask-mode-panel-body"
+                            >
+                              <MarkdownRenderer content={askModeMarkdown} />
+                            </div>
+                          </div>
+                        )}
+                        {pendingChatBindingTabRef.current ? null : hierarchicalDocument ?(
+                          <HierarchicalJourneyFlowView
+                            document={hierarchicalDocument}
+                            journeyTitle={activeJourneyHeaderTitle}
+                            onStepClick={handleHierarchicalStepClick}
+                            onSubStepClick={handleHierarchicalSubStepClick}
+                            onFileExplorerClick={() => openProjectConfigurationForActiveChat('view')}
+                            onSaveJourney={handleJourneySave}
+                            onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                            isReadOnly={isReadOnly}
+                            journeyRunStarted={journeyRunStarted}
+                            chatSessionId={activeChatSessionId}
+                          />
+                        ) : (
+                          <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">
+                            {isHierarchicalLoading
+                              ? 'Loading journey...'
+                              : 'Journey draft not available.'}
+                          </div>
+                        )}
+                        {/* MonacoExplorer overlay on top of journey flow (opened from "Go to editor") */}
+                        {previewPublishedCodeSource && activeChatSessionId && (
+                          <div className="absolute inset-0 z-30 flex flex-col overflow-hidden bg-[var(--color-bg-default)]">
+                            <MonacoExplorer
+                              key={`${activeChatSessionId}:overlay:${previewPublishedCodeSource}`}
+                              className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+                              source="published"
+                              publishedFolderPath={previewPublishedCodeRequest?.folderPath ?? publishedFolderPath}
+                              publishedSource={previewPublishedCodeSource}
+                              publishedRepoId={previewPublishedCodeRequest?.repoId}
+                              publishedRef={previewPublishedCodeRequest?.ref}
+                              publishedHeaderTitle={previewPublishedCodeLabel?.phaseTitle}
+                              publishedHeaderSubtitle={previewPublishedCodeLabel?.stepTitle}
+                              sessionKey={activeChatSessionId}
+                              onClose={() => setPreviewPanelForActiveChat(false)}
+                            />
+                          </div>
+                        )}
+                        {/* Project Configuration Panel */}
+                        {Object.keys(mountedProjectConfigByChatId).map((chatId) => {
+                          const chatMetadata = tabMetadataByChatId[chatId];
+                          const isProjectConfigOpenForChat =
+                            chatMetadata?.ui.isProjectConfigOpen ?? false;
+                          const modeForChat =
+                            chatMetadata?.ui.projectConfigMode ?? 'save';
+                          const isActiveProjectChat = chatId === activeChatSessionId;
+                          const shouldShowPanel =
+                            isActiveProjectChat && isProjectConfigOpenForChat;
+
+                          if (!chatMetadata) {
+                            return null;
+                          }
+
+                          const requestedProjectIdFromLocation = isActiveProjectChat
+                            ? locationState?.projectId ?? locationState?.project_id
+                            : undefined;
+                          const isForcedCreateFromNavigation =
+                            isActiveProjectChat &&
+                            locationState?.openProjectConfiguration === true &&
+                            (locationState?.projectConfigMode ?? 'save') === 'save' &&
+                            !requestedProjectIdFromLocation;
+
+                          const sessionProjectIdForChat =
+                            tabSessionSnapshotByChatId[chatId]?.projectId ?? undefined;
+                          const resolvedProjectId = isForcedCreateFromNavigation
+                            ? undefined
+                            : isActiveProjectChat
+                              ? (effectiveProjectId ?? requestedProjectIdFromLocation ?? sessionProjectIdForChat)
+                              : sessionProjectIdForChat;
+
+                          const shouldShowDetailsPanel =
+                            modeForChat === 'view' && Boolean(resolvedProjectId);
+
+                          return (
+                            <div
+                              key={chatId}
+                              className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]"
+                              aria-hidden={!shouldShowPanel}
+                              style={shouldShowPanel ? undefined : { display: 'none' }}
+                            >
+                              {/* Render both panels simultaneously and toggle with display:none.
+                                  Using a ternary would unmount the hidden panel and discard
+                                  unsaved form edits whenever the user switches between view
+                                  mode (ProjectDetailsPanel) and edit/create mode
+                                  (ProjectConfigurationTabs). */}
+                              <div style={shouldShowDetailsPanel ? { display: 'none' } : undefined}>
+                                <ProjectConfigurationTabs
+                                  chatSessionId={chatId}
+                                  onSave={handleProjectSave}
+                                  onClose={handleProjectClose}
+                                  existingProjectId={resolvedProjectId}
+                                  onProjectSaveLoadingChange={(loading, mode) => {
+                                    if (loading && mode && isActiveProjectChat) {
+                                      setCanvasProjectSaveOverlay({ mode });
+                                    } else if (!loading && isActiveProjectChat) {
+                                      setCanvasProjectSaveOverlay(null);
+                                    }
+                                  }}
+                                />
+                              </div>
+                              <div style={!shouldShowDetailsPanel ? { display: 'none' } : undefined}>
+                                <ProjectDetailsPanel
+                                  projectId={resolvedProjectId}
+                                  onClose={handleProjectClose}
+                                  isReadOnly={isReadOnly}
+                                  onEdit={() => openProjectConfigurationForActiveChat('save')}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {journeyDocument !== null && (
+                          <>
+                            {/* Preview mode: only content panel (no step configuration) */}
+                            {contentPanelOnly && (
+                              <div
+                                className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                style={{
+                                  height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
+                                  minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
+                                  maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
+                                }}
+                              >
+                                <div
+                                  role="separator"
+                                  aria-label="Resize content panel"
+                                  tabIndex={0}
+                                  onPointerDown={handleContentPanelDrag}
+                                  className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
+                                />
+                                <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
+                                  <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+                                    <div className="flex items-center gap-spacing-8">
+                                      <Typography
+                                        variant="body-md"
+                                        as="h3"
+                                        className="text-base font-bold text-[var(--color-text-primary)]"
+                                      >
+                                        Content
+                                      </Typography>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewPanelForActiveChat(false)}
+                                      aria-label="Close content panel"
+                                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
+                                    >
+                                      <MdClose className="w-5 h-5" aria-hidden />
+                                    </button>
+                                  </div>
+                                  <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
+                                    <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
+                                      <PreviewMarkdown
+                                        chatSessionId={activeChatSessionId}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            {/* Journey mode: step configuration panels are mounted per chat and hidden when inactive */}
+                            {Object.keys(mountedStepConfigByChatId).map((chatId) => {
+                              const chatMetadata = tabMetadataByChatId[chatId];
+                              const isActiveStepChat = chatId === activeChatSessionId;
+                              const stepConfigForChat = isActiveStepChat
+                                ? (contentProps ?? chatMetadata?.ui.stepConfig)
+                                : chatMetadata?.ui.stepConfig;
+                              const stepId = stepConfigForChat?.stepId ?? undefined;
+                              if (!stepId) {
+                                return null;
+                              }
+                              const shouldShowStepPanel =
+                                !contentPanelOnly && isActiveStepChat && !showProjectConfiguration;
+
+                              return (
+                                <div
+                                  key={chatId}
+                                  className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                  aria-hidden={!shouldShowStepPanel}
+                                  style={
+                                    shouldShowStepPanel
+                                      ? {
+                                          height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                          minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                          maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                        }
+                                      : { display: 'none' }
+                                  }
+                                >
+                                  <div
+                                    role="separator"
+                                    aria-label="Resize step configuration panel"
+                                    tabIndex={0}
+                                    onPointerDown={handleBottomPanelDrag}
+                                    className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  />
+                                  <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                    <StepsList
+                                      key={`${chatId}:${stepConfigForChat?.stepId ?? 'no-step'}:${stepConfigForChat?.selectionToken ?? 'no-token'}`}
+                                      collapsed={false}
+                                      selectedStepId={stepId}
+                                      selectionToken={stepConfigForChat?.selectionToken ?? null}
+                                      chatSessionId={chatId}
+                                      stepFallback={(stepConfigForChat?.step as StrategyFlowPanelStep) ?? null}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+                      </div>
+                      {canvasProjectSaveOverlay && (
+                        <div
+                          className="app-canvas__content-loading-overlay"
+                          aria-busy="true"
+                          aria-label={
+                            canvasProjectSaveOverlay.mode === 'edit'
+                              ? 'Saving project details'
+                              : 'Creating project'
+                          }
+                        >
+                          <div className="flex flex-col items-center gap-4">
+                            <EllipseLoader size={102} speed={2} />
+                            {canvasProjectSaveOverlay && (
+                              <Typography
+                                variant="body-lg"
+                                className="text-[color:var(--color-text-primary)]"
+                              >
+                                {canvasProjectSaveOverlay.mode === 'edit'
+                                  ? 'Saving project details...'
+                                  : 'Creating project...'}
+                              </Typography>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
+                  <div
+                    className="app-canvas__preview"
+                    style={{
+                      display:
+                        viewTab === "preview" && !journeyRunStarted
+                          ? "flex"
+                          : "none",
+                    }}
+                  >
+                    <Preview document={journeyDocument} />
+                  </div>
+                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
+                  {journeyRunStarted && contentPanelOnly && !previewPublishedCodeSource && (
+                    <div
+                      style={{
+                        display: "flex",
+                        height: "100%",
+                        width: "100%",
+                        position: "relative",
+                        zIndex: 10,
+                      }}
+                    >
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+      {showProjectSavedToast && (
+        <Toast
+          title="Project saved successfully!"
+          variant="success"
+          projectName={sessionTitle}
+          onClose={() => setShowProjectSavedToast(false)}
+        />
+      )}
+      {askModeCopyToast && (
+        <Toast
+          title={askModeCopyToast.title}
+          message={askModeCopyToast.message}
+          variant={askModeCopyToast.variant}
+          onClose={() => setAskModeCopyToast(null)}
+        />
+      )}
+      {journeySaveToast && (
+        <Toast
+          title={journeySaveToast.title}
+          message={journeySaveToast.message}
+          variant={journeySaveToast.variant}
+          onClose={() => setJourneySaveToast(null)}
+        />
+      )}
+    </>
+  );
+};
+
+export default Canvas;
+
+

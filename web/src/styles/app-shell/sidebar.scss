@@ -1,0 +1,201 @@
+/**
+ * Playground sidebar (nav, avatar)
+ */
+.app-sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  width: 64px;
+  border-right: 1px solid var(--color-border-light);
+  background: var(--color-bg-default);
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell .sidebar-container {
+  background: transparent;
+  height: 100%;
+  z-index: 20;
+  isolation: isolate;
+  position: relative;
+  opacity: 90%;
+}
+
+/* Home screen: sidebar height 98% to match main content spacing */
+.layout-app .sidebar-container {
+  height: 98%;
+}
+
+.app-sidebar__content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
+.app-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  flex: 1;
+  padding-top: 16px;
+}
+
+.app-sidebar__item {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 0;
+  transition: all 0.2s;
+  font-size: 22px;
+
+  &:hover {
+    background: transparent;
+    color: var(--color-text-primary);
+  }
+
+  &--active {
+    background: transparent;
+    color: var(--color-text-primary);
+  }
+
+  >* {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+  }
+}
+
+.app-sidebar__footer {
+  padding: 16px 0;
+  display: flex;
+  justify-content: center;
+  border-top: none;
+}
+
+.app-sidebar__avatar {
+  width: 42.996px;
+  height: 42.996px;
+  background: var(--color-avatar-bg);
+  border-radius: 50%;
+  border: none;
+}
+
+/* Custom tooltip for sidebar navigation items */
+.sidebar-nav-item {
+  position: relative;
+}
+
+.sidebar-nav-item__tooltip {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s ease;
+  z-index: 999999;
+}
+
+.sidebar-nav-item:hover .sidebar-nav-item__tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Portal context menu (Projects + Recent chats ⋯) — Figma: white panel, gray-200 border, 8px radius */
+.sidebar-context-menu {
+  min-width: var(--size-user-menu-width);
+  padding: 0;
+  background: var(--color-bg-white);
+  border-radius: 8px;
+  border: 1px solid var(--color-border-default);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 4px 12px rgb(0 0 0 / 0.08);
+  font-family: var(--font-family-primary);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.sidebar-context-menu__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--color-text-primary);
+  transition: background-color var(--transition-base);
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.sidebar-context-menu__item--muted {
+  color: var(--color-text-tertiary);
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted);
+    color: var(--color-text-tertiary);
+  }
+}
+
+/* Inline project rename field — aligns with context menu border / radius */
+.sidebar-project-rename-input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px;
+  font-family: var(--font-family-primary);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--color-text-primary);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  box-shadow: none;
+  outline: none;
+
+  &::placeholder {
+    color: var(--color-text-tertiary);
+  }
+
+  &:focus {
+    border-color: var(--color-border-default);
+    outline: none;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}

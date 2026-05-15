@@ -1,0 +1,363 @@
+$circle-size: 24px;
+$arrow-size: 24px;
+/** Gap between arrow button and stepper content when arrows are shown */
+$arrow-button-spacing: 12px;
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  padding: var(--spacing-md);
+  background: var(--color-bg-elevated);
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ============================= */
+/* Stepper Wrapper */
+/* ============================= */
+
+.preview__stepper-wrapper {
+  flex-shrink: 0;
+  width: 100%;
+  margin-bottom: var(--spacing-md);
+  padding: var(--spacing-md) 0 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--color-bg-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  box-sizing: border-box;
+}
+
+/* With arrows: make room for absolutely positioned arrow buttons */
+.preview__stepper-wrapper--with-arrows {
+  align-items: flex-start;
+  padding-left: calc(#{$arrow-size} + #{$arrow-button-spacing});
+  padding-right: calc(#{$arrow-size} + #{$arrow-button-spacing});
+}
+
+.preview__stepper-wrapper:not(.preview__stepper-wrapper--with-arrows) {
+  padding-left: var(--spacing-sm);
+  padding-right: var(--spacing-sm);
+}
+
+/* ============================= */
+/* Stepper Scroll */
+/* ============================= */
+
+.preview__stepper-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  // padding: var(--spacing-sm) var(--spacing-md) 0;
+  /* Always hide scrollbar - use arrow navigation instead when many steps */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Space for arrow buttons when arrows are shown (arrow width + small gap) */
+.preview__stepper-wrapper--with-arrows .preview__stepper-scroll {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Arrow buttons: positioned absolutely on the border, vertically centered in stepper */
+/* Enabled: Figma teal #3AB8B1 circle, white #FFFFFF arrow. Disabled: light gray #E0E0E0 circle, grey arrow. */
+.preview__stepper-arrow {
+  position: absolute;
+  width: $arrow-size;
+  height: $arrow-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  background: var(--color-brand-teal); /* Figma: teal circle for enabled state */
+  color: var(--color-white); /* Figma: white arrow */
+  cursor: pointer;
+  z-index: 10;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+  top: 50%;
+  transform: translateY(-50%);
+
+  &:hover:not(:disabled) {
+    background: var(--color-brand-teal-hover); /* Darker teal on hover */
+    color: var(--color-white);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-50%) scale(1.05);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(-50%) scale(0.95);
+  }
+}
+
+.preview__stepper-arrow--left {
+  left: calc(-#{$arrow-size} / 2);
+}
+
+.preview__stepper-arrow--right {
+  right: calc(-#{$arrow-size} / 2);
+}
+
+/* Disabled: Figma light gray circle #E0E0E0, grey arrow */
+.preview__stepper-arrow:disabled {
+  background: var(--color-border-default); /* Figma: light gray for disabled state */
+  color: var(--color-white);
+  border-color: var(--color-border-default);
+  opacity: 1;
+  cursor: not-allowed;
+  pointer-events: none;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ============================= */
+/* Stepper */
+/* ============================= */
+
+.preview__stepper {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  align-content: flex-start;
+  white-space: nowrap;
+  flex-shrink: 0;
+  // padding-bottom: 6px;
+}
+
+/* ============================= */
+/* Step */
+/* ============================= */
+
+/* Connector line baseline: fixed offset so all circles sit on the same line */
+$connector-baseline: calc(#{$circle-size} / 2);
+
+.preview__step {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 240px;
+  flex-shrink: 0;
+  padding: 0 var(--spacing-sm) var(--spacing-sm);
+  text-align: left;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+/* Connector: from right edge of this step's circle to left edge of next step's circle */
+.preview__step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: $connector-baseline;
+  left: calc(var(--spacing-sm) + #{$circle-size});
+  width: calc(100% - #{$circle-size});
+  height: 2px;
+  background: var(--color-border-default);
+  z-index: 0;
+  transform: translateY(-50%);
+  transition: background 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Future step: smaller dot, connector starts at right of 10px dot */
+.preview__step--future:not(:last-child)::after {
+  left: calc(var(--spacing-sm) + 10px);
+  width: calc(100% - 10px);
+}
+
+/* Green line logic - commented out, all lines stay gray for now */
+/* .preview__step--has-green-line:not(:last-child)::after {
+  background: var(--color-success);
+} */
+
+/* ============================= */
+/* Circle */
+/* ============================= */
+
+/* Circle: center sits on connector baseline; reduced size for cleaner look */
+.preview__circle {
+  width: $circle-size;
+  height: $circle-size;
+  border-radius: var(--radius-full);
+  background: var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-inverse);
+  margin-bottom: var(--spacing-sm);
+  position: relative;
+  z-index: 2;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+  margin-top: 0;
+  transition:
+    background-color var(--transition-slow),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+
+  svg {
+    opacity: 0;
+    transform: scale(0);
+    transition:
+      opacity var(--transition-slow),
+      transform var(--transition-slow) cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  }
+}
+
+/* Completed */
+.preview__step--completed .preview__circle {
+  background: var(--color-success);
+  transform: scale(1.02);
+  box-shadow: var(--shadow-md);
+
+  svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* In Progress: gray circle, same size as completed (no special color) */
+.preview__step--in-progress .preview__circle {
+  background: var(--color-border-default);
+}
+
+/* Future: smaller dot, same center on connector baseline */
+.preview__step--future .preview__circle {
+  width: 10px;
+  height: 10px;
+  margin: calc(#{$connector-baseline} - 5px) 0 var(--spacing-sm);
+  background: var(--color-border-default);
+  box-shadow: none;
+}
+
+/* ============================= */
+/* Label */
+/* ============================= */
+
+.preview__label {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-body-sm) !important;
+  // line-height: var(--font-line-height-body-md) !important;
+  color: var(--color-text-secondary);
+  width: 100%;
+  max-width: 200px;
+  white-space: normal;
+  text-align: left;
+}
+
+.preview__step--completed .preview__label,
+.preview__step--active .preview__label {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-h3);
+}
+
+.preview__step--clickable {
+  cursor: pointer;
+}
+
+/* ============================= */
+/* Active Step Underline */
+/* ============================= */
+
+.preview__stepper-active-bar {
+  flex-shrink: 0;
+  position: relative;
+  height: 4px;
+  margin-top: 0;
+  align-self: stretch;
+  box-sizing: border-box;
+}
+
+.preview__stepper-active-bar__fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--color-primary);
+  border-radius: 0 0 2px 2px;
+  transition: left 350ms cubic-bezier(0.4, 0, 0.2, 1);
+  box-sizing: border-box;
+}
+
+/* ============================= */
+/* HTML Container */
+/* ============================= */
+
+.preview__html-container {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  padding: var(--spacing-md);
+  overflow: hidden;
+  display: flex;
+}
+
+/* Visualization scrolls independently */
+.preview__visualization {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+}
+
+/* ============================= */
+/* Loader + Empty */
+/* ============================= */
+
+.preview__empty-state,
+.preview__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-elevated);
+}
+
+/* ============================= */
+/* Error */
+/* ============================= */
+
+.preview__error {
+  margin: auto;
+  padding: 40px;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-muted);
+}
+
+.preview__error h4 {
+  color: var(--color-danger);
+  margin-bottom: var(--spacing-sm);
+}
+
+.preview__error-detail {
+  color: var(--color-text-secondary);
+  margin-top: var(--spacing-xs);
+  margin-bottom: var(--spacing-xs);
+}
+
+.preview__error-hint {
+  color: var(--color-text-tertiary);
+  margin-top: var(--spacing-xs);
+}

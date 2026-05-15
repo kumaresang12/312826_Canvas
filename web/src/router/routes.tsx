@@ -1,0 +1,147 @@
+import type { RouteObject } from 'react-router-dom';
+
+import { AuthCallback } from '../auth/components/AuthCallback';
+import { ProtectedRoute } from '../auth/components/ProtectedRoute';
+import Layout from '../components/Layout';
+import Loader from '../components/Loader';
+import SuccessToastExample from '../components/successToastExample';
+import AuthLogoutPage from '../pages/AuthLogoutPage';
+import CanvasPage from '../pages/CanvasPage';
+import CollectionsPage from '../pages/CollectionsPage';
+import DashboardPage from '../pages/DashboardPage';
+import DropdownDemo from '../pages/DropdownDemo';
+import ExampleScreen from '../pages/ExampleScreen';
+import EarlyPreviewPage from '../pages/EarlyPreviewPage';
+import FavoritesPage from '../pages/FavoritesPage';
+import HomePage from '../pages/HomePage';
+import HelpSupportPage from '../pages/HelpSupportPage';
+import IconShowcasePage from '../pages/IconShowcasePage';
+import JourneyPage from '../pages/JourneyPage';
+import LoginPage from '../pages/LoginPage';
+import MarketplacePage from '../pages/MarketplacePage';
+import NotFoundPage from '../pages/NotFoundPage';
+import ProjectDetailPage from '../pages/ProjectDetailPage';
+import ProjectsPage from '../pages/ProjectsPage';
+import PromptLibrary from '../pages/PromptLibrary';
+import TypographyDemo from '../pages/TypographyDemo';
+import { UnauthorizedPage } from '../pages/UnauthorizedPage';
+import WorklistPage from '../pages/WorklistPage';
+
+export const ROUTE_PATHS = {
+  HOME: '/home',
+  CANVAS: '/canvas',
+  STRATEGY: '/strategy',
+  EXAMPLE: '/example',
+  EARLY_PREVIEW: '/early-preview',
+  PLAYGROUND: '/playground',
+  TYPOGRAPHY_DEMO: '/typography-demo',
+  ICON_SHOWCASE: '/icon-showcase',
+  SUCCESS_TOAST: '/success-toast',
+  DROPDOWN_DEMO: '/dropdown-demo',
+  LOGIN: '/',
+  AUTH_CALLBACK: '/auth/callback',
+  LOGOUT: '/auth/logout',
+  UNAUTHORIZED: '/unauthorized',
+  MARKETPLACE: '/marketplace',
+  PROMPT_LIBRARY: '/prompt-library',
+  DASHBOARD: '/dashboard',
+  COLLECTIONS: '/collections',
+  ARCHIVE: '/archive',
+  PROJECTS: '/projects',
+  WORKLIST: '/worklist',
+  FAVORITES: '/favorites',
+  SUPPORT: '/support',
+} as const;
+
+export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
+
+export const routes: RouteObject[] = [
+  { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
+  { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
+  { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
+  { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
+  {
+    path: ROUTE_PATHS.EARLY_PREVIEW,
+    element: <EarlyPreviewPage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: ROUTE_PATHS.HOME,
+    element: (
+      <ProtectedRoute>
+        <Layout app />
+      </ProtectedRoute>
+    ),
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'canvas', element: <CanvasPage /> },
+      { path: 'example', element: <ExampleScreen /> },
+      { path: 'typography-demo', element: <TypographyDemo /> },
+      { path: 'loader', element: <Loader /> },
+      { path: 'icon-showcase', element: <IconShowcasePage /> },
+      { path: 'success-toast', element: <SuccessToastExample /> },
+      { path: 'dropdown-demo', element: <DropdownDemo /> },
+      { path: 'marketplace', element: <MarketplacePage /> },
+      { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'collections', element: <CollectionsPage /> },
+      { path: 'projects', element: <ProjectsPage /> },
+      { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+      { path: 'archive/:projectId', element: <ProjectDetailPage /> },
+      { path: 'worklist', element: <WorklistPage /> },
+      { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'support', element: <HelpSupportPage /> },
+    ],
+  },
+  {
+    path: ROUTE_PATHS.STRATEGY,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: ROUTE_PATHS.PLAYGROUND,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: `${ROUTE_PATHS.PLAYGROUND}/:chatSessionId`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: ROUTE_PATHS.PROMPT_LIBRARY,
+    element: (
+      <ProtectedRoute>
+        <Layout app />
+      </ProtectedRoute>
+    ),
+    children: [{ index: true, element: <PromptLibrary /> }],
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
+  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  { path: '*', element: <NotFoundPage /> },
+];

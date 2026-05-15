@@ -1,0 +1,16 @@
+/**
+ * Application Shell Layout Styles
+ *
+ * Component-based partials; order preserves cascade (later overrides earlier).
+ * Entry point: imported by index.scss. All class names remain the same.
+ */
+@use 'app-shell/layout' as *;
+@use 'app-shell/header' as *;
+@use 'app-shell/sidebar' as *;
+@use 'app-shell/canvas' as *;
+@use 'app-shell/right-panel' as *;
+@use 'app-shell/markdown' as *;
+@use 'app-shell/chat' as *;
+@use 'app-shell/step-config' as *;
+@use 'app-shell/scroll-fixes' as *;
+@use 'app-shell/canvas-overrides' as *;

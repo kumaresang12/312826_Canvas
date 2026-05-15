@@ -1,0 +1,128 @@
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ChatSessionRequest(BaseModel):
+    project_id: UUID | None = None
+    journey_ids: list[UUID] = Field(default_factory=list)
+    created_from: str | None = None
+
+    @model_validator(mode="after")
+    def validate_journey_ids_requires_project_id(self) -> "ChatSessionRequest":
+        if self.journey_ids and self.project_id is None:
+            raise ValueError("project_id is required when journey_ids are provided")
+        return self
+
+
+class ChatSessionResponse(BaseModel):
+    chat_id: UUID
+    project_id: UUID | None = None
+    tenant_id: str
+    user_id: str
+    title: str | None = None
+    status: str
+    created_from: str | None = None
+    memory_id: UUID | None = None
+    """Journey IDs linked to this chat, ordered by last_activity_at desc."""
+    journey_ids: list[UUID] = Field(default_factory=list)
+    """Execution status of the most recent linked journey."""
+    journey_status: str | None = None
+    """Per-step execution statuses from the latest journey draft flow_json."""
+    journey_step_statuses: list[dict[str, Any]] = Field(default_factory=list)
+    """Source type of the most recent linked journey (e.g., 'gitlab', 'minio')."""
+    journey_source_type: str | None = None
+    """Repository configuration of the most recent linked journey."""
+    journey_repo_config: dict | None = None
+    created_at: datetime
+    last_activity_at: datetime
+
+
+class ChatSessionGetResponse(BaseModel):
+    """Response model for GET chat session endpoint.
+
+    Wrapped response with data (chat session entity) and found flag.
+    Data is null if no chat session exists.
+    """
+
+    data: ChatSessionResponse | None = None
+    found: bool
+
+
+class ChatSessionUpdateRequest(BaseModel):
+    project_id: UUID | None = None
+    memory_id: UUID | None = None
+    status: str | None = None
+
+
+class ChatStreamRequest(BaseModel):
+    """Request model for chat streaming."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    message: str
+    share_project_context: bool = False
+    model: str | None = None
+    ask_mode: bool = False
+
+
+class ChatStreamEvent(BaseModel):
+    """Chat stream event with filtered fields."""
+
+    type: str
+    content: str | None = None
+
+
+class ConversationMessage(BaseModel):
+    """Represents a single message in conversation history."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    message_id: UUID
+    chat_id: UUID
+    project_id: UUID | None = None
+    tenant_id: str
+    user_id: str
+    role: str
+    content: str
+    type: str
+    source: str | None = None
+    system_event: dict | None = None
+    model_used: str | None = None
+    token_count: int | None = None
+    minio_bucket_name: str | None = None
+    document_path: str | None = None
+    mcp_ui: str | None = Field(default=None, alias="mcp-ui")
+    time_taken_ms: int | None = None
+    created_at: datetime
+    chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
+    ask_mode: bool = False
+
+
+class ConversationHistoryResponse(BaseModel):
+    """Response model for conversation history endpoint."""
+
+    messages: list[ConversationMessage]
+
+
+class IntegrationHubRequest(BaseModel):
+    """Request model for Integration Hub chat sessions."""
+
+    tenant_id: str
+    user_id: str
+    context: str
+    journey_id: str
+
+
+class IntegrationHubResponse(BaseModel):
+    """Response model from Integration Hub chat sessions."""
+
+    session_id: str
+    status: str
+    expires_at: datetime
+
+
+class ChatSessionTitleUpdateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)

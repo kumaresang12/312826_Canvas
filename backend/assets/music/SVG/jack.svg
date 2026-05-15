@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="64px"
+	 height="56px" viewBox="0 0 64 56" style="enable-background:new 0 0 64 56;" xml:space="preserve">
+<g id="jack">
+	<g>
+		<g>
+			<path style="fill:#3C5366;" d="M48,9c0,0.55-0.45,1-1,1h-1c-0.55,0-1-0.45-1-1V3c0-0.55,0.45-1,1-1h1c0.55,0,1,0.45,1,1V9z"/>
+		</g>
+		<g>
+			<polygon style="fill:#F7B84E;" points="62,8 48,8 48,4 62,4 64,6 			"/>
+		</g>
+		<g>
+			<rect x="57" y="4" style="fill:#D89C45;" width="2" height="4"/>
+		</g>
+		<g>
+			<path style="fill:#576D7E;" d="M46,10c0,1.1-0.9,2-2,2H22c-1.1,0-2-0.9-2-2V2c0-1.1,0.9-2,2-2h22c1.1,0,2,0.9,2,2V10z"/>
+		</g>
+		<g>
+			<rect x="24" style="fill:#3C5366;" width="2" height="12"/>
+		</g>
+		<g>
+			<rect x="28" style="fill:#3C5366;" width="2" height="12"/>
+		</g>
+		<g>
+			<path style="fill:#3C5366;" d="M16,47c0-0.55,0.45-1,1-1h1c0.55,0,1,0.45,1,1v6c0,0.55-0.45,1-1,1h-1c-0.55,0-1-0.45-1-1V47z"/>
+		</g>
+		<g>
+			<polygon style="fill:#F7B84E;" points="2,48 16,48 16,52 2,52 0,50 			"/>
+		</g>
+		<g>
+			<rect x="5" y="48" style="fill:#D89C45;" width="2" height="4"/>
+		</g>
+		<g>
+			<path style="fill:#576D7E;" d="M18,46c0-1.1,0.9-2,2-2h22c1.1,0,2,0.9,2,2v8c0,1.1-0.9,2-2,2H20c-1.1,0-2-0.9-2-2V46z"/>
+		</g>
+		<g>
+			<path style="fill:#CAD1D8;" d="M51,26H13c-4.963,0-9-4.037-9-9s4.037-9,9-9h7V4h-7C5.832,4,0,9.832,0,17s5.832,13,13,13h38
+				c4.963,0,9,4.037,9,9s-4.037,9-9,9h-7v4h7c7.168,0,13-5.832,13-13S58.168,26,51,26z"/>
+		</g>
+		<g>
+			<rect x="38" y="44" style="fill:#3C5366;" width="2" height="12"/>
+		</g>
+		<g>
+			<rect x="34" y="44" style="fill:#3C5366;" width="2" height="12"/>
+		</g>
+		<g>
+			<rect x="44" y="48" style="fill:#B0B7BD;" width="2" height="4"/>
+		</g>
+		<g>
+			<rect x="18" y="4" style="fill:#B0B7BD;" width="2" height="4"/>
+		</g>
+	</g>
+</g>
+<g id="Layer_1">
+</g>
+</svg>

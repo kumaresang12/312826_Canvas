@@ -1,30 +1,160 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-*.whl
-*.egg
-*.egg-info/
-*.manifest
-*.spec
+# ═══════════════════════════════════════════════════════════════════════════
+# Reinvention.AI Workspace - Git Ignore Configuration
+# ═══════════════════════════════════════════════════════════════════════════
 
-# TypeScript
+# ─────────────────────────────────────────────────────────────────────────────
+# Dependencies
+# ─────────────────────────────────────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+.pnpm-debug.log
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Build Outputs
+# ─────────────────────────────────────────────────────────────────────────────
+dist/
+build/
+out/
 *.tsbuildinfo
+tsconfig.tsbuildinfo
+*.timestamp-*.mjs
 
-# HTML
-*.html
+# ─────────────────────────────────────────────────────────────────────────────
+# Nx & Turbo Cache
+# ─────────────────────────────────────────────────────────────────────────────
+.nx/
+.turbo/
+nx-cloud.env
 
-# SCSS
-.sass-cache/
-*.scssc
+# ─────────────────────────────────────────────────────────────────────────────
+# Testing & Coverage
+# ─────────────────────────────────────────────────────────────────────────────
+coverage/
+.nyc_output/
+*.lcov
 
-# Makefile
-*.d
+# ─────────────────────────────────────────────────────────────────────────────
+# IDE & Editors
+# ─────────────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
 
-# HCL
-*.tfstate
-*.tfstate.*
-.terraform/
-*.tfvars
-*.tfvars.json
+# ─────────────────────────────────────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────────────────────────────────────
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+venv/
+ENV/
+env/
+.venv
+.env.local
+.env.test
+*.sqlite
+*.sqlite3
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+poetry.lock
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Environment & Secrets
+# ─────────────────────────────────────────────────────────────────────────────
+.env
+!.env.example
+*.pem
+*.key
+.secrets/
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Logs
+# ─────────────────────────────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+tools_documents
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Temporary Files
+# ─────────────────────────────────────────────────────────────────────────────
+tmp/
+temp/
+.tmp/
+.temp/
+*.tmp
+*.bak
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Package Manager Lock Files (keep only pnpm-lock.yaml)
+# ─────────────────────────────────────────────────────────────────────────────
+package-lock.json
+yarn.lock
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Changeset
+# ─────────────────────────────────────────────────────────────────────────────
+.changeset/*.md
+!.changeset/config.json
+!.changeset/README.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Documentation Artifacts
+# ─────────────────────────────────────────────────────────────────────────────
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Docker
+# ─────────────────────────────────────────────────────────────────────────────
+.docker/
+docker-compose.override.yml
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GitHub - Keep tracked to preserve remote workflows
+# ─────────────────────────────────────────────────────────────────────────────
+# .github/ is tracked (not ignored) to preserve remote workflows
+

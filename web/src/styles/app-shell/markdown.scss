@@ -1,0 +1,249 @@
+/**
+ * Shared markdown content styles (canvas + chat)
+ */
+.markdown-content {
+  width: 100%;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: var(--font-line-height-body-md-chat);
+}
+
+/* Stream API: `<des>` normalized to `.markdown-des` (see normalizeMarkdown + MarkdownRenderer) */
+.markdown-content .markdown-des {
+  color: var(--color-text-secondary);
+}
+
+.markdown-h1,
+.markdown-h2,
+.markdown-h3 {
+  font-weight: 600;
+  margin: 12px 0 6px;
+}
+
+.markdown-ul,
+.markdown-ol {
+  padding-left: 22px;
+  margin: 8px 0;
+}
+
+.markdown-table-wrapper {
+  overflow-x: auto;
+}
+
+.markdown-table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+}
+
+.markdown-table th,
+.markdown-table td {
+  border: 1px solid var(--color-border-default);
+  padding: 6px 10px;
+}
+
+.markdown-code-inline {
+  background: var(--color-bg-muted-alt);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.markdown-code-block {
+  background: var(--color-black);
+  color: var(--color-white);
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+
+.markdown-code-block code {
+  white-space: pre;
+}
+
+.markdown-blockquote {
+  border-left: 3px solid var(--color-border-default);
+  padding-left: 10px;
+  color: var(--color-text-secondary);
+}
+
+.markdown-divider {
+  margin: 14px 0;
+}
+
+/* Markdown Content Styles (chat) */
+.markdown-content {
+  font-family: var(--font-family-primary);
+  color: var(--color-text-primary);
+  line-height: var(--font-line-height-body-md-chat);
+}
+
+.markdown-content p {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: var(--font-line-height-body-md-chat);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary);
+  margin: 0 0 8px 0;
+}
+
+.markdown-h1,
+.markdown-h2,
+.markdown-h3,
+.markdown-h4,
+.markdown-h5,
+.markdown-h6 {
+  font-weight: 600;
+  margin: 8px 0;
+  color: var(--color-text-primary);
+  line-height: var(--font-line-height-body-md-chat);
+}
+
+.markdown-h1 img,
+.markdown-h2 img,
+.markdown-h3 img,
+.markdown-h4 img,
+.markdown-h5 img,
+.markdown-h6 img {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: baseline !important;
+  position: relative;
+  top: 0.1em;
+  margin-right: 6px;
+}
+
+.markdown-heading-icon {
+  vertical-align: baseline !important;
+  position: relative;
+  top: 0.08em;
+  margin-right: 6px !important;
+}
+
+.markdown-h1 {
+  font-size: 1.5rem;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+
+.markdown-h2 {
+  font-size: 1.25rem;
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+.markdown-h3 {
+  font-size: 1.125rem;
+  margin-top: 12px;
+  margin-bottom: 6px;
+}
+
+.markdown-h4,
+.markdown-h5,
+.markdown-h6 {
+  font-size: 1rem;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+
+.markdown-ul,
+.markdown-ol {
+  padding-left: 18px;
+  margin: 8px 0;
+}
+
+.markdown-li {
+  margin-bottom: 4px;
+  line-height: var(--font-line-height-body-md-chat);
+  display: list-item;
+  white-space: normal;
+}
+
+.markdown-ul {
+  list-style-type: disc;
+}
+
+.markdown-ol {
+  list-style-position: outside;
+  list-style-type: decimal;
+}
+
+.markdown-li::marker {
+  font-weight: 500;
+}
+
+.markdown-p {
+  margin-bottom: 12px;
+  line-height: var(--font-line-height-body-md-chat);
+}
+
+.markdown-p:first-child {
+  margin-top: 0;
+}
+
+.markdown-p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-li > p {
+  display: inline;
+  margin: 0;
+}
+
+.markdown-li > p::after {
+  content: ' ';
+}
+
+.markdown-li-inline p {
+  display: inline;
+  margin: 0;
+}
+
+.markdown-li-inline p + p::before {
+  content: ' ';
+}
+
+.markdown-code-inline {
+  border-radius: 3px;
+  font-family: var(--font-family-monospace);
+  font-size: 0.9em;
+  color: var(--color-text-primary);
+}
+
+.markdown-pre {
+  background: var(--color-bg-muted-alt);
+  padding: 12px;
+  border-radius: 4px;
+  overflow-x: auto;
+  margin: 8px 0;
+  font-family: var(--font-family-monospace);
+  font-size: 0.9em;
+  line-height: var(--font-line-height-body-md-chat);
+}
+
+.markdown-pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.markdown-a {
+  color: var(--color-accent-teal);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.markdown-a:hover {
+  color: var(--color-primary-hover);
+}
+
+.markdown-strong {
+  margin-top: 10px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.markdown-em {
+  font-style: italic;
+  color: var(--color-text-primary);
+}
