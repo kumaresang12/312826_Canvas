@@ -288,77 +288,61 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const navigate = useNavigate();
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
-  const reloadProjectDetails = useCallback(async () => {
-    if (!projectId) {
-      setProject(null);
-      setIsLoading(false);
-      setError('No project is linked to this session yet.');
-      return;
-    }
+  // Shared cancellation ref so both the initial load and event-triggered reloads
+  // can be aborted when the component unmounts or projectId changes.
+  const loadCancelledRef = useRef(false);
 
-    setIsLoading(true);
-    setError(null);
+  const loadProjectDetails = useCallback(
+    async (isCancelledRef: { current: boolean }) => {
+      if (!projectId) {
+        setProject(null);
+        setIsLoading(false);
+        setError('No project is linked to this session yet.');
+        return;
+      }
 
-    try {
-      const loadProject = isReadOnly ? getArchivedProjectDetail : getProject;
-      const response = await loadProject(projectId);
-      setProject(response);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load project details');
-      setProject(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
+      setIsLoading(true);
+      setError(null);
 
-  useEffect(() => {
-    let isCancelled = false;
-
-    if (!projectId) {
-      setProject(null);
-      setIsLoading(false);
-      setError('No project is linked to this session yet.');
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-
-    const loadProject = isReadOnly ? getArchivedProjectDetail : getProject;
-
-    loadProject(projectId)
-      .then((response) => {
-        if (isCancelled) return;
+      try {
+        const loader = isReadOnly ? getArchivedProjectDetail : getProject;
+        const response = await loader(projectId);
+        if (isCancelledRef.current) return;
         setProject(response);
-      })
-      .catch((err) => {
-        if (isCancelled) return;
+      } catch (err) {
+        if (isCancelledRef.current) return;
         setError(err instanceof Error ? err.message : 'Failed to load project details');
         setProject(null);
-      })
-      .finally(() => {
-        if (isCancelled) return;
-        setIsLoading(false);
-      });
+      } finally {
+        if (!isCancelledRef.current) setIsLoading(false);
+      }
+    },
+    [getArchivedProjectDetail, getProject, isReadOnly, projectId],
+  );
 
+  useEffect(() => {
+    loadCancelledRef.current = false;
+    void loadProjectDetails(loadCancelledRef);
     return () => {
-      isCancelled = true;
+      loadCancelledRef.current = true;
     };
-  }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
+  }, [loadProjectDetails]);
 
   useEffect(() => {
     const handleProjectSaved = (event: Event) => {
       const customEvent = event as CustomEvent<{ projectId?: string }>;
       const savedProjectId = customEvent.detail?.projectId;
       if (!savedProjectId || !projectId || savedProjectId !== projectId) return;
-      void reloadProjectDetails();
+      // Create a fresh cancellation ref for this on-demand reload.
+      const cancelRef = { current: false };
+      void loadProjectDetails(cancelRef);
     };
 
     window.addEventListener('project-saved', handleProjectSaved as EventListener);
     return () => {
       window.removeEventListener('project-saved', handleProjectSaved as EventListener);
     };
-  }, [projectId, reloadProjectDetails]);
+  }, [projectId, loadProjectDetails]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
