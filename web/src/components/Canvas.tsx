@@ -464,12 +464,17 @@ const Canvas: React.FC<CanvasProps> = ({
     projectId?: string;
     project_id?: string;
     isReadOnly?: boolean;
+    chatType?: string;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
+  const isCollabChatFromNavigation =
+    locationState?.chatType === "collab-chat" &&
+    (!locationState?.sessionId || locationState.sessionId === activeChatSessionId);
   const isCollabChat = useTabContentStore((state) =>
-    activeChatSessionId
+    isCollabChatFromNavigation ||
+    (activeChatSessionId
       ? (state.contentByChatId[activeChatSessionId]?.chatType ?? null) === "collab-chat"
-      : false,
+      : false),
   );
   const requestedSidebarChatId = locationState?.sessionId;
 
