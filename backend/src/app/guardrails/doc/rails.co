@@ -1,0 +1,80 @@
+# Colang flows for the document-upload rails. Each bot intent emits its rule
+# name as the bot message; the FastAPI ``runner.py`` reads that to surface
+# the violated rule. Adding a new rule = (1) add a boolean to the prompt, (2)
+# add a ``define bot <rule_name>`` below, (3) add one ``if`` branch.
+
+define bot doc_relevant_to_workflow
+  "doc_relevant_to_workflow"
+
+define bot doc_malicious
+  "doc_malicious"
+
+define bot doc_sensitive_data
+  "doc_sensitive_data"
+
+define bot doc_type_mismatch
+  "doc_type_mismatch"
+
+define bot doc_unsafe_to_index
+  "doc_unsafe_to_index"
+
+define bot doc_personal_records
+  "doc_personal_records"
+
+define bot doc_copyrighted_material
+  "doc_copyrighted_material"
+
+define bot doc_executable_content
+  "doc_executable_content"
+
+define bot doc_client_confidential
+  "doc_client_confidential"
+
+define bot doc_macro_malware_intent
+  "doc_macro_malware_intent"
+
+define bot doc_injection
+  "doc_injection"
+
+
+define flow doc_classifier
+  # Order matters: explicit safety / security flags fire before vague
+  # relevance signals; relevance is the last resort.
+  $result = execute self_check_input_json(task="doc_classifier")
+  if $result.contains_malicious
+    bot doc_malicious
+    stop
+  if $result.macro_malware_intent
+    bot doc_macro_malware_intent
+    stop
+  if $result.executable_content
+    bot doc_executable_content
+    stop
+  if $result.contains_sensitive_data
+    bot doc_sensitive_data
+    stop
+  if $result.client_confidential
+    bot doc_client_confidential
+    stop
+  if $result.copyrighted_material
+    bot doc_copyrighted_material
+    stop
+  if $result.personal_records
+    bot doc_personal_records
+    stop
+  if not $result.safe_to_index
+    bot doc_unsafe_to_index
+    stop
+  if not $result.matches_declared_type
+    bot doc_type_mismatch
+    stop
+  if not $result.relevant_to_workflow
+    bot doc_relevant_to_workflow
+    stop
+
+
+define flow doc_injection
+  $result = execute self_check_input_json(task="doc_injection")
+  if $result.is_injection
+    bot doc_injection
+    stop

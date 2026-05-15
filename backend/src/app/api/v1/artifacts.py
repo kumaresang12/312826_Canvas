@@ -27,6 +27,8 @@ from app.utils.file_validation import (
     validate_file_type_allowed,
 )
 from app.utils.minio_client import build_object_path
+from app.guardrails.extractors import extract_text
+from app.guardrails.runner import check_document
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,9 @@ async def upload_document(
         # before any MinIO/EM side-effects happen (all-or-nothing semantics).
         prepared_files: list[tuple[bytes, str, str]] = []
         filenames: list[str] = []
+        workflow_context = (
+            f"project_id={project_id}" if project_id else f"chat_id={chat_id}"
+        )
         for upload in files:
             content_type = upload.content_type or "application/octet-stream"
             validation_content_type = resolve_content_type_for_validation(
@@ -102,6 +107,34 @@ async def upload_document(
             validate_file_content(file_bytes, validation_content_type)
 
             filename = upload.filename or "unnamed"
+
+            # Run document guardrails. Unparseable formats (legacy .doc/.xls,
+            # scanned PDFs) produce empty text and are allowed through with a
+            # log line — failing closed on a parser limit punishes users.
+            extracted = extract_text(file_bytes, validation_content_type)
+            if extracted.is_empty:
+                logger.info(
+                    "guardrails: skipping doc rails for %s (parser=%s, empty extraction)",
+                    filename,
+                    extracted.parser,
+                )
+            else:
+                doc_decision = await check_document(
+                    text=extracted.text,
+                    declared_type=validation_content_type,
+                    workflow_context=workflow_context,
+                )
+                if doc_decision.block:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail={
+                            "code": "policy_reject",
+                            "rule": doc_decision.rule_violated,
+                            "message": doc_decision.message,
+                            "filename": filename,
+                        },
+                    )
+
             prepared_files.append((file_bytes, filename, content_type))
             filenames.append(filename)
 

@@ -43,6 +43,7 @@ from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
+from app.guardrails.runner import check_user_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,27 @@ async def create_collab_chat_session_handler(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Collab chat session creation failed: {exc!s}",
         ) from exc
+
+
+async def _policy_reject_stream(rule: str | None, message: str):
+    """Stream a Guardrails rejection in the same SSE shape the frontend
+    already renders for a normal chat reply.
+
+    We emit ``stream_start`` → one ``content`` event with the rejection text
+    → ``stream_end`` → ``[DONE]``. The violated rule is attached as a
+    ``system_generated`` event so it lands in logs / observability but does
+    not pollute the user-visible message.
+    """
+    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+    yield "data: " + json.dumps(
+        {
+            "type": "system_generated",
+            "metadata": {"event": "policy_reject", "rule": rule},
+        }
+    ) + "\n\n"
+    yield "data: " + json.dumps({"type": "content", "content": message}) + "\n\n"
+    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
+    yield "data: [DONE]\n\n"
 
 
 def _require_tenant_and_user(
@@ -807,6 +829,31 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
+        # Retrieve all ingestion_ids previously uploaded under this chat so the
+        # IH request can reference every uploaded document for context.
+        chat_documents = ArtifactService.get_documents_for_chat(chat_id)
+        if chat_documents:
+            logger.info(
+                "Including %d ingestion_id(s) as documents for chat %s",
+                len(chat_documents),
+                chat_id,
+            )
+
+        # Run input guardrails before we touch conversation history or IH.
+        # In shadow mode the decision is only logged. In enforce mode (or when
+        # the violated rule is in ``guardrails_enforced_rules``), reply with a
+        # single SSE ``policy_reject`` event and skip the IH call entirely.
+        rail_decision = await check_user_prompt(
+            message=payload.message,
+            workflow_context=f"project_id={project_id}" if project_id else "",
+            uploaded_documents=[d["ingestion_id"] for d in chat_documents],
+        )
+        if rail_decision.block:
+            return StreamingResponse(
+                _policy_reject_stream(rail_decision.rule_violated, rail_decision.message),
+                media_type="text/event-stream",
+            )
+
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -835,16 +882,6 @@ async def stream_chat_handler(
             message_type="chat_message",
             ask_mode=ask_mode,
         )
-
-        # Retrieve all ingestion_ids previously uploaded under this chat so the
-        # IH request can reference every uploaded document for context.
-        chat_documents = ArtifactService.get_documents_for_chat(chat_id)
-        if chat_documents:
-            logger.info(
-                "Including %d ingestion_id(s) as documents for chat %s",
-                len(chat_documents),
-                chat_id,
-            )
 
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(
