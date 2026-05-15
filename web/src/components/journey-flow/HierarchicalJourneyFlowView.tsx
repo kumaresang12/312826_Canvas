@@ -52,7 +52,9 @@ import xCloseIcon from "../../icons/x-close.svg";
 import { useStepProgress } from "../../stores/stepProgressStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
+import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
+import type { SSEMessage } from "../../hooks/useSSE";
 import {
   API_BASE_URL,
   PublishedCodeSource,
@@ -166,6 +168,7 @@ const SubActivityInput: React.FC<{
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
   journeyTitle?: string;
+  journeyStatus?: string;
   onStepClick?: (
     step: StrategyFlowStep,
     subPhase: StrategyFlowSubPhase,
@@ -1005,8 +1008,9 @@ function parseApiErrorDetail(payload: unknown): string | null {
   return null;
 }
 
-async function parseExecuteStepsErrorMessageFromSse(
+async function consumeExecuteStepsSse(
   response: Response,
+  streamHandlers?: DraftStreamHandlers | null,
 ): Promise<string | null> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
@@ -1016,6 +1020,9 @@ async function parseExecuteStepsErrorMessageFromSse(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
+  let didFail = false;
+
+  streamHandlers?.startUploadStream();
 
   const processDataLine = (line: string): string | null | undefined => {
     const trimmedLine = line.trim();
@@ -1029,15 +1036,20 @@ async function parseExecuteStepsErrorMessageFromSse(
     }
 
     try {
-      const payload = JSON.parse(data) as Record<string, unknown>;
-      const eventType = payload.type;
-      if (eventType === "stream_end") {
+      const payload = JSON.parse(data) as SSEMessage & Record<string, unknown>;
+
+      streamHandlers?.processSSEMessage(payload);
+
+      const eventType = (payload as { type?: string }).type ?? "";
+      if (eventType === "stream_end" || eventType === "strem_end") {
         return null;
       }
 
       if (eventType !== "error") {
         return undefined;
       }
+
+      didFail = true;
 
       const metadata = payload.metadata;
       if (!metadata || typeof metadata !== "object") {
@@ -1097,8 +1109,14 @@ async function parseExecuteStepsErrorMessageFromSse(
 
     return null;
   } catch {
+    didFail = true;
     return null;
   } finally {
+    if (didFail) {
+      streamHandlers?.failUploadStream();
+    } else {
+      streamHandlers?.clearUploadStreaming();
+    }
     reader.releaseLock();
   }
 }
@@ -3651,6 +3669,7 @@ const HierarchicalJourneyFlowView: React.FC<
 > = ({
   document,
   journeyTitle,
+  journeyStatus,
   onStepClick,
   onSubStepClick,
   onFileExplorerClick,
@@ -3672,8 +3691,43 @@ const HierarchicalJourneyFlowView: React.FC<
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
+  const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] = useState(false);
+  // Track if Plan Approved event is received in this session
+  const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   const location = useLocation();
+
+
+  useEffect(() => {
+    setHasReceivedSystemStreamResponse(false);
+    setIsPlanApprovedInSession(false);
+  }, [chatSessionId, journeyId]);
+
+  useEffect(() => {
+    const handleSystemEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<Record<string, unknown>>;
+      const detail = customEvent.detail ?? {};
+      const targetChatSessionId = typeof detail.chatSessionId === "string" ? detail.chatSessionId : null;
+
+      if (targetChatSessionId && chatSessionId && targetChatSessionId !== chatSessionId) {
+        return;
+      }
+
+      setHasReceivedSystemStreamResponse(true);
+
+      // Check for Plan Approved event in stream.
+      // llm-system-event detail = { ...sseMessage.metadata, chatSessionId }
+      // so eventStatus and status are spread flat directly on detail.
+      if (detail.eventStatus === "Plan Approved" && detail.status === "completed") {
+        setIsPlanApprovedInSession(true);
+      }
+    };
+
+    window.addEventListener("llm-system-event", handleSystemEvent);
+    return () => {
+      window.removeEventListener("llm-system-event", handleSystemEvent);
+    };
+  }, [chatSessionId]);
 
   // Sync local state with prop (initial load)
   useEffect(() => {
@@ -3867,8 +3921,41 @@ const HierarchicalJourneyFlowView: React.FC<
     [selectedGroupedStepIds, selectedStepNumberById],
   );
 
+  // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
+  const isStaticallyApproved =
+    typeof journeyStatus === "string" &&
+    journeyStatus.trim().toLowerCase() === "approved";
+
+  const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
+
+  // When already approved via prop, skip the stream-response check (no new stream fires on reopen).
+  // When approved via in-session stream event, hasReceivedSystemStreamResponse will already be true.
+  const isStreamCheckPassed = isStaticallyApproved || hasReceivedSystemStreamResponse;
+
+  const isRunButtonEnabled =
+    isJourneyApproved &&
+    isStreamCheckPassed &&
+    selectedGroupedStepNumbers.length > 0 &&
+    !isExecutingRun &&
+    !!chatSessionId &&
+    !!journeyId;
+
   const handleRunSelectedSteps = useCallback(async () => {
-    if (isExecutingRun || selectedGroupedStepNumbers.length === 0) {
+
+    if (!isJourneyApproved) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "Run is enabled only after journey approval.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (
+      isExecutingRun ||
+      selectedGroupedStepNumbers.length === 0 ||
+      !isStreamCheckPassed
+    ) {
       return;
     }
 
@@ -3931,7 +4018,7 @@ const HierarchicalJourneyFlowView: React.FC<
       }
 
       const executeStepsErrorMessage =
-        await parseExecuteStepsErrorMessageFromSse(response);
+        await consumeExecuteStepsSse(response, draftStreamHandlers);
       if (executeStepsErrorMessage) {
         onShowNotificationToast?.({
           title: "Run failed",
@@ -3954,9 +4041,13 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [
     chatSessionId,
+    isStreamCheckPassed,
     isExecutingRun,
     journeyId,
+    journeyStatus,
+    isPlanApprovedInSession,
     onShowNotificationToast,
+    draftStreamHandlers,
     selectedGroupedStepNumbers,
   ]);
 
@@ -4411,26 +4502,13 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
-          {/* Run Button - enabled only when steps are selected in grouping */}
+          {/* Run Button - enabled only for approved journey with selected steps */}
           <button
             className="ml-3 flex items-center justify-center"
-            disabled={
-              selectedGroupedStepNumbers.length === 0 ||
-              isExecutingRun ||
-              !chatSessionId ||
-              !journeyId
-            }
-            aria-disabled={
-              selectedGroupedStepNumbers.length === 0 ||
-              isExecutingRun ||
-              !chatSessionId ||
-              !journeyId
-            }
+            disabled={!isRunButtonEnabled}
+            aria-disabled={!isRunButtonEnabled}
             style={{
-              background:
-                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
-                  ? '#46AFB8'
-                  : 'rgb(167, 216, 222)',
+              background: isRunButtonEnabled ? '#46AFB8' : 'rgb(167, 216, 222)',
               color: 'rgb(255, 255, 255)',
               fontWeight: 400,
               // fontSize: '64px', // commented as per user
@@ -4444,18 +4522,9 @@ const HierarchicalJourneyFlowView: React.FC<
               boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
               letterSpacing: 0,
               padding: 0,
-              cursor:
-                selectedGroupedStepNumbers.length > 0 &&
-                !isExecutingRun &&
-                !!chatSessionId &&
-                !!journeyId
-                  ? 'pointer'
-                  : 'not-allowed',
+              cursor: isRunButtonEnabled ? 'pointer' : 'not-allowed',
               transition: 'background 0.2s',
-              opacity:
-                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
-                  ? 1
-                  : 0.75,
+              opacity: isRunButtonEnabled ? 1 : 0.75,
             }}
             onClick={handleRunSelectedSteps}
           >

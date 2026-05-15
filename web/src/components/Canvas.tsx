@@ -2671,6 +2671,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           <HierarchicalJourneyFlowView
                             document={hierarchicalDocument}
                             journeyTitle={activeJourneyHeaderTitle}
+                            journeyStatus={journeyStatus}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
                             onFileExplorerClick={() =>
