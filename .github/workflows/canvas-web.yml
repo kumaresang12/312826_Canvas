@@ -61,7 +61,7 @@ on:
           - demo01
           - uat01
           - demo02
-          - tarin
+          - train
         default: "devops11"
 
       deploy:
