@@ -1206,6 +1206,69 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         ) from e
 
 
+def get_chat_collaboration_details(chat_id: str, tenant_id: str, user_id: str) -> list[dict]:
+    """Return collaboration rows for a collab-chat session scoped to the requester.
+
+    The journey scope is resolved from JourneyChatSession links for the given chat.
+    Only JourneyCollaborator rows matching both the requester user_id and linked
+    journey_id values are returned.
+    """
+    try:
+        chat_uuid = UUID(chat_id)
+    except Exception:
+        return []
+
+    try:
+        with Session(engine) as session:
+            chat_session = session.exec(
+                select(ChatSession)
+                .where(ChatSession.chat_id == chat_uuid)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == False)
+            ).first()
+            if chat_session is None or str(getattr(chat_session, "type", "") or "") != "collab-chat":
+                return []
+
+            journey_ids = session.exec(
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_uuid)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+                .where(JourneyChatSession.user_id == user_id)
+            ).all()
+            unique_journey_ids = [journey_id for journey_id in dict.fromkeys(journey_ids) if journey_id is not None]
+            if not unique_journey_ids:
+                return []
+
+            rows = session.exec(
+                select(JourneyCollaborator)
+                .where(JourneyCollaborator.user_id == user_id)
+                .where(JourneyCollaborator.journey_id.in_(unique_journey_ids))  # type: ignore[attr-defined]
+            ).all()
+
+            return [
+                {
+                    "collab_id": row.id,
+                    "step_id": row.step_id,
+                    "collab_status": row.collab_status,
+                    "collab_role": row.collab_role,
+                }
+                for row in rows
+            ]
+    except Exception as e:
+        logger.error(
+            "Error retrieving chat collaboration details for chat %s tenant %s user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat collaboration details", details=str(e)
+        ) from e
+
+
 def list_archived_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
     """Return archived (soft-deleted) chat sessions for a user, ordered by most-recently deleted first."""
     try:
