@@ -3681,7 +3681,6 @@ const HierarchicalJourneyFlowView: React.FC<
   onShowNotificationToast,
   onOpenPublishedCode,
 }) => {
-  console.log("journeyStatus >>>", journeyStatus);
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyDraft = useGetJourneyDraft();
   const updateJourneyDraft = useUpdateJourneyDraft();
@@ -4046,6 +4045,7 @@ const HierarchicalJourneyFlowView: React.FC<
     isExecutingRun,
     journeyId,
     journeyStatus,
+    isPlanApprovedInSession,
     onShowNotificationToast,
     draftStreamHandlers,
     selectedGroupedStepNumbers,

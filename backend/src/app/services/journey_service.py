@@ -1486,6 +1486,7 @@ def update_journey_status(
             journey_statement = (
                 select(Journey)
                 .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
                 .with_for_update()
             )
             journey_result = session.exec(journey_statement)
@@ -1501,8 +1502,8 @@ def update_journey_status(
             session.commit()
             session.refresh(journey)
             return {
-                "journey_id": journey.journey_id,
-                "status": journey.status,
+                "journey_id": str(journey.journey_id),
+                "status": str(journey.status),
             }
     except NotFoundError:
         raise

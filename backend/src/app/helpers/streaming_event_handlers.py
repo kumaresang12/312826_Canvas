@@ -1724,7 +1724,7 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
             if v is not None:
                 metadata.setdefault(k, v)
 
-        if est == "Plan Approved":
+        if est == "Plan Approved" and event_data.get("status") == "completed":
             journey_id = _extract_journey_id_from_state_or_event(state, event_data)
             if journey_id is None:
                 try:
