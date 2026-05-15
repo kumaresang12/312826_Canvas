@@ -178,28 +178,6 @@ interface UseHierarchicalJourneyFlowResult {
   reload: () => void;
 }
 
-const EMPTY_V3_DOCUMENT: StrategyFlowDocumentV3 = {
-  $schema: 'workflow-definition-v2.5',
-  version: '2.5',
-  workflow: {
-    id: 'workflow-empty',
-    title: 'Workflow',
-    description: '',
-  },
-  phases: [],
-  edges: [],
-  execution: {
-    status: 'idle',
-    progress: {
-      percentage: 0,
-      success: 0,
-      failed: 0,
-      warning: 0,
-      timeElapsed: '00:00',
-    },
-  },
-};
-
 export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {

@@ -258,17 +258,12 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             {filteredMembers.map((member) => {
               if (!member) return null;
 
-              let memberId: string;
-              let collabStatus: string | undefined;
-              let displayName: string;
-              let displayEmail: string;
-
               const collab = member as Collaborator;
-              memberId = String(collab.user_id || '');
-              collabStatus =
+              const memberId = String(collab.user_id || '');
+              const collabStatus =
                 typeof collab.collab_status === 'string' ? collab.collab_status : undefined;
-              displayName = String(collab.name || collab.user_name || collab.user_id || '');
-              displayEmail = '';
+              const displayName = String(collab.name || collab.user_name || collab.user_id || '');
+              const displayEmail = '';
 
               if (!memberId) return null;
 
