@@ -10,7 +10,7 @@ metadata:
     # NGINX Ingress Controller annotations
     # Rewrite /api/canvas-backend/... to /... before reaching the app
     "nginx.ingress.kubernetes.io/backend-protocol": "HTTP"
-    "nginx.ingress.kubernetes.io/client-body-buffer-size": "10m"
+    "nginx.ingress.kubernetes.io/client-body-buffer-size": "50m"
     "nginx.ingress.kubernetes.io/limit-connections": "100"
     "nginx.ingress.kubernetes.io/limit-rps": "100"
     "nginx.ingress.kubernetes.io/load-balance": "least_conn"
