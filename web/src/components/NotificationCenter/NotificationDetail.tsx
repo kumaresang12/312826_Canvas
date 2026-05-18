@@ -8,6 +8,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
 
+import { handleNotificationInviteResponse } from './inviteResponse';
 import { NotificationIcon } from './notificationIcons';
 
 function formatRelativeTime(createdAt: string | number): string {
@@ -155,25 +156,19 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
     try {
       setIsSubmittingInviteResponse(true);
-      const response = await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
-
-      setInviteResponseToast({
-        title: _action === 'accept' ? 'Invitation accepted' : 'Invitation declined',
-        message: '',
-        variant: 'success',
+      await handleNotificationInviteResponse({
+        action: _action,
+        hasCollabInviteAction,
+        collabInviteStepId,
+        collabInviteCollabId,
+        notificationId: notification.id,
+        isUnread: notification.status === 'unread',
+        respondToCollabInvite,
+        setInviteResponseToast,
+        markInviteResponded,
+        markAsRead,
+        onSuccess: closePanel,
       });
-      markInviteResponded(notification.id);
-      if (notification.status === 'unread') {
-        markAsRead(notification.id);
-      }
-      closePanel();
-    } catch (error) {
-      setInviteResponseToast({
-        title: _action === 'accept' ? 'Failed to accept invitation' : 'Failed to decline invitation',
-        message: error instanceof Error && error.message.trim() ? error.message : 'Please try again.',
-        variant: 'error',
-      });
-      console.error('Failed to respond to collaboration invite:', error);
     } finally {
       setIsSubmittingInviteResponse(false);
     }

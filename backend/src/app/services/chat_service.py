@@ -2100,13 +2100,23 @@ async def stream_and_log_chat_completion(
                                             if ask_mode:
                                                 # Stream chat tokens to UI as they arrive; canvas emitted at end
                                                 async for kind, value in generate_ask_mode_output(
-                                                    message, chat_response_for_formatting, model=model_for_payload
+                                                    message,
+                                                    chat_response_for_formatting,
+                                                    model=model_for_payload,
+                                                    ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                                                 ):
                                                     if kind == "chat":
                                                         formatted_chat_response += value
                                                         yield (
                                                             "data: "
                                                             + json.dumps({"type": "content", "content": value})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "link":
+                                                        formatted_chat_response += f"\n\n{value}"
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "link", "content": value})
                                                             + "\n\n"
                                                         )
                                                     elif kind == "status":
@@ -2301,13 +2311,22 @@ async def stream_and_log_chat_completion(
                     if ask_mode:
                         # Stream chat tokens to UI as they arrive; canvas emitted at end
                         async for kind, value in generate_ask_mode_output(
-                            message, chat_response_for_formatting
+                            message,
+                            chat_response_for_formatting,
+                            ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                         ):
                             if kind == "chat":
                                 formatted_chat_response += value
                                 yield (
                                     "data: "
                                     + json.dumps({"type": "content", "content": value})
+                                    + "\n\n"
+                                )
+                            elif kind == "link":
+                                formatted_chat_response += f"\n\n{value}"
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "link", "content": value})
                                     + "\n\n"
                                 )
                             elif kind == "status":

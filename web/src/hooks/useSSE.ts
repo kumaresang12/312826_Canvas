@@ -266,17 +266,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                           data?: { markdown?: string };
                         };
                         if (mcpParsed.uiKind === 'mdRenderer' && mcpParsed.data?.markdown) {
-                          window.dispatchEvent(
-                            new CustomEvent('llm-system-event', {
-                              detail: {
-                                event: 'ask_mode_context',
-                                markdown: mcpParsed.data.markdown,
-                                title: mcpParsed.title || 'Ask Mode Context',
-                                chatSessionId,
-                              },
-                            })
-                          );
-                          // Also forward to onMessage so useSession can attach canvasData to the current message
                           onMessage?.(data as SSEMessage);
                           continue;
                         }
