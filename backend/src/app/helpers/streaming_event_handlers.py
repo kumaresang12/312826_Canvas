@@ -1700,15 +1700,12 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
     links: List[Tuple[str, str]] = []
     seen: set[str] = set()
 
-    def _is_http_url(value: str) -> bool:
-        return value.lower().startswith(("http://", "https://"))
-
     def _clean_url(value: str) -> str:
         return value.strip().rstrip(".,)")
 
     def _add_link(label: str, url: str) -> None:
         clean_url = _clean_url(url)
-        if not clean_url or not _is_http_url(clean_url):
+        if not clean_url.lower().startswith(("http://", "https://")):
             return
         key = clean_url.lower()
         if key in seen:
@@ -1721,14 +1718,24 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
     text_length = len(text)
     while index < text_length:
         open_bracket = text.find("[", index)
-        if open_bracket < 0:
+        http_pos = text.find("http://", index)
+        https_pos = text.find("https://", index)
+        url_pos_candidates = [pos for pos in (http_pos, https_pos) if pos >= 0]
+        next_url_pos = min(url_pos_candidates) if url_pos_candidates else -1
+
+        if open_bracket < 0 and next_url_pos < 0:
             break
+
+        if next_url_pos >= 0 and (open_bracket < 0 or next_url_pos < open_bracket):
+            url_end = next_url_pos
+            while url_end < text_length and not text[url_end].isspace():
+                url_end += 1
+            _add_link("", text[next_url_pos:url_end])
+            index = url_end
+            continue
 
         close_bracket = text.find("]", open_bracket + 1)
-        if close_bracket < 0:
-            break
-
-        if close_bracket + 1 < text_length and text[close_bracket + 1] == "(":
+        if close_bracket >= 0 and close_bracket + 1 < text_length and text[close_bracket + 1] == "(":
             url_start = close_bracket + 2
             url_end = text.find(")", url_start)
             if url_end >= 0:
@@ -1737,27 +1744,6 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
                 continue
 
         index = open_bracket + 1
-
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-
-        search_from = 0
-        while search_from < len(stripped):
-            http_pos = stripped.find("http://", search_from)
-            https_pos = stripped.find("https://", search_from)
-            candidates = [pos for pos in (http_pos, https_pos) if pos >= 0]
-            if not candidates:
-                break
-
-            url_start = min(candidates)
-            url_end = url_start
-            while url_end < len(stripped) and not stripped[url_end].isspace():
-                url_end += 1
-
-            _add_link("", stripped[url_start:url_end])
-            search_from = url_end
 
     return links
 

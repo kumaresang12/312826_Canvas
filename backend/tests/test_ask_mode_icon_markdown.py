@@ -72,9 +72,25 @@ Body
 
         block = _build_ask_mode_links_markdown(ih_text)
 
-        self.assertIn("Useful links:", block)
         self.assertIn("[react.dev](https://react.dev/)", block)
         self.assertIn("[React Router](https://reactrouter.com/)", block)
+        self.assertEqual(block.splitlines()[0], "[react.dev](https://react.dev/)")
+        self.assertEqual(block.splitlines()[1], "- [React Router](https://reactrouter.com/)")
+
+    def test_preserves_true_occurrence_order_across_link_styles(self):
+        ih_text = """Plain first: https://example.com/plain
+Then markdown: [Example Docs](https://example.com/docs)
+"""
+
+        block = _build_ask_mode_links_markdown(ih_text)
+
+        self.assertEqual(
+            block.splitlines(),
+            [
+                "[example.com](https://example.com/plain)",
+                "- [Example Docs](https://example.com/docs)",
+            ],
+        )
 
     def test_builds_links_block_from_bracket_heavy_input(self):
         ih_text = """[\\](http://example.com)
