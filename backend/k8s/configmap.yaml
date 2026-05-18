@@ -23,6 +23,18 @@ data:
   LOG_LEVEL: "INFO"
 
   # =========================
+  # OpenTelemetry
+  # =========================
+  OTEL_SERVICE_NAME: "canvas-backend"
+  OTEL_TRACES_EXPORTER: "otlp"
+  OTEL_METRICS_EXPORTER: "otlp"
+  OTEL_LOGS_EXPORTER: "otlp"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.control-tower.svc.cluster.local:4317"
+  OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+  OTEL_RESOURCE_ATTRIBUTES: "service.namespace=reinvention-ai,deployment.environment=dev"
+  OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
+
+  # =========================
   # Docs / OpenAPI protection
   # =========================
   VALID_API_KEYS: ""
