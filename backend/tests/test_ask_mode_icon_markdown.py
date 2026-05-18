@@ -76,6 +76,18 @@ Body
         self.assertIn("[react.dev](https://react.dev/)", block)
         self.assertIn("[React Router](https://reactrouter.com/)", block)
 
+    def test_builds_links_block_from_bracket_heavy_input(self):
+        ih_text = """[\\](http://example.com)
+[!](http://example.org)
+[!](http://example.org)
+"""
+
+        block = _build_ask_mode_links_markdown(ih_text)
+
+        self.assertIn("[example.com](http://example.com)", block)
+        self.assertIn("[example.org](http://example.org)", block)
+        self.assertEqual(block.count("http://example.org"), 1)
+
     def test_builds_links_block_from_context_and_dedupes(self):
         ask_mode_context_data = {
             "data": {

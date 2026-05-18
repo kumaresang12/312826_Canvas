@@ -1675,9 +1675,12 @@ def _extract_canvas_subject(first_sentence: str) -> str:
 
 def _url_label_from_url(url: str) -> str:
     try:
-        match = re.match(r"https?://([^/]+)", str(url or "").strip(), flags=re.IGNORECASE)
-        if match:
-            return match.group(1)
+        normalized = str(url or "").strip()
+        if normalized.lower().startswith(("http://", "https://")):
+            remainder = normalized.split("://", 1)[1]
+            host = remainder.split("/", 1)[0].strip().rstrip(".,)")
+            if host:
+                return host
     except Exception:
         pass
     return "View Resource"
@@ -1697,26 +1700,64 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
     links: List[Tuple[str, str]] = []
     seen: set[str] = set()
 
-    for label, url in re.findall(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", text, flags=re.IGNORECASE):
-        clean_url = str(url or "").strip().rstrip(".,)")
-        if not clean_url:
-            continue
+    def _is_http_url(value: str) -> bool:
+        return value.lower().startswith(("http://", "https://"))
+
+    def _clean_url(value: str) -> str:
+        return value.strip().rstrip(".,)")
+
+    def _add_link(label: str, url: str) -> None:
+        clean_url = _clean_url(url)
+        if not clean_url or not _is_http_url(clean_url):
+            return
         key = clean_url.lower()
         if key in seen:
-            continue
-        clean_label = str(label or "").strip() or _url_label_from_url(clean_url)
+            return
+        clean_label = label.strip() or _url_label_from_url(clean_url)
         links.append((clean_label, clean_url))
         seen.add(key)
 
-    for raw_url in re.findall(r"https?://\S+", text, flags=re.IGNORECASE):
-        clean_url = str(raw_url or "").strip().rstrip(".,)")
-        if not clean_url:
+    index = 0
+    text_length = len(text)
+    while index < text_length:
+        open_bracket = text.find("[", index)
+        if open_bracket < 0:
+            break
+
+        close_bracket = text.find("]", open_bracket + 1)
+        if close_bracket < 0:
+            break
+
+        if close_bracket + 1 < text_length and text[close_bracket + 1] == "(":
+            url_start = close_bracket + 2
+            url_end = text.find(")", url_start)
+            if url_end >= 0:
+                _add_link(text[open_bracket + 1 : close_bracket], text[url_start:url_end])
+                index = url_end + 1
+                continue
+
+        index = open_bracket + 1
+
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
             continue
-        key = clean_url.lower()
-        if key in seen:
-            continue
-        links.append((_url_label_from_url(clean_url), clean_url))
-        seen.add(key)
+
+        search_from = 0
+        while search_from < len(stripped):
+            http_pos = stripped.find("http://", search_from)
+            https_pos = stripped.find("https://", search_from)
+            candidates = [pos for pos in (http_pos, https_pos) if pos >= 0]
+            if not candidates:
+                break
+
+            url_start = min(candidates)
+            url_end = url_start
+            while url_end < len(stripped) and not stripped[url_end].isspace():
+                url_end += 1
+
+            _add_link("", stripped[url_start:url_end])
+            search_from = url_end
 
     return links
 
@@ -1748,7 +1789,7 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
             if str(component.get("type") or "").strip().lower() != "link":
                 continue
             url = str(component.get("url") or "").strip().rstrip(".,)")
-            if not url or not re.match(r"^https?://", url, flags=re.IGNORECASE):
+            if not url.lower().startswith(("http://", "https://")):
                 continue
             key = url.lower()
             if key in seen:
