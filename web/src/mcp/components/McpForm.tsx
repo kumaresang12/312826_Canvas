@@ -36,6 +36,7 @@ export interface McpFormProps {
    * Composed by McpRenderer as `mcp-form-{chatSessionId}-{messageId}`.
    */
   persistKey?: string;
+  initialValues?: Record<string, unknown>;
 }
 
 type FieldRenderContext = {
@@ -252,12 +253,27 @@ export const McpForm: React.FC<McpFormProps> = ({
   onButtonRefresh,
   fieldErrors = {},
   persistKey,
+  initialValues,
 }) => {
   // True when the current formData came from sessionStorage on mount and the user
   // hasn't actively changed anything yet.  Resets to false on first user interaction.
   const isHydratedRef = useRef(false);
 
   const [formData, setFormData] = useState<Record<string, unknown>>(() => {
+    if (initialValues && config.fields) {
+      const seeded: Record<string, unknown> = {};
+      for (const field of config.fields) {
+        const name = field.name;
+        if (!name) continue;
+        if (name in initialValues) {
+          seeded[getMcpFieldKey(field)] = initialValues[name];
+        }
+      }
+      if (Object.keys(seeded).length > 0) {
+        isHydratedRef.current = true;
+        return seeded;
+      }
+    }
     if (!persistKey) return {};
     try {
       const raw = sessionStorage.getItem(persistKey);

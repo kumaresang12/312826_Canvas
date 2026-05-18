@@ -34,6 +34,30 @@ function getMcpUiExtraFromHistory(
   return s || undefined;
 }
 
+/** Build a `request_id → submitted_inputs` map from history. */
+export function buildHitlSubmissionMap(
+  msgs: ChatSessionHistoryMessage[],
+): Map<string, Record<string, unknown>> {
+  const out = new Map<string, Record<string, unknown>>();
+  for (const m of msgs) {
+    if (normalizeHistoryMessageType(m.type) !== "hitl-response") continue;
+    const mcp = (m["mcp-ui"] ?? m.mcp_ui ?? "").trim();
+    if (!mcp) continue;
+    try {
+      const parsed = JSON.parse(mcp) as {
+        _hitl?: { request_id?: string; submitted_inputs?: Record<string, unknown> };
+      };
+      const hitl = parsed?._hitl;
+      if (hitl?.request_id && hitl.submitted_inputs && typeof hitl.submitted_inputs === "object") {
+        out.set(hitl.request_id, hitl.submitted_inputs);
+      }
+    } catch {
+      /* ignore unparseable */
+    }
+  }
+  return out;
+}
+
 function getArtifactTypeFromFileName(fileName: string): string {
   const ext = fileName.split(".").pop()?.toLowerCase();
   if (!ext) return "file";
@@ -236,8 +260,13 @@ function buildChatMessageFromHistoryContent(
  */
 export function historyApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage,
+  hitlSubmissions?: Map<string, Record<string, unknown>>,
 ): ChatMessage[] {
   const content = apiMessage.content ?? "";
+
+  if (normalizeHistoryMessageType(apiMessage.type) === "hitl-response") {
+    return [];
+  }
 
   if (apiMessage.type === "document") {
     const documentPath = apiMessage.document_path ?? "";
@@ -350,7 +379,7 @@ export function historyApiMessageToChatMessages(
     if (content.trim()) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));
     }
-    out.push({
+    const mcpMsg: ChatMessage = {
       id: `${apiMessage.message_id}-mcp`,
       role: "assistant",
       type: "MCP_UI",
@@ -358,7 +387,21 @@ export function historyApiMessageToChatMessages(
       timestamp: new Date(apiMessage.created_at),
       isFinal: true,
       isStreaming: false,
-    });
+    };
+    if (hitlSubmissions && hitlSubmissions.size > 0) {
+      try {
+        const parsed = JSON.parse(mcpExtra) as {
+          _hitl?: { request_id?: string };
+        };
+        const reqId = parsed?._hitl?.request_id;
+        if (reqId && hitlSubmissions.has(reqId)) {
+          mcpMsg.submittedInputs = hitlSubmissions.get(reqId);
+        }
+      } catch {
+        /* ignore unparseable mcp_ui */
+      }
+    }
+    out.push(mcpMsg);
     return out;
   }
 

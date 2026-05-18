@@ -48,6 +48,7 @@ export interface McpRendererProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onGeneratePPTFailed?: () => void;
   onAddUserMessageOnly?: (content: string) => void;
+  initialValues?: Record<string, unknown>;
 }
 
 /**
@@ -99,6 +100,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   onAppendPPTArtifact,
   onGeneratePPTFailed,
   onAddUserMessageOnly,
+  initialValues,
 }) => {
   const parsed = useMcpParser(response.content);
   const { validate, fieldErrors } = useMcpValidator(parsed);
@@ -275,6 +277,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           onButtonRefresh={handleNoThanks}
           fieldErrors={fieldErrors}
           persistKey={persistKey}
+          initialValues={initialValues}
         />
         {isInputForm && showContinueButton && (
           <button

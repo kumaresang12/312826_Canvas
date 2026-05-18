@@ -35,6 +35,7 @@ import { normalizeDurationSeconds } from "./duration";
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
+  buildHitlSubmissionMap,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
@@ -130,6 +131,7 @@ export interface ChatMessage {
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
   hasMetadata?: boolean; // Indicates if message contains metadata forms
+  submittedInputs?: Record<string, unknown>;
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
@@ -608,13 +610,15 @@ export const useSession = (
         const historyResponse = await getChatSessionHistory(sessionIdParam);
         if (controller.signal.aborted) return;
 
-        const historyMessages: ChatMessage[] = (historyResponse.messages ?? [])
+        const historyRaw = historyResponse.messages ?? [];
+        const hitlSubmissions = buildHitlSubmissionMap(historyRaw);
+        const historyMessages: ChatMessage[] = historyRaw
           .filter(
             (msg) =>
               !isProjectInitHiddenOnlyMessage(msg) &&
               msg.type !== "visualization",
           )
-          .flatMap(historyApiMessageToChatMessages);
+          .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
         // TODO: Validate session belongs to current journey
         // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
         //   const error = new Error('Session does not belong to current journey');

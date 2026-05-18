@@ -73,6 +73,7 @@ export interface ChatMessage {
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
   hasMetadata?: boolean; // Indicates if message contains metadata forms
+  submittedInputs?: Record<string, unknown>;
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */

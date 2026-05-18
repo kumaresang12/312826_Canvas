@@ -9,6 +9,7 @@ import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 
 import {
+  buildHitlSubmissionMap,
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -221,6 +222,7 @@ export async function runResumeSession(
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
+    const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
     const flatMessages = rawMsgs
       .filter(
         (msg) =>
@@ -228,7 +230,7 @@ export async function runResumeSession(
           msg.type !== "visualization" &&
           msg.type !== "system_generated",
       )
-      .flatMap(historyApiMessageToChatMessages);
+      .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
     const messages: SessionData["messages"] = mergeHistoryCanvasData(
       rawMsgs,
       mergeHistoryChainOfThought(rawMsgs, flatMessages),

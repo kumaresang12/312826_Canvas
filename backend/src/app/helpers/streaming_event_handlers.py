@@ -873,7 +873,7 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
         return events, state
 
     intercepted_events, replacement_content = await _intercept_tabular_content(
-        content_str, state, event_data
+        content_str, state, event_data, context
     )
     if intercepted_events:
         events.extend(intercepted_events)
@@ -893,6 +893,7 @@ async def _intercept_tabular_content(
     content_str: str,
     state: Dict[str, Any],
     event_data: Dict[str, Any],
+    context: Dict[str, Any],
 ) -> Tuple[List[str], str]:
     """Promote structured assistant content into MCP UI primitives.
 
@@ -944,6 +945,7 @@ async def _intercept_tabular_content(
             quick_actions=quick_actions,
             lead_in=lead_in,
             journey_id=journey_id,
+            context=context,
             raw_source={
                 "source": "content_classifier_llm",
                 "kind": classified.get("kind"),
@@ -987,6 +989,7 @@ async def _intercept_tabular_content(
         quick_actions=qa_items,
         lead_in=split.before,
         journey_id=journey_id,
+        context=context,
         raw_source={
             "source": "content_markdown_table_fallback",
             "before": split.before,
@@ -1002,13 +1005,10 @@ def _emit_canvas_primitive(
     quick_actions: list[dict[str, str]],
     lead_in: str,
     journey_id: Any,
+    context: Dict[str, Any],
     raw_source: dict,
 ) -> Tuple[List[str], str]:
-    """Persist + emit a canvas-placed primitive and chat-placed quickActions.
-
-    Shared by both the LLM-classified and deterministic fallback paths so
-    the persistence + SSE shape stays consistent.
-    """
+    """Persist + emit a canvas-placed primitive and chat-placed quickActions."""
     try:
         primitive_serialized = json.dumps(ui_payload, ensure_ascii=False, separators=(",", ":"))
     except Exception:
@@ -1056,10 +1056,60 @@ def _emit_canvas_primitive(
                     }
                 )
             )
+            # Defer persistence: write the row AFTER the assistant chat
+            # message is logged at journey finalization so it sorts below
+            # the assistant text on history hydration.
+            _stash_deferred_chat_mcp_ui(state, qa_serialized, "quick_actions")
         except Exception:
             logger.exception("canvas_intent: quickActions emit failed")
 
     return emitted, lead_in
+
+
+def _stash_deferred_chat_mcp_ui(
+    state: Dict[str, Any], mcp_ui_json: str, message_type: str
+) -> None:
+    """Buffer a chat-placed mcp-ui payload for post-assistant-message persistence."""
+    if not isinstance(state, dict):
+        return
+    deferred = state.get("deferred_chat_mcp_ui")
+    if not isinstance(deferred, list):
+        deferred = []
+        state["deferred_chat_mcp_ui"] = deferred
+    deferred.append({"mcp_ui": mcp_ui_json, "message_type": message_type})
+
+
+def flush_deferred_chat_mcp_ui(
+    state: Dict[str, Any],
+    *,
+    chat_id: Any,
+    project_id: Any,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Persist any buffered chat-placed mcp-ui rows after the assistant
+    chat message has been logged. Called from chat_service finalization."""
+    if not isinstance(state, dict):
+        return
+    deferred = state.get("deferred_chat_mcp_ui")
+    if not isinstance(deferred, list) or not deferred:
+        return
+    state["deferred_chat_mcp_ui"] = []
+    for item in deferred:
+        try:
+            log_conversation_message(
+                chat_id=_to_uuid(chat_id) or chat_id,
+                project_id=project_id,
+                tenant_id=str(tenant_id),
+                user_id=str(user_id),
+                message="",
+                raw_message=item.get("mcp_ui") or "",
+                role="assistant",
+                message_type=item.get("message_type") or "mcp_ui",
+                mcp_ui=item.get("mcp_ui") or "",
+            )
+        except Exception:
+            logger.exception("flush_deferred_chat_mcp_ui: persist failed")
 
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
