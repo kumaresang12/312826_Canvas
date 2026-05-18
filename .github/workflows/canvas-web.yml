@@ -54,7 +54,7 @@ jobs:
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/pnpm-build-publish.yml@dev
     with:
       # Application identification
-      app-name: canvas-web
+      app-name: ump-canvas-web
       ecr-repository: reinvention-ai/ump-canvas-web
       
       # Source configuration
