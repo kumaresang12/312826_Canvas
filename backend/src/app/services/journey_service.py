@@ -415,6 +415,8 @@ def get_journey_for_user(
                 )
 
             journey_out = journey.model_dump(mode="json")
+            if journey_out.get("created_at") is not None:
+                journey_out["execution_started_at"] = journey_out.get("created_at")
 
             step_exec_stmt = (
                 select(JourneyStepExecution)
@@ -423,17 +425,20 @@ def get_journey_for_user(
             )
             step_exec_rows = session.exec(step_exec_stmt).all()
 
-            step_execution: dict[str, dict[str, Any]] = {}
+            step_execution: list[dict[str, Any]] = []
+            seen_step_ids: set[str] = set()
             for row in step_exec_rows:
-                key = str(getattr(row, "step_id", "") or "").strip()
-                if not key or key in step_execution:
+                step_id = str(getattr(row, "step_id", "") or "").strip()
+                if not step_id or step_id in seen_step_ids:
                     continue
-                step_execution[key] = {
+                seen_step_ids.add(step_id)
+                step_execution.append({
+                    "step_id": step_id,
                     "status": getattr(row, "status", None),
                     "execution_started_at": getattr(row, "execution_started_at", None),
                     "execution_ended_at": getattr(row, "execution_ended_at", None),
                     "updated_at": getattr(row, "updated_at", None),
-                }
+                })
 
             journey_out["step_execution"] = step_execution
             return _attach_execution_time_elapsed(journey_out)
