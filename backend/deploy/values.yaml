@@ -33,7 +33,7 @@ values:
   # Keycloak Authentication
   # ---------------------------------------------------------------------------
   
-  KEYCLOAK_URL: "ssm:///${ENVIRONMENT}/riai/keycloak/externalurl"
+  KEYCLOAK_URL: "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
   KEYCLOAK_REALM: "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
   KEYCLOAK_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
   KEYCLOAK_ADMIN_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
