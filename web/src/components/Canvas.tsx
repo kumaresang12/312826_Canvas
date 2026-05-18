@@ -1501,7 +1501,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       if (targetSessionId) {
         const markdown = meta.markdown as string;
-        setAskModeItemsByChatSession((prev) => {
+       setAskModeItemsByChatSession((prev) => {
           const existingItems = prev[targetSessionId] ?? [];
           const firstItem = existingItems[0];
 
