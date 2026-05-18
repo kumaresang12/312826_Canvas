@@ -7,7 +7,6 @@ from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import patch_draft_flow_metadata, persist_flow_json_and_emit_event
-from app.helpers.flow_kind import detect_flow_name_from_flow_json
 from app.helpers.canvas_intent import (
     derive_quick_actions,
     has_structure_markers,
@@ -2150,10 +2149,6 @@ def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict
     try:
         ev = event_data if isinstance(event_data, dict) else {}
         flow_name = ev.get("flow_name") or ev.get("flowName")
-
-        # Fallback: derive flow_name from primaryAgent.agentId when not provided.
-        if not flow_name:
-            flow_name = detect_flow_name_from_flow_json(state.get("flow_json") if isinstance(state, dict) else None)
 
         if flow_name:
             try:

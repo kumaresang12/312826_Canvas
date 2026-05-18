@@ -507,12 +507,19 @@ export function createHandleSSEMessage(
       // When a journey is created, attach canvasData to the current (or last) assistant message
       const meta = sseMessage.metadata as Record<string, unknown>;
 
-      // Capture flow_name signal so the FE knows whether to render AMS workspace vs journey view.
       const metaEventName =
         (typeof meta["eventName"] === "string" ? (meta["eventName"] as string) : "") ||
         (typeof meta["event"] === "string" ? (meta["event"] as string) : "");
       if (metaEventName === "journey_source") {
-        const flowName = typeof meta["flow_name"] === "string" ? (meta["flow_name"] as string) : null;
+        const details =
+          meta["details"] && typeof meta["details"] === "object"
+            ? (meta["details"] as Record<string, unknown>)
+            : null;
+        const flowName =
+          (typeof meta["flow_name"] === "string" ? (meta["flow_name"] as string) : null) ||
+          (details && typeof details["flow_name"] === "string"
+            ? (details["flow_name"] as string)
+            : null);
         if (flowName) {
           useFlowKindStore.getState().setFlowName(flowName);
         }
