@@ -111,7 +111,7 @@ function getFieldRenderers(): Record<
             item.viewer === "auto" ||
             item.viewer === "office" ||
             item.viewer === "google"
-              ? item.viewer
+              ? (item.viewer as "auto" | "office" | "google")
               : undefined,
           height: typeof item.height === "number" ? item.height : undefined,
           downloadUrl:

@@ -455,7 +455,6 @@ const Canvas: React.FC<CanvasProps> = ({
     (s) => s.resetActivityLogState,
   );
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
-  const persistedChatId = useCanvasSessionStore((s) => s.chatId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
   const { resetProgress } = useStepProgress();
@@ -554,12 +553,15 @@ const Canvas: React.FC<CanvasProps> = ({
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
-  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
-    useHierarchicalJourneyFlow({
-      journeyId: resolvedJourneyId,
-      contextKey: activeDocTabChatSessionId,
-      useSampleData: false, // Never use sample data - wait for API response only
-    });
+  const {
+    document: hierarchicalDocument,
+    isLoading: isHierarchicalLoading,
+    reload: reloadHierarchicalDraft,
+  } = useHierarchicalJourneyFlow({
+    journeyId: resolvedJourneyId,
+    contextKey: activeDocTabChatSessionId,
+    useSampleData: false,
+  });
 
   // Debug logging
   useEffect(() => {

@@ -1027,8 +1027,8 @@ interface ExecuteStepsSseResult {
 
 async function consumeExecuteStepsSse(
   response: Response,
-  streamHandlers?: DraftStreamHandlers | null,
   onHitlRequest: (payload: Record<string, unknown>) => void,
+  streamHandlers?: DraftStreamHandlers | null,
 ): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {

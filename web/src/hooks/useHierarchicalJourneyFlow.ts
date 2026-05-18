@@ -229,7 +229,7 @@ export function useHierarchicalJourneyFlow(
       const cachedForContext = contextKey
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;
-      setDocument(() => {
+      setDocument((prev) => {
         // If we have a cached document for this specific context key, restore it.
         if (cachedForContext) return cachedForContext;
         // Keep the previous document when the context is the same (journeyId briefly undefined during session load).

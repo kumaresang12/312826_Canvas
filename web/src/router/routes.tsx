@@ -128,7 +128,15 @@ export const routes: RouteObject[] = [
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (
       <ProtectedRoute>
-        <ReviewAndPublish />
+        <ReviewAndPublish
+          agentState={{
+            agentName: '',
+            agentIcon: '',
+            agentDescription: '',
+            protocol: 'http',
+          }}
+          onNavigateTo={() => {}}
+        />
       </ProtectedRoute>
     ),
     handle: {

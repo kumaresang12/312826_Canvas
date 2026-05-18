@@ -1,5 +1,7 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FaArrowLeft, FaArrowRight } from 'react-icons/fa';
+import { MdCheck } from 'react-icons/md';
 
 
 import type { AgentPreviewResponse } from '../api/session-api';
