@@ -6,6 +6,7 @@ import {
   clearTokens,
   decodeToken,
   getApplicationRoles,
+  getApplicationGroups,
   getAccessToken,
   getIdToken,
   getRefreshToken,
@@ -185,6 +186,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         email: userData.email,
         name: userData.name,
         roles: getApplicationRoles(userData),
+        groups: getApplicationGroups(userData),
       };
 
       setAuthState({
@@ -272,6 +274,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         email: claims.email,
         name: claims.name,
         roles: getApplicationRoles(claims),
+        groups: getApplicationGroups(claims),
       };
 
       setAuthState({
