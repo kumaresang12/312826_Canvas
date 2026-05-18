@@ -10,7 +10,8 @@ export interface SSEMessage {
     | 'error'
     | 'system_generated'
     | 'upload_complete'
-    | 'mcp-ui';
+    | 'mcp-ui'
+    | 'link';
   content?: string;
   error?: string;
   file_name?: string;
@@ -249,6 +250,12 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle content chunks
                   if (data.type === 'content' && data.content) {
+                    onMessage?.(data);
+                    continue;
+                  }
+
+                  // Handle link references
+                  if (data.type === 'link' && data.content) {
                     onMessage?.(data);
                     continue;
                   }

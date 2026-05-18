@@ -31,9 +31,15 @@ export interface StepItem {
   "Pre-Requisite": string | null;
 }
 
+export interface LinkItem {
+  label: string;
+  url: string;
+}
+
 export type MessagePart =
   | { type: "text"; value: string }
-  | { type: "metadata"; value: FormMetadata };
+  | { type: "metadata"; value: FormMetadata }
+  | { type: "link"; value: LinkItem[] };
 
 /** File upload item for user messages (file-only flow) */
 export interface FileUploadItem {

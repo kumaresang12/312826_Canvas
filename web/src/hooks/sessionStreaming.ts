@@ -16,6 +16,7 @@ import {
 } from "./sessionHelpers";
 import type {
   ChatMessage,
+  LinkItem,
   MessagePart,
   SessionData,
   StepItem,
@@ -426,6 +427,17 @@ export interface SessionStreamingContext {
 
 export type HandleSSEMessageFn = (sseMessage: SSEMessage) => void;
 
+/** Parse markdown link content like `[label](url)\n- [label2](url2)` into LinkItem[]. */
+function parseLinkContent(content: string): LinkItem[] {
+  const LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
+  const items: LinkItem[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = LINK_RE.exec(content)) !== null) {
+    items.push({ label: match[1], url: match[2] });
+  }
+  return items;
+}
+
 /**
  * Creates the SSE message handler for content streaming, metadata detection,
  * and upload_complete/stream_start/system_generated/stream_end/error.
@@ -543,6 +555,26 @@ export function createHandleSSEMessage(
 
     if (sseMessage.type === "error") {
       handleSSEComplete();
+      return;
+    }
+
+    if (sseMessage.type === "link" && sseMessage.content && streamingMessageIdRef.current) {
+      const links = parseLinkContent(sseMessage.content);
+      if (links.length > 0) {
+        streamingPartsRef.current.push({ type: "link", value: links });
+        const messageId = streamingMessageIdRef.current;
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === messageId);
+          if (idx === -1) return prev;
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            parts: [...streamingPartsRef.current],
+          };
+          return { ...prev, messages: updatedMessages };
+        });
+      }
       return;
     }
 

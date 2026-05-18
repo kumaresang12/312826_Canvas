@@ -69,6 +69,7 @@ import {
 
 import BrainModelMenu from "./BrainModelMenu";
 import AppTooltip from "./AppTooltip";
+import { LinkCard } from "./chat/LinkCard";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
@@ -1920,12 +1921,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             const key =
               part.type === "metadata"
                 ? `meta-${message.id}-${part.value.instanceId || index}`
-                : `text-${message.id}-${index}`;
+                : `${part.type}-${message.id}-${index}`;
 
             if (part.type === "text") {
               return (
                 <div key={key} className="app-chat__message-content">
                   <MarkdownRenderer content={part.value || "\u00A0"} />
+                </div>
+              );
+            }
+
+            if (part.type === "link") {
+              return (
+                <div key={key} className="app-chat__message-content">
+                  <LinkCard links={part.value} />
                 </div>
               );
             }
