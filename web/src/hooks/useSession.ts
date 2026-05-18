@@ -29,6 +29,7 @@ import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { debounce } from "../utils/debounce";
+import { parseLinkContent } from "../utils/parseLinkContent";
 import { storeActiveSession, storeSessionData } from "../utils/sessionStorage";
 import { processStreamedJSON } from "../utils/streamDecoder";
 
@@ -57,6 +58,7 @@ import {
   createSessionUploadActions,
   type SessionUploadContext,
 } from "./sessionUpload";
+import type { LinkItem } from "./sessionTypes";
 import { useSSE, type SSEMessage } from "./useSSE";
 
 /**
@@ -88,7 +90,8 @@ export interface StepItem {
 
 export type MessagePart =
   | { type: "text"; value: string }
-  | { type: "metadata"; value: FormMetadata };
+  | { type: "metadata"; value: FormMetadata }
+  | { type: "link"; value: LinkItem[] };
 
 /** File upload item for user messages (file-only flow and history document type) */
 export interface FileUploadItem {
@@ -1845,6 +1848,57 @@ export const useSession = (
         }
         isInsideJsonBlockRef.current = false;
         handleSSEComplete();
+        return;
+      }
+
+      // LINK EVENTS: render as link cards even when stream_start/content are absent
+      if (sseMessage.type === "link" && sseMessage.content) {
+        const links = parseLinkContent(sseMessage.content);
+        if (links.length === 0) return;
+
+        const existingMessageId = streamingMessageIdRef.current;
+        if (!existingMessageId) {
+          const assistantMessageId = `assistant-${Date.now()}`;
+          const assistantMessage: ChatMessage = {
+            id: assistantMessageId,
+            role: "assistant",
+            content: "",
+            parts: [{ type: "link", value: links }],
+            timestamp: new Date(),
+            isStreaming: true,
+          };
+          streamingMessageIdRef.current = assistantMessageId;
+          lastAssistantMessageIdRef.current = assistantMessageId;
+          streamingBufferRef.current = "";
+          streamingPartsRef.current = [{ type: "link", value: links }];
+          typingQueueRef.current = [];
+          isTypingRef.current = false;
+          firstStreamChunksRef.current = [];
+
+          setSession((prev) => {
+            if (!prev) return prev;
+            const updated = {
+              ...prev,
+              messages: [...prev.messages, assistantMessage],
+            };
+            storeSessionData(updated.sessionId, updated);
+            return updated;
+          });
+          return;
+        }
+
+        streamingPartsRef.current.push({ type: "link", value: links });
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === existingMessageId);
+          if (idx === -1) return prev;
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            parts: [...streamingPartsRef.current],
+          };
+          return { ...prev, messages: updatedMessages };
+        });
         return;
       }
 

@@ -34,6 +34,8 @@ export interface StepItem {
 export interface LinkItem {
   label: string;
   url: string;
+  badge?: string;
+  description?: string;
 }
 
 export type MessagePart =
