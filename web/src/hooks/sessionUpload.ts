@@ -52,7 +52,7 @@ export interface SessionUploadActions {
     askMode?: boolean,
     model?: string,
   ) => Promise<void>;
-  failUploadStream: () => void;
+  failUploadStream: (errorMessage?: string) => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
 
@@ -181,7 +181,25 @@ export function createSessionUploadActions(
       body: formData,
       credentials: "include",
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    if (!res.ok) {
+      // Try to parse policy_reject error from backend
+      try {
+        const errorData = await res.json();
+        if (errorData.detail?.code === "policy_reject") {
+          const category = errorData.detail.category || "Unknown Policy";
+          const filename = errorData.detail.filename || "uploaded file";
+          const message = errorData.detail.message ||
+            "Canvas safety policy. Please rephrase or contact your administrator.";
+          throw new Error(`File upload blocked (${filename}):\n\n${message}`);
+        }
+      } catch (parseError) {
+        // If JSON parsing fails, fall back to generic error
+        if (parseError instanceof Error && parseError.message.startsWith("File upload blocked")) {
+          throw parseError; // Re-throw the formatted policy error
+        }
+      }
+      throw new Error(`Upload failed: ${res.status}`);
+    }
     if (!res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -206,7 +224,7 @@ export function createSessionUploadActions(
     }
   }
 
-  function failUploadStream(): void {
+  function failUploadStream(errorMessage?: string): void {
     setActiveStreams((prev) => Math.max(0, prev - 1));
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
@@ -223,7 +241,7 @@ export function createSessionUploadActions(
         isFinal: true,
         content: updated[idx].content?.trim()
           ? updated[idx].content
-          : "File upload failed.",
+          : errorMessage || "File upload failed.",
       };
       return { ...prev, messages: updated };
     });

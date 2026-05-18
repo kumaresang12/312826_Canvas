@@ -600,7 +600,7 @@ interface ChatPanelProps {
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
-  onFailUploadStream?: () => void;
+  onFailUploadStream?: (errorMessage?: string) => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
@@ -1166,7 +1166,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       await uploadFiles(filesToUpload);
     } catch (error) {
       console.error("File upload failed", error);
-      onFailUploadStream?.();
+      const errorMessage = error instanceof Error ? error.message : "File upload failed.";
+      onFailUploadStream?.(errorMessage);
     } finally {
       clearUploadStreaming?.();
     }
@@ -1258,7 +1259,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           await uploadFiles(filesToUpload, content || undefined);
         } catch (error) {
           console.error("File upload failed", error);
-          onFailUploadStream?.();
+          const errorMessage = error instanceof Error ? error.message : "File upload failed.";
+          onFailUploadStream?.(errorMessage);
           return;
         }
         // Only stream text separately when no message was sent with the upload.
@@ -1288,7 +1290,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             await uploadFiles(filesToUpload, content);
           } catch (error) {
             console.error("File upload failed", error);
-            onFailUploadStream?.();
+            const errorMessage = error instanceof Error ? error.message : "File upload failed.";
+            onFailUploadStream?.(errorMessage);
           } finally {
             clearUploadStreaming?.();
           }

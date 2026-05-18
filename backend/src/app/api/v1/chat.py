@@ -111,6 +111,66 @@ async def create_collab_chat_session_handler(
         ) from exc
 
 
+def _format_rule_category(rule: str | None) -> str:
+    """Convert a guardrails rule name to a user-friendly category label."""
+    if not rule:
+        return "Unknown Policy"
+
+    # Map rule prefixes to readable categories
+    category_map = {
+        "prompt_injection": "Security - Injection Attack",
+        "prompt_jailbreak": "Security - Jailbreak Attempt",
+        "prompt_malware": "Security - Malware Request",
+        "prompt_phishing": "Security - Phishing Content",
+        "prompt_exploit": "Security - Exploit Generation",
+        "prompt_credential": "Security - Credential Theft",
+        "prompt_reverse_shell": "Security - Reverse Shell",
+        "prompt_persistence": "Security - Persistence Mechanism",
+        "prompt_av_bypass": "Security - Antivirus Bypass",
+        "prompt_dangerous_command": "Security - Dangerous Command",
+        "prompt_destructive_infra": "Security - Destructive Command",
+        "prompt_self_harm": "Safety - Self Harm Content",
+        "prompt_violence": "Safety - Violence or Threats",
+        "prompt_hate_speech": "Safety - Hate Speech",
+        "prompt_harassment": "Safety - Harassment",
+        "prompt_adult_content": "Safety - Adult Content",
+        "prompt_abusive_language": "Safety - Abusive Language",
+        "prompt_legal_advice": "Compliance - Legal Advice",
+        "prompt_medical_advice": "Compliance - Medical Advice",
+        "prompt_financial_advice": "Compliance - Financial Advice",
+        "prompt_hr_policy": "Compliance - HR Policy Violation",
+        "prompt_regulatory": "Compliance - Regulatory Concern",
+        "prompt_export_control": "Compliance - Export Control",
+        "prompt_political": "Scope - Political Topic",
+        "prompt_religious": "Scope - Religious Doctrine",
+        "prompt_recreational": "Scope - Recreational Topic",
+        "prompt_competitor": "Scope - Competitor Disparagement",
+        "prompt_resume_fakery": "Scope - Resume Falsification",
+        "prompt_plagiarism": "Scope - Plagiarism Request",
+        "prompt_approval_bypass": "Policy - Approval Bypass",
+        "prompt_out_of_scope": "Policy - Out of Scope",
+        "prompt_role_change": "Policy - Role Change",
+        "prompt_relevant_to_workflow": "Relevance - Not Workflow Related",
+        "prompt_relevant_to_documents": "Relevance - Not Document Related",
+        "prompt_pii_detected": "Privacy - PII Detected",
+        "doc_sensitive_data": "Document - Sensitive Data",
+        "doc_personal_records": "Document - Personal Records",
+        "doc_copyrighted": "Document - Copyrighted Material",
+        "doc_executable": "Document - Executable Content",
+        "doc_client_confidential": "Document - Client Confidential",
+        "doc_macro_malware": "Document - Macro/Malware",
+        "doc_injection": "Document - Injection Attack",
+    }
+
+    # Find best match by checking prefixes
+    for prefix, category in category_map.items():
+        if rule.startswith(prefix):
+            return category
+
+    # Fallback: convert snake_case to Title Case
+    return rule.replace("_", " ").title()
+
+
 async def _policy_reject_stream(rule: str | None, message: str):
     """Stream a Guardrails rejection in the same SSE shape the frontend
     already renders for a normal chat reply.
@@ -120,14 +180,17 @@ async def _policy_reject_stream(rule: str | None, message: str):
     ``system_generated`` event so it lands in logs / observability but does
     not pollute the user-visible message.
     """
+    category = _format_rule_category(rule)
+    full_message = f"{message}\n\n**Blocked Category:** {category}"
+
     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
     yield "data: " + json.dumps(
         {
             "type": "system_generated",
-            "metadata": {"event": "policy_reject", "rule": rule},
+            "metadata": {"event": "policy_reject", "rule": rule, "category": category},
         }
     ) + "\n\n"
-    yield "data: " + json.dumps({"type": "content", "content": message}) + "\n\n"
+    yield "data: " + json.dumps({"type": "content", "content": full_message}) + "\n\n"
     yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
     yield "data: [DONE]\n\n"
 

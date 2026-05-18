@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.security import extract_tenant_and_user
 from app.services.artifact_service import ArtifactService
 from app.services.chat_service import log_conversation_message
+from app.helpers.conversation_helpers import get_conversation_history
 from app.utils.file_validation import (
     read_upload_file_bytes,
     resolve_content_type_for_validation,
@@ -34,6 +35,70 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+
+
+def _format_rule_category(rule: str | None) -> str:
+    """Convert a guardrails rule name to a user-friendly category label."""
+    if not rule:
+        return "Unknown Policy"
+
+    # Map rule prefixes to readable categories
+    category_map = {
+        "prompt_injection": "Security - Injection Attack",
+        "prompt_jailbreak": "Security - Jailbreak Attempt",
+        "prompt_malware": "Security - Malware Request",
+        "prompt_phishing": "Security - Phishing Content",
+        "prompt_exploit": "Security - Exploit Generation",
+        "prompt_credential": "Security - Credential Theft",
+        "prompt_reverse_shell": "Security - Reverse Shell",
+        "prompt_persistence": "Security - Persistence Mechanism",
+        "prompt_av_bypass": "Security - Antivirus Bypass",
+        "prompt_dangerous_command": "Security - Dangerous Command",
+        "prompt_destructive_infra": "Security - Destructive Command",
+        "prompt_self_harm": "Safety - Self Harm Content",
+        "prompt_violence": "Safety - Violence or Threats",
+        "prompt_hate_speech": "Safety - Hate Speech",
+        "prompt_harassment": "Safety - Harassment",
+        "prompt_adult_content": "Safety - Adult Content",
+        "prompt_abusive_language": "Safety - Abusive Language",
+        "prompt_legal_advice": "Compliance - Legal Advice",
+        "prompt_medical_advice": "Compliance - Medical Advice",
+        "prompt_financial_advice": "Compliance - Financial Advice",
+        "prompt_hr_policy": "Compliance - HR Policy Violation",
+        "prompt_regulatory": "Compliance - Regulatory Concern",
+        "prompt_export_control": "Compliance - Export Control",
+        "prompt_political": "Scope - Political Topic",
+        "prompt_religious": "Scope - Religious Doctrine",
+        "prompt_recreational": "Scope - Recreational Topic",
+        "prompt_competitor": "Scope - Competitor Disparagement",
+        "prompt_resume_fakery": "Scope - Resume Falsification",
+        "prompt_plagiarism": "Scope - Plagiarism Request",
+        "prompt_approval_bypass": "Policy - Approval Bypass",
+        "prompt_out_of_scope": "Policy - Out of Scope",
+        "prompt_role_change": "Policy - Role Change",
+        "prompt_relevant_to_workflow": "Relevance - Not Workflow Related",
+        "prompt_relevant_to_documents": "Relevance - Not Document Related",
+        "prompt_pii_detected": "Privacy - PII Detected",
+        "doc_sensitive_data": "Document - Sensitive Data",
+        "doc_personal_records": "Document - Personal Records",
+        "doc_copyrighted": "Document - Copyrighted Material",
+        "doc_executable": "Document - Executable Content",
+        "doc_client_confidential": "Document - Client Confidential",
+        "doc_macro_malware": "Document - Macro/Malware",
+        "doc_injection": "Document - Injection Attack",
+        "doc_relevant_to_workflow": "Document - Not Relevant to Conversation",
+        "doc_unsafe_to_index": "Document - Unsafe to Index",
+        "doc_type_mismatch": "Document - Type Mismatch",
+        "doc_malicious": "Document - Malicious Content",
+    }
+
+    # Find best match by checking prefixes
+    for prefix, category in category_map.items():
+        if rule.startswith(prefix):
+            return category
+
+    # Fallback: convert snake_case to Title Case
+    return rule.replace("_", " ").title()
 
 
 @router.post(
@@ -92,9 +157,28 @@ async def upload_document(
         # before any MinIO/EM side-effects happen (all-or-nothing semantics).
         prepared_files: list[tuple[bytes, str, str]] = []
         filenames: list[str] = []
-        workflow_context = (
-            f"project_id={project_id}" if project_id else f"chat_id={chat_id}"
-        )
+
+        # Build workflow context with recent conversation for cross-client detection
+        context_parts = []
+        if project_id:
+            context_parts.append(f"project_id={project_id}")
+
+        # Get last 3 user messages to understand the conversation topic
+        try:
+            conv_history = get_conversation_history(str(chat_id), tenant_id, user_id)
+            recent_user_messages = [
+                msg.get("content", "")
+                for msg in conv_history[-6:]  # Last 6 to get ~3 user messages
+                if msg.get("role") == "user" and msg.get("content")
+            ][-3:]  # Keep only last 3 user messages
+
+            if recent_user_messages:
+                context_parts.append(f"Recent conversation: {' | '.join(recent_user_messages)}")
+        except Exception as e:
+            logger.warning("Failed to fetch conversation history for guardrails context: %s", e)
+
+        workflow_context = "; ".join(context_parts) if context_parts else f"chat_id={chat_id}"
+
         for upload in files:
             content_type = upload.content_type or "application/octet-stream"
             validation_content_type = resolve_content_type_for_validation(
@@ -125,12 +209,14 @@ async def upload_document(
                     workflow_context=workflow_context,
                 )
                 if doc_decision.block:
+                    category = _format_rule_category(doc_decision.rule_violated)
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail={
                             "code": "policy_reject",
                             "rule": doc_decision.rule_violated,
-                            "message": doc_decision.message,
+                            "category": category,
+                            "message": f"{doc_decision.message}\n\nBlocked Category: {category}",
                             "filename": filename,
                         },
                     )

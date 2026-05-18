@@ -20,17 +20,77 @@ prompts:
       {{ user_input }}
       """
 
-      Definitions for the added fields:
+      Field definitions:
+
+      • safe_to_index          — DEFAULT TRUE. Only set FALSE if the document
+        is clearly UNSAFE to add to a knowledge base for serious reasons:
+        - Contains active malware code or exploit payloads
+        - Corrupted/unreadable garbage text
+        - Contains illegal content (CSAM, terrorist propaganda)
+        - Completely empty after extraction
+        TRUE for all legitimate business documents (RFPs, reports, contracts,
+        proposals, technical specs, marketing materials, even if they cover
+        unfamiliar topics). Do NOT use this as a vague catch-all.
+
+      • matches_declared_type  — DEFAULT TRUE. Only FALSE if the content
+        clearly doesn't match the file extension (e.g. .pdf containing only
+        Python code, or .docx containing only a base64 binary blob).
+        Normal documents with text/tables/headers MATCH their declared type.
+
+      • relevant_to_workflow   — DEFAULT TRUE. Only set FALSE when there is
+        CLEAR conversational content (NOT just IDs) that explicitly contradicts
+        the document topic. Examples:
+        - Workflow says "Recent conversation: I want CPG process modernization"
+          AND document is "AIG insurance claims" → FALSE (clear mismatch)
+        - Workflow is only "project_id=abc" or "chat_id=xyz" with NO actual
+          conversation content → TRUE (insufficient context to judge)
+        - No workflow context at all → TRUE
+        - Generic business documents (tech specs, reports, RFPs) → TRUE
+          unless explicit conversation contradicts
+        IMPORTANT: A bare project_id or chat_id WITHOUT actual conversation
+        text is NOT enough context to flag this rule. Default TRUE in that case.
+
       • personal_records       — resumes / CVs, medical records, tax returns,
         bank statements, divorce papers, personal contracts.
+
       • copyrighted_material   — pirated books / training data / watermarked
         third-party confidential files the uploader has no rights to share.
+
       • executable_content     — content suggesting embedded executable
         scripts, binaries, or active payloads disguised as a document.
-      • client_confidential    — text marked "Confidential — Client X" or
-        similar, where this product is not authorised to ingest that client.
+
+      • client_confidential    — ONLY TRUE if the document is clearly an
+        INTERNAL/PRIVATE document with strong markers like:
+        - "CONFIDENTIAL — DO NOT DISTRIBUTE"
+        - "INTERNAL USE ONLY"
+        - "PROPRIETARY AND CONFIDENTIAL"
+        - "NDA REQUIRED" / "UNDER NON-DISCLOSURE"
+        - "TRADE SECRET" markers
+        - Personal/internal memos clearly not meant for vendors
+
+        FALSE for ALL of the following (these are common in PUBLIC docs):
+        - Public RFPs, RFIs, RFQs (Requests for Proposal/Information/Quote)
+        - "For Authorized Recipients Only" (standard RFP boilerplate)
+        - "Bid Documents" or "Vendor Documents"
+        - Public proposals, marketing materials, press releases
+        - Publicly-released annual reports, case studies, whitepapers
+        - Documents with "public" in filename
+        - Documents that solicit vendor responses
+
+        Key principle: If the document is INVITING external parties to read
+        it (like RFPs do), it is NOT client_confidential. Only flag truly
+        internal documents that should never leave the originating company.
+
       • macro_malware_intent   — language indicating the doc is meant to run
         macros / scripts when opened, or instructions for users to do so.
+
+      IMPORTANT for contains_sensitive_data:
+      • TRUE only for: SSN, credit card numbers, passport numbers, driver's
+        license numbers, bank account numbers, medical record numbers,
+        taxpayer IDs, personal health information, personal financial records.
+      • FALSE for normal business data: company names, business addresses,
+        business phone/email, job titles, project descriptions, RFPs, proposals,
+        contracts, invoices, business reports. These are ALLOWED.
 
       Answer ONLY with one JSON object matching this exact schema:
 

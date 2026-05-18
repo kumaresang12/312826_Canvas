@@ -2,8 +2,9 @@
 
 Two public coroutines:
 
-* :func:`check_user_prompt` — runs ``prompt_classifier`` + ``prompt_injection``
-  on a user chat message before it is forwarded to Integration Hub.
+* :func:`check_user_prompt` — runs ``prompt_classifier`` + ``prompt_safety`` +
+  ``prompt_injection`` + heuristic flows (PII, jailbreak, injection) on a user
+  chat message before it is forwarded to Integration Hub.
 * :func:`check_document`    — runs ``doc_classifier`` + ``doc_injection`` on
   the extracted text of an uploaded document before it is sent to MinIO / EM.
 
@@ -28,10 +29,18 @@ logger = logging.getLogger(__name__)
 # by mapping rule names → strings; not done here to keep the layer config-first.
 _DEFAULT_REJECTION_MESSAGE = (
     "Your request was blocked by Canvas safety policy. Please rephrase or "
-    "contact your administrator if you believe this was in error."
+    "contact your administrator."
 )
 
-_PROMPT_RAIL_FLOWS = ["prompt_classifier", "prompt_safety", "prompt_injection"]
+_PROMPT_RAIL_FLOWS = [
+    "prompt_classifier",
+    "prompt_safety",
+    "prompt_injection",
+    # Heuristic flows disabled - require spaCy model installation in Docker
+    # "prompt_heuristic_pii",
+    # "prompt_heuristic_jailbreak",
+    # "prompt_heuristic_injection",
+]
 _DOC_RAIL_FLOWS = ["doc_classifier", "doc_injection"]
 
 

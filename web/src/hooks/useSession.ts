@@ -2687,7 +2687,8 @@ export const useSession = (
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
-          failUploadStream();
+          const errorMessage = err instanceof Error ? err.message : "File upload failed.";
+          failUploadStream(errorMessage);
         } finally {
           clearUploadStreaming();
         }
@@ -2763,7 +2764,8 @@ export const useSession = (
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
-          failUploadStream();
+          const errorMessage = err instanceof Error ? err.message : "File upload failed.";
+          failUploadStream(errorMessage);
         } finally {
           clearUploadStreaming();
         }
