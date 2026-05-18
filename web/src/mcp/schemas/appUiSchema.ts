@@ -249,6 +249,7 @@ export const APP_UI_SCHEMA = {
       properties: {
         label: { type: "string", minLength: 1 },
         prompt: { type: "string" },
+        value: { type: "string" },
       },
       additionalProperties: true,
     },
