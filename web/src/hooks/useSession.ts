@@ -1940,7 +1940,7 @@ export const useSession = (
                   return updated;
                 });
               }
-              // Dispatch ask_mode_context so Canvas renders markdown immediately (mirrors useSSE stream flow)
+              // Dispatch ask_mode_context so Canvas renders markdown immediately.
               if (md) {
                 window.dispatchEvent(
                   new CustomEvent("llm-system-event", {

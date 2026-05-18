@@ -1501,13 +1501,23 @@ const Canvas: React.FC<CanvasProps> = ({
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       if (targetSessionId) {
         const markdown = meta.markdown as string;
-        setAskModeItemsByChatSession((prev) => ({
-          ...prev,
-          [targetSessionId]: [
-            ...(prev[targetSessionId] ?? []),
-            { kind: "markdown", content: markdown },
-          ],
-        }));
+        setAskModeItemsByChatSession((prev) => {
+          const existingItems = prev[targetSessionId] ?? [];
+          const firstItem = existingItems[0];
+
+          if (
+            existingItems.length === 1 &&
+            firstItem?.kind === "markdown" &&
+            firstItem.content === markdown
+          ) {
+            return prev;
+          }
+
+          return {
+            ...prev,
+            [targetSessionId]: [{ kind: "markdown", content: markdown }],
+          };
+        });
       }
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {

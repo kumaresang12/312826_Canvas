@@ -262,7 +262,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle mcp-ui (dynamic form from API)
                   if ((data as { type: string }).type === 'mcp-ui') {
-                    // uiKind === "mdRenderer" carries ask-mode-context markdown → route to canvas, not chat
+                    // Forward mdRenderer payloads to onMessage; useSession owns the
+                    // canvas update so ask-mode markdown is emitted only once.
                     try {
                       const mcpRaw = (data as { type: string; content?: string }).content;
                       if (mcpRaw) {
@@ -272,17 +273,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                           data?: { markdown?: string };
                         };
                         if (mcpParsed.uiKind === 'mdRenderer' && mcpParsed.data?.markdown) {
-                          window.dispatchEvent(
-                            new CustomEvent('llm-system-event', {
-                              detail: {
-                                event: 'ask_mode_context',
-                                markdown: mcpParsed.data.markdown,
-                                title: mcpParsed.title || 'Ask Mode Context',
-                                chatSessionId,
-                              },
-                            })
-                          );
-                          // Also forward to onMessage so useSession can attach canvasData to the current message
                           onMessage?.(data as SSEMessage);
                           continue;
                         }
