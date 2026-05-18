@@ -15,6 +15,12 @@ services:
     environment:
       NOTIFICATION_ENABLED: 'true'
       NOTIFICATION_SERVICE_BASE_URL: 'http://host.docker.internal:8001'
+      # Local default: disable exporters unless explicitly configured.
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
+      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-none}
+      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:-none}
+      # Set when OTEL_*_EXPORTER=otlp to send data to a collector.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     networks:
