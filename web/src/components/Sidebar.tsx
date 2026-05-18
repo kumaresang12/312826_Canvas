@@ -606,6 +606,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       setActiveItem("Dashboard");
       return;
     }
+    if (pathname.endsWith("/ams-incidents")) {
+      setActiveItem("AmsDashboard");
+      return;
+    }
     if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith("/worklist")) {
       setActiveItem("Worklist");
     }
@@ -617,6 +621,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const menuItems = [
     { id: "NewChat", label: "New chat", iconSrc: img("star.svg") },
     { id: "Dashboard", label: "Dashboard", iconSrc: img("home.svg") },
+    { id: "AmsDashboard", label: "AMS Dashboard", iconSrc: img("home.svg") },
     { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
@@ -905,6 +910,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/worklist`);
+      }
+    }
+
+    if (itemId === "AmsDashboard") {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent("open-ams-dashboard", {
+            detail: { tabId: `ams-dashboard-${Date.now()}` },
+          }),
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/ams-incidents`);
       }
     }
 
