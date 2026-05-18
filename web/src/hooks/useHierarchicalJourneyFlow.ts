@@ -225,16 +225,23 @@ export function useHierarchicalJourneyFlow(
 
     // Don't load anything if no journeyId and not using sample data
     if (!journeyId && !useSampleData) {
-      console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - preserving within same tab only');
+      console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - returning null for context');
       const cachedForContext = contextKey
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;
-      setDocument(prev => {
+      setDocument(() => {
+        // If we have a cached document for this specific context key, restore it.
         if (cachedForContext) return cachedForContext;
         // Keep the previous document when the context is the same (journeyId briefly undefined during session load).
         // Only reset to empty when the context changed AND there is no previous document.
         if (!contextChanged && prev) return prev;
-        return contextChanged ? EMPTY_V3_DOCUMENT : (prev ?? EMPTY_V3_DOCUMENT);
+        // Context changed (e.g. switched to a new/pending tab that has no journey) →
+        // return null so the parent knows there is nothing to render here.
+        // Do NOT fall back to the previous document: that is exactly the bleed-through bug.
+        if (contextChanged) return null;
+        // Same context, no journey yet – keep whatever is already shown (avoids
+        // clearing the view mid-session before a journeyId arrives).
+        return null;
       });
       setIsLoading(false);
       setError(null);

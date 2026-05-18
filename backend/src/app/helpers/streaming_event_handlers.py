@@ -1970,6 +1970,43 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
             v = event_data.get(k)
             if v is not None:
                 metadata.setdefault(k, v)
+
+        if est == "Plan Approved" and event_data.get("status") == "completed":
+            journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+            if journey_id is None:
+                try:
+                    get_journey_for_chat = context.get("get_journey_for_chat")
+                    if callable(get_journey_for_chat):
+                        existing_chat_id = _to_uuid(context.get("chat_id"))
+                        res = get_journey_for_chat(cast(UUID, existing_chat_id), tenant_id=context.get("tenant_id"))
+                        existing_jid = res[0] if isinstance(res, (list, tuple)) and len(res) >= 2 else res
+                        if existing_jid:
+                            journey_id = _to_uuid(existing_jid)
+                            if journey_id:
+                                state["journey_building_journey_id"] = str(journey_id)
+                except Exception:
+                    logger.exception("handle_agent_activity: failed to look up journey for chat")
+            tenant_id = context.get("tenant_id")
+            user_id = context.get("user_id")
+            if journey_id and tenant_id and user_id:
+                try:
+                    from app.services.journey_service import update_journey_status
+                    from app.models.journey import JourneyStatus
+                    update_journey_status(
+                        journey_id=str(journey_id),
+                        tenant_id=str(tenant_id),
+                        user_id=str(user_id),
+                        new_status=JourneyStatus.APPROVED,
+                    )
+                    logger.info("Journey %s status updated to APPROVED (Plan Approved)", journey_id)
+                except Exception:
+                    logger.exception("handle_agent_activity: failed to update journey status to APPROVED")
+            else:
+                logger.warning(
+                    "handle_agent_activity: Plan Approved received but missing journey_id/tenant_id/user_id "
+                    "(journey_id=%s, tenant_id=%s, user_id=%s)",
+                    journey_id, tenant_id, user_id,
+                )
     except Exception:
         logger.exception("handle_agent_activity: building metadata")
         metadata = {"event": "agent_activity", "message": "Agent activity"}

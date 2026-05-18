@@ -1716,6 +1716,13 @@ export interface JourneyStepStatusFromApi {
   status: string;
 }
 
+export interface CollabStepAccessFromApi {
+  collab_id: string;
+  step_id: string | null;
+  collab_role?: string | null;
+  collab_status?: string | null;
+}
+
 export interface ChatSessionResponse {
   chat_id: string;
   project_id: string | null;
@@ -1732,6 +1739,8 @@ export interface ChatSessionResponse {
   journey_status?: string;
   /** Step execution statuses for this chat session (used to show badges when opening recent session). */
   journey_step_statuses?: JourneyStepStatusFromApi[];
+  /** Per-step collaboration access for collab chats. */
+  collaboration?: CollabStepAccessFromApi[];
   created_at: string;
   last_activity_at: string;
 }
@@ -2587,6 +2596,8 @@ export interface ChatSessionData {
   journey_ids?: string[];
   /** Step execution statuses for this chat session. */
   journey_step_statuses?: JourneyStepStatusFromApi[];
+  /** Per-step collaboration access for collab chats. */
+  collaboration?: CollabStepAccessFromApi[];
   created_at: string;
   last_activity_at: string;
 }

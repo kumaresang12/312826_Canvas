@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
-import type { VisualizationApiResponse } from '../api/session-api';
+import type {
+  CollabStepAccessFromApi,
+  VisualizationApiResponse,
+} from '../api/session-api';
 import type { ChatMessage } from '../hooks/useSession';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
@@ -15,6 +18,7 @@ export interface TabContentState {
   projectId: string | null;
   journeyId: string | null;
   chatType: string | null;
+  collab: CollabStepAccessFromApi[] | null;
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
@@ -40,6 +44,7 @@ export interface TabSessionSnapshot {
   projectId?: string | null;
   journeyId?: string | null;
   chatType?: string | null;
+  collab?: CollabStepAccessFromApi[] | null;
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
@@ -96,6 +101,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   projectId: null,
   journeyId: null,
   chatType: null,
+  collab: null,
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
@@ -192,6 +198,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
             projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
             journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
             chatType: snapshot.chatType !== undefined ? snapshot.chatType : existing.chatType,
+            collab: snapshot.collab !== undefined ? snapshot.collab : existing.collab,
             title: snapshot.title !== undefined ? snapshot.title : existing.title,
             journeyStatus:
               snapshot.journeyStatus !== undefined
@@ -222,6 +229,8 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
     return {
       projectId: existing.projectId,
       journeyId: existing.journeyId,
+      chatType: existing.chatType,
+      collab: existing.collab,
       title: existing.title,
       journeyStatus: existing.journeyStatus,
       historyAgentValue: existing.historyAgentValue,

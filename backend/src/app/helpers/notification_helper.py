@@ -19,8 +19,6 @@ logger = logging.getLogger(__name__)
 # Cache user lookups within a request to avoid repeated DB queries
 _user_cache: dict[tuple[str, str], Optional[str]] = {}
 _project_name_cache: dict[tuple[str, str], Optional[str]] = {}
-_journey_name_cache: dict[tuple[str, str], Optional[str]] = {}
-_step_name_cache: dict[tuple[str, str, str], Optional[str]] = {}
 
 
 class Priority:
@@ -175,28 +173,6 @@ def _get_user_name(user_id: str, tenant_id: str) -> str:
         return user_id
 
 
-def _iter_flow_steps(flow_json: dict | None) -> list[dict]:
-    if not isinstance(flow_json, dict):
-        return []
-
-    steps = [step for step in list(flow_json.get("steps") or []) if isinstance(step, dict)]
-    if steps:
-        return steps
-
-    nested_steps: list[dict] = []
-    for phase in list(flow_json.get("phases") or []):
-        if not isinstance(phase, dict):
-            continue
-        for subphase in list(phase.get("subPhases") or []):
-            if not isinstance(subphase, dict):
-                continue
-            for step in list(subphase.get("steps") or []):
-                if isinstance(step, dict):
-                    nested_steps.append(step)
-
-    return nested_steps
-
-
 def _first_non_empty_string(*values: object) -> str:
     for value in values:
         if value is None:
@@ -237,77 +213,6 @@ def _get_project_name(project_id: str, tenant_id: str) -> str:
         logger.debug(f"Failed to resolve project name for {project_id}: {type(e).__name__}: {e}")
         _project_name_cache[cache_key] = None
         return project_id
-
-
-def _get_journey_and_step_names(*, journey_id: str, step_id: str, tenant_id: str) -> tuple[str, str]:
-    journey_cache_key = (journey_id, tenant_id)
-    step_cache_key = (journey_id, step_id, tenant_id)
-
-    cached_journey_name = _journey_name_cache.get(journey_cache_key)
-    cached_step_name = _step_name_cache.get(step_cache_key)
-    if journey_cache_key in _journey_name_cache and step_cache_key in _step_name_cache:
-        return (cached_journey_name or journey_id, cached_step_name or step_id)
-
-    try:
-        from sqlmodel import select
-        from app.db.models import Journey, JourneyDraft
-        from app.db.postgres import SessionLocal
-
-        session = SessionLocal()
-        try:
-            draft = session.exec(
-                select(JourneyDraft)
-                .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
-                .where(
-                    Journey.journey_id == journey_id,
-                    Journey.tenant_id == tenant_id,
-                )
-                .order_by(JourneyDraft.updated_at.desc())
-            ).first()
-
-            flow_json = getattr(draft, "flow_json", None) if draft is not None else None
-            journey_name = _first_non_empty_string(
-                (flow_json or {}).get("title") if isinstance(flow_json, dict) else None,
-                (flow_json or {}).get("name") if isinstance(flow_json, dict) else None,
-                (flow_json or {}).get("journey_name") if isinstance(flow_json, dict) else None,
-                (flow_json or {}).get("journeyName") if isinstance(flow_json, dict) else None,
-            )
-            if not journey_name:
-                journey_name = journey_id
-
-            step_name = ""
-            for step in _iter_flow_steps(flow_json if isinstance(flow_json, dict) else None):
-                step_id_candidate = _first_non_empty_string(step.get("id"), step.get("step_id"))
-                if step_id_candidate != step_id:
-                    continue
-                step_name = _first_non_empty_string(
-                    step.get("name"),
-                    step.get("title"),
-                    step.get("step_name"),
-                    step.get("label"),
-                )
-                break
-
-            if not step_name:
-                step_name = step_id
-
-            _journey_name_cache[journey_cache_key] = journey_name if journey_name != journey_id else None
-            _step_name_cache[step_cache_key] = step_name if step_name != step_id else None
-
-            return journey_name, step_name
-        finally:
-            session.close()
-    except Exception as e:
-        logger.debug(
-            "Failed to resolve journey/step names for journey=%s step=%s: %s: %s",
-            journey_id,
-            step_id,
-            type(e).__name__,
-            e,
-        )
-        _journey_name_cache[journey_cache_key] = None
-        _step_name_cache[step_cache_key] = None
-        return journey_id, step_id
 
 
 # ---------------------------------------------------------------------------
@@ -816,7 +721,7 @@ async def _notify_collaboration_invited(
     inviter_user_id: str,
     inviter_name: str,
     project_name: str,
-    journey_name: str,
+    chat_title: str,
     step_name: str,
     access_token: str | None = None,
 ) -> None:
@@ -830,10 +735,15 @@ async def _notify_collaboration_invited(
             action_params.append(f"collab_id={collab_id}")
 
         # Build detail body, handling empty strings gracefully
-        if inviter_name and project_name and journey_name and step_name:
+        if inviter_name and project_name and step_name and chat_title:
             detail_body = (
                 f'{inviter_name} invited you to collaborate on step "{step_name}" '
-                f'in journey "{journey_name}" for project "{project_name}". '
+                f'for project "{project_name}" in chat "{chat_title}". '
+            )
+        elif inviter_name and project_name and step_name:
+            detail_body = (
+                f'{inviter_name} invited you to collaborate on step "{step_name}" '
+                f'for project "{project_name}". '
             )
         elif inviter_name:
             detail_body = f'{inviter_name} invited you to collaborate on a canvas step.'
@@ -844,8 +754,6 @@ async def _notify_collaboration_invited(
         key_details = []
         if project_name:
             key_details.append(KeyDetail(label="Project", value=project_name))
-        if journey_name:
-            key_details.append(KeyDetail(label="Journey", value=journey_name))
         if step_name:
             key_details.append(KeyDetail(label="Step", value=step_name))
         if inviter_name:
@@ -883,9 +791,9 @@ def fire_collaboration_invited(
     project_id: str,
     project_name: str,
     journey_id: str,
-    journey_name: str,
     step_id: str,
     step_name: str,
+    chat_title: str = "",
     collab_id: str | None = None,
     invited_user_id: str,
     inviter_user_id: str,
@@ -896,7 +804,6 @@ def fire_collaboration_invited(
     
     Args:
         project_name: Resolved project name (never UUID)
-        journey_name: Resolved journey name (never UUID)
         step_name: Resolved step name (never UUID)
         inviter_name: Resolved inviter name (never UUID)
         
@@ -907,7 +814,7 @@ def fire_collaboration_invited(
         return
     logger.debug(
         f"fire_collaboration_invited: inviter={inviter_name} project={project_name} "
-        f"journey={journey_name} step={step_name} collab_id={collab_id}"
+        f"step={step_name} chat_title={chat_title} collab_id={collab_id}"
     )
     _fire(
         _notify_collaboration_invited(
@@ -920,7 +827,7 @@ def fire_collaboration_invited(
             inviter_user_id=inviter_user_id,
             inviter_name=inviter_name,
             project_name=project_name,
-            journey_name=journey_name,
+            chat_title=chat_title,
             step_name=step_name,
             access_token=access_token,
         )

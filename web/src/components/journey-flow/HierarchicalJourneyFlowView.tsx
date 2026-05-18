@@ -52,7 +52,9 @@ import xCloseIcon from "../../icons/x-close.svg";
 import { useStepProgress, useStepProgressStore } from "../../stores/stepProgressStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
+import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
+import type { SSEMessage } from "../../hooks/useSSE";
 import { useCanvasStore } from "../../stores/useCanvasStore";
 import { useFlowKindStore } from "../../stores/useFlowKindStore";
 import { useHitlStore } from "../../stores/useHitlStore";
@@ -173,6 +175,7 @@ const SubActivityInput: React.FC<{
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
   journeyTitle?: string;
+  journeyStatus?: string;
   onStepClick?: (
     step: StrategyFlowStep,
     subPhase: StrategyFlowSubPhase,
@@ -187,6 +190,7 @@ interface HierarchicalJourneyFlowViewProps {
   /** Called after a draft PUT+GET completes so the parent can reload the authoritative document. */
   onDraftUpdated?: () => void;
   isReadOnly?: boolean;
+  isCollabChat?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
   projectId?: string;
@@ -809,20 +813,14 @@ function extractDisplayText(value: unknown, depth = 0): string | null {
 }
 
 function resolveSubPhaseDisplayTitle(subPhase: StrategyFlowSubPhase): string {
-  // First, try to get title from steps[0].title
-  if (subPhase.steps && subPhase.steps.length > 0) {
-    const firstStepTitle = extractDisplayText(subPhase.steps[0].title);
-    if (firstStepTitle) {
-      return firstStepTitle;
-    }
-  }
-
-  // Fallback to subPhase.title if available
+  // Prefer explicit sub-phase title from API payload.
   const rawSubPhase = subPhase as unknown as Record<string, unknown>;
   const subPhaseTitleCandidates = [
     rawSubPhase.title,
     rawSubPhase.subPhaseTitle,
     rawSubPhase.sub_phase_title,
+    rawSubPhase.subPhase,
+    rawSubPhase.sub_phase,
     rawSubPhase.name,
     rawSubPhase.label,
   ];
@@ -833,6 +831,14 @@ function resolveSubPhaseDisplayTitle(subPhase: StrategyFlowSubPhase): string {
 
   if (resolvedSubPhaseTitle) {
     return resolvedSubPhaseTitle;
+  }
+
+  // As a last resort, derive from the first step title.
+  if (subPhase.steps && subPhase.steps.length > 0) {
+    const firstStepTitle = extractDisplayText(subPhase.steps[0].title);
+    if (firstStepTitle) {
+      return firstStepTitle;
+    }
   }
 
   return subPhase.title || "Sub Phase";
@@ -1021,6 +1027,7 @@ interface ExecuteStepsSseResult {
 
 async function consumeExecuteStepsSse(
   response: Response,
+  streamHandlers?: DraftStreamHandlers | null,
   onHitlRequest: (payload: Record<string, unknown>) => void,
 ): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
@@ -1031,6 +1038,9 @@ async function consumeExecuteStepsSse(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
+  let didFail = false;
+
+  streamHandlers?.startUploadStream();
   let journeyCompleted = false;
   let hitlMcpHandled = false;
 
@@ -1173,8 +1183,14 @@ async function consumeExecuteStepsSse(
 
     return { errorMessage: null, journeyCompleted };
   } catch {
+    didFail = true;
     return { errorMessage: null, journeyCompleted: false };
   } finally {
+    if (didFail) {
+      streamHandlers?.failUploadStream();
+    } else {
+      streamHandlers?.clearUploadStreaming();
+    }
     reader.releaseLock();
   }
 }
@@ -3727,12 +3743,14 @@ const HierarchicalJourneyFlowView: React.FC<
 > = ({
   document,
   journeyTitle,
+  journeyStatus,
   onStepClick,
   onSubStepClick,
   onFileExplorerClick,
   onSaveJourney,
   onDraftUpdated,
   isReadOnly: _isReadOnly = false,
+  isCollabChat = false,
   journeyRunStarted = false,
   chatSessionId,
   projectId,
@@ -3749,6 +3767,9 @@ const HierarchicalJourneyFlowView: React.FC<
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
+  const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] = useState(false);
+  // Track if Plan Approved event is received in this session
+  const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
   const pendingHitl = useHitlStore((s) => s.pending);
@@ -3873,6 +3894,38 @@ const HierarchicalJourneyFlowView: React.FC<
 
 
   const location = useLocation();
+
+
+  useEffect(() => {
+    setHasReceivedSystemStreamResponse(false);
+    setIsPlanApprovedInSession(false);
+  }, [chatSessionId, journeyId]);
+
+  useEffect(() => {
+    const handleSystemEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<Record<string, unknown>>;
+      const detail = customEvent.detail ?? {};
+      const targetChatSessionId = typeof detail.chatSessionId === "string" ? detail.chatSessionId : null;
+
+      if (targetChatSessionId && chatSessionId && targetChatSessionId !== chatSessionId) {
+        return;
+      }
+
+      setHasReceivedSystemStreamResponse(true);
+
+      // Check for Plan Approved event in stream.
+      // llm-system-event detail = { ...sseMessage.metadata, chatSessionId }
+      // so eventStatus and status are spread flat directly on detail.
+      if (detail.eventStatus === "Plan Approved" && detail.status === "completed") {
+        setIsPlanApprovedInSession(true);
+      }
+    };
+
+    window.addEventListener("llm-system-event", handleSystemEvent);
+    return () => {
+      window.removeEventListener("llm-system-event", handleSystemEvent);
+    };
+  }, [chatSessionId]);
 
   const diffFileTree = useMemo<DiffTreeNode[]>(() => {
     const root: DiffTreeNode[] = [];
@@ -4373,13 +4426,26 @@ const HierarchicalJourneyFlowView: React.FC<
   const viewOptionsButtonRef = useRef<HTMLButtonElement>(null);
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState("Journey");
+  const [activeTab, setActiveTab] = useState(() =>
+    isCollabChat ? "Deliverables" : "Journey",
+  );
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
+  const [showJourneyDisabledTooltip, setShowJourneyDisabledTooltip] = useState(false);
   const [flowFitViewRequest, setFlowFitViewRequest] = useState(0);
   const [sectionFitViewRequest, setSectionFitViewRequest] = useState(0);
   const [isFlowCollapsedAll, setIsFlowCollapsedAll] = useState(false);
   const [isPanModeActive, setIsPanModeActive] = useState(false);
+
+  useEffect(() => {
+    if (!isCollabChat) return;
+    if (activeTab !== "Deliverables") {
+      setActiveTab("Deliverables");
+    }
+    if (isJourneyModeView) {
+      setIsJourneyModeView(false);
+    }
+  }, [isCollabChat, activeTab, isJourneyModeView]);
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -4466,8 +4532,41 @@ const HierarchicalJourneyFlowView: React.FC<
     [selectedGroupedStepIds, selectedStepNumberById],
   );
 
+  // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
+  const isStaticallyApproved =
+    typeof journeyStatus === "string" &&
+    journeyStatus.trim().toLowerCase() === "approved";
+
+  const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
+
+  // When already approved via prop, skip the stream-response check (no new stream fires on reopen).
+  // When approved via in-session stream event, hasReceivedSystemStreamResponse will already be true.
+  const isStreamCheckPassed = isStaticallyApproved || hasReceivedSystemStreamResponse;
+
+  const isRunButtonEnabled =
+    isJourneyApproved &&
+    isStreamCheckPassed &&
+    selectedGroupedStepNumbers.length > 0 &&
+    !isExecutingRun &&
+    !!chatSessionId &&
+    !!journeyId;
+
   const executeStepsById = useCallback(async (stepIds: string[]) => {
-    if (isExecutingRun || stepIds.length === 0) {
+
+    if (!isJourneyApproved) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "Run is enabled only after journey approval.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (
+      isExecutingRun ||
+      stepIds.length === 0 ||
+      !isStreamCheckPassed
+    ) {
       return;
     }
 
@@ -4590,8 +4689,11 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [
     chatSessionId,
+    isStreamCheckPassed,
     isExecutingRun,
     journeyId,
+    journeyStatus,
+    isPlanApprovedInSession,
     onShowNotificationToast,
     setJourneyInterrupted,
     setPendingHitl,
@@ -4636,6 +4738,7 @@ const HierarchicalJourneyFlowView: React.FC<
     executeStepsById,
     isExecutingRun,
     journeyId,
+    draftStreamHandlers,
     selectedGroupedStepNumbers,
   ]);
 
@@ -4874,6 +4977,14 @@ const HierarchicalJourneyFlowView: React.FC<
     stepUuidByStepKey,
   ]);
 
+  // Sync the computed liveStatusByStepId into the progress store so that
+  // step config panels (StepConfigPanel / StepsList) can check lock state.
+  useEffect(() => {
+    const record: Record<string, string> = {};
+    liveStatusByStepId.forEach((status, id) => { record[id] = status; });
+    useStepProgressStore.getState().setLiveStatusByStepId(record);
+  }, [liveStatusByStepId]);
+
   const handleDeleteStep = useCallback(
     async (
       step: StrategyFlowStep,
@@ -5064,9 +5175,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <AppTooltip content="Project Settings">
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Project Settings"}>
               <button
-                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-l-lg"
+                className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
                 onClick={() => onFileExplorerClick?.()}
               >
                 <img
@@ -5079,9 +5191,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content="Save">
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Save"}>
               <button
-                className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
                 onClick={() => onSaveJourney?.()}
               >
                 <img
@@ -5094,8 +5207,11 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content="More Options">
-              <button className="p-2.5 hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors rounded-r-lg">
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
+              <button
+                className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
+              >
                 <img
                   src={img("journey-vertical.svg")}
                   alt=""
@@ -5105,24 +5221,14 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
-          {/* Run Button - enabled only when steps are selected in grouping */}
+          {/* Run Button - enabled only for approved journey with selected steps */}
           <button
             className="ml-3 flex items-center justify-center"
-            disabled={
-              selectedGroupedStepNumbers.length === 0 ||
-              isExecutingRun ||
-              !chatSessionId ||
-              !journeyId
-            }
-            aria-disabled={
-              selectedGroupedStepNumbers.length === 0 ||
-              isExecutingRun ||
-              !chatSessionId ||
-              !journeyId
-            }
+            disabled={isCollabChat || !isRunButtonEnabled}
+            aria-disabled={isCollabChat || !isRunButtonEnabled}
             style={{
               background:
-                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
+                !isCollabChat && isRunButtonEnabled
                   ? '#46AFB8'
                   : 'rgb(167, 216, 222)',
               color: 'rgb(255, 255, 255)',
@@ -5139,17 +5245,11 @@ const HierarchicalJourneyFlowView: React.FC<
               letterSpacing: 0,
               padding: 0,
               cursor:
-                selectedGroupedStepNumbers.length > 0 &&
-                !isExecutingRun &&
-                !!chatSessionId &&
-                !!journeyId
+                !isCollabChat && isRunButtonEnabled
                   ? 'pointer'
                   : 'not-allowed',
               transition: 'background 0.2s',
-              opacity:
-                selectedGroupedStepNumbers.length > 0 && chatSessionId && journeyId
-                  ? 1
-                  : 0.75,
+              opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
             }}
             onClick={handleRunSelectedSteps}
           >
@@ -5168,7 +5268,10 @@ const HierarchicalJourneyFlowView: React.FC<
         <div className="flex items-center justify-between px-6">
           <div className="flex items-center gap-8">
             {["Journey", "Deliverables"].map((tab) => {
-              const isDisabled = (tab === "Deliverables" && !journeyRunStarted);
+              const isJourneyDisabled = isCollabChat && tab === "Journey";
+              const isDeliverablesDisabled =
+                !isCollabChat && (tab === "Deliverables" && !journeyRunStarted);
+              const isDisabled = isJourneyDisabled || isDeliverablesDisabled;
               return (
                 <div key={tab} className="relative group">
                   <button
@@ -5176,26 +5279,37 @@ const HierarchicalJourneyFlowView: React.FC<
                     onMouseEnter={() => {
                       if (isDisabled && tab === "Deliverables")
                         setShowDeliverablesTooltip(true);
+                      if (isDisabled && tab === "Journey")
+                        setShowJourneyDisabledTooltip(true);
                     }}
                     onMouseLeave={() => {
                       if (tab === "Deliverables")
                         setShowDeliverablesTooltip(false);
+                      if (tab === "Journey")
+                        setShowJourneyDisabledTooltip(false);
                     }}
                     onFocus={() => {
                       if (isDisabled && tab === "Deliverables")
                         setShowDeliverablesTooltip(true);
+                      if (isDisabled && tab === "Journey")
+                        setShowJourneyDisabledTooltip(true);
                     }}
                     onBlur={() => {
                       if (tab === "Deliverables")
                         setShowDeliverablesTooltip(false);
+                      if (tab === "Journey")
+                        setShowJourneyDisabledTooltip(false);
                     }}
                     onClick={() => {
                       if (isDisabled) {
                         if (tab === "Deliverables")
                           setShowDeliverablesTooltip(true);
+                        if (tab === "Journey")
+                          setShowJourneyDisabledTooltip(true);
                         return;
                       }
                       setShowDeliverablesTooltip(false);
+                      setShowJourneyDisabledTooltip(false);
                       setActiveTab(tab);
                       if (tab !== "Journey") {
                         setIsJourneyModeView(false);
@@ -5219,6 +5333,13 @@ const HierarchicalJourneyFlowView: React.FC<
                       className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? "block" : "hidden"} group-hover:block`}
                     >
                       Deliverables will be available after journey execution
+                    </div>
+                  )}
+                  {isDisabled && tab === "Journey" && (
+                    <div
+                      className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showJourneyDisabledTooltip ? "block" : "hidden"} group-hover:block`}
+                    >
+                      Journey is disabled in collab chat
                     </div>
                   )}
                 </div>
@@ -5307,7 +5428,11 @@ const HierarchicalJourneyFlowView: React.FC<
             chatSessionId={chatSessionId}
             projectId={projectId}
             onOpenPublishedCode={onOpenPublishedCode}
-            onClose={() => setActiveTab("Journey")}
+            onClose={() => {
+              if (!isCollabChat) {
+                setActiveTab("Journey");
+              }
+            }}
           />
         </div>
       )}
@@ -5604,6 +5729,7 @@ const HierarchicalJourneyFlowView: React.FC<
               onDependencyViewChange={setDependencyView}
               onSectionClick={() => setIsJourneyModeView(false)}
               onFlowClick={() => {
+                if (isCollabChat) return;
                 setActiveTab("Journey");
                 setIsJourneyModeView(true);
               }}

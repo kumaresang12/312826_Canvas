@@ -21,6 +21,8 @@ def ensure_owner_registered_as_step_collaborator(
     step_id: UUID | str,
     tenant_id: str,
     user_id: str,
+    journey_id: Optional[UUID] = None,
+    project_id: Optional[UUID] = None,
 ) -> bool:
     """Ensure journey owner has a collaborator entry for the given step.
 
@@ -48,11 +50,12 @@ def ensure_owner_registered_as_step_collaborator(
         is_user_journey_owner,
     )
 
-    journey_id = get_journey_id_linked_to_step(
-        db,
-        step_id=step_uuid,
-        tenant_id=tenant_id,
-    )
+    if journey_id is None:
+        journey_id = get_journey_id_linked_to_step(
+            db,
+            step_id=step_uuid,
+            tenant_id=tenant_id,
+        )
     if journey_id is None:
         return False
 
@@ -74,11 +77,12 @@ def ensure_owner_registered_as_step_collaborator(
     if existing is not None:
         return False
 
-    project_id: Optional[UUID] = get_project_id_linked_to_step(
-        db,
-        step_id=step_uuid,
-        tenant_id=tenant_id,
-    )
+    if project_id is None:
+        project_id = get_project_id_linked_to_step(
+            db,
+            step_id=step_uuid,
+            tenant_id=tenant_id,
+        )
 
     db.add(
         JourneyCollaborator(
@@ -102,6 +106,8 @@ def invite_step_collaborators(
     tenant_id: str,
     invited_by: str,
     invitees: list[dict],
+    journey_id: Optional[UUID] = None,
+    project_id: Optional[UUID] = None,
 ) -> list[dict]:
     """Upsert invite state for each invitee in journey_collaborator.
 
@@ -125,9 +131,9 @@ def invite_step_collaborators(
         return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
                  "collab_status": "error", "detail": "Invalid step_id format", "action": "error"} for i in invitees]
 
-    journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
-    project_id: Optional[UUID] = None
-    if journey_id is not None:
+    if journey_id is None:
+        journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+    if project_id is None and journey_id is not None:
         project_id = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
 
     results = []
