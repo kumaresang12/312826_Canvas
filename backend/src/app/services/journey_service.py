@@ -48,17 +48,31 @@ def _parse_datetime_value(value: object) -> datetime | None:
     return None
 
 
-def _compute_time_elapsed(start_value: object, end_value: object) -> float | None:
+def _compute_time_elapsed(
+    start_value: object,
+    end_value: object,
+    *,
+    allow_running: bool = False,
+) -> int | None:
     start_dt = _parse_datetime_value(start_value)
     end_dt = _parse_datetime_value(end_value)
-    if start_dt is None or end_dt is None:
+    if start_dt is None:
         return None
+
+    if end_dt is None:
+        if not allow_running:
+            return None
+        end_dt = datetime.now(timezone.utc)
 
     elapsed_seconds = (end_dt - start_dt).total_seconds()
     if elapsed_seconds < 0:
         return None
 
-    return round(elapsed_seconds, 3)
+    return int(elapsed_seconds * 1000)
+
+
+def _is_running_step_status(value: object) -> bool:
+    return str(value or "").strip().lower() in {"started", "in_progress"}
 
 
 def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
@@ -68,6 +82,7 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
     journey_payload["time_elapsed"] = _compute_time_elapsed(
         journey_payload.get("execution_started_at"),
         journey_payload.get("execution_ended_at"),
+        allow_running=True,
     )
 
     step_execution = journey_payload.get("step_execution")
@@ -78,6 +93,7 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
                 step_data.get("execution_ended_at"),
+                allow_running=_is_running_step_status(step_data.get("status")),
             )
     elif isinstance(step_execution, list):
         for step_data in step_execution:
@@ -86,6 +102,7 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
                 step_data.get("execution_ended_at"),
+                allow_running=_is_running_step_status(step_data.get("status")),
             )
 
     return journey_payload
