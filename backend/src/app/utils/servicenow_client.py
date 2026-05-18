@@ -48,6 +48,29 @@ class ServiceNowClient:
         response.raise_for_status()
         return response.json()
 
+    def aggregate(
+        self,
+        table: str,
+        query: str | None = None,
+        group_by: str | None = None,
+        count: bool = True,
+    ) -> list[dict]:
+        """Call the Aggregate API for grouped counts.
+
+        Returns the raw ``result`` list. Each entry has the form
+        ``{"stats": {"count": "N"}, "groupby_fields": [{"field": ..., "value": ...}]}``.
+        """
+        params: dict = {}
+        if count:
+            params["sysparm_count"] = "true"
+        if group_by:
+            params["sysparm_group_by"] = group_by
+        if query:
+            params["sysparm_query"] = query
+
+        data = self._get(f"/api/now/stats/{table}", params=params)
+        return data.get("result", [])
+
     def list_tickets(
         self,
         table: str = "incident",
