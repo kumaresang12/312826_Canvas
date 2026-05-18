@@ -1,7 +1,7 @@
 """add journey execution timestamps and journey_step_execution table
 
 Revision ID: ab12cd34ef56
-Revises: f8ff3c28ceb4
+Revises: f8aba64586de
 Create Date: 2026-05-18 00:00:00.000000
 """
 
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 
 revision: str = "ab12cd34ef56"
-down_revision: Union[str, Sequence[str], None] = "f8ff3c28ceb4"
+down_revision: Union[str, Sequence[str], None] = "f8aba64586de"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
