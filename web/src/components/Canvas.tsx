@@ -809,23 +809,6 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
-    // Avoid forcing selection back to the previous active chat in that brief transition.
-    if (
-      requestedSidebarChatId &&
-      requestedSidebarChatId !== activeChatSessionId
-    ) {
-      return;
-    }
-
-    // Clear close-transition guard once parent active chat has switched away.
-    if (
-      closingActiveChatSessionIdRef.current != null &&
-      closingActiveChatSessionIdRef.current !== activeChatSessionId
-    ) {
-      closingActiveChatSessionIdRef.current = null;
-    }
-
     // While a new tab is pending, keep it selected and do not bind it to the
     // currently active chat if that chat is still owned by another tab.
     const pendingTabId = pendingChatBindingTabRef.current;
@@ -866,6 +849,23 @@ const Canvas: React.FC<CanvasProps> = ({
         pendingChatBindingTabRef.current = null;
       }
       return;
+    }
+
+    // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
+    // Avoid forcing selection back to the previous active chat in that brief transition.
+    if (
+      requestedSidebarChatId &&
+      requestedSidebarChatId !== activeChatSessionId
+    ) {
+      return;
+    }
+
+    // Clear close-transition guard once parent active chat has switched away.
+    if (
+      closingActiveChatSessionIdRef.current != null &&
+      closingActiveChatSessionIdRef.current !== activeChatSessionId
+    ) {
+      closingActiveChatSessionIdRef.current = null;
     }
 
     const existingTab =
@@ -2745,7 +2745,13 @@ const Canvas: React.FC<CanvasProps> = ({
                             </div>
                           </div>
                         )}
-                        {isPendingBindingActiveTab ? null : hierarchicalDocument ? (
+                        {isPendingBindingActiveTab ? (
+                          <div className="flex min-h-0 flex-1 items-center justify-center">
+                            <Typography color="secondary">
+                              Loading journey flow...
+                            </Typography>
+                          </div>
+                        ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
                             document={hierarchicalDocument}
