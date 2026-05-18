@@ -27,78 +27,78 @@ values:
   # ---------------------------------------------------------------------------
   
   # Base environment URL (e.g., https://dev.example.com)
-  ENVIRONMENT_URL: "ssm:///riai/environment/base_url"
+  ENVIRONMENT_URL: "sssm:///${ENVIRONMENT}/riai/environment/base_url"
   
   # ---------------------------------------------------------------------------
   # Keycloak Authentication
   # ---------------------------------------------------------------------------
   
-  KEYCLOAK_URL: "ssm:///riai/keycloak/externalurl"
-  KEYCLOAK_REALM: "ssm:///riai/keycloak/realm_name"
-  KEYCLOAK_CLIENT_ID: "ssm:///riai/canvas/keycloak/backend_client_id"
-  KEYCLOAK_ADMIN_CLIENT_ID: "ssm:///riai/canvas/keycloak/backend_client_id"
-  KEYCLOAK_CLIENT_AUDIENCE: "ssm:///riai/canvas/keycloak/backend_client_id"
-  KEYCLOAK_CLIENT_SECRET: "ssm:///riai/canvas/keycloak/backend_client_secret"
-  REDIRECT_URI: "ssm:///riai/ump/external_url"
-  POST_LOGOUT_REDIRECT_URI: "ssm:///riai/ump/external_url"
+  KEYCLOAK_URL: "ssm:///${ENVIRONMENT}/riai/keycloak/externalurl"
+  KEYCLOAK_REALM: "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  KEYCLOAK_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_ADMIN_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_AUDIENCE: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_secret"
+  REDIRECT_URI: "ssm:///${ENVIRONMENT}/riai/ump/external_url"
+  POST_LOGOUT_REDIRECT_URI: "ssm:///${ENVIRONMENT}/riai/ump/external_url"
   
   # ---------------------------------------------------------------------------
   # Database (Aurora PostgreSQL)
   # ---------------------------------------------------------------------------
   
-  DB_HOST: "ssm:///riai/aurora/cluster_endpoint"
-  DB_NAME: "ssm:///riai/aurora/database_name"
-  DB_USER: "ssm:///riai/aurora/master_username"
-  DB_PASSWORD: "ssm:///riai/aurora/master_password"
-  DB_PORT: "ssm:///riai/aurora/port"
+  DB_HOST: "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  DB_NAME: "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
+  DB_USER: "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  DB_PASSWORD: "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  DB_PORT: "ssm:///${ENVIRONMENT}/riai/aurora/port"
   
   # ---------------------------------------------------------------------------
   # MinIO Object Storage
   # ---------------------------------------------------------------------------
   
-  MINIO_ENDPOINT: "ssm:///riai/minio/api_subdomain"
-  MINIO_ACCESS_KEY: "ssm:///riai/minio/access_key"
-  MINIO_SECRET_KEY: "ssm:///riai/minio/secret_key"
-  MINIO_ROOT_USER: "ssm:///riai/minio/root_user"
-  MINIO_ROOT_PASSWORD: "ssm:///riai/minio/root_password"
+  MINIO_ENDPOINT: "ssm:///${ENVIRONMENT}/riai/minio/api_subdomain"
+  MINIO_ACCESS_KEY: "ssm:///${ENVIRONMENT}/riai/minio/access_key"
+  MINIO_SECRET_KEY: "ssm:///${ENVIRONMENT}/riai/minio/secret_key"
+  MINIO_ROOT_USER: "ssm:///${ENVIRONMENT}/riai/minio/root_user"
+  MINIO_ROOT_PASSWORD: "ssm:///${ENVIRONMENT}/riai/minio/root_password"
   
   # ---------------------------------------------------------------------------
   # Integration Hub
   # ---------------------------------------------------------------------------
   
-  IH_URL: "ssm:///riai/integration_hub/external_url"
-  IH_AUDIENCE: "ssm:///riai/integration_hub/keycloak/backend_client_id"
+  IH_URL: "ssm:///${ENVIRONMENT}/riai/integration_hub/external_url"
+  IH_AUDIENCE: "ssm:///${ENVIRONMENT}/riai/integration_hub/keycloak/backend_client_id"
   IH_API_KEY: "var://IH_API_KEY?default="
   
   # ---------------------------------------------------------------------------
   # Enterprise Memory
   # ---------------------------------------------------------------------------
   
-  EM_API_URL: "ssm:///riai/enterprise_memory/external_url"
-  EM_AUDIENCE: "ssm:///riai/enterprise_memory/keycloak/backend_client_id"
+  EM_API_URL: "ssm:///${ENVIRONMENT}/riai/enterprise_memory/external_url"
+  EM_AUDIENCE: "ssm:///${ENVIRONMENT}/riai/enterprise_memory/keycloak/backend_client_id"
   EM_API_KEY: "var://EM_API_KEY?default="
   
   # ---------------------------------------------------------------------------
   # Tools Service (AWS Region and URL)
   # ---------------------------------------------------------------------------
   
-  TOOLS_REGION: "ssm:///riai/environment/aws_region"
+  TOOLS_REGION: "ssm:///${ENVIRONMENT}/riai/environment/aws_region"
   # TOOLS_SERVICE_URL: Constructed from ENVIRONMENT_URL in configmap
   
   # ---------------------------------------------------------------------------
   # LiteLLM Proxy
   # ---------------------------------------------------------------------------
   
-  LLM_PROXY_URL: "ssm:///riai/litellm/external_url"
-  LLM_PROXY_API_KEY: "ssm:///riai/litellm/keys/key-canvas-tenant1"
-  LLM_DB_URL: "ssm:///riai/litellm/host"
+  LLM_PROXY_URL: "ssm:///${ENVIRONMENT}/riai/litellm/external_url"
+  LLM_PROXY_API_KEY: "ssm:///${ENVIRONMENT}/riai/litellm/keys/key-canvas-tenant1"
+  LLM_DB_URL: "ssm:///${ENVIRONMENT}/riai/litellm/host"
   
   # ---------------------------------------------------------------------------
   # Marketplace
   # ---------------------------------------------------------------------------
   
-  MP_CLIENT_ID: "ssm:///riai/marketplace/keycloak/backend_client_id"
-  MP_CLIENT_SECRET: "ssm:///riai/marketplace/keycloak/backend_client_secret"
+  MP_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_id"
+  MP_CLIENT_SECRET: "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_secret"
   
   # ---------------------------------------------------------------------------
   # API Keys and Secrets (GitHub Secrets or empty defaults)

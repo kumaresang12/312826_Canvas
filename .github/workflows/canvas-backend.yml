@@ -53,7 +53,7 @@ jobs:
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-build-publish.yml@dev
     with:
       # Application identification
-      app-name: canvas-backend
+      app-name: ump-canvas-backend
       ecr-repository: reinvention-ai/ump-canvas-backend
       
       # Source configuration
