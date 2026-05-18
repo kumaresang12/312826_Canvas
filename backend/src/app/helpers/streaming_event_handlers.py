@@ -1482,7 +1482,7 @@ Extract all relevant detail from the retrieved information."""
             exclude_text="".join(streamed_chat_parts),
         )
         if links_block:
-            yield "chat", f"\n\n{links_block}"
+            yield "link", links_block
     except Exception:
         logger.exception("generate_ask_mode_output: chat streaming failed, falling back")
         fallback_state: Dict[str, Any] = {}
@@ -1683,6 +1683,12 @@ def _url_label_from_url(url: str) -> str:
     return "View Resource"
 
 
+def _is_fallback_host_label(label: str, url: str) -> bool:
+    normalized_label = str(label or "").strip().lower()
+    fallback_host = _url_label_from_url(url).strip().lower()
+    return bool(normalized_label) and normalized_label == fallback_host
+
+
 def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
     """Extract markdown links and plain URLs from IH text, preserving first-seen order."""
     if not isinstance(text, str) or not text.strip():
@@ -1748,6 +1754,16 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
             if key in seen:
                 continue
             label = str(component.get("label") or "").strip() or _url_label_from_url(url)
+            asset_name = str(component.get("asset") or "").strip()
+            if asset_name and label.strip().lower() in {
+                "kx document",
+                "demo video",
+                "microsite",
+                "product roadmap",
+                "additional docs",
+                "view in console",
+            }:
+                label = f"{label} ({asset_name})"
             links.append((label, url))
             seen.add(key)
 
@@ -1763,32 +1779,40 @@ def _build_ask_mode_links_markdown(
 ) -> str:
     """Build a markdown links section for ask-mode chat without duplicating existing links."""
     extracted: List[Tuple[str, str]] = []
-    extracted.extend(_extract_links_from_ih_text(ih_content))
+    # Prefer labels from ask_mode_context (Demo Video, Product Roadmap, etc.) over host fallbacks.
     extracted.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
+    extracted.extend(_extract_links_from_ih_text(ih_content))
 
     if not extracted:
         return ""
 
-    deduped: List[Tuple[str, str]] = []
-    seen: set[str] = set()
+    deduped_by_url: Dict[str, Tuple[str, str]] = {}
+    url_order: List[str] = []
     lowered_exclude = str(exclude_text or "").lower()
     for label, url in extracted:
         key = str(url).lower()
-        if key in seen:
-            continue
         if lowered_exclude and key in lowered_exclude:
             continue
-        deduped.append((label, url))
-        seen.add(key)
-        if len(deduped) >= max_links:
-            break
+
+        existing = deduped_by_url.get(key)
+        if existing is None:
+            deduped_by_url[key] = (label, url)
+            url_order.append(key)
+            continue
+
+        existing_label, existing_url = existing
+        if _is_fallback_host_label(existing_label, existing_url) and not _is_fallback_host_label(label, url):
+            deduped_by_url[key] = (label, url)
+
+    deduped: List[Tuple[str, str]] = [deduped_by_url[key] for key in url_order[:max_links]]
 
     if not deduped:
         return ""
 
-    lines = ["Useful links:"]
-    for label, url in deduped:
-        lines.append(f"- [{label}]({url})")
+    lines: List[str] = []
+    for idx, (label, url) in enumerate(deduped):
+        prefix = "" if idx == 0 else "- "
+        lines.append(f"{prefix}[{label}]({url})")
     return "\n".join(lines)
 
 

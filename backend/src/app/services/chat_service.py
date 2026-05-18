@@ -2107,6 +2107,13 @@ async def stream_and_log_chat_completion(
                                                             + json.dumps({"type": "content", "content": value})
                                                             + "\n\n"
                                                         )
+                                                    elif kind == "link":
+                                                        formatted_chat_response += f"\n\n{value}"
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "link", "content": value})
+                                                            + "\n\n"
+                                                        )
                                                     elif kind == "status":
                                                         yield (
                                                             "data: "
@@ -2295,6 +2302,13 @@ async def stream_and_log_chat_completion(
                                 yield (
                                     "data: "
                                     + json.dumps({"type": "content", "content": value})
+                                    + "\n\n"
+                                )
+                            elif kind == "link":
+                                formatted_chat_response += f"\n\n{value}"
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "link", "content": value})
                                     + "\n\n"
                                 )
                             elif kind == "status":
