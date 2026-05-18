@@ -576,9 +576,11 @@ const Canvas: React.FC<CanvasProps> = ({
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
   // preventing state from tab 1 leaking into tab 2.
   useEffect(() => {
+    if (journeyStatus == null) return;
     if (
       resolvedJourneyStatusForActiveTab === "execution_started" ||
       resolvedJourneyStatusForActiveTab === "execution_completed" ||
+      resolvedJourneyStatusForActiveTab === "execution_failed" ||
       resolvedJourneyStatusForActiveTab === "partially_executed"
     ) {
       setJourneyRunStarted(true);
@@ -1600,6 +1602,10 @@ const Canvas: React.FC<CanvasProps> = ({
       setJourneyRunStarted(true);
       // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
       setDocumentFreeze(true);
+    }
+
+    if (meta.event === "journey_run_completed") {
+      setJourneyRunStarted(true);
     }
 
     // Load journey document when journey_created or journey_updated
