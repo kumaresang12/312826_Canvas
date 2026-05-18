@@ -36,6 +36,7 @@ import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
   buildHitlSubmissionMap,
+  extractFlowNameFromHistory,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
@@ -612,6 +613,12 @@ export const useSession = (
 
         const historyRaw = historyResponse.messages ?? [];
         const hitlSubmissions = buildHitlSubmissionMap(historyRaw);
+        const flowNameFromHistory = extractFlowNameFromHistory(historyRaw);
+        if (flowNameFromHistory) {
+          void import("../stores/useFlowKindStore").then(({ useFlowKindStore }) => {
+            useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+          });
+        }
         const historyMessages: ChatMessage[] = historyRaw
           .filter(
             (msg) =>

@@ -2190,11 +2190,17 @@ def handle_canvas_view(event_data: Dict[str, Any], state: Dict, context: Dict) -
 def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Capture the ``flow_name`` declared by the orchestrator for a journey.
 
-    Persists ``flow_name`` (and any other useful source metadata) into the
-    latest ``JourneyDraft.flow_metadata`` so it survives session reload, then
-    forwards the event verbatim to the frontend.
+    Persists ``flow_name`` in three places so the FE can determine render
+    mode on any reload path:
+
+      * ``state["flow_name"]`` — for downstream handlers in the same stream
+      * ``JourneyDraft.flow_metadata.flow_name`` — for journey-scoped readers
+      * ``conversation_history`` row (``type="journey_source"``) — so the
+        FE knows the active render mode from the first history fetch on
+        session reload, before any draft API call lands.
+
+    Forwards the event verbatim to the frontend.
     """
-    _ = context  # context unused; kept for handler-signature consistency
     events: List[str] = []
     try:
         ev = event_data if isinstance(event_data, dict) else {}
@@ -2219,6 +2225,32 @@ def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict
                     )
                 except Exception:
                     logger.exception("handle_journey_source: failed to persist flow_name to draft")
+
+            try:
+                chat_id = context.get("chat_id") if isinstance(context, dict) else None
+                tenant_id = context.get("tenant_id") if isinstance(context, dict) else None
+                user_id = context.get("user_id") if isinstance(context, dict) else None
+                if chat_id and tenant_id and user_id:
+                    payload = {
+                        "flow_name": flow_name,
+                        "event_source": ev.get("eventSource") or ev.get("event_source"),
+                        "model": ev.get("model"),
+                    }
+                    payload_json = json.dumps(payload, ensure_ascii=False)
+                    # Stored in `content` (not raw_content) so it survives the
+                    # FE-facing history serializer which strips raw_content.
+                    log_conversation_message(
+                        chat_id=_to_uuid(chat_id) or chat_id,
+                        project_id=context.get("project_id"),
+                        tenant_id=str(tenant_id),
+                        user_id=str(user_id),
+                        message=payload_json,
+                        raw_message=payload_json,
+                        role="system",
+                        message_type="journey_source",
+                    )
+            except Exception:
+                logger.exception("handle_journey_source: failed to persist row to conversation_history")
 
         try:
             events.append(_make_sse(ev))

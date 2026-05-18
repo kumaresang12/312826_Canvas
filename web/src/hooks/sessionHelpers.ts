@@ -34,6 +34,26 @@ function getMcpUiExtraFromHistory(
   return s || undefined;
 }
 
+/** Return the most recent `flow_name` from any `journey_source` row, or null. */
+export function extractFlowNameFromHistory(
+  msgs: ChatSessionHistoryMessage[],
+): string | null {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (normalizeHistoryMessageType(msgs[i].type) !== "journey-source") continue;
+    const raw = (msgs[i].content ?? "").trim();
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { flow_name?: unknown };
+      if (typeof parsed?.flow_name === "string" && parsed.flow_name.trim()) {
+        return parsed.flow_name.trim();
+      }
+    } catch {
+      /* ignore unparseable */
+    }
+  }
+  return null;
+}
+
 /** Build a `request_id → submitted_inputs` map from history. */
 export function buildHitlSubmissionMap(
   msgs: ChatSessionHistoryMessage[],
@@ -318,6 +338,10 @@ export function historyApiMessageToChatMessages(
   }
 
   if (isProjectContextSystemMessage(apiMessage)) {
+    return [];
+  }
+
+  if (normalizeHistoryMessageType(apiMessage.type) === "journey-source") {
     return [];
   }
 

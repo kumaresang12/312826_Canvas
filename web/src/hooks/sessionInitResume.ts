@@ -5,11 +5,13 @@ import type {
   ChatSessionResponse,
 } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 
 import {
   buildHitlSubmissionMap,
+  extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -223,6 +225,10 @@ export async function runResumeSession(
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
     const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
+    const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
+    if (flowNameFromHistory) {
+      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+    }
     const flatMessages = rawMsgs
       .filter(
         (msg) =>
