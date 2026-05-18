@@ -15,6 +15,7 @@ from app.db.models import (
     JourneyDraft,
     JourneyChatSession,
     ChatSession,
+    JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
     User,
@@ -27,6 +28,67 @@ from app.helpers.journey_helpers import append_or_create_draft
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_datetime_value(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = f"{text[:-1]}+00:00"
+        try:
+            return datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    return None
+
+
+def _compute_time_elapsed(start_value: object, end_value: object) -> float | None:
+    start_dt = _parse_datetime_value(start_value)
+    end_dt = _parse_datetime_value(end_value)
+    if start_dt is None or end_dt is None:
+        return None
+
+    elapsed_seconds = (end_dt - start_dt).total_seconds()
+    if elapsed_seconds < 0:
+        return None
+
+    return round(elapsed_seconds, 3)
+
+
+def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
+    if not isinstance(journey_payload, dict):
+        return journey_payload
+
+    journey_payload["time_elapsed"] = _compute_time_elapsed(
+        journey_payload.get("execution_started_at"),
+        journey_payload.get("execution_ended_at"),
+    )
+
+    step_execution = journey_payload.get("step_execution")
+    if isinstance(step_execution, dict):
+        for step_data in step_execution.values():
+            if not isinstance(step_data, dict):
+                continue
+            step_data["time_elapsed"] = _compute_time_elapsed(
+                step_data.get("execution_started_at"),
+                step_data.get("execution_ended_at"),
+            )
+    elif isinstance(step_execution, list):
+        for step_data in step_execution:
+            if not isinstance(step_data, dict):
+                continue
+            step_data["time_elapsed"] = _compute_time_elapsed(
+                step_data.get("execution_started_at"),
+                step_data.get("execution_ended_at"),
+            )
+
+    return journey_payload
 
 
 def _resolve_journey_draft_access_context(
@@ -352,7 +414,29 @@ def get_journey_for_user(
                     resource="journey",
                 )
 
-            return journey.model_dump(mode="json")
+            journey_out = journey.model_dump(mode="json")
+
+            step_exec_stmt = (
+                select(JourneyStepExecution)
+                .where(JourneyStepExecution.journey_id == journey_uuid)
+                .order_by(desc(JourneyStepExecution.updated_at))
+            )
+            step_exec_rows = session.exec(step_exec_stmt).all()
+
+            step_execution: dict[str, dict[str, Any]] = {}
+            for row in step_exec_rows:
+                key = str(getattr(row, "step_id", "") or "").strip()
+                if not key or key in step_execution:
+                    continue
+                step_execution[key] = {
+                    "status": getattr(row, "status", None),
+                    "execution_started_at": getattr(row, "execution_started_at", None),
+                    "execution_ended_at": getattr(row, "execution_ended_at", None),
+                    "updated_at": getattr(row, "updated_at", None),
+                }
+
+            journey_out["step_execution"] = step_execution
+            return _attach_execution_time_elapsed(journey_out)
 
     except NotFoundError:
         raise
