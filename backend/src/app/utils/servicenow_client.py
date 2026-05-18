@@ -69,7 +69,10 @@ class ServiceNowClient:
             params["sysparm_query"] = query
 
         data = self._get(f"/api/now/stats/{table}", params=params)
-        return data.get("result", [])
+        result = data.get("result", [])
+        if isinstance(result, dict):
+            return [result]
+        return result
 
     def list_tickets(
         self,
