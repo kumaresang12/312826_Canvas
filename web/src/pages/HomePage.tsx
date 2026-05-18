@@ -34,9 +34,9 @@ const slides: Slide[] = [
     headline: "WHAT'S NEXT.",
     features: [
       {
-        text: 'Design an ',
-        highlight: 'enterprise resilience programme',
-        suffix: ' to restore forecast credibility',
+        text: "Design an ",
+        highlight: "enterprise resilience programme",
+        suffix: " to restore forecast credibility",
       },
       {
         text: "Surface ",
@@ -44,9 +44,9 @@ const slides: Slide[] = [
         suffix: "",
       },
       {
-        text: 'Identify ',
-        highlight: 'AI-driven cost takeout opportunities',
-        suffix: ' across enterprise functions',
+        text: "Identify ",
+        highlight: "AI-driven cost takeout opportunities",
+        suffix: " across enterprise functions",
       },
     ],
   },
@@ -169,7 +169,7 @@ const HomePage: React.FC = () => {
     navigate(ROUTE_PATHS.PLAYGROUND, {
       state: {
         initialMessage,
-        chatInitiator: 'home',
+        chatInitiator: "home",
         askMode: false,
       },
     });
@@ -463,30 +463,8 @@ const HomePage: React.FC = () => {
                           setIsCreatingProject(false);
                         }
                       }}
-                      onCreateAgent={async () => {
-                        if (isCreatingProject) return;
-                        setIsCreatingProject(true);
-                        try {
-                          const created = await createChatSession();
-                          const chatId = created.chat_id;
-                          if (!chatId)
-                            throw new Error("Chat session id missing");
-                          navigate(ROUTE_PATHS.PLAYGROUND, {
-                            replace: true,
-                            state: {
-                              sessionId: chatId,
-                              chatInitiator: "home",
-                              openAgentCreation: true,
-                            },
-                          });
-                        } catch (error) {
-                          console.error(
-                            "[HomePage] Failed to open agent creation:",
-                            error,
-                          );
-                        } finally {
-                          setIsCreatingProject(false);
-                        }
+                      onCreateAgent={() => {
+                        navigate(`${ROUTE_PATHS.HOME}/agents/new`);
                       }}
                     />
                   ),
