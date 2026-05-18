@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: canvas-web
+  name: ump-canvas-web
   namespace: ump-canvas
   labels:
     app.kubernetes.io/name: canvas-web

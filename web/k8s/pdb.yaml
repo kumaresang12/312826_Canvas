@@ -1,14 +1,14 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: canvas-web
+  name: ump-canvas-web
   namespace: ump-canvas
   labels:
-    app.kubernetes.io/name: canvas-web
+    app.kubernetes.io/name: ump-canvas-web
     app.kubernetes.io/component: frontend
 spec:
   minAvailable: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: canvas-web
+      app.kubernetes.io/name: ump-canvas-web
       app.kubernetes.io/component: frontend

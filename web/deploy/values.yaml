@@ -27,16 +27,16 @@ values:
   # ---------------------------------------------------------------------------
   
   # Base environment URL (e.g., https://dev.example.com)
-  ENVIRONMENT_URL: "ssm:///riai/environment/base_url"
+  ENVIRONMENT_URL: "ssm:///${ENVIRONMENT}/riai/environment/base_url"
   
   # Keycloak authentication configuration
-  VITE_KEYCLOAK_URL: "ssm:///riai/keycloak/external_url"
-  VITE_KEYCLOAK_REALM: "ssm:///riai/keycloak/realm_name"
-  VITE_KEYCLOAK_CLIENT_ID: "ssm:///riai/ump/keycloak/client_id"
+  VITE_KEYCLOAK_URL: "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
+  VITE_KEYCLOAK_REALM: "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  VITE_KEYCLOAK_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/ump/keycloak/client_id"
   
   # PKCE and OIDC provider configuration
-  VITE_USE_PKCE: "ssm:///riai/keycloak/pkce_enabled"
-  VITE_KEYCLOAK_IDENTITY_PROVIDER: "ssm:///riai/keycloak/oidc_provider"
+  VITE_USE_PKCE: "ssm:///${ENVIRONMENT}/riai/keycloak/pkce_enabled"
+  VITE_KEYCLOAK_IDENTITY_PROVIDER: "ssm:///${ENVIRONMENT}/riai/keycloak/oidc_provider"
   
   # ---------------------------------------------------------------------------
   # Configuration - from GitHub Variables (with defaults)

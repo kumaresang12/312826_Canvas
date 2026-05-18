@@ -1,15 +1,15 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: canvas-web
+  name: ump-canvas-web
   namespace: ump-canvas
   labels:
-    app.kubernetes.io/name: canvas-web
+    app.kubernetes.io/name: ump-canvas-web
     app.kubernetes.io/component: frontend
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: canvas-web
+      app.kubernetes.io/name: ump-canvas-web
       app.kubernetes.io/component: frontend
   policyTypes:
     - Ingress
@@ -27,7 +27,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              name: canvas
+              name: ump-canvas
       ports:
         - protocol: TCP
           port: 80
@@ -52,7 +52,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: canvas-backend
+              app.kubernetes.io/name: ump-canvas-backend
       ports:
         - protocol: TCP
           port: 8000
