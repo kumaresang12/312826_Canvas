@@ -690,22 +690,12 @@ class JourneyStepExecution(SQLModel, table=True):
     def __tablename__(cls) -> str:
         return "journey_step_execution"
 
-    __table_args__ = (
-        UniqueConstraint("journey_id", "step_id", name="uq_journey_step_execution_journey_step"),
-        Index("idx_journey_step_execution_journey", "journey_id"),
-        Index("idx_journey_step_execution_journey_step", "journey_id", "step_id"),
-        CheckConstraint(
-            "status IN ('started', 'completed', 'failed')",
-            name="journey_step_execution_status_check",
-        ),
-    )
-
     id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     journey_id: uuid.UUID = Field(
         sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
     )
     step_id: uuid.UUID = Field(
-        sa_column=Column(PG_UUID(as_uuid=True), nullable=False)
+        sa_column=Column(nullable=False)
     )
     status: str = Field(max_length=50, nullable=False)
     execution_started_at: Optional[datetime] = Field(
@@ -719,6 +709,10 @@ class JourneyStepExecution(SQLModel, table=True):
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    metadata: Optional[dict] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
     )
 
 

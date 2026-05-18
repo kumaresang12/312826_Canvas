@@ -36,6 +36,7 @@ def upgrade() -> None:
         sa.Column("status", sa.String(length=50), nullable=False),
         sa.Column("execution_started_at", sa.TIMESTAMP(timezone=True), nullable=True),
         sa.Column("execution_ended_at", sa.TIMESTAMP(timezone=True), nullable=True),
+        sa.Column("metadata", postgresql.JSONB(), nullable=True),
         sa.Column("updated_at", sa.TIMESTAMP(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.CheckConstraint(
             "status IN ('started', 'completed', 'failed')",
