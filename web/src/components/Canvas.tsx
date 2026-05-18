@@ -61,6 +61,7 @@ import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
+import JourneyFlowEmptyState from "./journey-flow/JourneyFlowEmptyState";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
@@ -463,8 +464,18 @@ const Canvas: React.FC<CanvasProps> = ({
     projectId?: string;
     project_id?: string;
     isReadOnly?: boolean;
+    chatType?: string;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
+  const isCollabChatFromNavigation =
+    locationState?.chatType === "collab-chat" &&
+    (!locationState?.sessionId || locationState.sessionId === activeChatSessionId);
+  const isCollabChat = useTabContentStore((state) =>
+    isCollabChatFromNavigation ||
+    (activeChatSessionId
+      ? (state.contentByChatId[activeChatSessionId]?.chatType ?? null) === "collab-chat"
+      : false),
+  );
   const requestedSidebarChatId = locationState?.sessionId;
 
   // Check if location state targets the active chat session
@@ -498,8 +509,32 @@ const Canvas: React.FC<CanvasProps> = ({
   const locationStateTargetsActiveChat =
     !requestedSidebarChatId || requestedSidebarChatId === activeChatSessionId;
 
-  const resolvedJourneyId =
-    sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? undefined;
+  // Derive the active tab's own chatSessionId FIRST so we can gate journey
+  // resolution on it. A pending new "+" tab has no chatSessionId yet — in that
+  // window no journey should be resolved regardless of what the AppShell session
+  // still holds (it still reflects the previous tab until the new session is
+  // created, which is the root cause of journey bleed-through).
+  const activeDocTabChatSessionId = docTabs.find(
+    (tab) => tab.id === activeDocTabId,
+  )?.chatSessionId;
+  const activeDocTabSessionSnapshot = activeDocTabChatSessionId
+    ? getCachedSessionSnapshot(activeDocTabChatSessionId)
+    : null;
+  const hasActiveDocTabSessionSnapshot = activeDocTabSessionSnapshot !== null;
+
+  // Only resolve a journeyId when the active tab actually owns a chat session.
+  // If activeDocTabChatSessionId is undefined (new/pending tab) we pass
+  // undefined so useHierarchicalJourneyFlow shows an empty canvas immediately.
+  const resolvedJourneyId = activeDocTabChatSessionId
+    ? hasActiveDocTabSessionSnapshot
+      ? (activeDocTabSessionSnapshot.journeyId ?? undefined)
+      : (sessionJourneyId ?? undefined)
+    : undefined;
+  const resolvedJourneyStatusForActiveTab = activeDocTabChatSessionId
+    ? hasActiveDocTabSessionSnapshot
+      ? (activeDocTabSessionSnapshot.journeyStatus ?? journeyStatus ?? undefined)
+      : journeyStatus
+    : undefined;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
   useEffect(() => {
@@ -509,12 +544,22 @@ const Canvas: React.FC<CanvasProps> = ({
     });
   }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
 
-  // Load hierarchical journey data (V3) from /drafts API only
-  // Don't show anything until API response is received
+  // Persist journeyStatus in tab snapshot so it survives tab switches and
+  // left-rail re-opens.
+  useEffect(() => {
+    if (!activeChatSessionId || journeyStatus == null) return;
+    setTabSessionSnapshot(activeChatSessionId, {
+      journeyStatus,
+    });
+  }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
+
+  // Load hierarchical journey data (V3) from /drafts API only.
+  // journeyId is undefined for pending tabs → hook returns null
+  // immediately without hitting the API.
   const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
     useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
-      contextKey: activeChatSessionId,
+      contextKey: activeDocTabChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
@@ -540,16 +585,18 @@ const Canvas: React.FC<CanvasProps> = ({
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
   // preventing state from tab 1 leaking into tab 2.
   useEffect(() => {
+    if (resolvedJourneyStatusForActiveTab == null) return;
     if (
-      journeyStatus === "execution_started" ||
-      journeyStatus === "execution_completed" ||
-      journeyStatus === "partially_executed"
+      resolvedJourneyStatusForActiveTab === "execution_started" ||
+      resolvedJourneyStatusForActiveTab === "execution_completed" ||
+      resolvedJourneyStatusForActiveTab === "execution_failed" ||
+      resolvedJourneyStatusForActiveTab === "partially_executed"
     ) {
       setJourneyRunStarted(true);
     } else {
       setJourneyRunStarted(false);
     }
-  }, [journeyStatus]);
+  }, [resolvedJourneyStatusForActiveTab]);
 
   // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
@@ -1454,13 +1501,23 @@ const Canvas: React.FC<CanvasProps> = ({
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       if (targetSessionId) {
         const markdown = meta.markdown as string;
-        setAskModeItemsByChatSession((prev) => ({
-          ...prev,
-          [targetSessionId]: [
-            ...(prev[targetSessionId] ?? []),
-            { kind: "markdown", content: markdown },
-          ],
-        }));
+       setAskModeItemsByChatSession((prev) => {
+          const existingItems = prev[targetSessionId] ?? [];
+          const firstItem = existingItems[0];
+
+          if (
+            existingItems.length === 1 &&
+            firstItem?.kind === "markdown" &&
+            firstItem.content === markdown
+          ) {
+            return prev;
+          }
+
+          return {
+            ...prev,
+            [targetSessionId]: [{ kind: "markdown", content: markdown }],
+          };
+        });
       }
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
@@ -1564,6 +1621,10 @@ const Canvas: React.FC<CanvasProps> = ({
       setJourneyRunStarted(true);
       // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
       setDocumentFreeze(true);
+    }
+
+    if (meta.event === "journey_run_completed") {
+      setJourneyRunStarted(true);
     }
 
     // Load journey document when journey_created or journey_updated
@@ -1675,8 +1736,9 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    const journeyIdForActiveTab =
-      sessionJourneyId ?? activeTabSessionSnapshot?.journeyId ?? null;
+    const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
+      ? (activeDocTabSessionSnapshot?.journeyId ?? null)
+      : (sessionJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -1710,7 +1772,10 @@ const Canvas: React.FC<CanvasProps> = ({
       setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
     }
 
-    getJourneyDetails(journeyIdForActiveTab, sessionProjectId)
+    getJourneyDetails(
+      journeyIdForActiveTab,
+      activeDocTabSessionSnapshot?.projectId ?? sessionProjectId,
+    )
       .then((doc) => {
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
@@ -1729,7 +1794,8 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
-    activeTabSessionSnapshot,
+    activeDocTabSessionSnapshot,
+    hasActiveDocTabSessionSnapshot,
     sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
@@ -2669,8 +2735,10 @@ const Canvas: React.FC<CanvasProps> = ({
                         )}
                         {pendingChatBindingTabRef.current ? null : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
+                            key={activeDocTabId}
                             document={hierarchicalDocument}
                             journeyTitle={activeJourneyHeaderTitle}
+                            journeyStatus={resolvedJourneyStatusForActiveTab}
                             onStepClick={handleHierarchicalStepClick}
                             onSubStepClick={handleHierarchicalSubStepClick}
                             onFileExplorerClick={() =>
@@ -2681,16 +2749,21 @@ const Canvas: React.FC<CanvasProps> = ({
                               openPublishedCodeInPreviewPanel
                             }
                             isReadOnly={isReadOnly}
+                            isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}
                           />
+                        ) : isHierarchicalLoading ? (
+                          <div className="flex min-h-0 flex-1 items-center justify-center">
+                            <Typography color="secondary">
+                              Loading journey flow...
+                            </Typography>
+                          </div>
                         ) : (
-                          <div className="flex min-h-0 flex-1 items-center justify-center text-[var(--color-text-secondary)]">
-                            {isHierarchicalLoading
-                              ? "Loading journey..."
-                              : "Journey draft not available."}
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
                           </div>
                         )}
                         {/* MonacoExplorer overlay on top of journey flow (opened from "Go to editor") */}

@@ -425,6 +425,7 @@ export default function ProjectsPage() {
                       aria-label="View project"
                       onClick={(e) => {
                         e.stopPropagation();
+                        e.preventDefault();
                         navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
                       }}
                     >

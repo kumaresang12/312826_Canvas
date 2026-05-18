@@ -1,4 +1,5 @@
 import type { FormMetadata } from "../llm-form-engine/types";
+import type { CollabStepAccessFromApi } from "../api/session-api";
 
 import type { SSEMessage } from "./useSSE";
 
@@ -12,6 +13,8 @@ export interface SessionData {
   projectId?: string;
   /** Chat session type (e.g. collab-chat) from chat session APIs. */
   chatType?: string | null;
+  /** Per-step collaboration access for collab chats. */
+  collab?: CollabStepAccessFromApi[] | null;
   /** Journey/conversation title (e.g. from GET chat-session or draft); used for app-canvas__doc-tab-title. */
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */

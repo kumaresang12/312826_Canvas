@@ -119,8 +119,9 @@ def list_project_chat_sessions_for_project(
     session: Session,
     project_id: UUID,
     tenant_id: str,
+    user_id: str | None = None,
 ) -> list[ProjectChatSessionInfo]:
-    """All chat sessions linked to the project, with title from `chat_session` and last activity from `conversation_history`.
+    """List chat sessions for a project, optionally scoped to one owner, with title from `chat_session` and last activity from `conversation_history`.
 
     `last_accessed` is the latest `created_at` among rows for that chat (and tenant), scoped to this
     `project_id` when set on history rows, or any row with NULL `project_id` (legacy messages).
@@ -130,6 +131,8 @@ def list_project_chat_sessions_for_project(
         ChatSession.tenant_id == tenant_id,
         ChatSession.is_deleted == False,  # noqa: E712
     )
+    if user_id is not None:
+        stmt_cs = stmt_cs.where(ChatSession.user_id == user_id)
     sessions = list(session.exec(stmt_cs).all())
     items: list[ProjectChatSessionInfo] = []
     for cs in sessions:
@@ -586,7 +589,7 @@ def get_project_entity(
             payload["team_members"] = [m.model_dump() for m in norm_team]
             payload["context"] = _build_project_context_entities(session, project)
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
-                session, project.project_id, tenant_id
+                session, project.project_id, tenant_id, user_id
             )
             return ProjectEntityResponse.model_validate(payload)
 
