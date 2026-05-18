@@ -526,9 +526,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // If activeDocTabChatSessionId is undefined (new/pending tab) we pass
   // undefined so useHierarchicalJourneyFlow shows an empty canvas immediately.
   const resolvedJourneyId = activeDocTabChatSessionId
-    ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyId ?? undefined)
-      : (sessionJourneyId ?? undefined)
+    ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? undefined)
     : undefined;
   const resolvedJourneyStatusForActiveTab = activeDocTabChatSessionId
     ? hasActiveDocTabSessionSnapshot
@@ -1727,7 +1725,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? null)
+      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
       : (sessionJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
