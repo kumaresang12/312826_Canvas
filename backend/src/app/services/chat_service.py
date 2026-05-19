@@ -1506,7 +1506,7 @@ def _resolve_detected_mode(flow_name: str | None) -> str | None:
     flow_name_lc = str(flow_name or "").strip().lower()
     if not flow_name_lc:
         return None
-    return "ask" if flow_name_lc == "ask" else "agent"
+    return "ask" if flow_name_lc in ("ask", "ask_mode") else "agent"
 
 
 def _resolve_effective_ask_mode(flow_name: str | None, requested_ask_mode: bool) -> bool:
@@ -2174,6 +2174,7 @@ async def stream_and_log_chat_completion(
                                                         _confirmation_payload = build_mode_change_confirmation_payload(_last_mode_inner, _current_mode)
                                                         if _confirmation_payload:
                                                             _inner_mode_changed = True
+                                                            _stream_state["mcp_ui_content"] = _confirmation_payload
                                                             yield "data: " + json.dumps({"type": "mcp-ui", "content": _confirmation_payload}) + "\n\n"
                                                 except Exception:
                                                     logger.exception("Failed mode-change pre-check in inner path")
@@ -2298,6 +2299,29 @@ async def stream_and_log_chat_completion(
                                                         _stream_state,
                                                     )
                                                     yield "data: " + json.dumps(system_event) + "\n\n"
+                                            else:
+                                                # Mode changed: persist confirmation MCP UI with detected mode; do not stream content
+                                                _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                                                await handleIHResponse(
+                                                    chatResponse="",
+                                                    journeyJson="",
+                                                    raw_journeyJson="",
+                                                    journey_run_content="",
+                                                    chat_id=chat_id,
+                                                    project_id=project_id,
+                                                    tenant_id=tenant_id,
+                                                    user_id=user_id,
+                                                    model_used=_stream_state.get("model_used"),
+                                                    journey_created_event_received=False,
+                                                    journey_persisted=True,
+                                                    minio_bucket_name=minio_bucket_name,
+                                                    document_path=document_path,
+                                                    mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                                                    time_taken_ms=_elapsed_ms,
+                                                    pending_chain_events=None,
+                                                    ask_mode=_effective_ask_mode,
+                                                    flow_name=flow_name,
+                                                )
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -2398,6 +2422,7 @@ async def stream_and_log_chat_completion(
                                 _confirmation_payload = build_mode_change_confirmation_payload(_last_mode_finally, _current_mode)
                                 if _confirmation_payload:
                                     _finally_mode_changed = True
+                                    _stream_state["mcp_ui_content"] = _confirmation_payload
                                     yield "data: " + json.dumps({"type": "mcp-ui", "content": _confirmation_payload}) + "\n\n"
                         except Exception:
                             logger.exception("Failed mode-change pre-check in finally path")
@@ -2500,6 +2525,29 @@ async def stream_and_log_chat_completion(
                             journey_description=_stream_state.get("journey_description"),
                             journey_title=_stream_state.get("journey_title"),
                             ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                            flow_name=flow_name,
+                        )
+                    else:
+                        # Mode changed: persist confirmation MCP UI with detected mode; do not stream content
+                        _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                        await handleIHResponse(
+                            chatResponse="",
+                            journeyJson="",
+                            raw_journeyJson="",
+                            journey_run_content="",
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            model_used=_stream_state.get("model_used"),
+                            journey_created_event_received=False,
+                            journey_persisted=True,
+                            minio_bucket_name=minio_bucket_name,
+                            document_path=document_path,
+                            mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                            time_taken_ms=_elapsed_ms,
+                            pending_chain_events=None,
+                            ask_mode=_effective_ask_mode,
                             flow_name=flow_name,
                         )
 
@@ -2831,7 +2879,7 @@ async def handleIHResponse(
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise.
     """
     # Normalize flow_name to "ask" or "agent" for DB storage
-    _db_mode: str | None = "ask" if (flow_name or "").lower().strip() == "ask" else ("agent" if flow_name else None)
+    _db_mode: str | None = "ask" if (flow_name or "").lower().strip() in ("ask", "ask_mode") else ("agent" if flow_name else None)
 
     journey_id = None
     journey_message_id = None

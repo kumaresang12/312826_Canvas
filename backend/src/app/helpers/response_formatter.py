@@ -474,8 +474,12 @@ def build_mode_change_confirmation_payload(from_mode: str, to_mode: str) -> str 
     # Build message based on transition type
     if from_is_ask and not to_is_ask:
         message = "Your mode is changing from Ask to Agent. Do you want to continue?"
+        yes_value = "Yes, change the mode from Ask to Agent"
+        no_value = "No, keep the current Ask mode"
     elif not from_is_ask and to_is_ask:
         message = "Your mode is changing from Agent to Ask. Do you want to continue?"
+        yes_value = "Yes, change the mode from Agent to Ask"
+        no_value = "No, keep the current Agent mode"
     else:
         # Both are ask (no mode change) or edge case
         return None
@@ -485,8 +489,8 @@ def build_mode_change_confirmation_payload(from_mode: str, to_mode: str) -> str 
         "uiKind": "button",
         "title": message,
         "data": [
-            {"label": "Yes", "action": "refresh", "value": "yes"},
-            {"label": "No", "action": "refresh", "value": "no"},
+            {"label": "Yes", "action": "refresh", "value": yes_value},
+            {"label": "No", "action": "refresh", "value": no_value},
         ],
     }
     return json.dumps(payload, ensure_ascii=False)
