@@ -1836,9 +1836,12 @@ export const useSession = (
             model: finalModel,
           });
 
-          const mode = finalFlow
-            ? finalFlow.charAt(0).toUpperCase() + finalFlow.slice(1)
-            : undefined;
+          const mode: "Ask" | "Agent" | undefined =
+            typeof finalFlow === "string" && finalFlow.trim()
+              ? finalFlow.trim().toLowerCase() === "ask"
+                ? "Ask"
+                : "Agent"
+              : undefined;
           const model = finalModel;
           setSession((prev) => {
             if (!prev) return prev;
