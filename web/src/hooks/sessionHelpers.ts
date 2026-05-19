@@ -499,7 +499,7 @@ export function mergeHistoryChainOfThought(
           raw.ask_mode === true
             ? "Ask"
             : raw.ask_mode === false
-              ? "Build"
+              ? "Agent"
               : undefined;
         const existing = pending.find(
           (e) => e.kind === "journey_source",
@@ -681,10 +681,17 @@ export function mergeHistoryCanvasData(
   return chatMessages.map((msg) => {
     const cd = canvasDataByMsgId.get(msg.id);
     if (!cd || msg.canvasData) return msg; // Don't overwrite existing canvasData
+    // Avoid appending a duplicate journey_source entry when the reasoning
+    // thread already has one (otherwise the Sources dropdown renders twice).
+    const hasJourneySource = msg.reasoningThread?.some(
+      (e) => e.kind === "journey_source",
+    );
     return {
       ...msg,
       canvasData: cd,
-      reasoningThread: [...(msg.reasoningThread ?? []), sourceEntry],
+      reasoningThread: hasJourneySource
+        ? msg.reasoningThread
+        : [...(msg.reasoningThread ?? []), sourceEntry],
     };
   });
 }

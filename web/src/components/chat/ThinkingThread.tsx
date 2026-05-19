@@ -95,12 +95,12 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                               </span>
                             )}
                             {entry.model && (
-                              <span className="thinking-thread__meta-item thinking-thread__meta-item--model">
+                              <span
+                                className="thinking-thread__meta-item thinking-thread__meta-item--model"
+                                title={entry.model}
+                              >
                                 <strong>Model:</strong>{' '}
-                                <span
-                                  className="thinking-thread__meta-value thinking-thread__meta-value--truncate"
-                                  title={entry.model}
-                                >
+                                <span className="thinking-thread__meta-value thinking-thread__meta-value--truncate">
                                   {entry.model}
                                 </span>
                               </span>
@@ -156,6 +156,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                           rel="noopener noreferrer"
                                           className="thinking-thread__link-card"
                                           aria-label={link.label || link.url}
+                                          title={link.label || link.url}
                                         >
                                           <span
                                             className="thinking-thread__link-card-bullet"
@@ -163,7 +164,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                           />
                                           <div className="thinking-thread__link-card-body">
                                             <div className="thinking-thread__link-card-title-row">
-                                              <span className="thinking-thread__link-card-title">
+                                              <span className="thinking-thread__link-card-title" title={link.label || link.url}>
                                                 {link.label || link.url}
                                               </span>
                                               {link.badge && (

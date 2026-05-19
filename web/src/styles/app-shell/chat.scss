@@ -784,12 +784,12 @@
   line-height: 20px;
   min-width: 0;
 
-  &--model {
+  &--model,
+  &--mode {
     display: inline-flex;
     align-items: baseline;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
-    overflow: hidden;
   }
 
   strong {
@@ -908,10 +908,19 @@
   border: 1px solid #e5e7eb;
   border-radius: 12px;
   background: #ffffff;
-  overflow: hidden;
 
   > li + li {
     border-top: 1px solid #e5e7eb;
+  }
+
+  > li:first-child .thinking-thread__link-card {
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+  }
+
+  > li:last-child .thinking-thread__link-card {
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
   }
 }
 
@@ -970,7 +979,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .thinking-thread__link-card-title {
@@ -981,6 +991,12 @@
   text-decoration: none;
   line-height: 22px;
   letter-spacing: -0.01em;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  position: relative;
 
   &:hover {
     // text-decoration: underline;
