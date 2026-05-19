@@ -856,29 +856,24 @@ export const AmsIncidentDashboard: React.FC = () => {
 
         {activeTab === "dashboard" ? (
           <>
-            {isSummaryLoading || isMttrLoading || isPriorityLoading ? (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-                {Array.from({ length: 3 }).map((_, index) => (
-                  <article
-                    key={`ams-card-skeleton-${index}`}
-                    className="rounded-xl border border-border-light bg-bg-white p-5"
-                    aria-hidden
-                  >
-                    <div className="animate-pulse space-y-4">
-                      <div className="h-4 w-40 rounded bg-bg-muted-alt" />
-                      <div className="h-11 w-24 rounded bg-bg-muted-alt" />
-                      <div className="space-y-2">
-                        <div className="h-2 w-full rounded bg-bg-muted-alt" />
-                        <div className="h-2 w-[92%] rounded bg-bg-muted-alt" />
-                        <div className="h-2 w-[84%] rounded bg-bg-muted-alt" />
-                      </div>
-                      <div className="h-24 w-full rounded bg-bg-muted-alt" />
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+              {isSummaryLoading ? (
+                <article
+                  className="rounded-xl border border-border-light bg-bg-white p-5"
+                  aria-hidden
+                >
+                  <div className="animate-pulse space-y-4">
+                    <div className="h-4 w-40 rounded bg-bg-muted-alt" />
+                    <div className="h-11 w-24 rounded bg-bg-muted-alt" />
+                    <div className="space-y-2">
+                      <div className="h-2 w-full rounded bg-bg-muted-alt" />
+                      <div className="h-2 w-[92%] rounded bg-bg-muted-alt" />
+                      <div className="h-2 w-[84%] rounded bg-bg-muted-alt" />
                     </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                    <div className="h-24 w-full rounded bg-bg-muted-alt" />
+                  </div>
+                </article>
+              ) : (
                 <article className="relative rounded-xl border border-border-light bg-bg-white p-5">
                   <span className="absolute right-4 top-3 text-xs text-text-secondary">
                     ↗
@@ -933,7 +928,25 @@ export const AmsIncidentDashboard: React.FC = () => {
                     </div>
                   </div>
                 </article>
+              )}
 
+              {isMttrLoading ? (
+                <article
+                  className="rounded-xl border border-border-light bg-bg-white p-5"
+                  aria-hidden
+                >
+                  <div className="animate-pulse space-y-4">
+                    <div className="h-4 w-40 rounded bg-bg-muted-alt" />
+                    <div className="h-11 w-24 rounded bg-bg-muted-alt" />
+                    <div className="space-y-2">
+                      <div className="h-2 w-full rounded bg-bg-muted-alt" />
+                      <div className="h-2 w-[92%] rounded bg-bg-muted-alt" />
+                      <div className="h-2 w-[84%] rounded bg-bg-muted-alt" />
+                    </div>
+                    <div className="h-24 w-full rounded bg-bg-muted-alt" />
+                  </div>
+                </article>
+              ) : (
                 <article className="relative rounded-xl border border-border-light bg-bg-white p-5">
                   <span className="absolute right-4 top-3 text-xs text-text-secondary">
                     ↗
@@ -999,7 +1012,25 @@ export const AmsIncidentDashboard: React.FC = () => {
                     </div>
                   </div>
                 </article>
+              )}
 
+              {isPriorityLoading ? (
+                <article
+                  className="rounded-xl border border-border-light bg-bg-white p-5"
+                  aria-hidden
+                >
+                  <div className="animate-pulse space-y-4">
+                    <div className="h-4 w-40 rounded bg-bg-muted-alt" />
+                    <div className="h-11 w-24 rounded bg-bg-muted-alt" />
+                    <div className="space-y-2">
+                      <div className="h-2 w-full rounded bg-bg-muted-alt" />
+                      <div className="h-2 w-[92%] rounded bg-bg-muted-alt" />
+                      <div className="h-2 w-[84%] rounded bg-bg-muted-alt" />
+                    </div>
+                    <div className="h-24 w-full rounded bg-bg-muted-alt" />
+                  </div>
+                </article>
+              ) : (
                 <article className="relative rounded-xl border border-border-light bg-bg-white p-5">
                   <span className="absolute right-4 top-3 text-xs text-text-secondary">
                     ↗
@@ -1037,8 +1068,8 @@ export const AmsIncidentDashboard: React.FC = () => {
                     </ul>
                   </div>
                 </article>
-              </div>
-            )}
+              )}
+            </div>
 
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-medium text-text-primary">
