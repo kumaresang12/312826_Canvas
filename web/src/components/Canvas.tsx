@@ -16,7 +16,9 @@ import {
 
 import {
   useCreateJourneyVersion,
+  type JourneyExecutionTimingResponse,
   useGetJourneyDetails,
+  useGetJourneyExecutionTiming,
   type PublishedCodeSource,
 } from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
@@ -255,6 +257,9 @@ const Canvas: React.FC<CanvasProps> = ({
   onActiveTabChange,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [journeyTimingById, setJourneyTimingById] = useState<
+    Record<string, JourneyExecutionTimingResponse | null>
+  >({});
   const defaultTitle = sessionTitle || "New tab";
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
     // Read route state synchronously so the correct tab is active on the very
@@ -385,6 +390,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const stepSelectionCounterRef = useRef(0);
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
+  const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
     | { panel: "step"; y: number; heightVh: number }
@@ -1459,8 +1465,46 @@ const Canvas: React.FC<CanvasProps> = ({
   );
 
   const getJourneyDetails = useGetJourneyDetails();
+  const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const { loadStrategyFlowFromChat, setDocumentFreeze } =
     useStrategyFlowChannel();
+
+  const activeJourneyTiming = useMemo(() => {
+    if (!resolvedJourneyId) {
+      return null;
+    }
+    return journeyTimingById[resolvedJourneyId] ?? null;
+  }, [journeyTimingById, resolvedJourneyId]);
+
+  // Fetch journey timing once right after draft-backed journey is available in canvas.
+  useEffect(() => {
+    if (!resolvedJourneyId || !hierarchicalDocument) return;
+    if (fetchedJourneyTimingIdsRef.current.has(resolvedJourneyId)) return;
+
+    fetchedJourneyTimingIdsRef.current.add(resolvedJourneyId);
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const timing = await getJourneyExecutionTiming(resolvedJourneyId);
+        if (cancelled) return;
+        setJourneyTimingById((prev) => ({
+          ...prev,
+          [resolvedJourneyId]: timing,
+        }));
+      } catch {
+        if (cancelled) return;
+        setJourneyTimingById((prev) => ({
+          ...prev,
+          [resolvedJourneyId]: null,
+        }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getJourneyExecutionTiming, hierarchicalDocument, resolvedJourneyId]);
 
   // Keep a ref to the latest handler logic so the event listener never needs to be
   // re-registered when dependencies (e.g. activeChatSessionId) change.
@@ -2737,6 +2781,8 @@ const Canvas: React.FC<CanvasProps> = ({
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
                             document={hierarchicalDocument}
+                            journeyId={resolvedJourneyId}
+                            journeyTiming={activeJourneyTiming}
                             journeyTitle={activeJourneyHeaderTitle}
                             journeyStatus={resolvedJourneyStatusForActiveTab}
                             onStepClick={handleHierarchicalStepClick}

@@ -58,10 +58,12 @@ import type { SSEMessage } from "../../hooks/useSSE";
 import {
   API_BASE_URL,
   PublishedCodeSource,
+  type JourneyExecutionTimingResponse,
   useGetJourneyDraft,
   useUpdateJourneyDraft,
 } from "@/api/session-api";
 
+import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
 
@@ -167,6 +169,8 @@ const SubActivityInput: React.FC<{
 
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
+  journeyId?: string;
+  journeyTiming?: JourneyExecutionTimingResponse | null;
   journeyTitle?: string;
   journeyStatus?: string;
   onStepClick?: (
@@ -3671,6 +3675,8 @@ const HierarchicalJourneyFlowView: React.FC<
   HierarchicalJourneyFlowViewProps
 > = ({
   document,
+  journeyId: journeyIdProp,
+  journeyTiming,
   journeyTitle,
   journeyStatus,
   onStepClick,
@@ -3685,7 +3691,12 @@ const HierarchicalJourneyFlowView: React.FC<
   onShowNotificationToast,
   onOpenPublishedCode,
 }) => {
-  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const rawJourneyId = journeyIdProp ?? storeJourneyId;
+  const journeyId: string | undefined =
+    typeof rawJourneyId === "string" && rawJourneyId.trim().length > 0
+      ? rawJourneyId
+      : undefined;
   const getJourneyDraft = useGetJourneyDraft();
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
@@ -4300,6 +4311,25 @@ const HierarchicalJourneyFlowView: React.FC<
     useStepProgressStore.getState().setLiveStatusByStepId(record);
   }, [liveStatusByStepId]);
 
+  // Determine if ALL steps in the journey have completed execution
+  const isAllStepsCompleted = useMemo(() => {
+    const stepIds: string[] = [];
+    (currentDocument.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        (subPhase.steps ?? []).forEach((step) => {
+          const subSteps = step.subSteps ?? [];
+          if (step.stepType === "container" && subSteps.length > 0) {
+            subSteps.forEach((ss) => stepIds.push(ss.id));
+          } else {
+            stepIds.push(step.id);
+          }
+        });
+      });
+    });
+    if (stepIds.length === 0) return false;
+    return stepIds.every((id) => liveStatusByStepId.get(id) === "completed");
+  }, [currentDocument.phases, liveStatusByStepId]);
+
   const handleDeleteStep = useCallback(
     async (
       step: StrategyFlowStep,
@@ -4726,6 +4756,8 @@ const HierarchicalJourneyFlowView: React.FC<
       {activeTab === "Journey" && isJourneyModeView ? (
         <HierarchicalJourneyFlowMode
           document={currentDocument}
+          journeyId={journeyId}
+          journeyTiming={journeyTiming}
           onStepClick={onStepClick}
           onSubStepClick={onSubStepClick}
           onAddStep={handleAddStep}
@@ -4881,6 +4913,13 @@ const HierarchicalJourneyFlowView: React.FC<
             />
           </div>
         </>
+      )}
+
+      {/* Journey Elapsed Timer – always visible bottom-right */}
+      {journeyId && (
+        <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
+          <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
+        </div>
       )}
     </div>
   );
