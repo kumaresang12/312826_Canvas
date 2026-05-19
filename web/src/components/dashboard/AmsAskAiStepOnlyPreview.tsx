@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type JourneyStepStatusFromApi,
   useGetAllVisualizationsByStepId,
@@ -149,6 +149,16 @@ export function AmsAskAiStepOnlyPreview({
   );
   const [hasNoVisualization, setHasNoVisualization] = useState(false);
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
+  const visualizationCacheRef = useRef<
+    Map<
+      string,
+      {
+        visualization: VisualizationApiResponse | null;
+        hasNoVisualization: boolean;
+      }
+    >
+  >(new Map());
+  const visualizationInFlightRef = useRef<Set<string>>(new Set());
 
   const orderedSteps = useMemo<AmsIncidentJourneyStep[]>(() => {
     const source = Array.isArray(stepStatuses) ? stepStatuses : [];
@@ -204,7 +214,22 @@ export function AmsAskAiStepOnlyPreview({
       return;
     }
 
+    const stepId = selectedStep.id;
+    const cached = visualizationCacheRef.current.get(stepId);
+    if (cached) {
+      setSelectedVisualization(cached.visualization);
+      setHasNoVisualization(cached.hasNoVisualization);
+      setVisualizationError(null);
+      setIsVisualizationLoading(false);
+      return;
+    }
+
+    if (visualizationInFlightRef.current.has(stepId)) {
+      return;
+    }
+
     let cancelled = false;
+    visualizationInFlightRef.current.add(stepId);
 
     const loadVisualization = async () => {
       try {
@@ -213,7 +238,7 @@ export function AmsAskAiStepOnlyPreview({
         setHasNoVisualization(false);
         setSelectedVisualization(null);
 
-        const response = await getAllVisualizationsByStepId(selectedStep.id);
+        const response = await getAllVisualizationsByStepId(stepId);
         if (cancelled) return;
 
         const vizList = response.visualizations ?? [];
@@ -231,16 +256,28 @@ export function AmsAskAiStepOnlyPreview({
 
         const resolved = mdViz ?? scViz ?? otherViz ?? null;
         if (!resolved) {
+          visualizationCacheRef.current.set(stepId, {
+            visualization: null,
+            hasNoVisualization: true,
+          });
           setHasNoVisualization(true);
           return;
         }
 
         const content = getVisualizationContent(resolved);
         if (!content || content.trim().length === 0) {
+          visualizationCacheRef.current.set(stepId, {
+            visualization: null,
+            hasNoVisualization: true,
+          });
           setHasNoVisualization(true);
           return;
         }
 
+        visualizationCacheRef.current.set(stepId, {
+          visualization: resolved,
+          hasNoVisualization: false,
+        });
         setSelectedVisualization(resolved);
       } catch (error) {
         if (cancelled) return;
@@ -251,12 +288,17 @@ export function AmsAskAiStepOnlyPreview({
           message.toLowerCase().includes("not found for the given step_id") ||
           message.toLowerCase().includes("no markdown visualization")
         ) {
+          visualizationCacheRef.current.set(stepId, {
+            visualization: null,
+            hasNoVisualization: true,
+          });
           setHasNoVisualization(true);
           setVisualizationError(null);
         } else {
           setVisualizationError(message);
         }
       } finally {
+        visualizationInFlightRef.current.delete(stepId);
         if (!cancelled) setIsVisualizationLoading(false);
       }
     };

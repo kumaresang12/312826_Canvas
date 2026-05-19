@@ -1,5 +1,5 @@
 import { Toast } from "@reinvention-ai/canvas-core";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { CiFilter } from "react-icons/ci";
 import AmsAskAiStepOnlyPreview from "./AmsAskAiStepOnlyPreview";
@@ -259,6 +259,11 @@ export const AmsIncidentDashboard: React.FC = () => {
     Record<string, IncidentActionState>
   >({});
 
+  const summaryRequestRef = useRef<unknown>(null);
+  const mttrRequestRef = useRef<unknown>(null);
+  const priorityRequestRef = useRef<unknown>(null);
+  const ticketsRequestRef = useRef<unknown>(null);
+
   const refreshTickets = useCallback(async () => {
     try {
       const result = await getServiceNowDashboardTickets(20);
@@ -354,7 +359,52 @@ export const AmsIncidentDashboard: React.FC = () => {
       index: number,
       actionState: IncidentActionState,
     ) => {
-      void openHydratedIncidentSession(row, index, actionState);
+      const incidentKey = getIncidentKey(row);
+      const optimisticStepStatuses = Array.isArray(actionState.journeyStepStatuses)
+        ? actionState.journeyStepStatuses.map((step, stepIndex, allSteps) => {
+            const normalizedStatus = String(step.status ?? "").toLowerCase();
+            const hasEarlierInProgress = allSteps.some(
+              (candidate, candidateIndex) =>
+                candidateIndex < stepIndex &&
+                String(candidate.status ?? "").toLowerCase() === "in_progress",
+            );
+            if (
+              !hasEarlierInProgress &&
+              (normalizedStatus === "pending" || normalizedStatus === "default")
+            ) {
+              return { ...step, status: "in_progress" };
+            }
+            return step;
+          })
+        : actionState.journeyStepStatuses;
+
+      if (incidentKey) {
+        setIncidentActionStateByKey((prev) => ({
+          ...prev,
+          [incidentKey]: {
+            ...(prev[incidentKey] ?? actionState),
+            journeyStepStatuses: optimisticStepStatuses,
+            isHydrationEnabled: true,
+          },
+        }));
+      }
+
+      setDashboardTickets((tickets) =>
+        tickets.map((ticket) =>
+          ticket.id === row.id
+            ? {
+                ...ticket,
+                journey_status: "execution_started",
+              }
+            : ticket,
+        ),
+      );
+
+      void openHydratedIncidentSession(row, index, {
+        ...actionState,
+        journeyStepStatuses: optimisticStepStatuses,
+        isHydrationEnabled: true,
+      });
 
       const chatId = actionState.chatSessionId ?? row.chat_id;
       const journeyId = actionState.journeyId ?? row.journey_id;
@@ -528,12 +578,14 @@ export const AmsIncidentDashboard: React.FC = () => {
   };
 
   useEffect(() => {
-    let cancelled = false;
+    if (summaryRequestRef.current === getServiceNowIncidentsSummary) {
+      return;
+    }
+    summaryRequestRef.current = getServiceNowIncidentsSummary;
 
     const loadSummary = async () => {
       try {
         const result = await getServiceNowIncidentsSummary();
-        if (cancelled) return;
 
         const byState = (result.by_state ?? []).reduce<Record<string, number>>(
           (acc, item) => {
@@ -553,25 +605,22 @@ export const AmsIncidentDashboard: React.FC = () => {
           error,
         );
       } finally {
-        if (!cancelled) {
-          setIsSummaryLoading(false);
-        }
+        setIsSummaryLoading(false);
       }
     };
 
     void loadSummary();
-    return () => {
-      cancelled = true;
-    };
   }, [getServiceNowIncidentsSummary]);
 
   useEffect(() => {
-    let cancelled = false;
+    if (mttrRequestRef.current === getServiceNowIncidentsMttr) {
+      return;
+    }
+    mttrRequestRef.current = getServiceNowIncidentsMttr;
 
     const loadMttr = async () => {
       try {
         const result = await getServiceNowIncidentsMttr(5);
-        if (cancelled) return;
         setMttrAvgHours(Number(result.avg_hours ?? 0));
         setMttrDeltaPct(result.delta_pct_vs_last_week ?? null);
         setMttrSeries(
@@ -586,25 +635,22 @@ export const AmsIncidentDashboard: React.FC = () => {
           error,
         );
       } finally {
-        if (!cancelled) {
-          setIsMttrLoading(false);
-        }
+        setIsMttrLoading(false);
       }
     };
 
     void loadMttr();
-    return () => {
-      cancelled = true;
-    };
   }, [getServiceNowIncidentsMttr]);
 
   useEffect(() => {
-    let cancelled = false;
+    if (priorityRequestRef.current === getServiceNowIncidentsByPriority) {
+      return;
+    }
+    priorityRequestRef.current = getServiceNowIncidentsByPriority;
 
     const loadPriority = async () => {
       try {
         const result = await getServiceNowIncidentsByPriority();
-        if (cancelled) return;
 
         setPriorityTotal(Number(result.total ?? 0));
         setPriorityItems(
@@ -621,30 +667,19 @@ export const AmsIncidentDashboard: React.FC = () => {
           error,
         );
       } finally {
-        if (!cancelled) {
-          setIsPriorityLoading(false);
-        }
+        setIsPriorityLoading(false);
       }
     };
 
     void loadPriority();
-    return () => {
-      cancelled = true;
-    };
   }, [getServiceNowIncidentsByPriority]);
 
   useEffect(() => {
+    if (ticketsRequestRef.current === refreshTickets) {
+      return;
+    }
+    ticketsRequestRef.current = refreshTickets;
     void refreshTickets();
-  }, [refreshTickets]);
-
-  useEffect(() => {
-    const onFocus = () => {
-      void refreshTickets();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-    };
   }, [refreshTickets]);
 
   useEffect(() => {
@@ -1196,7 +1231,10 @@ export const AmsIncidentDashboard: React.FC = () => {
                                 return (
                                   <button
                                     type="button"
-                                    onClick={onClick}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      onClick();
+                                    }}
                                     disabled={disabled}
                                     className="inline-flex items-center rounded-md border border-brand-teal px-3 py-1.5 text-[12px] font-semibold text-brand-teal transition-colors hover:bg-[#E7F8F5] disabled:opacity-50 disabled:cursor-not-allowed"
                                   >

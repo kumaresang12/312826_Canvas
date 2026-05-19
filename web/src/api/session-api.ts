@@ -1108,14 +1108,10 @@ export async function fetchServiceNowIncidentsSummary(): Promise<ServiceNowIncid
  * Get ServiceNow incidents summary callback for UI components.
  */
 export function useGetServiceNowIncidentsSummary() {
-  const { user } = useAuth();
-
   return useCallback(async (): Promise<ServiceNowIncidentsSummaryResponse> => {
-    if (!user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
+    // BFF auth: backend validates cookie-backed session via authFetch.
     return fetchServiceNowIncidentsSummary();
-  }, [user]);
+  }, []);
 }
 
 /**
@@ -1179,16 +1175,12 @@ export async function fetchServiceNowIncidentsMttr(
  * Get ServiceNow incidents MTTR callback for UI components.
  */
 export function useGetServiceNowIncidentsMttr() {
-  const { user } = useAuth();
-
   return useCallback(
     async (days: number = 5): Promise<ServiceNowIncidentsMttrResponse> => {
-      if (!user) {
-        // BFF auth: backend validates cookie-backed session.
-      }
+      // BFF auth: backend validates cookie-backed session via authFetch.
       return fetchServiceNowIncidentsMttr(days);
     },
-    [user],
+    [],
   );
 }
 
@@ -1242,14 +1234,10 @@ export async function fetchServiceNowIncidentsByPriority(): Promise<ServiceNowIn
  * Get ServiceNow incidents by-priority callback for UI components.
  */
 export function useGetServiceNowIncidentsByPriority() {
-  const { user } = useAuth();
-
   return useCallback(async (): Promise<ServiceNowIncidentsByPriorityResponse> => {
-    if (!user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
+    // BFF auth: backend validates cookie-backed session via authFetch.
     return fetchServiceNowIncidentsByPriority();
-  }, [user]);
+  }, []);
 }
 
 /**
@@ -1493,16 +1481,12 @@ export function useExecuteJourneyAllSteps() {
  * Get ServiceNow dashboard tickets callback for UI components.
  */
 export function useGetServiceNowDashboardTickets() {
-  const { user } = useAuth();
-
   return useCallback(
     async (limit: number = 20): Promise<ServiceNowDashboardTicketItem[]> => {
-      if (!user) {
-        // BFF auth: backend validates cookie-backed session.
-      }
+      // BFF auth: backend validates cookie-backed session via authFetch.
       return fetchServiceNowDashboardTickets(limit);
     },
-    [user],
+    [],
   );
 }
 
@@ -2343,11 +2327,9 @@ export function useCreateChatSession() {
  * GET /v1/chat-sessions/{chat_session_id}
  */
 export function useGetChatSessionById() {
-  const { user } = useAuth();
-
-  return async (chatSessionId: string): Promise<ChatSessionResponse> => {
+  return useCallback(async (chatSessionId: string): Promise<ChatSessionResponse> => {
     const token = getAccessToken();
-    if (!token || !user) {
+    if (!token || !getCurrentUser()) {
       // BFF auth: backend validates cookie-backed session.
     }
 
@@ -2378,7 +2360,7 @@ export function useGetChatSessionById() {
 
     const data: ChatSessionResponse = await response.json();
     return data;
-  };
+  }, []);
 }
 
 /**
@@ -4372,8 +4354,6 @@ export function useGetMarkdownVisualizationByStepId() {
  * for reverse-engineering steps).
  */
 export function useGetAllVisualizationsByStepId() {
-  const { user } = useAuth();
-
   return useCallback(
     async (stepId: string): Promise<VisualizationListApiResponse> => {
       const response = await authFetch(
@@ -4407,7 +4387,7 @@ export function useGetAllVisualizationsByStepId() {
       }
       return { visualizations: [data as VisualizationApiResponse] };
     },
-    [user],
+    [],
   );
 }
 
