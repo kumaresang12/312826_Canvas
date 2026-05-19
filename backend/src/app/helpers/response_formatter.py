@@ -473,13 +473,13 @@ def build_mode_change_confirmation_payload(from_mode: str, to_mode: str) -> str 
 
     # Build message based on transition type
     if from_is_ask and not to_is_ask:
-        message = "Your mode is changing from Ask to Agent. Do you want to continue?"
-        yes_value = "Yes, change the mode from Ask to Agent"
-        no_value = "No, keep the current Ask mode"
+        message = "You are about to switch from Ask mode to Agent mode. Would you like to continue?"
+        yes_value = "Yes, switch from Ask mode to Agent mode"
+        no_value = "No, continue with Ask mode"
     elif not from_is_ask and to_is_ask:
-        message = "Your mode is changing from Agent to Ask. Do you want to continue?"
-        yes_value = "Yes, change the mode from Agent to Ask"
-        no_value = "No, keep the current Agent mode"
+        message = "You are about to switch from Agent mode to Ask mode. Would you like to continue?"
+        yes_value = "Yes, switch from Agent mode to Ask mode"
+        no_value = "No, continue with Agent mode"
     else:
         # Both are ask (no mode change) or edge case
         return None
