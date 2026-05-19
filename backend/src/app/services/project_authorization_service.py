@@ -140,9 +140,16 @@ class ProjectAuthorizationService:
                 role=role,
             )
 
-        # Permission key not configured yet for tenant: use legacy owner/editor/member mapping.
-        if reason == cls._RBAC_NOT_DEFINED_REASON:
-            return None
+        # Permission key not configured yet for tenant, or no assignment exists yet:
+        # fall back to the legacy owner/editor/member mapping so existing creators
+        # and JSONB team members retain access during RBAC rollout.
+        if reason in {cls._RBAC_NOT_DEFINED_REASON, "no_role_assignment_for_scope"}:
+            return cls._resolve_access_context(
+                session=session,
+                tenant_id=tenant_id,
+                project_id=project_id,
+                user_id=user_id,
+            )
 
         # Permission key is configured and denied: decide 404 vs 403 using READ visibility.
         can_read, _read_roles, read_reason = RbacService.evaluate_permission(

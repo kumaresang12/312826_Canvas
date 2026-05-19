@@ -45,7 +45,7 @@ class ProjectTeamMemberInput(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("firstName", "first_name"))
     last_name: str = Field(validation_alias=AliasChoices("lastName", "last_name"))
     role: str
-    role_id: str = Field(validation_alias=AliasChoices("roleId", "role_id"))
+    role_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("roleId", "role_id"))
     email: Optional[str] = None
 
 
@@ -57,7 +57,7 @@ class ProjectTeamMemberResponse(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
     last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
     role: str
-    role_id: str = Field(validation_alias=AliasChoices("role_id", "roleId"))
+    role_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("role_id", "roleId"))
     email: str = Field(validation_alias=AliasChoices("email", "email"))
     capabilities: ProjectTeamMemberCapabilities = Field(default_factory=ProjectTeamMemberCapabilities)
 

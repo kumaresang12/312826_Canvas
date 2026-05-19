@@ -529,7 +529,7 @@ function apiTeamMembersToTeamMemberFormat(
     const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
     const rawRole = m.role?.trim();
     const email = m.email?.trim() || undefined;
-    const role = rawRole && rawRole.length > 0 ? rawRole : LEGACY_ROLE_MAP[rawRole ?? ''];
+    const role = rawRole && rawRole.length > 0 ? LEGACY_ROLE_MAP[rawRole] ?? rawRole : undefined;
     const memberId = (m.id ?? m.user_id ?? '').trim();
     return {
       id: memberId,

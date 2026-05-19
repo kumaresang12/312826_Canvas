@@ -176,9 +176,10 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
+  const isControlled = initialMembers !== undefined;
 
   // Initialize team members with the logged-in user as owner when no initial list is provided.
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
+  const [internalMembers, setInternalMembers] = useState<TeamMember[]>(() => {
     if (initialMembers !== undefined && initialMembers.length > 0) {
       return initialMembers;
     }
@@ -200,7 +201,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     return [owner];
   });
 
-  const teamMembers = isControlled ? initialMembers : internalMembers;
+  const teamMembers = isControlled ? (initialMembers ?? []) : internalMembers;
   const setTeamMembers = useCallback(
     (nextMembers: TeamMember[]) => {
       if (!isControlled) {
@@ -303,8 +304,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
   const isProjectVariant = variant === 'project';
   const visibleMembers = teamMembers;
-  const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
-  const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
+  const ownerMembers = visibleMembers.filter((m) => isOwnerRole(m.role));
+  const nonOwnerMembers = visibleMembers.filter((m) => !isOwnerRole(m.role));
   const ownerRoleOption =
     projectRoleOptions.find((option) => isOwnerRole(String(option.value))) ?? FALLBACK_PROJECT_ROLE_OPTIONS[0];
   
