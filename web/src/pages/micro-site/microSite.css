@@ -1,0 +1,1645 @@
+/* Micro-site Styles */
+/* Using Inter font family consistent with app components */
+
+.microsite-page {
+    font-family: "Aptos", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+    overflow-y: auto;
+    height: 100vh;
+    scroll-behavior: smooth;
+}
+
+/* Header Styles */
+.microsite-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background-color: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid transparent;
+    transition: border-bottom-color 0.2s ease;
+}
+
+.microsite-header.scrolled {
+    border-bottom-color: #DFE7E8;
+}
+
+.microsite-header .container {
+    max-width: 100%;
+    margin: 0;
+    padding-left: 3.5em;
+    padding-right: 3.5em;
+}
+
+.microsite-header-inner {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    min-height: 60px;
+    gap: 1.5rem;
+}
+
+.microsite-brand-link img {
+    display: block;
+}
+
+.microsite-nav {
+    justify-self: center;
+    align-items: center;
+    justify-content: center;
+}
+
+.microsite-header-cta {
+    justify-self: end;
+}
+
+.microsite-nav a,
+.microsite-connect-btn {
+    display: inline-flex;
+    align-items: center;
+}
+
+.microsite-connect-btn {
+    padding: 5px 18px;
+    font-size: 0.8125rem;
+    border: 2px solid #46AFB8;
+}
+
+.microsite-nav a {
+    position: relative;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: #4a5568;
+    text-decoration: none;
+    padding-bottom: 6px;
+    transition: color 0.2s ease;
+}
+
+.microsite-nav a::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #2dbdc7 0%, #d9a531 100%);
+    border-radius: 2px;
+    transition: width 0.25s ease;
+}
+
+.microsite-nav a:hover {
+    color: #1f1b4b;
+}
+
+.microsite-nav a:hover::after {
+    width: 100%;
+}
+
+.microsite-nav a.active,
+.microsite-nav a[aria-current='page'] {
+    color: #1f1b4b;
+    font-weight: 700;
+}
+
+.microsite-nav a.active::after,
+.microsite-nav a[aria-current='page']::after {
+    width: 1.1em;
+}
+
+/* Hero Section */
+.microsite-hero {
+    padding-top: 3rem;
+    padding-bottom: 5rem;
+}
+
+.microsite-hero .container {
+    max-width: 1180px;
+    margin: 0 auto;
+}
+
+.microsite-hero-grid {
+    grid-template-columns: minmax(300px, 0.92fr) minmax(430px, 1.08fr);
+    align-items: start;
+    column-gap: 1.25rem;
+    max-width: 1020px;
+    margin: 0 auto;
+}
+
+.microsite-hero-left {
+    padding-top: 3.2rem;
+}
+
+/* Branding Label */
+.microsite-branding-label {
+    display: inline-block;
+    margin-left: 4px;
+    width: fit-content;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 18.5px;
+    letter-spacing: -0.02em;
+}
+
+/* Hero Title */
+.microsite-hero-title {
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 55px;
+    line-height: 40px;
+    line-height: 40px;
+    letter-spacing: -0.05em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+@media (max-width: 1024px) {
+    .microsite-hero-title {
+        line-height: 1;
+    }
+}
+
+/* Hero Subtitle */
+.microsite-hero-subtitle {
+    font-size: 0.76em;
+    margin-left: 4px;
+    color: #1f1b4b;
+    font-weight: 500;
+    letter-spacing: 0.48em;
+    text-transform: uppercase;
+    line-height: 2.35;
+
+}
+
+.microsite-hero-description {
+    color: #74777A;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.4;
+    max-width: 34rem;
+}
+
+.microsite-hero-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    position: absolute;
+    bottom: -1em;
+    right: 7.5em;
+}
+
+.microsite-hero-banner-img {
+    width: 100%;
+    height: auto;
+    display: block;
+    object-fit: fill;
+}
+
+.microsite-hero-right-content {
+    width: 100%;
+    max-width: 29rem;
+    margin-top: 0.6rem;
+}
+
+/* Hero CTA button */
+.microsite-cta-btn {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 200px;
+    padding: 12px 18px;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    color: #ffffff;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.microsite-cta-btn>span {
+    display: inline-flex;
+    align-items: center;
+}
+
+.microsite-cta-btn svg {
+    display: block;
+    width: 28px;
+    height: 8px;
+    flex: 0 0 auto;
+}
+
+.microsite-cta-btn:hover {
+    opacity: 0.95;
+    transform: translateY(-1px);
+}
+
+.microsite-down-arrow-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: 5em;
+}
+
+.microsite-down-arrow {
+    display: block;
+    width: 1.4em;
+}
+
+.microsite-action-intro {
+    display: flex;
+    justify-content: center;
+    padding: 3.5em 1.5rem 2.5em;
+}
+
+.microsite-action-intro-inner {
+    text-align: center;
+}
+
+.microsite-action-kicker {
+    display: inline-block;
+    margin: 0 0 0.5em;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.microsite-action-title {
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 40px;
+    line-height: 1.05;
+    font-weight: 300;
+    letter-spacing: -0.04em;
+    color: #1D163D;
+}
+
+.microsite-action-showcase {
+    display: block;
+    width: 100%;
+    max-width: 760px;
+    margin: 1em auto 0;
+}
+
+.microsite-compass-circle {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    bottom: -25px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 88px;
+    background: linear-gradient(135deg, #46AFB8 0%, #D9A439 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.microsite-compass-icon {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
+/* Section 3 - From work as tasks to work as orchestration */
+.microsite-section-3 {
+    position: relative;
+    min-height: 500px;
+    display: flex;
+    align-items: center;
+}
+
+.microsite-section-3-content {
+    display: flex;
+    align-items: center;
+    gap: 3rem;
+    padding: 0.5em 6em;
+}
+
+.microsite-section-3-left {
+    flex: 6;
+    max-width: none;
+    margin: 4em;
+}
+
+.microsite-section-3-title {
+    margin: 0rem 0 1.5rem 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 45px;
+    line-height: 1;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    color: #1D163D;
+}
+
+.microsite-section-3-description {
+    font-size: 17px;
+    line-height: 1.3;
+    color: #74777A;
+    margin-bottom: 2rem;
+}
+
+.microsite-section-3-description-highlight {
+    color: #1D163D;
+    font-weight: 400;
+}
+
+.microsite-section-3-result {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+    position: relative;
+}
+
+.microsite-section-3-result::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 75%;
+    height: 2px;
+    background: linear-gradient(to right, #46AFB8, #D9A439);
+}
+
+.microsite-section-3-result::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    height: 2px;
+    background: linear-gradient(to right, #46AFB8, #D9A439);
+}
+
+.microsite-result-icon {
+    flex-shrink: 0;
+    color: #46AFB8;
+    margin-top: 2px;
+}
+
+.microsite-result-label {
+    font-weight: 600;
+    color: #1f1b4b;
+    display: inline;
+}
+
+.microsite-result-text {
+    color: #74777A;
+}
+
+.microsite-section-3-right {
+    flex: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.microsite-section-3-image {
+    width: 100%;
+    max-width: 400px;
+    height: auto;
+    display: block;
+}
+
+.microsite-section-3-quote-wrap {
+    margin: 2.5rem auto 0;
+    max-width: 800px;
+    width: 100%;
+    padding: 0 0.75rem;
+}
+
+.microsite-section-3-quote-shell {
+    position: relative;
+}
+
+.circle-1,
+.circle-2 {
+    position: absolute;
+    width: 43px;
+    height: 49px;
+    border-radius: 9999px;
+    background: #ffffff;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.circle-1 {
+    top: -18px;
+    left: 2em;
+}
+
+.circle-2 {
+    bottom: -9px;
+    right: 42px;
+}
+
+.microsite-section-3-quote-line {
+    height: 4px;
+    background: linear-gradient(to right, #46AFB8, #D9A439);
+    width: 100%;
+}
+
+.microsite-section-3-quote-line-top {
+    margin: 0 1.4rem -2px;
+}
+
+.microsite-section-3-quote-line-bottom {
+    margin: -2px 1.4rem 0;
+}
+
+.microsite-section-3-quote-segment {
+    display: none;
+}
+
+.microsite-section-3-quote-segment-long {
+    display: none;
+}
+
+.microsite-section-3-quote-segment-short {
+    display: none;
+}
+
+.microsite-section-3-quote-segment-medium {
+    display: none;
+}
+
+.microsite-section-3-quote-frame {
+    border-radius: 14px;
+    padding: 1.11px;
+    background: linear-gradient(to right, #46AFB8, #D9A439) border-box;
+    position: relative;
+}
+
+.microsite-section-3-quote-frame-1 {
+    border-radius: 12px;
+    padding: 1px;
+    background: linear-gradient(to right, #46AFB8, #D9A439) border-box;
+    text-align: center;
+    position: relative;
+}
+
+.microsite-section-3-quote-frame-1::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    border-radius: 11px;
+    background: white;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.microsite-section-3-quote-text {
+    position: relative;
+    z-index: 1;
+    padding: calc(2rem - 35px) calc(3.5rem - 35px);
+}
+
+.microsite-section-3-quote-text {
+    position: relative;
+    z-index: 1;
+    padding: calc(2rem - 35px) calc(3.5rem - 35px);
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 18px;
+    line-height: 1.14;
+    letter-spacing: -0.01em;
+    color: #1D163D;
+    font-weight: 400;
+}
+
+/* Section 4 - Reinvention model */
+.microsite-model-section {
+    padding: 3.25rem 0 6.5rem;
+}
+
+.microsite-model-kicker {
+    margin: 0;
+    text-align: center;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.microsite-model-title {
+    margin: 0.35rem auto 2.3rem;
+    max-width: 19em;
+    text-align: center;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 38px;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.microsite-next-heading-section {
+    background-color: #f7fafc;
+    padding: 1.5rem 0 2.25rem;
+}
+
+.microsite-model-title-single {
+    max-width: none;
+    margin-bottom: 0;
+}
+
+.microsite-video-player-image {
+    display: block;
+    width: 100%;
+    max-width: 960px;
+    margin: 2rem auto 0;
+    border-radius: 20px;
+    object-fit: cover;
+}
+
+.microsite-capabilities-section {
+    padding: 2.25rem 0 3.25rem;
+}
+
+.microsite-capabilities-content {
+    max-width: 860px;
+    margin-left: 0;
+    margin-right: auto;
+}
+
+.microsite-capabilities-kicker {
+    margin: 0;
+    text-align: left;
+    display: inline-block;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    background-size: 120% 120%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.microsite-capabilities-title {
+    margin: 0.35rem 0 1.3rem;
+    max-width: 14.5em;
+    text-align: left;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 38px;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.microsite-capabilities-description {
+    margin: 0;
+    max-width: 45ch;
+    text-align: left;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+}
+
+.microsite-capabilities-difference-block {
+    margin: 4.5rem auto 0;
+    max-width: 915px;
+    text-align: center;
+}
+
+.microsite-capabilities-difference-kicker {
+    margin: 0;
+    display: inline-block;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.microsite-capabilities-difference-title {
+    margin: 0.9rem auto 1.4rem;
+    max-width: 18.5em;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 38px;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.microsite-capabilities-difference-description {
+    margin: 0 auto;
+    max-width: 62ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+}
+
+.microsite-capabilities-explore-block {
+    margin: 5rem auto 0;
+    max-width: 915px;
+    text-align: center;
+}
+
+.microsite-capabilities-explore-kicker {
+    margin: 0;
+    display: inline-block;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.microsite-capabilities-explore-title {
+    margin: 0.9rem auto 1.4rem;
+    max-width: 18.5em;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 38px;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.microsite-capabilities-explore-description {
+    margin: 0 auto;
+    max-width: 62ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+}
+
+/* Domain Cards Section */
+.microsite-domains-section {
+    margin: 5rem auto;
+    max-width: 100%;
+}
+
+.microsite-domains-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.5rem;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0;
+}
+
+.microsite-domain-card {
+    position: relative;
+    padding: 2px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #46AFB8 0%, #D9A439 100%);
+}
+
+.microsite-domain-card-inner {
+    min-height: 265px;
+    height: 100%;
+    border-radius: 17px;
+    padding: 2rem 2rem 1.6rem;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.28s ease, box-shadow 0.28s ease;
+}
+
+.microsite-domain-card:hover .microsite-domain-card-inner {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 24px rgba(70, 175, 184, 0.14);
+}
+
+.microsite-domain-icon {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 1.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.microsite-domain-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.microsite-domain-title {
+    margin: 0 0 0.8rem 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 20px;
+    line-height: 1.2;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: #1D163D;
+}
+
+.microsite-domain-description {
+    margin: 0 0 1.6rem 0;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #74777A;
+}
+
+.microsite-domain-explore {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1D163D;
+    text-decoration: none;
+    margin-top: auto;
+    transition: color 0.3s ease, gap 0.3s ease;
+}
+
+.microsite-domain-explore:hover {
+    color: #46AFB8;
+    gap: 0.9rem;
+}
+
+.microsite-domain-explore-arrow {
+    width: 25px;
+    height: 25px;
+    color: #46AFB8;
+    transition: transform 0.3s ease;
+}
+
+.microsite-domain-explore:hover .microsite-domain-explore-arrow {
+    transform: translateX(3px);
+}
+
+/* Journey CTA Section */
+.microsite-journey-section {
+    position: relative;
+    margin-top: 4.5rem;
+    min-height: 360px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+}
+
+.microsite-journey-line-design {
+    position: absolute;
+    left: -280px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(840px, 65vw);
+    max-width: none;
+    opacity: 0.75;
+    pointer-events: none;
+}
+
+.microsite-journey-content {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2rem;
+    min-height: 240px;
+}
+
+.microsite-journey-copy {
+    max-width: 760px;
+}
+
+.microsite-journey-kicker {
+    margin: 0;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.microsite-journey-title {
+    margin: 0.9rem 0 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: clamp(44px, 5vw, 64px);
+    line-height: 1.02;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    color: #ffffff;
+}
+
+.microsite-journey-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    min-width: 290px;
+    padding: 1.05rem 1.6rem;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    border-radius: 12px;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+    text-decoration: none;
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.microsite-journey-cta:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.microsite-journey-cta-arrow {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.microsite-capabilities-scroll-wrap {
+    margin-top: 2.5rem;
+}
+
+.microsite-capabilities-scroll {
+    display: flex;
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.4rem;
+    --cap-overlap: 110px; /* amount cards overlap by default */
+}
+
+.microsite-capabilities-scroll::-webkit-scrollbar {
+    height: 8px;
+}
+
+.microsite-capabilities-scroll::-webkit-scrollbar-thumb {
+    background: rgba(70, 175, 184, 0.45);
+    border-radius: 999px;
+}
+
+.microsite-capability-card {
+    flex: 0 0 min(460px, 70vw);
+    min-height: 240px;
+    border-radius: 17px;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    padding: 2px; /* border thickness */
+    scroll-snap-align: start;
+    position: relative;
+    z-index: 1;
+    transition: transform 0.28s cubic-bezier(.2,.9,.2,1), box-shadow 0.28s ease;
+}
+
+.microsite-capability-card:nth-child(1) {
+    z-index: 1;
+}
+
+.microsite-capability-card:nth-child(2) {
+    z-index: 2;
+}
+
+.microsite-capability-card:nth-child(3) {
+    z-index: 3;
+}
+
+.microsite-capability-card:nth-child(4) {
+    z-index: 4;
+}
+
+.microsite-capability-card + .microsite-capability-card {
+    margin-left: calc(var(--cap-overlap) * -1);
+}
+
+.microsite-capability-card-inner {
+    background: #ffffff;
+    border-radius: 17px;
+    padding: 2.2rem 2.2rem 2rem;
+    height: 100%;
+    box-sizing: border-box;
+    position: relative;
+    z-index: 1;
+}
+
+.microsite-capability-card:hover {
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    box-shadow: 0 12px 30px rgba(31,27,75,0.12);
+}
+
+.microsite-capability-card:hover .microsite-capability-card-inner {
+    background: transparent;
+}
+
+.microsite-capability-card:hover .microsite-capability-icon svg {
+    stroke: #ffffff;
+}
+
+.microsite-capability-card:hover .microsite-capability-icon img {
+    filter: brightness(0) invert(1);
+}
+
+.microsite-capability-card:hover .microsite-capability-card-title {
+    color: #ffffff;
+}
+
+.microsite-capability-card:hover .microsite-capability-card-text {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.microsite-capability-icon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 1.6rem;
+}
+
+.microsite-capability-icon img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    transition: filter 0.28s cubic-bezier(.2,.9,.2,1);
+}
+
+.microsite-capability-icon svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: #46AFB8;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.microsite-capability-card-title {
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 28px;
+    line-height: 1.06;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    color: #1D163D;
+}
+
+.microsite-capability-card.is-active:hover .microsite-capability-card-title {
+    color: #ffffff;
+}
+
+.microsite-capability-card-text {
+    margin: 1rem 0 0;
+    max-width: 36ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    font-weight: 400;
+    color: #74777A;
+}
+
+.microsite-capability-card.is-active:hover .microsite-capability-card-text {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.microsite-capability-card:hover .microsite-capability-card-title,
+.microsite-capability-card:hover .microsite-capability-card-text {
+    position: relative;
+    z-index: 1;
+}
+
+.microsite-model-card {
+    max-width: 880px;
+    margin: 0;
+    border-radius: 20px;
+    background: #ffffff;
+    box-shadow: 0px 0px 5px #cbcbcb;
+    padding: 3rem 4.6rem;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 1.5rem;
+    align-items: center;
+    position: relative;
+}
+
+.microsite-model-card-wrap {
+    max-width: 930px;
+    margin: 0 auto;
+    position: relative;
+}
+
+.microsite-model-word {
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: clamp(50px, 5.6vw, 76px);
+    line-height: 1;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+}
+
+.microsite-model-word-prefix {
+    color: #1D163D;
+}
+
+.microsite-model-word-gradient {
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.microsite-model-curves {
+    display: flex;
+    gap: 1px;
+    align-items: center;
+    justify-content: center;
+}
+
+.microsite-model-curve {
+    display: block;
+    width: 15px;
+    height: 91px;
+    border-right-width: 2px;
+    border-right-style: solid;
+    border-radius: 0px 90% 90% 0px;
+    opacity: 0.95;
+}
+
+.microsite-model-curve-gold {
+    border-right-color: #D9A439;
+}
+
+.microsite-model-curve-teal {
+    border-right-color: #46AFB8;
+}
+
+.microsite-model-description {
+    margin: 0;
+    max-width: 27ch;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+}
+
+.microsite-model-dots {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0;
+    position: absolute;
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%);
+}
+
+.microsite-model-dots span {
+    width: 4px;
+    height: 11px;
+    border-radius: 10px;
+    background: #c8d4d6;
+}
+
+.microsite-model-dots .is-active {
+    background: linear-gradient(180deg, #46AFB8 0%, #D9A439 100%);
+}
+
+.microsite-home2-card-wrap {
+    max-width: 1140px;
+    margin: 6rem auto 0;
+    position: relative;
+    overflow: visible;
+}
+
+.microsite-home2-card {
+    min-height: 380px;
+    border-radius: 24px;
+    background: rgb(255 255 255 / 21%);
+    box-shadow: 0px 0px 5px #cbcbcb;
+    padding: 0px 5em 0 0;
+    display: grid;
+    grid-template-columns: minmax(440px, 1.12fr) minmax(280px, 0.88fr);
+    gap: 2.25rem;
+    align-items: center;
+}
+
+.microsite-home2-image-wrap {
+    position: relative;
+    left: -34px;
+    top: -35px;
+    transform: rotate(-9deg);
+    transform-origin: center;
+}
+
+.microsite-home2-image {
+    display: block;
+    width: 100%;
+    max-width: 560px;
+    border-radius: 28px;
+    object-fit: cover;
+}
+
+.microsite-home2-content {
+    max-width: 470px;
+    text-align: left;
+}
+
+.microsite-home2-title {
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 28px;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    font-weight: 400;
+    color: #1D163D;
+}
+
+.microsite-home2-description {
+    margin: 1rem 0 0;
+    max-width: 36ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    color: #74777A;
+}
+
+.microsite-home2-dots {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 50%;
+    right: -26px;
+    transform: translateY(-50%);
+}
+
+.microsite-home2-dots span {
+    width: 4px;
+    height: 11px;
+    border-radius: 10px;
+    background: #c8d4d6;
+}
+
+.microsite-home2-dots .is-active {
+    background: linear-gradient(180deg, #46AFB8 0%, #D9A439 100%);
+}
+
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+    .microsite-header {
+        background-color: rgba(17, 24, 39, 0.95);
+    }
+
+    .microsite-hero {
+        background: linear-gradient(135deg, rgba(17, 24, 39, 0.8) 0%, rgba(17, 24, 39, 0.95) 100%);
+    }
+
+    .microsite-hero-title {
+        color: #f7fafc;
+    }
+
+    .microsite-hero-subtitle {
+        color: #d7dcf8;
+    }
+
+    .microsite-hero-description {
+        color: #b7becf;
+    }
+
+}
+
+/* Container utility */
+.container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+    .container {
+        max-width: 1280px;
+    }
+}
+
+/* Button Styles */
+button {
+    transition: all 0.3s ease;
+}
+
+button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Link Styles */
+a {
+    transition: color 0.3s ease;
+}
+
+/* Responsive Grid */
+@media (max-width: 1024px) {
+    .microsite-header-inner {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        gap: 0.9rem;
+    }
+
+    .microsite-nav {
+        justify-self: center;
+        flex-wrap: wrap;
+        gap: 1rem 1.25rem;
+    }
+
+    .microsite-header-cta {
+        justify-self: center;
+    }
+
+    .microsite-hero-grid {
+        grid-template-columns: 1fr;
+        row-gap: 2rem;
+    }
+
+    .microsite-hero-left {
+        padding-top: 0;
+        padding-bottom: 0.5rem;
+    }
+
+    .microsite-hero-right {
+        min-height: auto;
+    }
+
+    .microsite-hero-right-content {
+        margin-top: 0.75rem;
+    }
+
+    .microsite-model-kicker {
+        font-size: 22px;
+    }
+
+    .microsite-model-title {
+        margin-bottom: 1.75rem;
+    }
+
+    .microsite-model-card {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+        text-align: center;
+        justify-items: center;
+        padding: 2rem 1.4rem;
+    }
+
+    .microsite-model-card-wrap {
+        max-width: 880px;
+    }
+
+    .microsite-model-curve {
+        height: 64px;
+    }
+
+    .microsite-model-description {
+        max-width: 30ch;
+    }
+
+    .microsite-model-dots {
+        flex-direction: row;
+        margin-left: 0;
+        position: static;
+        top: auto;
+        right: auto;
+        transform: none;
+    }
+
+    .microsite-model-dots span {
+        width: 14px;
+        height: 5px;
+    }
+
+    .microsite-home2-card {
+        grid-template-columns: 1fr;
+        min-height: auto;
+        gap: 1.6rem;
+        padding: 1.6rem 1.4rem 2rem;
+    }
+
+    .microsite-home2-image-wrap {
+        left: 0;
+        top: 0;
+        transform: rotate(-5deg);
+    }
+
+    .microsite-home2-image {
+        max-width: min(88vw, 520px);
+        margin: 0 auto;
+    }
+
+    .microsite-home2-content {
+        max-width: 100%;
+        text-align: center;
+    }
+
+    .microsite-home2-title {
+        font-size: 36px;
+    }
+
+    .microsite-home2-description {
+        max-width: 40ch;
+        margin-left: auto;
+        margin-right: auto;
+        font-size: 16px;
+    }
+
+    .microsite-home2-dots {
+        position: static;
+        transform: none;
+        flex-direction: row;
+        margin-top: 1rem;
+    }
+
+    .microsite-home2-dots span {
+        width: 14px;
+        height: 5px;
+    }
+
+    .microsite-capabilities-scroll-wrap {
+        padding-left: 1.5rem;
+    }
+
+    .microsite-capabilities-difference-kicker {
+        font-size: 15px;
+    }
+
+    .microsite-capabilities-difference-title {
+        font-size: 34px;
+    }
+
+    .microsite-capabilities-difference-description {
+        font-size: 14px;
+    }
+
+    .microsite-capabilities-explore-kicker {
+        font-size: 15px;
+    }
+
+    .microsite-capabilities-explore-title {
+        font-size: 34px;
+    }
+
+    .microsite-capabilities-explore-description {
+        font-size: 14px;
+    }
+
+    .microsite-domains-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1.2rem;
+        padding: 0 1rem;
+    }
+
+    .microsite-domain-card-inner {
+        min-height: 230px;
+        padding: 1.4rem;
+    }
+
+    .microsite-domain-title {
+        font-size: 18px;
+    }
+
+    .microsite-domain-description {
+        font-size: 13px;
+        margin-bottom: 1.2rem;
+    }
+
+    .microsite-domain-icon {
+        width: 44px;
+        height: 44px;
+    }
+
+    .microsite-domain-explore {
+        font-size: 14px;
+    }
+
+    .microsite-journey-section {
+        min-height: 300px;
+        margin-top: 3.5rem;
+    }
+
+    .microsite-journey-line-design {
+        left: -210px;
+        width: min(700px, 95vw);
+        opacity: 0.62;
+    }
+
+    .microsite-journey-content {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+        align-items: start;
+        min-height: 220px;
+        padding: 2.4rem 0;
+    }
+
+    .microsite-journey-title {
+        font-size: clamp(34px, 9vw, 46px);
+    }
+
+    .microsite-journey-cta {
+        min-width: 230px;
+        width: fit-content;
+        padding: 0.9rem 1.15rem;
+    }
+
+    /* reduce overlap on small screens */
+    .microsite-capabilities-scroll {
+        --cap-overlap: 48px;
+    }
+
+    .microsite-capability-card {
+        flex-basis: min(380px, 86vw);
+        min-height: 260px;
+        border-radius: 24px;
+    }
+
+    .microsite-capability-card-title {
+        font-size: 24px;
+    }
+
+    .microsite-capability-card-text {
+        font-size: 14px;
+    }
+}
+
+/* Geometric shapes animation */
+svg line,
+svg polygon {
+    transition: stroke-width 0.3s ease;
+}
+
+.microsite-hero-right:hover svg line,
+.microsite-hero-right:hover svg polygon {
+    stroke-width: 3;
+}
+
+/* Footer */
+.microsite-footer {
+    background: #ffffff;
+    padding: 2.2rem 0 1.3rem;
+}
+
+.microsite-footer-topline {
+    height: 1px;
+    background: #d7e3e6;
+    margin-bottom: 2.3rem;
+}
+
+.microsite-footer-main {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.9fr) 2.7fr;
+    gap: 2.5rem 3rem;
+    align-items: start;
+}
+
+.microsite-footer-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding-top: 0.15rem;
+}
+
+.microsite-footer-chevron {
+    font-size: 24px;
+    line-height: 1;
+    color: #8b14ff;
+    font-weight: 700;
+}
+
+.microsite-footer-brand-divider {
+    width: 1px;
+    height: 30px;
+    background: #ccd6da;
+}
+
+.microsite-footer-brand-logo {
+    width: min(280px, 100%);
+    height: auto;
+    object-fit: contain;
+}
+
+.microsite-footer-links-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(150px, 1fr));
+    gap: 1.5rem 2.6rem;
+}
+
+.microsite-footer-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.microsite-footer-heading {
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    color: #1d163d;
+}
+
+.microsite-footer-column a {
+    text-decoration: none;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 12px;
+    line-height: 1.2;
+    color: #74777a;
+    transition: color 0.2s ease;
+}
+
+.microsite-footer-column a:hover {
+    color: #1d163d;
+}
+
+.microsite-footer-bottom {
+    margin-top: 2.7rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid #d7e3e6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem;
+}
+
+.microsite-footer-bottom p {
+    margin: 0;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 12px;
+    color: #5b5355;
+}
+
+.microsite-footer-socials {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.55rem;
+}
+
+.microsite-footer-socials a {
+    color: #5b5355;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.microsite-footer-socials a:hover {
+    color: #1d163d;
+    transform: translateY(-1px);
+}
+
+.microsite-footer-socials svg {
+    width: 14px;
+    height: 14px;
+}
+
+@media (max-width: 1024px) {
+    .microsite-footer-main {
+        grid-template-columns: 1fr;
+        gap: 1.8rem;
+    }
+
+    .microsite-footer-links-grid {
+        grid-template-columns: repeat(2, minmax(150px, 1fr));
+        gap: 1.25rem 1.8rem;
+    }
+
+    .microsite-footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+@media (max-width: 640px) {
+    .microsite-footer-links-grid {
+        grid-template-columns: 1fr;
+    }
+}

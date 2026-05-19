@@ -10,6 +10,7 @@ export const ROUTE_PATHS = {
   SUCCESS_TOAST: '/success-toast',
   DROPDOWN_DEMO: '/dropdown-demo',
   LOGIN: '/',
+  MICROSITE: '/microsite',
   AUTH_CALLBACK: '/auth/callback',
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',

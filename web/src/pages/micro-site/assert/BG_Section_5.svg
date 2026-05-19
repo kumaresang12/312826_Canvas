@@ -1,0 +1,42 @@
+<svg width="1558" height="2488" viewBox="0 0 1558 2488" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g opacity="0.5">
+<g filter="url(#filter0_f_12784_163863)">
+<path d="M-286.204 658.806C-228.593 609.544 -30.2647 616.491 78.1158 689.699C213.592 781.208 200.834 800.426 310.704 763.614C399.089 734 479.29 700.886 555.408 775.294C631.525 849.702 868.045 922.563 954.877 822.049C1041.71 721.535 1090.19 722.94 1178.26 759.386" stroke="#46AFB8" stroke-width="14.3894"/>
+</g>
+<g filter="url(#filter1_f_12784_163863)">
+<path d="M-457.36 1219.07C-399.75 1169.8 -141.14 796.065 47.3301 923.37C182.806 1014.88 233.033 1051.63 308.122 996.4C383.211 941.167 466.256 889.42 542.374 963.829C618.492 1038.24 815.698 1121.63 941.843 1010.58C1041.54 922.816 1060.88 891.78 1151.84 920.256C1281.77 960.933 1427.11 880.907 1459.65 829.352" stroke="#46AFB8" stroke-width="14.3894"/>
+</g>
+<g filter="url(#filter2_f_12784_163863)">
+<path d="M-347.032 945.469C-198.159 767.235 -50.36 747.226 58.0205 820.434C193.496 911.943 243.724 948.695 318.812 893.463C393.901 838.23 476.946 786.484 553.064 860.892C629.182 935.3 865.702 1008.16 952.534 907.647C1039.37 807.133 1081.08 792.445 1169.14 828.89C1257.21 865.335 1377.57 811.316 1410.1 759.761" stroke="#D9A439" stroke-width="14.3894"/>
+</g>
+<g opacity="0.11" style="mix-blend-mode:multiply">
+<path d="M-279.557 662.639C-221.946 613.377 -23.6182 620.325 84.7624 693.532C220.238 785.042 207.481 804.26 317.35 767.447C405.736 737.833 485.936 704.719 562.054 779.128C638.172 853.536 874.692 926.397 961.524 825.883C1048.36 725.368 1096.84 726.774 1184.9 763.219" stroke="#46AFB8" stroke-width="2.87788"/>
+</g>
+<g opacity="0.11" style="mix-blend-mode:multiply">
+<path d="M-450.715 1222.9C-393.104 1173.64 -134.495 799.903 53.9756 927.208C189.451 1018.72 239.679 1055.47 314.767 1000.24C389.856 945.005 472.901 893.259 549.019 967.667C625.137 1042.08 822.344 1125.47 948.489 1014.42C1048.19 926.654 1067.53 895.618 1158.49 924.094C1288.42 964.771 1433.76 884.745 1466.29 833.19" stroke="#46AFB8" stroke-width="2.87788"/>
+</g>
+<g opacity="0.11" style="mix-blend-mode:multiply">
+<path d="M63.6486 2001.17C97.7849 1975.61 243.354 1772.78 369.519 1855.76C460.208 1915.41 493.972 1939.16 538.916 1911.03C583.859 1882.91 634.034 1857.2 686.143 1903.99C738.252 1950.78 867.763 2008.85 942.348 1951.06C1001.3 1905.38 1012.03 1888.43 1071.26 1909.44C1155.87 1939.46 1244.22 1900.54 1262.3 1872.41" stroke="#D9A439" stroke-width="1.57847"/>
+</g>
+<g opacity="0.11" style="mix-blend-mode:multiply">
+<path d="M-340.387 949.307C-191.514 771.073 -43.7146 751.064 64.666 824.272C200.142 915.781 250.369 952.534 325.458 897.301C400.547 842.068 483.592 790.322 559.71 864.73C635.828 939.139 872.347 1012 959.179 911.485C1046.01 810.971 1087.72 796.283 1175.79 832.728C1263.86 869.174 1384.21 815.154 1416.75 763.599" stroke="#D9A439" stroke-width="2.87788"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_12784_163863" x="-358.03" y="552.88" width="1606.19" height="392.706" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="33.5753" result="effect1_foregroundBlur_12784_163863"/>
+</filter>
+<filter id="filter1_f_12784_163863" x="-529.187" y="758.362" width="2062.07" height="533.323" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="33.5753" result="effect1_foregroundBlur_12784_163863"/>
+</filter>
+<filter id="filter2_f_12784_163863" x="-419.704" y="688.771" width="1903.04" height="342.414" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="33.5753" result="effect1_foregroundBlur_12784_163863"/>
+</filter>
+</defs>
+</svg>
