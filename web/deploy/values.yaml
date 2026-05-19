@@ -37,6 +37,9 @@ values:
   # PKCE and OIDC provider configuration
   VITE_USE_PKCE: "ssm:///${ENVIRONMENT}/riai/keycloak/pkce_enabled"
   VITE_KEYCLOAK_IDENTITY_PROVIDER: "ssm:///${ENVIRONMENT}/riai/keycloak/oidc_provider"
+
+  # UMP API base URL — constructed from ENVIRONMENT_URL in configmap (no separate SSM path)
+  # VITE_UMP_API_URL: Constructed from ENVIRONMENT_URL in configmap as ${ENVIRONMENT_URL}/api/ump-api
   
   # ---------------------------------------------------------------------------
   # Configuration - from GitHub Variables (with defaults)
