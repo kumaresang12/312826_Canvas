@@ -136,6 +136,14 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
     ih_audience: str = Field(default="", description="Audience for Integration Hub access tokens")
+    journey_backfill_worker_enabled: bool = Field(
+        default=False,
+        description="Enable in-process periodic journey backfill worker",
+    )
+    journey_backfill_interval_minutes: int = Field(
+        default=30,
+        description="Interval (in minutes) between in-process journey backfill worker ticks",
+    )
     # Docs/OpenAPI protection settings
     valid_api_keys: str = Field(
         default="",

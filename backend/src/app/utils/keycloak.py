@@ -214,3 +214,34 @@ async def exchange_token_for_access(
     except Exception as e:
         logger.error(f"Token exchange failed: {e}")
         return None
+
+
+async def get_client_credentials_access_token() -> str | None:
+    """Get an access token using backend client credentials.
+
+    Returns the access token, or None when token endpoint/auth fails.
+    """
+    token_url = f"{settings.keycloak_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
+    client_id = settings.keycloak_client_id
+    client_secret = settings.keycloak_client_secret
+
+    if not client_id or not client_secret:
+        logger.error("Client credentials token fetch failed: missing keycloak_client_id/client_secret")
+        return None
+
+    data = {
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }
+    headers = {"content-type": "application/x-www-form-urlencoded"}
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(token_url, data=data, headers=headers)
+            resp.raise_for_status()
+            resp_json = resp.json()
+            return resp_json.get("access_token")
+    except Exception as e:
+        logger.error(f"Client credentials token fetch failed: {e}")
+        return None

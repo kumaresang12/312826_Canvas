@@ -19,6 +19,7 @@ from app.core.logging import init_logging
 from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
 from app.services.bff_auth import BFFSessionRefreshMiddleware
+from app.services.journey_backfill_worker import run_journey_backfill_worker
 
 init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
@@ -45,6 +46,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
+    worker_stop_event: asyncio.Event | None = None
+    worker_task: asyncio.Task | None = None
+
+    if settings.journey_backfill_worker_enabled:
+        worker_stop_event = asyncio.Event()
+        worker_task = asyncio.create_task(run_journey_backfill_worker(worker_stop_event))
+        logger.info(
+            "Journey backfill worker enabled with interval_minutes=%s",
+            settings.journey_backfill_interval_minutes,
+        )
+    else:
+        logger.info("Journey backfill worker disabled")
     
     # try:
     #     # Incremental schema changes are handled by Alembic migrations
@@ -60,6 +73,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         logger.debug("Application shutdown initiated")
         raise
     finally:
+        if worker_stop_event is not None:
+            worker_stop_event.set()
+        if worker_task is not None:
+            try:
+                await worker_task
+            except asyncio.CancelledError:
+                logger.debug("Journey backfill worker task cancelled")
+            except Exception:
+                logger.exception("Journey backfill worker stopped with error")
+
         # Shutdown
         logger.info(f"Shutting down {settings.app_name}")
 
