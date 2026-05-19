@@ -2345,18 +2345,10 @@ const Canvas: React.FC<CanvasProps> = ({
         (tab) => tab.isAmsDashboard,
       );
       if (existingAmsDashboardTab) {
-        if (existingAmsDashboardTab.chatSessionId) {
-          onSelectChatTab?.(existingAmsDashboardTab.chatSessionId);
-        } else {
-          pendingChatBindingTabRef.current = existingAmsDashboardTab.id;
-          onRequestNewChatTabStart?.();
-          onRequestNewChatTab?.();
-        }
         setActiveDocTabId(existingAmsDashboardTab.id);
         return;
       }
 
-      pendingChatBindingTabRef.current = tabId;
       setDocTabs((prev) => [
         ...prev,
         {
@@ -2366,8 +2358,6 @@ const Canvas: React.FC<CanvasProps> = ({
         },
       ]);
       setActiveDocTabId(tabId);
-      onRequestNewChatTabStart?.();
-      onRequestNewChatTab?.();
     };
 
     const handleOpenCanvasMcpTab = (e: Event) => {

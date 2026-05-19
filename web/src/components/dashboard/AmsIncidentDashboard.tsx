@@ -628,7 +628,7 @@ export const AmsIncidentDashboard: React.FC = () => {
 
             <section className="rounded-xl border border-border-light bg-bg-white">
               <div className="overflow-x-auto">
-                <table className="min-w-[1080px] w-full text-left">
+                <table className="min-w-[1320px] w-full text-left">
                   <thead className="text-[11px] text-text-primary">
                     <tr className="border-y border-border-light">
                       <th className="w-10 px-5 py-3 font-medium">
@@ -638,8 +638,10 @@ export const AmsIncidentDashboard: React.FC = () => {
                       <th className="px-5 py-3 font-medium">Status</th>
                       <th className="px-5 py-3 font-medium">Application</th>
                       <th className="px-5 py-3 font-medium">Assigned to</th>
+                      <th className="px-5 py-3 font-medium">Priority</th>
                       <th className="px-5 py-3 font-medium">Completion</th>
                       <th className="px-5 py-3 font-medium">Last updated</th>
+                      <th className="px-5 py-3 font-medium">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -652,7 +654,7 @@ export const AmsIncidentDashboard: React.FC = () => {
                           <td className="px-5 py-4">
                             <div className="h-4 w-4 rounded-[4px] bg-bg-muted-alt animate-pulse" />
                           </td>
-                          <td className="px-2 py-4" colSpan={6}>
+                          <td className="px-2 py-4" colSpan={8}>
                             <div className="h-4 w-full rounded bg-bg-muted-alt animate-pulse" />
                           </td>
                         </tr>
@@ -661,7 +663,7 @@ export const AmsIncidentDashboard: React.FC = () => {
                       <tr>
                         <td
                           className="px-5 py-10 text-center text-sm text-text-secondary"
-                          colSpan={7}
+                          colSpan={9}
                         >
                           No tickets available.
                         </td>
@@ -674,9 +676,8 @@ export const AmsIncidentDashboard: React.FC = () => {
                           "-";
                         const assigneeName = row.assigned_to_name.trim();
                         const assigneeTitle =
-                          row.assigned_to_title.trim() ||
-                          row.priority.trim() ||
-                          "-";
+                          row.assigned_to_title.trim() || "-";
+                        const priorityLabel = row.priority.trim() || "-";
                         const { time, date } = splitLastUpdated(
                           row.last_updated,
                         );
@@ -732,6 +733,11 @@ export const AmsIncidentDashboard: React.FC = () => {
                               </div>
                             </td>
                             <td className="px-5 py-4 align-top">
+                              <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                {priorityLabel}
+                              </p>
+                            </td>
+                            <td className="px-5 py-4 align-top">
                               <div className="w-[170px]">
                                 <div className="mb-1.5 flex items-center justify-between text-[11px] leading-4">
                                   <span className="text-text-secondary">
@@ -756,6 +762,14 @@ export const AmsIncidentDashboard: React.FC = () => {
                               <p className="text-[11px] leading-4 text-text-secondary">
                                 {date}
                               </p>
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              <button
+                                type="button"
+                                className="inline-flex items-center rounded-md border border-brand-teal px-3 py-1.5 text-[12px] font-semibold text-brand-teal transition-colors hover:bg-[#E7F8F5]"
+                              >
+                                Remediate
+                              </button>
                             </td>
                           </tr>
                         );
