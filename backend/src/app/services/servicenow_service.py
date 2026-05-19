@@ -27,6 +27,7 @@ from app.helpers.servicenow_helpers import (
     stats_count,
     stats_group,
 )
+from app.helpers.conversation_helpers import log_conversation_message
 from app.services.chat_service import (
     create_chat_session,
     stream_and_log_chat_completion,
@@ -404,26 +405,55 @@ async def _drain_ih_into_queue(
     queue: asyncio.Queue,
     log_tag: str = "remediation",
     log_incident_id: str | None = None,
+    follow_up_messages: list[str] | None = None,
 ) -> None:
-    """Drain the IH stream into ``queue``; post ``None`` sentinel on exit."""
+    """Drain the IH stream into ``queue``; post ``None`` sentinel on exit.
+    """
     incident_id = log_incident_id or (external_ref or {}).get("incident_id")
+    messages = [message, *(follow_up_messages or [])]
     try:
-        async for event in stream_and_log_chat_completion(
-            message=message,
-            access_token=access_token,
-            chat_id=chat_id,
-            project_id=project_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            external_ref=external_ref,
-        ):
-            await queue.put(event)
-        logger.info(
-            "%s IH stream completed for incident=%s chat=%s",
-            log_tag,
-            incident_id,
-            chat_id,
-        )
+        for idx, msg in enumerate(messages):
+            user_message_id: str | None = None
+            try:
+                user_message_id = log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=msg,
+                    raw_message=msg,
+                    role="User",
+                    message_type="chat_message",
+                )
+            except Exception:
+                logger.exception(
+                    "%s failed to log user message %d/%d for incident=%s chat=%s",
+                    log_tag,
+                    idx + 1,
+                    len(messages),
+                    incident_id,
+                    chat_id,
+                )
+
+            async for event in stream_and_log_chat_completion(
+                message=msg,
+                access_token=access_token,
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                external_ref=external_ref,
+                user_message_id=user_message_id,
+            ):
+                await queue.put(event)
+            logger.info(
+                "%s IH stream %d/%d completed for incident=%s chat=%s",
+                log_tag,
+                idx + 1,
+                len(messages),
+                incident_id,
+                chat_id,
+            )
     except Exception:
         logger.exception(
             "%s IH stream failed for incident=%s chat=%s",
@@ -446,6 +476,7 @@ def _spawn_decoupled_stream(
     external_ref: dict | None,
     log_tag: str,
     log_incident_id: str | None = None,
+    follow_up_messages: list[str] | None = None,
 ) -> AsyncGenerator[str, None]:
     """Spawn the IH consumer as a detached task and fan events to an SSE
     generator. SSE cancellation does not cancel the producer task.
@@ -463,6 +494,7 @@ def _spawn_decoupled_stream(
             queue=queue,
             log_tag=log_tag,
             log_incident_id=log_incident_id,
+            follow_up_messages=follow_up_messages,
         )
     )
     _REMEDIATION_TASKS.add(task)
@@ -508,6 +540,7 @@ def start_remediation_stream(
         user_id=user_id,
         external_ref=external_ref,
         log_tag="Remediation",
+        follow_up_messages=["this looks good, approve this workflow"],
     )
 
 
