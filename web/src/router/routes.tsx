@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router-dom';
 
 import { AuthCallback } from '../auth/components/AuthCallback';
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
+import AmsDashboardPage from '../pages/AmsDashboardPage';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
 import { ReviewAndPublish } from '../components/agent-creation/ReviewAndPublish';
@@ -65,6 +66,7 @@ export const routes: RouteObject[] = [
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
       { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
@@ -124,11 +126,20 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (
       <ProtectedRoute>
-        <ReviewAndPublish />
+        <ReviewAndPublish
+          agentState={{
+            agentName: '',
+            agentIcon: '',
+            agentDescription: '',
+            protocol: 'http',
+          }}
+          onNavigateTo={() => {}}
+        />
       </ProtectedRoute>
     ),
     handle: {

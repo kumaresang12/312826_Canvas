@@ -1,0 +1,914 @@
+import { Toast } from "@reinvention-ai/canvas-core";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { FaExternalLinkAlt } from "react-icons/fa";
+import { CiFilter } from "react-icons/ci";
+
+type RemediateToast = {
+  title: string;
+  message?: string;
+  variant: "success" | "error" | "info";
+};
+
+import {
+  type ServiceNowDashboardTicketItem,
+  useGetServiceNowIncidentsByPriority,
+  useGetServiceNowDashboardTickets,
+  useGetServiceNowIncidentsMttr,
+  useGetServiceNowIncidentsSummary,
+  useRemediateServiceNowIncident,
+} from "../../api/session-api";
+
+type ActionButtonKind = "remediate" | "execute" | "view";
+
+function getActionKind(
+  row: ServiceNowDashboardTicketItem,
+): ActionButtonKind {
+  if (!row.journey_id) return "remediate";
+  if ((row.journey_status ?? "").toUpperCase() === "APPROVED") return "execute";
+  return "view";
+}
+
+type IncidentStatus = string;
+
+type PrioritySegment = {
+  label: string;
+  value: number;
+  pct: number;
+  color: string;
+};
+
+function getPriorityColor(code: string, label: string): string {
+  const normalizedCode = code.trim();
+  const normalizedLabel = label.toLowerCase();
+  if (normalizedCode === "1" || normalizedLabel.includes("priority 1"))
+    return "#96A4E7";
+  if (normalizedCode === "2" || normalizedLabel.includes("priority 2"))
+    return "#39B8AA";
+  if (normalizedCode === "3" || normalizedLabel.includes("priority 3"))
+    return "#E0C988";
+  if (normalizedCode === "4" || normalizedLabel.includes("priority 4"))
+    return "#D37A8A";
+  return "#C2C8D6";
+}
+
+function StatusPill({ status }: { status: IncidentStatus }) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full bg-[#E7F8F5] px-2.5 py-1 text-[11px] font-medium text-brand-teal">
+      <span className="h-1.5 w-1.5 rounded-full bg-brand-teal" aria-hidden />
+      {status}
+    </span>
+  );
+}
+
+function DonutChart({
+  total,
+  segments,
+}: {
+  total: number;
+  segments: PrioritySegment[];
+}) {
+  let cumulativeOffset = 0;
+  return (
+    <div className="relative h-20 w-20 shrink-0">
+      <svg viewBox="0 0 42 42" className="h-20 w-20 -rotate-90" aria-hidden>
+        <circle
+          cx="21"
+          cy="21"
+          r="15.915"
+          fill="transparent"
+          stroke="#EEF2F4"
+          strokeWidth="5"
+        />
+        {segments.map((segment) => {
+          const pct = Math.max(0, Math.min(segment.pct, 100));
+          const circle = (
+            <circle
+              key={`${segment.label}-${segment.value}`}
+              cx="21"
+              cy="21"
+              r="15.915"
+              fill="transparent"
+              stroke={segment.color}
+              strokeWidth="5"
+              strokeDasharray={`${pct} ${100 - pct}`}
+              strokeDashoffset={`-${cumulativeOffset}`}
+            />
+          );
+          cumulativeOffset += pct;
+          return circle;
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-[18px] font-semibold leading-none text-text-primary">
+          {total}
+        </span>
+        <span className="mt-0.5 text-[10px] leading-none text-text-secondary">
+          Total
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function AssigneeInitials({ name }: { name: string }) {
+  const initials = name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+  return (
+    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-[9px] font-semibold text-text-secondary">
+      {initials}
+    </span>
+  );
+}
+
+function splitLastUpdated(value: string): { time: string; date: string } {
+  const normalized = value.trim();
+  if (!normalized) return { time: "-", date: "-" };
+
+  const parts = normalized.split(" ");
+  if (parts.length >= 2) {
+    return { time: parts.slice(1).join(" "), date: parts[0] };
+  }
+
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) {
+    return { time: normalized, date: "-" };
+  }
+
+  return {
+    time: parsed.toLocaleTimeString("en-US", {
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }),
+    date: parsed.toLocaleDateString("en-CA"),
+  };
+}
+
+export const AmsIncidentDashboard: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
+    "dashboard",
+  );
+  const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
+  const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
+  const getServiceNowIncidentsByPriority =
+    useGetServiceNowIncidentsByPriority();
+  const getServiceNowDashboardTickets = useGetServiceNowDashboardTickets();
+  const remediateIncident = useRemediateServiceNowIncident();
+  const navigate = useNavigate();
+  const [remediatingIncidents, setRemediatingIncidents] = useState<
+    Record<string, boolean>
+  >({});
+  const [remediateToast, setRemediateToast] = useState<RemediateToast | null>(
+    null,
+  );
+  const [dashboardTickets, setDashboardTickets] = useState<
+    ServiceNowDashboardTicketItem[]
+  >([]);
+  const [isTicketsLoading, setIsTicketsLoading] = useState(true);
+
+  const refreshTickets = useCallback(async () => {
+    try {
+      const result = await getServiceNowDashboardTickets(20);
+      setDashboardTickets(result);
+    } catch (error) {
+      console.error(
+        "[AmsIncidentDashboard] Failed to load dashboard tickets",
+        error,
+      );
+    } finally {
+      setIsTicketsLoading(false);
+    }
+  }, [getServiceNowDashboardTickets]);
+
+  const handleRemediate = useCallback(
+    async (row: ServiceNowDashboardTicketItem) => {
+      const incidentId = row.id;
+      if (!incidentId || remediatingIncidents[incidentId]) return;
+      setRemediatingIncidents((prev) => ({ ...prev, [incidentId]: true }));
+      try {
+        await remediateIncident(incidentId, {
+          onOpen: (meta) => {
+            setDashboardTickets((tickets) =>
+              tickets.map((t) =>
+                t.id === incidentId
+                  ? {
+                      ...t,
+                      chat_id: meta.chat_id ?? t.chat_id,
+                      journey_id: t.journey_id ?? null,
+                      journey_status: t.journey_status ?? "DRAFT",
+                    }
+                  : t,
+              ),
+            );
+            setRemediateToast({
+              title: "Remediation started",
+              message: `Journey kicked off for ${incidentId}.`,
+              variant: "success",
+            });
+          },
+          onComplete: () => {
+            void refreshTickets();
+          },
+        });
+      } catch (error) {
+        console.error(
+          "[AmsIncidentDashboard] Remediate failed for %s",
+          incidentId,
+          error,
+        );
+        const message =
+          error instanceof Error ? error.message : "Failed to start remediation";
+        // 412 from the API for "no ITSM project" lands here with a clear message.
+        setRemediateToast({
+          title: "Unable to start remediation",
+          message,
+          variant: "error",
+        });
+      } finally {
+        setRemediatingIncidents((prev) => {
+          const next = { ...prev };
+          delete next[incidentId];
+          return next;
+        });
+      }
+    },
+    [remediateIncident, remediatingIncidents, refreshTickets],
+  );
+
+  const handleOpenChat = useCallback(
+    (row: ServiceNowDashboardTicketItem) => {
+      if (!row.chat_id) return;
+      navigate(`/chat/${row.chat_id}`);
+    },
+    [navigate],
+  );
+  const [summaryTotal, setSummaryTotal] = useState<number | null>(null);
+  const [summaryDeltaPct, setSummaryDeltaPct] = useState<number | null>(null);
+  const [summaryByState, setSummaryByState] = useState<Record<string, number>>(
+    {},
+  );
+  const [isSummaryLoading, setIsSummaryLoading] = useState(true);
+  const [mttrAvgHours, setMttrAvgHours] = useState<number | null>(null);
+  const [mttrDeltaPct, setMttrDeltaPct] = useState<number | null>(null);
+  const [mttrSeries, setMttrSeries] = useState<
+    Array<{ date: string; hours: number }>
+  >([]);
+  const [isMttrLoading, setIsMttrLoading] = useState(true);
+  const [priorityTotal, setPriorityTotal] = useState<number | null>(null);
+  const [priorityItems, setPriorityItems] = useState<PrioritySegment[]>([]);
+  const [isPriorityLoading, setIsPriorityLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadSummary = async () => {
+      try {
+        const result = await getServiceNowIncidentsSummary();
+        if (cancelled) return;
+
+        const byState = (result.by_state ?? []).reduce<Record<string, number>>(
+          (acc, item) => {
+            const key = item.state.toLowerCase().replace(/\s+/g, "");
+            acc[key] = Number(item.count ?? 0);
+            return acc;
+          },
+          {},
+        );
+
+        setSummaryTotal(Number(result.total ?? 0));
+        setSummaryDeltaPct(Number(result.delta_pct_vs_last_week ?? 0));
+        setSummaryByState(byState);
+      } catch (error) {
+        console.error(
+          "[AmsIncidentDashboard] Failed to load incidents summary",
+          error,
+        );
+      } finally {
+        if (!cancelled) {
+          setIsSummaryLoading(false);
+        }
+      }
+    };
+
+    void loadSummary();
+    return () => {
+      cancelled = true;
+    };
+  }, [getServiceNowIncidentsSummary]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadMttr = async () => {
+      try {
+        const result = await getServiceNowIncidentsMttr(5);
+        if (cancelled) return;
+        setMttrAvgHours(Number(result.avg_hours ?? 0));
+        setMttrDeltaPct(result.delta_pct_vs_last_week ?? null);
+        setMttrSeries(
+          (result.series ?? []).map((point) => ({
+            date: point.date,
+            hours: Number(point.hours ?? 0),
+          })),
+        );
+      } catch (error) {
+        console.error(
+          "[AmsIncidentDashboard] Failed to load incidents MTTR",
+          error,
+        );
+      } finally {
+        if (!cancelled) {
+          setIsMttrLoading(false);
+        }
+      }
+    };
+
+    void loadMttr();
+    return () => {
+      cancelled = true;
+    };
+  }, [getServiceNowIncidentsMttr]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadPriority = async () => {
+      try {
+        const result = await getServiceNowIncidentsByPriority();
+        if (cancelled) return;
+
+        setPriorityTotal(Number(result.total ?? 0));
+        setPriorityItems(
+          (result.items ?? []).map((item) => ({
+            label: item.priority,
+            value: Number(item.count ?? 0),
+            pct: Number(item.pct ?? 0),
+            color: getPriorityColor(item.code, item.priority),
+          })),
+        );
+      } catch (error) {
+        console.error(
+          "[AmsIncidentDashboard] Failed to load incidents by priority",
+          error,
+        );
+      } finally {
+        if (!cancelled) {
+          setIsPriorityLoading(false);
+        }
+      }
+    };
+
+    void loadPriority();
+    return () => {
+      cancelled = true;
+    };
+  }, [getServiceNowIncidentsByPriority]);
+
+  useEffect(() => {
+    void refreshTickets();
+  }, [refreshTickets]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void refreshTickets();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [refreshTickets]);
+
+  const openCount = summaryByState.open ?? 0;
+  const pendingCount = summaryByState.pending ?? 0;
+  const onHoldCount = summaryByState.onhold ?? 0;
+  const resolvedSummaryTotal = summaryTotal ?? 0;
+  const progressDenominator = Math.max(resolvedSummaryTotal, 1);
+  const openWidthPct = useMemo(
+    () => Math.min((openCount / progressDenominator) * 100, 100),
+    [openCount, progressDenominator],
+  );
+  const pendingWidthPct = useMemo(
+    () => Math.min((pendingCount / progressDenominator) * 100, 100),
+    [pendingCount, progressDenominator],
+  );
+  const onHoldWidthPct = useMemo(
+    () => Math.min((onHoldCount / progressDenominator) * 100, 100),
+    [onHoldCount, progressDenominator],
+  );
+  const summaryTrendLabel = `${(summaryDeltaPct ?? 0).toFixed(1)}% vs last week`;
+
+  const mttrValues = useMemo(() => {
+    const values = mttrSeries.map((point) => Number(point.hours ?? 0));
+    return values.length > 0 ? values : [0, 0, 0, 0, 0];
+  }, [mttrSeries]);
+
+  const mttrDateLabels = useMemo(() => {
+    const labels = mttrSeries.map((point) => {
+      if (!point.date) return "-";
+      const date = new Date(point.date);
+      if (Number.isNaN(date.getTime())) return point.date;
+      return date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      });
+    });
+    return labels.length > 0 ? labels : ["-", "-", "-", "-", "-"];
+  }, [mttrSeries]);
+
+  const mttrChartPoints = useMemo(() => {
+    const startX = 8;
+    const endX = 296;
+    const baselineY = 72;
+    const peakY = 14;
+    const len = mttrValues.length;
+    const maxValue = Math.max(...mttrValues, 0);
+    const denominator = maxValue <= 0 ? 1 : maxValue;
+    const step = len > 1 ? (endX - startX) / (len - 1) : 0;
+    return mttrValues.map((value, index) => {
+      const x = startX + step * index;
+      const scaled = (value / denominator) * (baselineY - peakY);
+      const y = baselineY - scaled;
+      return [Number(x.toFixed(2)), Number(y.toFixed(2))] as const;
+    });
+  }, [mttrValues]);
+
+  const mttrLinePoints = useMemo(
+    () => mttrChartPoints.map(([x, y]) => `${x},${y}`).join(" "),
+    [mttrChartPoints],
+  );
+
+  const mttrAreaPath = useMemo(() => {
+    if (mttrChartPoints.length === 0) return "";
+    const first = mttrChartPoints[0];
+    const last = mttrChartPoints[mttrChartPoints.length - 1];
+    const middle = mttrChartPoints
+      .slice(1)
+      .map(([x, y]) => `L${x} ${y}`)
+      .join(" ");
+    return `M${first[0]} ${first[1]} ${middle} L${last[0]} 82 L${first[0]} 82 Z`;
+  }, [mttrChartPoints]);
+
+  const mttrDisplayValue = mttrAvgHours == null ? "-" : mttrAvgHours.toFixed(1);
+  const mttrTrendLabel =
+    mttrDeltaPct == null
+      ? "N/A vs last week"
+      : `${mttrDeltaPct.toFixed(1)}% vs last week`;
+  const resolvedPriorityTotal = priorityTotal ?? 0;
+
+  return (
+    <section className="h-full min-h-0 w-full overflow-auto p-5 md:p-6">
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-[16px] font-medium leading-tight text-text-primary">
+              AMS Incident management
+            </h1>
+            <p className="mt-1 text-sm text-text-secondary">
+              A real-time incident management dashboard synced from Service Now.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-border-light bg-bg-white px-4 text-sm font-medium text-text-primary"
+          >
+            <FaExternalLinkAlt className="text-text-secondary" />
+            Open in ServiceNow
+          </button>
+        </div>
+
+        <div className="text-sm">
+          <div className="flex items-center gap-6 pb-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("dashboard")}
+              className={`relative pb-0.5 ${activeTab === "dashboard" ? "font-semibold text-text-primary" : "text-text-secondary"}`}
+              aria-selected={activeTab === "dashboard"}
+            >
+              Dashboard
+              {activeTab === "dashboard" && (
+                <span
+                  className="absolute left-0 right-0 top-[calc(100%+8px)] h-0.5 rounded-full bg-brand-teal z-10"
+                  aria-hidden
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("ask-ai")}
+              className={`relative pb-0.5 ${activeTab === "ask-ai" ? "font-semibold text-text-primary" : "text-text-secondary"}`}
+              aria-selected={activeTab === "ask-ai"}
+            >
+              Ask AI
+              {activeTab === "ask-ai" && (
+                <span
+                  className="absolute left-0 right-0 top-[calc(100%+8px)] h-0.5 rounded-full bg-brand-teal z-10"
+                  aria-hidden
+                />
+              )}
+            </button>
+          </div>
+          <div className="relative">
+            <hr className="m-0 border-0 border-t border-border-light" />
+          </div>
+        </div>
+
+        {activeTab === "dashboard" ? (
+          <>
+            {isSummaryLoading || isMttrLoading || isPriorityLoading ? (
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <article
+                    key={`ams-card-skeleton-${index}`}
+                    className="rounded-xl border border-border-light bg-bg-white p-5"
+                    aria-hidden
+                  >
+                    <div className="animate-pulse space-y-4">
+                      <div className="h-4 w-40 rounded bg-bg-muted-alt" />
+                      <div className="h-11 w-24 rounded bg-bg-muted-alt" />
+                      <div className="space-y-2">
+                        <div className="h-2 w-full rounded bg-bg-muted-alt" />
+                        <div className="h-2 w-[92%] rounded bg-bg-muted-alt" />
+                        <div className="h-2 w-[84%] rounded bg-bg-muted-alt" />
+                      </div>
+                      <div className="h-24 w-full rounded bg-bg-muted-alt" />
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                <article className="relative rounded-xl border border-border-light bg-bg-white p-5">
+                  <span className="absolute right-4 top-3 text-xs text-text-secondary">
+                    ↗
+                  </span>
+                  <p className="text-sm text-text-primary">
+                    Incidents assigned to you
+                  </p>
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <p className="text-[44px] font-bold leading-none text-text-primary">
+                      {resolvedSummaryTotal}
+                    </p>
+                    <p className="mb-2 text-xs font-medium text-brand-teal">
+                      ↗ {summaryTrendLabel}
+                    </p>
+                  </div>
+                  <div className="mt-4 space-y-3">
+                    <div className="grid grid-cols-[74px_1fr_24px] items-center gap-3 text-sm">
+                      <span className="text-text-secondary">Open</span>
+                      <div className="h-1.5 rounded-full bg-[#E9EDF2]">
+                        <div
+                          className="h-full rounded-full bg-brand-teal"
+                          style={{ width: `${openWidthPct}%` }}
+                        />
+                      </div>
+                      <span className="text-right font-medium text-text-secondary">
+                        {openCount}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-[74px_1fr_24px] items-center gap-3 text-sm">
+                      <span className="text-text-secondary">Pending</span>
+                      <div className="h-1.5 rounded-full bg-[#E9EDF2]">
+                        <div
+                          className="h-full rounded-full bg-brand-teal"
+                          style={{ width: `${pendingWidthPct}%` }}
+                        />
+                      </div>
+                      <span className="text-right font-medium text-text-secondary">
+                        {pendingCount}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-[74px_1fr_24px] items-center gap-3 text-sm">
+                      <span className="text-text-secondary">On hold</span>
+                      <div className="h-1.5 rounded-full bg-[#E9EDF2]">
+                        <div
+                          className="h-full rounded-full bg-brand-teal"
+                          style={{ width: `${onHoldWidthPct}%` }}
+                        />
+                      </div>
+                      <span className="text-right font-medium text-text-secondary">
+                        {onHoldCount}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="relative rounded-xl border border-border-light bg-bg-white p-5">
+                  <span className="absolute right-4 top-3 text-xs text-text-secondary">
+                    ↗
+                  </span>
+                  <p className="text-sm text-text-primary">
+                    Mean time to response
+                  </p>
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <p className="text-[48px] font-bold leading-none text-text-primary">
+                      {mttrDisplayValue} hrs
+                    </p>
+                    <p className="mb-2 text-xs font-medium text-brand-teal">
+                      ↗ {mttrTrendLabel}
+                    </p>
+                  </div>
+                  <div className="mt-3">
+                    <svg
+                      viewBox="0 0 320 92"
+                      className="h-24 w-full"
+                      aria-label="response trend"
+                    >
+                      <defs>
+                        <linearGradient
+                          id="amsTrendFill"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="0%"
+                            stopColor="#6FD6C9"
+                            stopOpacity="0.42"
+                          />
+                          <stop
+                            offset="100%"
+                            stopColor="#6FD6C9"
+                            stopOpacity="0"
+                          />
+                        </linearGradient>
+                      </defs>
+                      <path d={mttrAreaPath} fill="url(#amsTrendFill)" />
+                      <polyline
+                        fill="none"
+                        stroke="#4ABBAD"
+                        strokeWidth="2.2"
+                        points={mttrLinePoints}
+                      />
+                      {mttrChartPoints.map(([x, y]) => (
+                        <circle
+                          key={`${x}-${y}`}
+                          cx={x}
+                          cy={y}
+                          r="2.8"
+                          fill="#4ABBAD"
+                        />
+                      ))}
+                    </svg>
+                    <div className="mt-1 flex justify-between text-[11px] text-text-secondary">
+                      {mttrDateLabels.map((label, index) => (
+                        <span key={`${label}-${index}`}>{label}</span>
+                      ))}
+                    </div>
+                  </div>
+                </article>
+
+                <article className="relative rounded-xl border border-border-light bg-bg-white p-5">
+                  <span className="absolute right-4 top-3 text-xs text-text-secondary">
+                    ↗
+                  </span>
+                  <p className="text-sm text-text-primary">
+                    Tickets by priority
+                  </p>
+                  <div className="mt-4 flex items-start gap-5">
+                    <DonutChart
+                      total={resolvedPriorityTotal}
+                      segments={priorityItems}
+                    />
+                    <ul className="mt-1 flex-1 space-y-2">
+                      {priorityItems.map((segment) => (
+                        <li
+                          key={segment.label}
+                          className="grid grid-cols-[10px_1fr_16px_44px] items-center gap-2 text-sm"
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: segment.color }}
+                            aria-hidden
+                          />
+                          <span className="text-text-secondary">
+                            {segment.label}
+                          </span>
+                          <span className="text-right font-medium text-text-primary">
+                            {segment.value}
+                          </span>
+                          <span className="text-right text-text-secondary">
+                            {segment.pct.toFixed(1)}%
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </article>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-medium text-text-primary">
+                All tickets
+              </h2>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-bg-white px-3 py-1.5 text-sm font-medium text-text-primary"
+              >
+                <CiFilter size={18} />
+                Filters
+              </button>
+            </div>
+
+            <section className="rounded-xl border border-border-light bg-bg-white">
+              <div className="overflow-x-auto">
+                <table className="min-w-[1320px] w-full text-left">
+                  <thead className="text-[11px] text-text-primary">
+                    <tr className="border-y border-border-light">
+                      <th className="w-10 px-5 py-3 font-medium">
+                        <span className="block h-4 w-4 rounded-[4px] border border-brand-teal" />
+                      </th>
+                      <th className="px-2 py-3 font-medium">ID and Summary</th>
+                      <th className="px-5 py-3 font-medium">Status</th>
+                      <th className="px-5 py-3 font-medium">Application</th>
+                      <th className="px-5 py-3 font-medium">Assigned to</th>
+                      <th className="px-5 py-3 font-medium">Priority</th>
+                      <th className="px-5 py-3 font-medium">Completion</th>
+                      <th className="px-5 py-3 font-medium">Last updated</th>
+                      <th className="px-5 py-3 font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isTicketsLoading ? (
+                      Array.from({ length: 6 }).map((_, index) => (
+                        <tr
+                          key={`ticket-row-skeleton-${index}`}
+                          className="border-b border-border-light last:border-0"
+                        >
+                          <td className="px-5 py-4">
+                            <div className="h-4 w-4 rounded-[4px] bg-bg-muted-alt animate-pulse" />
+                          </td>
+                          <td className="px-2 py-4" colSpan={8}>
+                            <div className="h-4 w-full rounded bg-bg-muted-alt animate-pulse" />
+                          </td>
+                        </tr>
+                      ))
+                    ) : dashboardTickets.length === 0 ? (
+                      <tr>
+                        <td
+                          className="px-5 py-10 text-center text-sm text-text-secondary"
+                          colSpan={9}
+                        >
+                          No tickets available.
+                        </td>
+                      </tr>
+                    ) : (
+                      dashboardTickets.map((row) => {
+                        const appLabel =
+                          row.application.trim() ||
+                          row.application_category.trim() ||
+                          "-";
+                        const assigneeName = row.assigned_to_name.trim();
+                        const assigneeTitle =
+                          row.assigned_to_title.trim() || "-";
+                        const priorityLabel = row.priority.trim() || "-";
+                        const { time, date } = splitLastUpdated(
+                          row.last_updated,
+                        );
+                        const completion = Math.max(
+                          0,
+                          Math.min(100, Number(row.completion_pct ?? 0)),
+                        );
+
+                        return (
+                          <tr
+                            key={row.sys_id || row.id}
+                            className="border-b border-border-light last:border-0"
+                          >
+                            <td className="px-5 py-4 align-top">
+                              <span className="mt-1 block h-4 w-4 rounded-[4px] border border-brand-teal" />
+                            </td>
+                            <td className="px-2 py-4 align-top">
+                              <p className="text-[13px] font-medium leading-5 text-text-secondary">
+                                {row.id}
+                              </p>
+                              <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                {row.summary || "-"}
+                              </p>
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              <StatusPill status={row.status || "-"} />
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                {appLabel}
+                              </p>
+                              <p className="text-[11px] leading-4 text-text-secondary">
+                                {row.application_category || "-"}
+                              </p>
+                            </td>
+                            <td className="px-5 py-4 align-center">
+                              <div className="flex items-center gap-2.5">
+                                {assigneeName ? (
+                                  <AssigneeInitials name={assigneeName} />
+                                ) : (
+                                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-[9px] font-semibold text-text-secondary">
+                                    --
+                                  </span>
+                                )}
+                                <div>
+                                  <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                    {assigneeName || "Unassigned"}
+                                  </p>
+                                  <p className="text-[11px] leading-4 text-text-secondary">
+                                    {assigneeTitle}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                {priorityLabel}
+                              </p>
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              <div className="w-[170px]">
+                                <div className="mb-1.5 flex items-center justify-between text-[11px] leading-4">
+                                  <span className="text-text-secondary">
+                                    Completed
+                                  </span>
+                                  <span className="font-semibold text-text-secondary">
+                                    {completion}%
+                                  </span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-bg-muted-alt">
+                                  <div
+                                    className="h-full rounded-full bg-brand-teal"
+                                    style={{ width: `${completion}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              <p className="text-[13px] font-semibold leading-5 text-text-primary">
+                                {time}
+                              </p>
+                              <p className="text-[11px] leading-4 text-text-secondary">
+                                {date}
+                              </p>
+                            </td>
+                            <td className="px-5 py-4 align-top">
+                              {(() => {
+                                const kind = getActionKind(row);
+                                const isRemediating =
+                                  Boolean(remediatingIncidents[row.id]);
+                                const label =
+                                  kind === "execute"
+                                    ? "Execute"
+                                    : kind === "view"
+                                      ? "View"
+                                      : isRemediating
+                                        ? "Starting…"
+                                        : "Remediate";
+                                const disabled =
+                                  kind === "remediate"
+                                    ? isRemediating
+                                    : !row.chat_id;
+                                const onClick =
+                                  kind === "remediate"
+                                    ? () => handleRemediate(row)
+                                    : () => handleOpenChat(row);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={onClick}
+                                    disabled={disabled}
+                                    className="inline-flex items-center rounded-md border border-brand-teal px-3 py-1.5 text-[12px] font-semibold text-brand-teal transition-colors hover:bg-[#E7F8F5] disabled:opacity-50 disabled:cursor-not-allowed"
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })()}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        ) : (
+          <section className="min-h-[420px] rounded-xl border border-border-light bg-bg-white" />
+        )}
+      </div>
+      {remediateToast && (
+        <Toast
+          title={remediateToast.title}
+          message={remediateToast.message}
+          variant={remediateToast.variant}
+          onClose={() => setRemediateToast(null)}
+        />
+      )}
+    </section>
+  );
+};

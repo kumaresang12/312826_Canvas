@@ -350,14 +350,17 @@ def create_project(
         if is_duplicate_project_name(tenant_id, normalized_project_name):
             raise ValidationError("A project with the same name already exists.")
 
-        # Initialize the project in EM before persisting local project data.
-        em_response = _initialize_em_project(
-            access_token=access_token,
-            project_name=normalized_project_name,
-            project_description=request.project_description,
-            x_api_key=x_api_key,
-        )
-        em_project_id = _extract_em_project_id(em_response)
+        is_itsm = (request.project_type or "").strip().lower() == "itsm"
+        if is_itsm:
+            em_project_id = f"ITSM:{tenant_id}:{user_id}"
+        else:
+            em_response = _initialize_em_project(
+                access_token=access_token,
+                project_name=normalized_project_name,
+                project_description=request.project_description,
+                x_api_key=x_api_key,
+            )
+            em_project_id = _extract_em_project_id(em_response)
         
         with Session(engine) as session:
             # Validate dates
@@ -447,6 +450,24 @@ def create_project(
                     if journey:
                         journey.project_id = project_id
                         session.add(journey)
+
+            if is_itsm and request.itsm_config is not None:
+                import json as _json
+                ctx = ProjectContext(
+                    project_id=project_id,
+                    context_title="ITSM GitHub Config",
+                    context_description=_json.dumps(
+                        {
+                            "github_url": request.itsm_config.github_url,
+                            "github_branch": request.itsm_config.github_branch,
+                            "github_token": request.itsm_config.github_token,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    status="itsm",
+                    attachments=[],
+                )
+                session.add(ctx)
 
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
@@ -663,3 +684,86 @@ def get_project_context_for_ih(
     except Exception as e:
         logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
         return {}
+
+
+ITSM_PROJECT_NAME = "ITSM Remediation"
+ITSM_CONTEXT_STATUS = "itsm"
+
+
+def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
+    """Return the github credentials stored in an ITSM-tagged ProjectContext row.
+
+    Convention: a ProjectContext row with status='itsm' on the ITSM project
+    carries the credentials needed to send PROJECT_CONTEXT into IH. The
+    payload is expected to live in `context_description` as a JSON string
+    with keys `github_url`, `github_branch`, `github_token`. Returns None
+    if no such context exists or it isn't parseable.
+    """
+    import json as _json
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(ProjectContext)
+                .where(ProjectContext.project_id == project_id)
+                .where(func.lower(ProjectContext.status) == ITSM_CONTEXT_STATUS)
+                .order_by(ProjectContext.updated_at.desc())
+            )
+            ctx = session.exec(stmt).first()
+            if ctx is None:
+                return None
+
+            raw = ctx.context_description or ""
+            try:
+                parsed = _json.loads(raw) if raw else {}
+            except _json.JSONDecodeError:
+                logger.warning("ITSM ProjectContext %s description is not JSON; ignoring", ctx.context_id)
+                return None
+
+            if not isinstance(parsed, dict):
+                return None
+
+            return {
+                "github_url": parsed.get("github_url") or parsed.get("repo_url") or "",
+                "github_branch": parsed.get("github_branch") or parsed.get("branch") or "",
+                "github_token": parsed.get("github_token") or parsed.get("token") or "",
+            }
+    except Exception as e:
+        logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)
+        return None
+
+
+def get_user_itsm_project(
+    tenant_id: str,
+    user_id: str,
+) -> UUID:
+    """Return the user's existing ITSM project, or raise NotFoundError.
+
+    Looks up the latest non-deleted project owned by (tenant_id, user_id)
+    with LOWER(project_type) = 'itsm'. Remediation is gated on the user
+    having pre-created an ITSM project (which is where the GitHub project
+    context lives) — Canvas does not auto-create one on Remediate.
+
+    Raises:
+        NotFoundError: when the user has no ITSM project.
+    """
+    with Session(engine) as session:
+        stmt = (
+            select(Project.project_id)
+            .where(Project.tenant_id == tenant_id)
+            .where(Project.user_id == user_id)
+            .where(func.lower(Project.project_type) == "itsm")
+            .where(Project.deleted_at.is_(None))
+            .order_by(Project.created_at.desc())
+        )
+        existing = session.exec(stmt).first()
+        if existing:
+            return existing
+
+    raise NotFoundError(
+        message=(
+            "No ITSM project found for this user. "
+            "Please create a project with type 'itsm' before running remediation."
+        ),
+        resource="itsm_project",
+    )

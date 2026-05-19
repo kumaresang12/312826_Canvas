@@ -36,6 +36,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const isPlaygroundRoute =
     pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
   const isDashboardRoute = pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
+  const isAmsIncidentsRoute =
+    pathname === ROUTE_PATHS.AMS_INCIDENTS || pathname.endsWith('/ams-incidents');
   const isWorklistRoute = pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist');
   const supportRoutePath = `${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`;
   const isSupportRoute = pathname === supportRoutePath;
@@ -112,6 +114,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     isPlaygroundRoute ||
     isPromptLibraryRoute ||
     isDashboardRoute ||
+    isAmsIncidentsRoute ||
     isCollectionsRoute ||
     isProjectsRoute ||
     isWorklistRoute ||
@@ -127,6 +130,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isPromptLibraryRoute ||
           isMarketplace ||
           isDashboardRoute ||
+          isAmsIncidentsRoute ||
           isCollectionsRoute ||
           isProjectsRoute ||
           isWorklistRoute
@@ -139,6 +143,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isPromptLibraryRoute ||
           isMarketplace ||
           isDashboardRoute ||
+          isAmsIncidentsRoute ||
           isCollectionsRoute ||
           isProjectsRoute ||
           isWorklistRoute ||
@@ -160,7 +165,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             } ${
               isHomeRoute
                 ? 'p-0'
-                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute || isSupportRoute ? 'pt-0 pb-0' : ''}`
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isAmsIncidentsRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute || isSupportRoute ? 'pt-0 pb-0' : ''}`
             } ${isExpanded ? 'hidden' : ''}`}
           >
             <Outlet />

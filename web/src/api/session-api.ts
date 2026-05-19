@@ -11,6 +11,7 @@ import { getConfig } from "../config/runtime";
 import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
   isJourneyDetailsListResponse,
@@ -183,13 +184,16 @@ export async function fetchPublishedCodeTree(
 
   const request = (async () => {
     try {
-      const response = await authFetch(`${API_BASE_URL}/v1/files/tree?${params.toString()}`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/files/tree?${params.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         },
-    });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -276,13 +280,16 @@ export async function fetchPublishedCodeFileContent(
     }
   }
 
-  const response = await authFetch(`${API_BASE_URL}/v1/files/content?${params.toString()}`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/files/content?${params.toString()}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -385,7 +392,10 @@ export function useCreateProject() {
       body: formData,
     };
 
-    const response = await authFetch(`${API_BASE_URL}/v1/projects`, requestInit);
+    const response = await authFetch(
+      `${API_BASE_URL}/v1/projects`,
+      requestInit,
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -846,7 +856,9 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
 
   const responseData = await response.json();
   // IH API returns { object: "list", data: [...] }, extract the data array
-  const items = Array.isArray(responseData) ? responseData : (responseData?.data ?? []);
+  const items = Array.isArray(responseData)
+    ? responseData
+    : (responseData?.data ?? []);
   return items as ModelItemFromApi[];
 }
 
@@ -874,6 +886,99 @@ export interface ListWorklistTasksResponse {
   offset: number;
   has_more: boolean;
   total_tasks: number;
+}
+
+export interface ServiceNowIncidentStateCount {
+  state: string;
+  count: number;
+}
+
+export interface ServiceNowIncidentStateRawCount {
+  code: string;
+  label: string;
+  count: number;
+}
+
+export interface ServiceNowIncidentsSummaryResponse {
+  total: number;
+  by_state: ServiceNowIncidentStateCount[];
+  by_state_raw: ServiceNowIncidentStateRawCount[];
+  delta_pct_vs_last_week: number;
+}
+
+export interface ServiceNowIncidentsMttrSeriesPoint {
+  date: string;
+  hours: number;
+  incidents: number;
+}
+
+export interface ServiceNowIncidentsMttrResponse {
+  avg_hours: number;
+  delta_pct_vs_last_week: number | null;
+  series: ServiceNowIncidentsMttrSeriesPoint[];
+  window_days: number;
+  metric: string;
+  sample_size: number;
+}
+
+export interface ServiceNowIncidentsByPriorityItem {
+  priority: string;
+  code: string;
+  count: number;
+  pct: number;
+}
+
+export interface ServiceNowIncidentsByPriorityResponse {
+  total: number;
+  items: ServiceNowIncidentsByPriorityItem[];
+}
+
+export interface ServiceNowDashboardTicketItem {
+  id: string;
+  sys_id: string;
+  summary: string;
+  status: string;
+  application: string;
+  application_category: string;
+  assigned_to_name: string;
+  assigned_to_title: string;
+  priority: string;
+  completion_pct: number;
+  last_updated: string;
+  chat_id: string | null;
+  journey_id: string | null;
+  journey_status: string | null;
+}
+
+export interface RemediateServiceNowIncidentResponse {
+  status: string;
+  incident_id: string;
+  sys_id: string;
+  project_id: string;
+  chat_id: string;
+  template_id: string;
+}
+
+/**
+ * Metadata exposed in response headers when the remediate endpoint opens its
+ * SSE stream. Lets the FE update the row immediately, before any event arrives.
+ */
+export interface RemediateStreamMeta {
+  chat_id: string | null;
+}
+
+/** Callbacks for {@link remediateServiceNowIncidentStream}. */
+export interface RemediateStreamHandlers {
+  /** Fired once with metadata extracted from response headers (before first SSE event). */
+  onOpen?: (meta: RemediateStreamMeta) => void;
+  /** Fired for each parsed SSE event (raw data string). Filtering is the caller's responsibility. */
+  onEvent?: (data: string) => void;
+  /** Fired when the stream closes normally. */
+  onComplete?: () => void;
+  /** Fired on transport-level failure (network, auth, server error). */
+  onError?: (error: Error) => void;
+  /** Optional AbortSignal so the caller can cancel mid-stream. */
+  signal?: AbortSignal;
 }
 
 export interface ListWorklistTasksParams {
@@ -971,6 +1076,382 @@ export function useListWorklistTasks() {
         // BFF auth: backend validates cookie-backed session.
       }
       return fetchListWorklistTasks(params);
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch ServiceNow incidents summary for AMS dashboard card.
+ * GET /v1/servicenow/incidents/summary
+ */
+export async function fetchServiceNowIncidentsSummary(): Promise<ServiceNowIncidentsSummaryResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/servicenow/incidents/summary`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data = (await response.json()) as ServiceNowIncidentsSummaryResponse;
+  return {
+    total: Number(data?.total ?? 0),
+    by_state: Array.isArray(data?.by_state) ? data.by_state : [],
+    by_state_raw: Array.isArray(data?.by_state_raw) ? data.by_state_raw : [],
+    delta_pct_vs_last_week: Number(data?.delta_pct_vs_last_week ?? 0),
+  };
+}
+
+/**
+ * Get ServiceNow incidents summary callback for UI components.
+ */
+export function useGetServiceNowIncidentsSummary() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ServiceNowIncidentsSummaryResponse> => {
+    if (!user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+    return fetchServiceNowIncidentsSummary();
+  }, [user]);
+}
+
+/**
+ * Fetch ServiceNow incidents MTTR for AMS dashboard card.
+ * GET /v1/servicenow/incidents/mttr?days=5
+ */
+export async function fetchServiceNowIncidentsMttr(
+  days: number = 5,
+): Promise<ServiceNowIncidentsMttrResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const params = new URLSearchParams();
+  params.set("days", String(days));
+
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/servicenow/incidents/mttr?${params.toString()}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data = (await response.json()) as ServiceNowIncidentsMttrResponse;
+  return {
+    avg_hours: Number(data?.avg_hours ?? 0),
+    delta_pct_vs_last_week:
+      data?.delta_pct_vs_last_week == null
+        ? null
+        : Number(data.delta_pct_vs_last_week),
+    series: Array.isArray(data?.series)
+      ? data.series.map((item) => ({
+          date: String(item?.date ?? ""),
+          hours: Number(item?.hours ?? 0),
+          incidents: Number(item?.incidents ?? 0),
+        }))
+      : [],
+    window_days: Number(data?.window_days ?? days),
+    metric: String(data?.metric ?? ""),
+    sample_size: Number(data?.sample_size ?? 0),
+  };
+}
+
+/**
+ * Get ServiceNow incidents MTTR callback for UI components.
+ */
+export function useGetServiceNowIncidentsMttr() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (days: number = 5): Promise<ServiceNowIncidentsMttrResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return fetchServiceNowIncidentsMttr(days);
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch ServiceNow incidents grouped by priority for AMS dashboard card.
+ * GET /v1/servicenow/incidents/by-priority
+ */
+export async function fetchServiceNowIncidentsByPriority(): Promise<ServiceNowIncidentsByPriorityResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/servicenow/incidents/by-priority`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data = (await response.json()) as ServiceNowIncidentsByPriorityResponse;
+  return {
+    total: Number(data?.total ?? 0),
+    items: Array.isArray(data?.items)
+      ? data.items.map((item) => ({
+          priority: String(item?.priority ?? ""),
+          code: String(item?.code ?? ""),
+          count: Number(item?.count ?? 0),
+          pct: Number(item?.pct ?? 0),
+        }))
+      : [],
+  };
+}
+
+/**
+ * Get ServiceNow incidents by-priority callback for UI components.
+ */
+export function useGetServiceNowIncidentsByPriority() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ServiceNowIncidentsByPriorityResponse> => {
+    if (!user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+    return fetchServiceNowIncidentsByPriority();
+  }, [user]);
+}
+
+/**
+ * Fetch ServiceNow dashboard ticket list for table.
+ * GET /v1/servicenow/tickets/dashboard/list?limit=20
+ */
+export async function fetchServiceNowDashboardTickets(
+  limit: number = 20,
+): Promise<ServiceNowDashboardTicketItem[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/servicenow/tickets/dashboard/list?${params.toString()}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data = (await response.json()) as ServiceNowDashboardTicketItem[];
+  if (!Array.isArray(data)) return [];
+
+  return data.map((item) => ({
+    id: String(item?.id ?? ""),
+    sys_id: String(item?.sys_id ?? ""),
+    summary: String(item?.summary ?? ""),
+    status: String(item?.status ?? ""),
+    application: String(item?.application ?? ""),
+    application_category: String(item?.application_category ?? ""),
+    assigned_to_name: String(item?.assigned_to_name ?? ""),
+    assigned_to_title: String(item?.assigned_to_title ?? ""),
+    priority: String(item?.priority ?? ""),
+    completion_pct: Number(item?.completion_pct ?? 0),
+    last_updated: String(item?.last_updated ?? ""),
+    chat_id: item?.chat_id ? String(item.chat_id) : null,
+    journey_id: item?.journey_id ? String(item.journey_id) : null,
+    journey_status: item?.journey_status ? String(item.journey_status) : null,
+  }));
+}
+
+/**
+ * Kick off an ITSM remediation journey for a ServiceNow incident and stream
+ * the IH events back. Returns when the stream closes (or rejects on transport
+ * failure / non-2xx response).
+ *
+ * POST /v1/servicenow/incidents/{incident_id}/remediate (text/event-stream)
+ */
+export async function remediateServiceNowIncidentStream(
+  incidentId: string,
+  handlers: RemediateStreamHandlers = {},
+): Promise<RemediateStreamMeta> {
+  const { onOpen, onEvent, onComplete, onError, signal } = handlers;
+  const token = getAccessToken();
+  let response: Response;
+  try {
+    response = await authFetch(
+      `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/remediate`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      },
+    );
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  }
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    const error = new Error(errorMessage);
+    onError?.(error);
+    throw error;
+  }
+
+  const meta: RemediateStreamMeta = {
+    chat_id: response.headers.get("X-Chat-Id"),
+  };
+  onOpen?.(meta);
+
+  if (!response.body) {
+    onComplete?.();
+    return meta;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      // SSE events are separated by a blank line. Each event may carry
+      // multiple `data:` lines that should be concatenated.
+      let sepIdx: number;
+      while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
+        const rawEvent = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
+        const dataLines: string[] = [];
+        for (const line of rawEvent.split("\n")) {
+          if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).replace(/^\s/, ""));
+          }
+        }
+        if (dataLines.length > 0) {
+          onEvent?.(dataLines.join("\n"));
+        }
+      }
+    }
+    onComplete?.();
+    return meta;
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function useRemediateServiceNowIncident() {
+  const { user } = useAuth();
+  return useCallback(
+    async (
+      incidentId: string,
+      handlers?: RemediateStreamHandlers,
+    ): Promise<RemediateStreamMeta> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return remediateServiceNowIncidentStream(incidentId, handlers);
+    },
+    [user],
+  );
+}
+
+/**
+ * Get ServiceNow dashboard tickets callback for UI components.
+ */
+export function useGetServiceNowDashboardTickets() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (limit: number = 20): Promise<ServiceNowDashboardTicketItem[]> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return fetchServiceNowDashboardTickets(limit);
     },
     [user],
   );
@@ -1434,7 +1915,10 @@ export function useCreateProjectCreate() {
         body: formData,
       };
 
-      const response = await authFetch(`${API_BASE_URL}/v1/projects`, requestInit);
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects`,
+        requestInit,
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -1793,7 +2277,6 @@ export function useCreateChatSession() {
     return data;
   };
 }
-
 
 /**
  * Get chat session by id (validates session exists). Returns full chat session details.
@@ -2281,13 +2764,16 @@ export function useGetProject() {
         // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await authFetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${projectId}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
@@ -2465,13 +2951,16 @@ export function useDeleteProject() {
         // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await authFetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
-        method: "DELETE",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${projectId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -2825,13 +3314,16 @@ export async function fetchArchivedChatSessions(): Promise<ChatSessionListRespon
     // BFF auth: backend validates cookie-backed session.
   }
 
-  const response = await authFetch(`${API_BASE_URL}/v1/chat-sessions/archived`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/chat-sessions/archived`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -3150,21 +3642,21 @@ export function useGetJourneyDraft() {
         return existingRequest;
       }
 
-    const token = getAccessToken();
-    if (!token || !user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
 
       const request = (async () => {
         const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
 
-      const response = await authFetch(endpoint, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
+        const response = await authFetch(endpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
 
         if (!response.ok) {
           let errorMessage = `HTTP error ${response.status}`;
@@ -3181,6 +3673,15 @@ export function useGetJourneyDraft() {
         const data = (await response.json()) as JourneyDraftApiResponse;
         if (data?.draft_id) {
           useCanvasSessionStore.getState().setDraftId(data.draft_id);
+        }
+        // Hydrate flow_name from persisted flow_metadata so the AMS workspace
+        // shows on session resume without waiting for a fresh journey_source event.
+        const flowNameFromMeta =
+          data?.flow_metadata && typeof data.flow_metadata === "object"
+            ? (data.flow_metadata as Record<string, unknown>).flow_name
+            : undefined;
+        if (typeof flowNameFromMeta === "string" && flowNameFromMeta) {
+          useFlowKindStore.getState().setFlowName(flowNameFromMeta);
         }
         const raw = data?.flow_json ?? data;
         // Skip list-response flattening when flow_json already has hierarchical phases with subPhases
@@ -3212,6 +3713,38 @@ export function useGetJourneyDraft() {
     },
     [user],
   );
+}
+
+/** A persisted canvas MCP UI item returned by GET /v1/visualization/canvas/{journey_id}. */
+export interface CanvasMcpUiItem {
+  visualization_id: string;
+  step_id: string | null;
+  ui: Record<string, unknown>;
+  raw_output: Record<string, unknown> | null;
+  created_at: string | null;
+}
+
+/**
+ * Fetch all persisted ``mcp-ui`` canvas views for a journey, oldest first.
+ * Used by the AMS workspace to hydrate ``useCanvasStore`` on session resume.
+ */
+export async function fetchCanvasMcpUiForJourney(
+  journeyId: string,
+): Promise<CanvasMcpUiItem[]> {
+  const token = getAccessToken();
+  const endpoint = `${API_BASE_URL}/v1/visualization/canvas/${encodeURIComponent(journeyId)}`;
+  const response = await authFetch(endpoint, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token ?? ""}`,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch canvas mcp-ui: HTTP ${response.status}`);
+  }
+  const data = (await response.json()) as { items?: CanvasMcpUiItem[] };
+  return Array.isArray(data?.items) ? data.items : [];
 }
 
 /**
@@ -3661,31 +4194,32 @@ function selectVisualizationFromResponse(
 export function useGetVisualizationByStepId(preferredType: string = "html") {
   const { user } = useAuth();
 
-  return useCallback(async (stepId: string): Promise<VisualizationApiResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
-
-    const response = await authFetch(
-      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-      {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      },
-    );
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+  return useCallback(
+    async (stepId: string): Promise<VisualizationApiResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
       }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
         throw new Error(errorMessage);
       }
 
@@ -3718,7 +4252,6 @@ export function useGetMarkdownVisualizationByStepId() {
 
   return useCallback(
     async (stepId: string): Promise<VisualizationApiResponse> => {
-
       const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
         {
@@ -3776,7 +4309,6 @@ export function useGetAllVisualizationsByStepId() {
 
   return useCallback(
     async (stepId: string): Promise<VisualizationListApiResponse> => {
-
       const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
         {
@@ -3866,20 +4398,22 @@ export interface CollabInviteDecisionResponse {
  */
 export function useInviteStepCollaborators() {
   return useCallback(
-    async (stepId: string, invitees: CollabInvitee[]): Promise<CollabInviteResponse> => {
-
+    async (
+      stepId: string,
+      invitees: CollabInvitee[],
+    ): Promise<CollabInviteResponse> => {
       const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/invite`,
         {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
           },
           body: JSON.stringify({
             invitees: invitees.map((i) => ({
               user_id: i.user_id,
-              collab_role: i.collab_role ?? 'viewer',
+              collab_role: i.collab_role ?? "viewer",
             })),
           }),
         },
@@ -3889,7 +4423,11 @@ export function useInviteStepCollaborators() {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = await response.json();
-          errorMessage = errorData.detail?.message || errorData.detail || errorData.message || errorMessage;
+          errorMessage =
+            errorData.detail?.message ||
+            errorData.detail ||
+            errorData.message ||
+            errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
@@ -3913,14 +4451,13 @@ export function useRespondToCollabInvite() {
       collabId: string,
       responseValue: CollabInviteDecisionRequest["response"],
     ): Promise<CollabInviteDecisionResponse> => {
-
       const response = await authFetch(
         `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/invite/response`,
         {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
           },
           body: JSON.stringify({ response: responseValue }),
         },
@@ -3930,7 +4467,11 @@ export function useRespondToCollabInvite() {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = await response.json();
-          errorMessage = errorData.detail?.message || errorData.detail || errorData.message || errorMessage;
+          errorMessage =
+            errorData.detail?.message ||
+            errorData.detail ||
+            errorData.message ||
+            errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
@@ -3946,31 +4487,33 @@ export function useRespondToCollabInvite() {
 export function useCanEditVisualization() {
   const { user } = useAuth();
 
-  return useCallback(async (stepId: string): Promise<VisualizationEditPermissionResponse> => {
-
-    const response = await authFetch(
-      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json'
+  return useCallback(
+    async (stepId: string): Promise<VisualizationEditPermissionResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/can-edit`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+          },
         },
-      }
-    );
+      );
 
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
-      throw new Error(errorMessage);
-    }
 
-    return (await response.json()) as VisualizationEditPermissionResponse;
-  }, [user]);
+      return (await response.json()) as VisualizationEditPermissionResponse;
+    },
+    [user],
+  );
 }
 
 export interface SaveVisualizationRequest {
@@ -3993,22 +4536,27 @@ export function useSaveVisualization() {
   const { user } = useAuth();
 
   return useCallback(
-    async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
-
-      const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
+    async (
+      stepId: string,
+      payload: SaveVisualizationRequest,
+    ): Promise<SaveVisualizationResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            content: payload.content,
+            version: payload.version,
+            journey_id: payload.journey_id ?? null,
+            message_id: payload.message_id ?? null,
+            doc_state: payload.doc_state ?? null,
+          }),
         },
-        body: JSON.stringify({
-          content: payload.content,
-          version: payload.version,
-          journey_id: payload.journey_id ?? null,
-          message_id: payload.message_id ?? null,
-          doc_state: payload.doc_state ?? null,
-        }),
-      });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -4023,7 +4571,7 @@ export function useSaveVisualization() {
 
       return (await response.json()) as SaveVisualizationResponse;
     },
-    [user]
+    [user],
   );
 }
 
@@ -4714,3 +5262,133 @@ export function useGetStepAuditLog() {
   );
 }
 
+// ─── HITL ────────────────────────────────────────────────────────────────────
+
+export type HitlUsecase = "art" | "ams";
+
+export interface HitlResponsePayload {
+  workflow_id?: string;
+  request_id?: string;
+  step_id?: string;
+  /** Required for ART; omit or leave undefined for AMS (tool names are prompt-driven). */
+  tool_name?: string;
+  scenario?: string;
+  decision?: string;
+  comment?: string;
+  /** Usecase tag — controls server-side validation. Defaults to "art" if omitted. */
+  usecase?: HitlUsecase;
+  [key: string]: unknown;
+}
+
+/**
+ * POST /v1/hitl/response
+ *
+ * Sends a HITL decision/response to the BFF which forwards it to Integration Hub.
+ * Pass a `file` to send as multipart (binary upload → MinIO presigned URL).
+ * Omit `file` to send as JSON.
+ *
+ * For AMS workflows set `body.usecase = "ams"` — tool_name is then optional.
+ */
+export async function postHitlResponse(
+  body: HitlResponsePayload,
+  file?: File,
+): Promise<void> {
+  let requestInit: RequestInit;
+  if (file) {
+    const formData = new FormData();
+    formData.append("payload", JSON.stringify(body));
+    formData.append("file", file);
+    requestInit = { method: "POST", body: formData };
+  } else {
+    requestInit = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+  }
+
+  const res = await authFetch(`${API_BASE_URL}/v1/hitl/response`, requestInit);
+
+  if (!res.ok) {
+    let errorMessage = `HITL response failed: HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { detail?: string; message?: string };
+      errorMessage = err.detail ?? err.message ?? errorMessage;
+    } catch {
+      errorMessage = res.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Journey resume / backfill types and hooks
+// ---------------------------------------------------------------------------
+
+export interface IHJourneyStatusResponse {
+  journey_id: string;
+  status: string;
+  current_step: string | null;
+  steps_completed: number;
+  steps_failed: number;
+  steps_skipped: number;
+  total_steps: number;
+  awaiting_selection: boolean;
+  awaiting_approval_for: string | null;
+}
+
+export interface BackfillCompletedStepsResponse {
+  backfilled_steps: string[];
+  remaining_steps: string[];
+  ih_status: string;
+}
+
+export function useGetJourneyIHStatus() {
+  return async (journeyId: string): Promise<IHJourneyStatusResponse> => {
+    const res = await authFetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/ih-status`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+
+    if (!res.ok) {
+      let errorMessage = `Failed to fetch IH journey status: HTTP ${res.status}`;
+      try {
+        const err = (await res.json()) as { detail?: string; message?: string };
+        errorMessage = err.detail ?? err.message ?? errorMessage;
+      } catch {
+        errorMessage = res.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return res.json() as Promise<IHJourneyStatusResponse>;
+  };
+}
+
+export function useBackfillCompletedSteps() {
+  return async (journeyId: string): Promise<BackfillCompletedStepsResponse> => {
+    const res = await authFetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/backfill-completed-steps`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+
+    if (!res.ok) {
+      let errorMessage = `Failed to backfill completed steps: HTTP ${res.status}`;
+      try {
+        const err = (await res.json()) as { detail?: string; message?: string };
+        errorMessage = err.detail ?? err.message ?? errorMessage;
+      } catch {
+        errorMessage = res.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return res.json() as Promise<BackfillCompletedStepsResponse>;
+  };
+}

@@ -58,11 +58,15 @@ import type { ImageItem } from "../mcp/components/McpImageRenderer";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
+import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
 import JourneyFlowEmptyState from "./journey-flow/JourneyFlowEmptyState";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
+import CanvasWorkspaceView from "./canvas-workspace/CanvasWorkspaceView";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
+import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
 import Preview from "./Preview";
@@ -123,6 +127,7 @@ type DocTab = {
   isProjects?: boolean;
   isFavorites?: boolean;
   isDashboard?: boolean;
+  isAmsDashboard?: boolean;
   isAgentCreation?: boolean;
   isAgents?: boolean;
 };
@@ -256,6 +261,9 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || "New tab";
+  const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
+  const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
+  const isCanvasWorkspace = isCanvasWorkspaceFlow || hasCanvasViews;
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
     // Read route state synchronously so the correct tab is active on the very
     // first render (avoids a flash of the journey canvas before the effect fires).
@@ -469,12 +477,15 @@ const Canvas: React.FC<CanvasProps> = ({
   const isReadOnly = locationState?.isReadOnly === true;
   const isCollabChatFromNavigation =
     locationState?.chatType === "collab-chat" &&
-    (!locationState?.sessionId || locationState.sessionId === activeChatSessionId);
-  const isCollabChat = useTabContentStore((state) =>
-    isCollabChatFromNavigation ||
-    (activeChatSessionId
-      ? (state.contentByChatId[activeChatSessionId]?.chatType ?? null) === "collab-chat"
-      : false),
+    (!locationState?.sessionId ||
+      locationState.sessionId === activeChatSessionId);
+  const isCollabChat = useTabContentStore(
+    (state) =>
+      isCollabChatFromNavigation ||
+      (activeChatSessionId
+        ? (state.contentByChatId[activeChatSessionId]?.chatType ?? null) ===
+          "collab-chat"
+        : false),
   );
   const requestedSidebarChatId = locationState?.sessionId;
 
@@ -532,7 +543,9 @@ const Canvas: React.FC<CanvasProps> = ({
     : undefined;
   const resolvedJourneyStatusForActiveTab = activeDocTabChatSessionId
     ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyStatus ?? journeyStatus ?? undefined)
+      ? (activeDocTabSessionSnapshot.journeyStatus ??
+        journeyStatus ??
+        undefined)
       : journeyStatus
     : undefined;
 
@@ -556,12 +569,15 @@ const Canvas: React.FC<CanvasProps> = ({
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
-  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
-    useHierarchicalJourneyFlow({
-      journeyId: resolvedJourneyId,
-      contextKey: activeDocTabChatSessionId,
-      useSampleData: false, // Never use sample data - wait for API response only
-    });
+  const {
+    document: hierarchicalDocument,
+    isLoading: isHierarchicalLoading,
+    reload: reloadHierarchicalDraft,
+  } = useHierarchicalJourneyFlow({
+    journeyId: resolvedJourneyId,
+    contextKey: activeDocTabChatSessionId,
+    useSampleData: false,
+  });
 
   // Debug logging
   useEffect(() => {
@@ -1501,7 +1517,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       if (targetSessionId) {
         const markdown = meta.markdown as string;
-       setAskModeItemsByChatSession((prev) => {
+        setAskModeItemsByChatSession((prev) => {
           const existingItems = prev[targetSessionId] ?? [];
           const firstItem = existingItems[0];
 
@@ -2321,6 +2337,29 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenAmsDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      const existingAmsDashboardTab = docTabsRef.current.find(
+        (tab) => tab.isAmsDashboard,
+      );
+      if (existingAmsDashboardTab) {
+        setActiveDocTabId(existingAmsDashboardTab.id);
+        return;
+      }
+
+      setDocTabs((prev) => [
+        ...prev,
+        {
+          id: tabId,
+          title: "AMS Dashboard",
+          isAmsDashboard: true,
+        },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     const handleOpenCanvasMcpTab = (e: Event) => {
       const customEvent = e as CustomEvent<{
         tabId?: string;
@@ -2382,6 +2421,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-worklist", handleWorklist);
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
+    window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
     window.addEventListener("open-agents", handleOpenAgents);
     return () => {
@@ -2391,6 +2431,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-worklist", handleWorklist);
       window.removeEventListener("open-favorites", handleOpenFavorites);
       window.removeEventListener("open-dashboard", handleOpenDashboard);
+      window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
     };
@@ -2419,6 +2460,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isAmsDashboardActive = activeTab?.isAmsDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
   const isAgentsActive = activeTab?.isAgents === true;
 
@@ -2580,6 +2622,16 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <MarketplaceDashboard />
             </div>
+          ) : isAmsDashboardActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default px-[var(--spacing-xl)]"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <AmsIncidentDashboard />
+            </div>
           ) : isAgentsActive ? (
             <div
               className="w-full overflow-hidden"
@@ -2733,7 +2785,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             </div>
                           </div>
                         )}
-                        {pendingChatBindingTabRef.current ? null : hierarchicalDocument ? (
+                        {pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
+                          <CanvasWorkspaceView />
+                        ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
                             document={hierarchicalDocument}
@@ -2745,6 +2799,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               openProjectConfigurationForActiveChat("view")
                             }
                             onSaveJourney={handleJourneySave}
+                            onDraftUpdated={reloadHierarchicalDraft}
                             onOpenPublishedCode={
                               openPublishedCodeInPreviewPanel
                             }

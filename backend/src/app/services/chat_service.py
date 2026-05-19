@@ -45,7 +45,7 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
+from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, flush_deferred_chat_mcp_ui, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
@@ -387,6 +387,10 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     if name_lc == "ask_mode_context":
         return True
     if name_lc.startswith("step"):
+        return True
+    if name_lc == "hitl_request":
+        return True
+    if name_lc == "canvas_view":
         return True
     return False
 
@@ -1722,6 +1726,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    external_ref: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1958,6 +1963,7 @@ async def stream_and_log_chat_completion(
         "update_chat_session_title": update_chat_session_title,
         "prefer_agentic_metadata": True,
         "draft_update_context": draft_update_context,
+        "external_ref": external_ref,
     }
 
     try:
@@ -1980,6 +1986,7 @@ async def stream_and_log_chat_completion(
                         # Parse the JSON and log every IH stream event to stdout
                         try:
                             event_data = json.loads(data_str)
+                            logger.info("[IH raw response]:\n\n %s", event_data)
                         except Exception:
                             continue
 
@@ -2189,7 +2196,21 @@ async def stream_and_log_chat_completion(
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                                                external_ref=_stream_context.get("external_ref"),
                                             )
+
+                                            # Flush deferred chat-placed mcp-ui (quickActions) AFTER the assistant
+                                            # chat message is persisted, so they sort below it on history hydration.
+                                            try:
+                                                flush_deferred_chat_mcp_ui(
+                                                    _stream_state,
+                                                    chat_id=chat_id,
+                                                    project_id=project_id,
+                                                    tenant_id=tenant_id,
+                                                    user_id=user_id,
+                                                )
+                                            except Exception:
+                                                logger.exception("flush_deferred_chat_mcp_ui failed (post-handleIH)")
 
                                             if journey_id:
                                                 system_event = {
@@ -2382,7 +2403,19 @@ async def stream_and_log_chat_completion(
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                        external_ref=_stream_context.get("external_ref"),
                     )
+
+                    try:
+                        flush_deferred_chat_mcp_ui(
+                            _stream_state,
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                        )
+                    except Exception:
+                        logger.exception("flush_deferred_chat_mcp_ui failed (post-handleIH)")
 
                     # If a journey was created, emit a system event to the client
                     if journey_id:
@@ -2686,6 +2719,7 @@ async def handleIHResponse(
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2946,6 +2980,7 @@ async def handleIHResponse(
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,
                     ih_workflow_id=ih_workflow_id,
+                    external_ref=external_ref,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]

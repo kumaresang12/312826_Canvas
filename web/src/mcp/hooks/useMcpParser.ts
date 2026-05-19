@@ -133,6 +133,17 @@ function normalizeApiPayload(
     return { uiKind, fields: [], images, ...parsed };
   }
 
+  // Canvas primitives — renderer reads `data` directly. Pass-through with fields=[].
+  if (
+    uiKind === "recordView" ||
+    uiKind === "table" ||
+    uiKind === "keyValueGrid" ||
+    uiKind === "composite" ||
+    uiKind === "quickActions"
+  ) {
+    return { uiKind, fields: [], ...parsed };
+  }
+
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
     fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];
@@ -237,7 +248,18 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
   const parsed = parseMcpMessageContent(content);
   if (!parsed) return false;
   const ui = parsed.uiKind;
-  if (ui === "inputForm" || ui === "button" || ui === "mdRenderer") return true;
+  if (
+    ui === "inputForm" ||
+    ui === "button" ||
+    ui === "mdRenderer" ||
+    ui === "recordView" ||
+    ui === "table" ||
+    ui === "keyValueGrid" ||
+    ui === "composite" ||
+    ui === "quickActions"
+  ) {
+    return true;
+  }
   return Array.isArray(parsed.fields) && parsed.fields.length > 0;
 }
 
