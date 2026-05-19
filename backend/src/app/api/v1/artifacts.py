@@ -37,23 +37,30 @@ security = HTTPBearer()
 @router.post(
     "/upload",
     status_code=status.HTTP_200_OK,
-    summary="Upload a single document and stream IH response",
+    summary="Upload one or more documents and stream IH response",
 )
 async def upload_document(
     chat_id: UUID = Query(..., description="Chat ID (UUID)"),
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
     message: str | None = Query(None, description="Optional message to send with the upload"),
-    file: UploadFile = File(..., description="The document file to upload"),
+    ask_mode: bool = Query(False, description="Whether ask mode is enabled for this request"),
+    model: str | None = Query(None, description="Optional model name to use for processing"),
+    files: list[UploadFile] = File(..., description="One or more document files to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Upload a single document to artifact storage and stream the IH response.
+    """Upload one or more documents to artifact storage and stream the IH response.
 
-    The file is streamed to MinIO, then forwarded to Enterprise Memory.
-    Once upload is complete, an ``upload_complete`` SSE event is emitted
-    with file metadata and the EM response.  The Integration Hub streaming
-    response follows as subsequent SSE events.
+    All files in a single request are uploaded to MinIO individually and then
+    sent to Enterprise Memory in a single batched ingestion call, which yields
+    a single ``ingestion_id`` covering the batch.  The ingestion_id is persisted
+    in the ``chat_ingestion`` table so subsequent chat requests can reference
+    all ingestion_ids accumulated for the chat.
 
-    The file is stored at the path:
+    For every file an ``upload_complete`` SSE event is emitted with file
+    metadata; the Integration Hub streaming response follows as subsequent
+    SSE events.
+
+    Each file is stored at the path:
     ``<tenant_id>/<project_id>/<chat_id>/<filename.extension>``
     """
     try:
@@ -66,38 +73,53 @@ async def upload_document(
 
         artifact_service = ArtifactService()
 
+        if not files:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="At least one file must be provided.",
+            )
+
         # `chat_id` and `project_id` are validated by FastAPI as UUIDs when provided.
+        validate_file_count(len(files))
 
-        # StreamingResponse executes the generator lazily; by that time Starlette
-        # will have closed the UploadFile's underlying temp-file handle.
-        content_type = file.content_type or "application/octet-stream"
-        validation_content_type = resolve_content_type_for_validation(
-            file.filename,
-            content_type,
+        artifact_service.validate_chat_session_exists(
+            str(chat_id), str(project_id) if project_id else None
         )
-        validate_file_count(1)
-        validate_file_type_allowed(file.filename, content_type)
 
-        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
+        # Read & validate ALL files up-front so a bad file aborts the request
+        # before any MinIO/EM side-effects happen (all-or-nothing semantics).
+        prepared_files: list[tuple[bytes, str, str]] = []
+        filenames: list[str] = []
+        for upload in files:
+            content_type = upload.content_type or "application/octet-stream"
+            validation_content_type = resolve_content_type_for_validation(
+                upload.filename,
+                content_type,
+            )
+            validate_file_type_allowed(upload.filename, content_type)
 
-        # Enforce a maximum upload size to prevent memory exhaustion.
-        # The file is read in chunks so we can bail out early without
-        # buffering an arbitrarily large payload into memory.
-        file_content = await read_upload_file_bytes(file)
+            file_bytes = await read_upload_file_bytes(upload)
+            validate_file_content(file_bytes, validation_content_type)
 
-        # Server-side validation: verify the actual file content matches
-        # the declared MIME type to prevent Content-Type spoofing.
-        validate_file_content(file_content, validation_content_type)
+            filename = upload.filename or "unnamed"
+            prepared_files.append((file_bytes, filename, content_type))
+            filenames.append(filename)
 
-        # Log the document upload as a user message in conversation history
-        filename = file.filename or "unnamed"
+        # Log a single user message describing the uploaded document(s).
+        # Use the first file's path as the representative document_path for
+        # backwards compatibility with single-file consumers; full filename
+        # list is included in the message body.
+        primary_filename = filenames[0]
         document_path = build_object_path(
             tenant_id,
             str(project_id) if project_id else None,
             str(chat_id),
-            filename,
+            primary_filename,
         )
-        upload_message = f"Uploaded document: {filename}"
+        if len(filenames) == 1:
+            upload_message = f"Uploaded document: {primary_filename}"
+        else:
+            upload_message = "Uploaded documents: " + ", ".join(filenames)
         log_conversation_message(
             chat_id=chat_id,
             project_id=project_id if project_id else None,
@@ -130,17 +152,17 @@ async def upload_document(
             )
 
         return StreamingResponse(
-                artifact_service.upload_document(
-                    access_token=credentials.credentials,
-                    file_content=file_content,
-                    filename=file.filename or "unnamed",
-                    content_type=content_type,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    project_id=str(project_id) if project_id else None,
-                    chat_id=str(chat_id),
-                    message=message or "",
-                ),
+            artifact_service.upload_documents(
+                access_token=credentials.credentials,
+                files=prepared_files,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                project_id=str(project_id) if project_id else None,
+                chat_id=str(chat_id),
+                message=message or "",
+                ask_mode=ask_mode,
+                model=model,
+            ),
             media_type="text/event-stream",
         )
 

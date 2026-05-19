@@ -98,6 +98,28 @@
   line-height: var(--font-line-height-body-md-chat);
 }
 
+.markdown-h1 img,
+.markdown-h2 img,
+.markdown-h3 img,
+.markdown-h4 img,
+.markdown-h5 img,
+.markdown-h6 img {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: baseline !important;
+  position: relative;
+  top: 0.1em;
+  margin-right: 6px;
+}
+
+.markdown-heading-icon {
+  vertical-align: baseline !important;
+  position: relative;
+  top: 0.08em;
+  margin-right: 6px !important;
+}
+
 .markdown-h1 {
   font-size: 1.5rem;
   margin-top: 16px;

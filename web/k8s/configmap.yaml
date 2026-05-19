@@ -12,8 +12,11 @@ data:
   # The config.js file is mounted into nginx and loaded by index.html
   config.js: |
     window.__RIAI_CONFIG__ = {
-      VITE_API_BASE_URL: "${ENVIRONMENT_URL}/riai/ump-canvas-backend",
+      VITE_API_BASE_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
       VITE_UMP_API_URL: "${ENVIRONMENT_URL}/api/ump-api",
+      VITE_NOTIFICATION_API_URL: "${ENVIRONMENT_URL}/riai/notification-service",
+      VITE_NOTIFICATION_WS_URL: "${ENVIRONMENT_URL}/riai/notification-service/ws/v1/notifications",
+      VITE_TOOLS_URL: "${ENVIRONMENT_URL}/riai/tools",
       VITE_KEYCLOAK_URL: "${VITE_KEYCLOAK_URL}",
       VITE_KEYCLOAK_REALM: "${VITE_KEYCLOAK_REALM}",
       VITE_KEYCLOAK_CLIENT_ID: "${VITE_KEYCLOAK_CLIENT_ID}",
@@ -21,5 +24,6 @@ data:
       VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/ump-canvas-web/auth/logout",
       VITE_USE_PKCE:"true",
       VITE_KEYCLOAK_IDENTITY_PROVIDER:"accenture-oidc",
-      VITE_BASE_PATH: "/riai/ump-canvas-web"
+      VITE_BASE_PATH: "/riai/ump-canvas-web",
+      VITE_COLLAB_WS_URL: "${ENVIRONMENT_URL}/riai/canvas-collab"
     };

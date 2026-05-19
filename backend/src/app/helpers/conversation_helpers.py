@@ -53,6 +53,8 @@ def log_conversation_message(
     document_path: str | None = None,
     mcp_ui: str | None = None,
     time_taken_ms: int | None = None,
+    mode: str | None = None,
+    ask_mode: bool | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -68,6 +70,8 @@ def log_conversation_message(
                     message="User ID is required to log conversation history",
                     details=f"chat_id={chat_id}"
                 )
+
+            resolved_mode = mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
@@ -85,6 +89,7 @@ def log_conversation_message(
                 mcp_ui=mcp_ui,
                 time_taken_ms=time_taken_ms,
                 source=source,
+                mode=resolved_mode,
                 created_at=datetime.now(timezone.utc),
             )
 
@@ -146,6 +151,38 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
     except Exception as e:
         logger.error("Error retrieving conversation history for chat %s and tenant %s: %s", chat_id, tenant_id, e, exc_info=True)
         raise DatabaseError(message="Failed to retrieve conversation history", details=str(e)) from e
+
+
+def get_latest_non_null_mode_for_chat(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+) -> str | None:
+    """Return the latest non-null mode value for a chat history lane."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory.mode)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
+                .where(ConversationHistory.mode.is_not(None))
+            )
+
+            if user_id is not None:
+                statement = statement.where(ConversationHistory.user_id == user_id)
+
+            statement = statement.order_by(getattr(ConversationHistory, "created_at").desc()).limit(1)
+            return session.exec(statement).first()
+    except Exception as e:
+        logger.error(
+            "Error retrieving latest non-null mode for chat %s and tenant %s: %s",
+            chat_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(message="Failed to retrieve latest mode for conversation history", details=str(e)) from e
 
 
 def get_conversation_history_with_raw_content(

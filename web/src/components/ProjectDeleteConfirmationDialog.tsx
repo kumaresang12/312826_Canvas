@@ -70,9 +70,9 @@ export default function ProjectDeleteConfirmationDialog({
               <path
                 d="M16.0002 10.6663L16.0002 15.9997M16.0002 21.333L15.9868 21.333M2.66683 15.9997C2.66683 8.63588 8.63637 2.66634 16.0002 2.66634C23.364 2.66634 29.3335 8.63588 29.3335 15.9997C29.3335 23.3635 23.364 29.333 16.0002 29.333C8.63637 29.333 2.66683 23.3635 2.66683 15.9997Z"
                 stroke="#FF6B6B"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </svg>
           </div>

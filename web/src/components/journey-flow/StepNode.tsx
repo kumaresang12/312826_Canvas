@@ -4,15 +4,16 @@ import {
   MdAdd,
   MdCheck,
   MdChevronRight,
-  MdDrafts,
   MdMoreVert,
-  MdFactCheck,
   MdOutlineRefresh,
-  MdPriorityHigh,
 } from 'react-icons/md';
 
 import agentIcon from '../../icons/agent.svg';
-import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import definedIcon from '../../icons/defined.svg';
+import draftIcon from '../../icons/edit-02.svg';
+import readyForExecutionIcon from '../../icons/ready-for-execution.svg';
+import reviewIcon from '../../icons/review.svg';
+import xCloseIcon from '../../icons/x-close.svg';
 import { useRightPanel } from '../../stores';
 import { img } from '../../utils/assets';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -41,10 +42,11 @@ const SHOW_ADD_STEP_BELOW = false;
  * Step node for horizontal linear flow: icon in center, label below, green border,
  * first node D-shape, green checkmark at top-right. Handles left (target) / right (source).
  */
-const BADGE_ICON_SIZE = 14;
+const BADGE_ICON_SIZE = 10;
 
 const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
+  const [hovered, setHovered] = useState(false);
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
   const definitionStatus = typeof data.definitionStatus === 'string' ? data.definitionStatus.trim().toLowerCase() : '';
@@ -54,6 +56,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const isCurrentStep = data.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
   const isReview = status === 'review';
+  const isUnderReview = status === 'under_review' || status === 'under review';
   const isFailed = status === 'failed' || (status.length > 0 && status.endsWith('_failed'));
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
@@ -106,8 +109,10 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}${!isCompleted && !isCurrentStep && isReady ? ' journey-flow-step-node--ready' : ''}${!isCompleted && !isCurrentStep && isReview && !isFailed ? ' journey-flow-step-node--not-ready' : ''}${isFailed ? ' journey-flow-step-node--failed' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}${!isCompleted && !isCurrentStep && isReady ? ' journey-flow-step-node--ready' : ''}${!isCompleted && !isCurrentStep && isReview && !isFailed ? ' journey-flow-step-node--not-ready' : ''}${isFailed ? ' journey-flow-step-node--failed' : ''}${hovered ? ' journey-flow-step-node--hovered' : ''}`}
       ref={menuRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
       <Handle
         type="target"
@@ -155,20 +160,32 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           )}
           {!isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
             <div
-              className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--draft"
               aria-label="Draft Step"
             >
               <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
-              <MdDrafts size={BADGE_ICON_SIZE} />
+              <img
+                src={draftIcon}
+                alt=""
+                width={BADGE_ICON_SIZE}
+                height={BADGE_ICON_SIZE}
+                className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+              />
             </div>
           )}
           {!isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
             <div
-              className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--defined"
               aria-label="Defined Step"
             >
               <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
-              <MdFactCheck size={BADGE_ICON_SIZE} />
+              <img
+                src={definedIcon}
+                alt=""
+                width={BADGE_ICON_SIZE}
+                height={BADGE_ICON_SIZE}
+                className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+              />
             </div>
           )}
           {!isCompleted && isCurrentStep && !isFailed && (
@@ -187,7 +204,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             >
               <span className="journey-flow-step-node__badge-tooltip">Ready for execution</span>
               <img
-                src={readyforexecutionIcon}
+                src={readyForExecutionIcon}
                 alt=""
                 width={BADGE_ICON_SIZE}
                 height={BADGE_ICON_SIZE}
@@ -210,29 +227,59 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               />
             </div>
           )}
+          {!isCompleted && !isCurrentStep && isUnderReview && !isFailed && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--under-review"
+              aria-label="Under Review"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Under Review</span>
+              <img
+                src={reviewIcon}
+                alt=""
+                width={BADGE_ICON_SIZE}
+                height={BADGE_ICON_SIZE}
+                className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+              />
+            </div>
+          )}
           {isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--failed"
               aria-label="Cannot Be Executed"
             >
               <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
-              <MdPriorityHigh size={BADGE_ICON_SIZE} />
+              <img
+                src={xCloseIcon}
+                alt=""
+                width={BADGE_ICON_SIZE}
+                height={BADGE_ICON_SIZE}
+                className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+              />
             </div>
           )}
-          {selected && SHOW_STEP_MENU && (
-            <button
-              type="button"
-              className="journey-flow-step-node__menu-trigger nodrag"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenuOpen((open) => !open);
-              }}
-              aria-label="Step actions"
-              aria-expanded={menuOpen}
-              aria-haspopup="true"
-            >
-              <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
-            </button>
+          {(hovered || selected) && (
+            <div className="journey-flow-step-node__hover-icons">
+              <button
+                type="button"
+                className="journey-flow-step-node__menu-trigger nodrag"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen((open) => !open);
+                }}
+                aria-label="Step actions"
+                aria-expanded={menuOpen}
+                aria-haspopup="true"
+              >
+                <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
+              </button>
+              <span
+                className="journey-flow-step-node__move-icon"
+                title="Move"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <img src={img('move.svg')} alt="Move" width={16} height={16} />
+              </span>
+            </div>
           )}
           <img
             src={iconSrc}

@@ -1,11 +1,12 @@
-import { EllipseLoader } from '@reinvention-ai/canvas-core';
-import type { FC } from 'react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdCheck } from 'react-icons/md';
+import type { FC } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MdCheck } from "react-icons/md";
 
 import {
+  fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
+  useEditProjectContext,
   useGetAgentSelectionPolicies,
   useGetProject,
   useGetProjectClients,
@@ -19,29 +20,40 @@ import {
   type ProjectIndustryOption,
   type ProjectModelOption,
   type ProjectTypeOption,
-} from '../../api/session-api';
-import { useAuth } from '../../auth/hooks/useAuth';
-import type { User } from '../../auth/types';
-import { useProjects } from '../../contexts/ProjectsContext';
-import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
-import saveIcon from '../../icons/save-02.svg';
-import closeIcon from '../../icons/x.svg';
-import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
-import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
-import type { TeamMember, TeamMemberRole } from '../TeamMembersManager';
+} from "../../api/session-api";
+import { useAuth } from "../../auth/hooks/useAuth";
+import type { User } from "../../auth/types";
+import DuplicateProjectNameDialog from "../../components/DuplicateProjectNameDialog";
+import { useProjects } from "../../contexts/ProjectsContext";
+import arrowNarrowRightIcon from "../../icons/arrow-narrow-right.svg";
+import saveIcon from "../../icons/save-02.svg";
+import closeIcon from "../../icons/x.svg";
+import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
+import { useEntitySyncStore } from "../../stores/useEntitySyncStore";
+import type { TeamMember, TeamMemberRole } from "../TeamMembersManager";
 
-import ProjectActivityLog from './ProjectActivityLog';
-import type { ProjectContextData, ProjectContextPayloadItem } from './ProjectContext';
-import ProjectContext from './ProjectContext';
+import ProjectActivityLog from "./ProjectActivityLog";
+import type {
+  ProjectContextAttachmentMeta,
+  ProjectContextData,
+  ProjectContextPayloadItem,
+} from "./ProjectContext";
+import ProjectContext from "./ProjectContext";
 import ProjectGeneral, {
   validateProjectGeneral,
   type ProjectGeneralErrors,
-} from './ProjectGeneral';
-import type { ProjectPropertiesData } from './ProjectProperties';
-import ProjectProperties from './ProjectProperties';
-import ProjectTeamMembers from './ProjectTeamMembers';
+} from "./ProjectGeneral";
+import type { ProjectPropertiesData } from "./ProjectProperties";
+import ProjectProperties from "./ProjectProperties";
+import ProjectTeamMembers from "./ProjectTeamMembers";
+import { emitCustomChatMessage } from "@/utils/customMessageUtils";
 
-type TabId = 'general' | 'context' | 'team-members' | 'properties' | 'activity-log';
+type TabId =
+  | "general"
+  | "context"
+  | "team-members"
+  | "properties"
+  | "activity-log";
 
 interface TabDef {
   id: TabId;
@@ -50,11 +62,11 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: 'general', label: 'General' },
-  { id: 'context', label: 'Context' },
-  { id: 'team-members', label: 'Team members' },
-  { id: 'properties', label: 'Policies', disabled: true },
-  { id: 'activity-log', label: 'Activity log' },
+  { id: "general", label: "General" },
+  { id: "context", label: "Context" },
+  { id: "team-members", label: "Team members" },
+  { id: "properties", label: "Policies", disabled: true },
+  { id: "activity-log", label: "Activity log" },
 ];
 
 interface ProjectConfigurationTabsProps {
@@ -64,9 +76,33 @@ interface ProjectConfigurationTabsProps {
   chatSessionId?: string;
   /** When set, the panel fetches existing project details and opens in edit mode. */
   existingProjectId?: string;
-  /** Toggles canvas-area loading overlay during save (create: POST /projects + /contexts; edit: PUT project). */
-  onProjectSaveLoadingChange?: (loading: boolean, mode?: 'create' | 'edit') => void;
 }
+
+/** Save-state loader: 52px conic-gradient ring with a centered label below. */
+const SaveLoader: FC<{ text?: string }> = ({ text = "Saving Project..." }) => (
+  <div className="flex flex-col items-center justify-center gap-5">
+    <div
+      className="relative rounded-full animate-spin"
+      style={{
+        width: 52,
+        height: 52,
+        background:
+          "conic-gradient(from 0deg, #46AFB8 0deg, #D9A439 180deg, transparent 360deg)",
+      }}
+    >
+      <div
+        className="absolute rounded-full bg-white"
+        style={{ top: 5, left: 5, right: 5, bottom: 5 }}
+      />
+    </div>
+    <span
+      className="text-sm font-normal"
+      style={{ color: "#74777A", letterSpacing: "0.01em" }}
+    >
+      {text}
+    </span>
+  </div>
+);
 
 function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
   const raw = ddmmyyyy.trim();
@@ -77,7 +113,8 @@ function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
   const d = Number(dd);
   const m = Number(mm);
   const y = Number(yyyy);
-  if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) return null;
+  if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y))
+    return null;
   const date = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
@@ -85,53 +122,236 @@ function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
 
 /** Convert an ISO date string (e.g. "2026-03-12T00:00:00") to DD/MM/YYYY for the form. */
 function isoDateToDdMmYyyy(iso: string | null | undefined): string {
-  if (!iso) return '';
+  if (!iso) return "";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
 }
 
 function firstStringValue(value: unknown): string {
-  if (typeof value === 'string') return value;
+  if (typeof value === "string") return value;
   if (Array.isArray(value)) {
     for (const item of value) {
-      if (typeof item === 'string' && item.trim().length > 0) {
+      if (typeof item === "string" && item.trim().length > 0) {
         return item;
       }
-      if (item && typeof item === 'object') {
+      if (item && typeof item === "object") {
         const candidate = item as Record<string, unknown>;
-        if (typeof candidate.value === 'string' && candidate.value.trim().length > 0) {
+        if (
+          typeof candidate.value === "string" &&
+          candidate.value.trim().length > 0
+        ) {
           return candidate.value;
         }
-        if (typeof candidate.name === 'string' && candidate.name.trim().length > 0) {
+        if (
+          typeof candidate.name === "string" &&
+          candidate.name.trim().length > 0
+        ) {
           return candidate.name;
         }
       }
     }
   }
-  return '';
+  return "";
+}
+
+function formatAttachmentSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10}MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)}KB`;
+  }
+  return `${bytes}B`;
+}
+
+function formatContextDate(value: unknown): string {
+  if (typeof value !== "string") return "—";
+  try {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+  } catch {
+    return "—";
+  }
+}
+
+function stripAttachmentSizeSuffix(label: string): string {
+  return label.replace(/\s+\((?:\d+(?:\.\d+)?)(?:KB|MB|B)\)$/i, "").trim();
+}
+
+function attachmentEntryToMeta(
+  entry: unknown,
+): ProjectContextAttachmentMeta | null {
+  if (!entry || typeof entry !== "object") return null;
+  const record = entry as Record<string, unknown>;
+  const explicitFilename = String(
+    record.canvas_filename ??
+      record.filename ??
+      record.name ??
+      record.file_name ??
+      "",
+  ).trim();
+  const minioPath = String(
+    record.em_minio_path ??
+      record.canvas_minio_path ??
+      record.minio_path ??
+      record.object_path ??
+      "",
+  ).trim();
+  const filename =
+    explicitFilename || (minioPath ? (minioPath.split("/").pop() ?? "") : "");
+  if (!filename) return null;
+  const size =
+    typeof record.file_size === "number"
+      ? record.file_size
+      : typeof record.size === "number"
+        ? record.size
+        : undefined;
+  return {
+    filename,
+    documentId:
+      String(
+        record.em_document_id ?? record.document_id ?? record.documentId ?? "",
+      ).trim() || undefined,
+    size,
+    displayLabel:
+      size != null ? `${filename} (${formatAttachmentSize(size)})` : filename,
+  };
+}
+
+function serializeContexts(contexts: ProjectContextPayloadItem[]): string {
+  return JSON.stringify(
+    contexts.map((context) => ({
+      contextId: context.contextId ?? null,
+      name: context.name.trim(),
+      desc: context.desc.trim(),
+      files: context.files.map((file) => stripAttachmentSizeSuffix(file)),
+      existingAttachments: (context.existingAttachments ?? []).map(
+        (attachment) => ({
+          filename: attachment.filename,
+          documentId: attachment.documentId ?? null,
+        }),
+      ),
+    })),
+  );
+}
+
+function serializeTeamMembers(
+  members: Array<{
+    id?: string;
+    first_name?: string;
+    last_name?: string;
+    role?: string;
+    email?: string;
+  }>,
+): string[] {
+  return (Array.isArray(members) ? members : [])
+    .map((member) =>
+      [
+        (member.id ?? "").trim().toLowerCase(),
+        (member.first_name ?? "").trim(),
+        (member.last_name ?? "").trim(),
+        (member.role ?? "").trim(),
+        (member.email ?? "").trim().toLowerCase(),
+      ].join("|"),
+    )
+    .sort();
+}
+
+function resolveTeamMembersFromProject(
+  project: GetProjectResponse,
+  user: User | null,
+): TeamMember[] {
+  const fromApi = Array.isArray(project.team_members)
+    ? (() => {
+        const seen = new Set<string>();
+        return project.team_members
+          .map((member, index) => {
+            const firstName =
+              typeof member.first_name === "string" ? member.first_name : "";
+            const lastName =
+              typeof member.last_name === "string" ? member.last_name : "";
+            const fullName = `${firstName} ${lastName}`.trim();
+            const rawUserId =
+              (typeof member.id === "string" && member.id.trim()) ||
+              (typeof (member as { user_id?: string }).user_id === "string" &&
+                (member as { user_id: string }).user_id.trim()) ||
+              "";
+            const safeId = rawUserId || `member-${index + 1}`;
+
+            return {
+              id: safeId,
+              name: fullName.length > 0 ? fullName : safeId,
+              first_name: firstName,
+              last_name: lastName,
+              role: normalizeTeamMemberRole(member.role),
+              email: member.email,
+            } as TeamMember;
+          })
+          .filter((member) => {
+            if (seen.has(member.id)) return false;
+            seen.add(member.id);
+            return true;
+          });
+      })()
+    : [];
+
+  return fromApi.length > 0
+    ? fromApi
+    : user
+      ? [teamMemberFromAuthUser(user)]
+      : [];
 }
 
 /** Convert API project context and attachments to ProjectContextPayloadItem[] for display. */
-function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPayloadItem[] {
+function apiContextToPayloadItems(
+  project: GetProjectResponse,
+): ProjectContextPayloadItem[] {
   const items: ProjectContextPayloadItem[] = [];
 
   // From project.context (structured context items)
   const rawContext = project.context;
   if (rawContext) {
     const arr = Array.isArray(rawContext) ? rawContext : [rawContext];
-    arr.forEach((ctx) => {
-      if (ctx && typeof ctx === 'object' && 'title' in ctx) {
-        const c = ctx as ProjectContextPayloadItem & { attachmentLabel?: string };
-        if (c.title?.trim() || c.description?.trim() || (c.attachments?.length ?? 0) > 0) {
+    arr.forEach((ctx, index) => {
+      if (ctx && typeof ctx === "object") {
+        const c = ctx as unknown as Record<string, unknown>;
+        const name = String(c.context_title ?? c.name ?? c.title ?? "").trim();
+        const desc = String(
+          c.context_description ?? c.desc ?? c.description ?? "",
+        ).trim();
+        const existingAttachments = Array.isArray(c.attachments)
+          ? c.attachments
+              .map((attachment) => attachmentEntryToMeta(attachment))
+              .filter(
+                (attachment): attachment is ProjectContextAttachmentMeta =>
+                  attachment !== null,
+              )
+          : [];
+        const files =
+          existingAttachments.length > 0
+            ? existingAttachments.map(
+                (attachment) => attachment.displayLabel ?? attachment.filename,
+              )
+            : Array.isArray(c.files)
+              ? c.files.map((file) => String(file))
+              : [];
+        if (name || desc || files.length > 0) {
           items.push({
-            title: c.title ?? '',
-            description: c.description ?? '',
-            attachments: Array.isArray(c.attachments) ? c.attachments : [],
-            attachmentLabel: c.attachmentLabel,
-            em_document_id: c.em_document_id ?? '',
-            status: c.status ?? true,
+            name,
+            desc,
+            files,
+            contextId: String(
+              c.context_id ?? c.contextId ?? c.id ?? `context-${index}`,
+            ),
+            originalName: name,
+            originalDesc: desc,
+            existingAttachments,
+            dateLabel: formatContextDate(
+              c.updated_at ?? c.updatedAt ?? c.created_at ?? c.createdAt,
+            ),
           });
         }
       }
@@ -140,38 +360,51 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
 
   // From project.attachments (raw file list - used by ProjectDetailPage)
   // Also handles "rich" attachments that may have title/description (stored from context)
-  if (items.length === 0 && project.attachments && project.attachments.length > 0) {
+  if (
+    items.length === 0 &&
+    project.attachments &&
+    project.attachments.length > 0
+  ) {
     project.attachments.forEach((att) => {
-      if (typeof att === 'string') {
+      if (typeof att === "string") {
         items.push({
-          title: att,
-          description: '',
-          attachments: [att],
-          em_document_id: '',
-          status: true,
+          name: att,
+          desc: "",
+          files: [att],
         });
-      } else if (att && typeof att === 'object') {
+      } else if (att && typeof att === "object") {
         const obj = att as Record<string, unknown>;
-        // Rich context item: has title and/or description
-        const hasContextFields = 'title' in obj && (obj.title != null || obj.description != null);
-        const name = (obj.filename ?? obj.name ?? obj.file_name ?? 'Document') as string;
-        const size = obj.size != null ? `${Math.round(Number(obj.size) / 1024)}KB` : '';
-        const attachmentLabel = size && name ? `${name} (${size})` : name || undefined;
-        const dot = name ? name.lastIndexOf('.') : -1;
-        const title =
-          hasContextFields && obj.title
-            ? String(obj.title)
+        // Rich context item: has title/name and/or description/desc
+        const hasContextFields =
+          ("title" in obj || "name" in obj) &&
+          (obj.title != null ||
+            obj.name != null ||
+            obj.description != null ||
+            obj.desc != null);
+        const fileName = (obj.filename ??
+          obj.name ??
+          obj.file_name ??
+          "Document") as string;
+        const size =
+          obj.size != null ? `${Math.round(Number(obj.size) / 1024)}KB` : "";
+        const attachmentLabel =
+          size && fileName ? `${fileName} (${size})` : fileName || undefined;
+        const dot = fileName ? fileName.lastIndexOf(".") : -1;
+        const resolvedName =
+          hasContextFields && (obj.title || obj.name)
+            ? String(obj.title ?? obj.name)
             : dot > 0
-              ? name.slice(0, dot)
-              : name || 'Document';
-        const description = hasContextFields && obj.description ? String(obj.description) : '';
+              ? fileName.slice(0, dot)
+              : fileName || "Document";
+        const resolvedDesc =
+          hasContextFields && (obj.description || obj.desc)
+            ? String(obj.description ?? obj.desc)
+            : "";
         items.push({
-          title: title || 'Document',
-          description,
-          attachments: name ? [name] : [],
-          attachmentLabel: attachmentLabel || undefined,
-          em_document_id: '',
-          status: true,
+          name: resolvedName || "Document",
+          desc: resolvedDesc,
+          files: fileName ? [attachmentLabel ?? fileName] : [],
+          dateLabel: "—",
         });
       }
     });
@@ -180,41 +413,61 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
   return items;
 }
 
-/** Minimum canvas overlay duration on project update (edit mode) so the spinner is visible. */
-const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
-
-const VALID_TEAM_MEMBER_ROLES = new Set([
-  'Sub Journey Owner',
-  'Journey Orchestrator',
-  'Step Owner',
-  'Step Executor',
-  'Reviewer',
-]);
-
-function normalizeTeamMemberRole(value: unknown): TeamMember['role'] {
-  if (typeof value !== 'string') return undefined;
-  const role = value.trim();
-  if (!VALID_TEAM_MEMBER_ROLES.has(role)) return undefined;
-  return role as TeamMember['role'];
+function normalizeNameForComparison(name: string): string {
+  return name.trim().toLowerCase();
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = 'Sub Journey Owner';
+function buildUniqueProjectName(
+  baseName: string,
+  takenNames: string[],
+): string {
+  const base = baseName.trim();
+  const taken = new Set(takenNames.map(normalizeNameForComparison));
+  if (!taken.has(normalizeNameForComparison(base))) return base;
+  let idx = 1;
+  let candidate = `${base}_${idx}`;
+  while (taken.has(normalizeNameForComparison(candidate))) {
+    idx += 1;
+    candidate = `${base}_${idx}`;
+  }
+  return candidate;
+}
+
+const VALID_TEAM_MEMBER_ROLES = new Set([
+  "Sub Journey Owner",
+  "Journey Orchestrator",
+  "Step Owner",
+  "Step Executor",
+  "Reviewer",
+]);
+
+function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
+  if (typeof value !== "string") return undefined;
+  const role = value.trim();
+  if (!VALID_TEAM_MEMBER_ROLES.has(role)) return undefined;
+  return role as TeamMember["role"];
+}
+
+const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Sub Journey Owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
-  const raw = (user.name || '').trim();
+  const raw = (user.name || "").trim();
   let first = raw;
-  let last = '';
-  const space = raw.indexOf(' ');
+  let last = "";
+  const space = raw.indexOf(" ");
   if (space > 0) {
     first = raw.slice(0, space).trim();
     last = raw.slice(space + 1).trim();
   }
   if (!first) {
-    first = (user.email?.split('@')[0] ?? 'User').trim() || 'User';
+    first = (user.email?.split("@")[0] ?? "User").trim() || "User";
   }
   const displayName = raw || `${first} ${last}`.trim() || user.email || user.id;
+  const resolvedId =
+    user.id?.trim() ||
+    (user.email ? `email:${user.email.trim().toLowerCase()}` : "current-user");
   return {
-    id: user.id,
+    id: resolvedId,
     name: displayName,
     first_name: first,
     last_name: last,
@@ -223,11 +476,17 @@ function teamMemberFromAuthUser(user: User): TeamMember {
   };
 }
 
-type TeamMemberApiPayload = { id: string; first_name: string; last_name: string; role: string;email:string };
+type TeamMemberApiPayload = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  role: string;
+  email: string;
+};
 
 function resolveTeamMembersForApi(
   mapped: TeamMemberApiPayload[],
-  authUser: User | null
+  authUser: User | null,
 ): TeamMemberApiPayload[] {
   if (mapped.length > 0) return mapped;
   if (authUser) {
@@ -238,7 +497,7 @@ function resolveTeamMembersForApi(
         first_name: o.first_name,
         last_name: o.last_name,
         role: o.role ?? PROJECT_OWNER_TEAM_ROLE,
-        email: o.email ?? ''
+        email: o.email ?? "",
       },
     ];
   }
@@ -246,54 +505,57 @@ function resolveTeamMembersForApi(
 }
 
 function extractApiErrorMessage(err: unknown): string {
-  const defaultMsg = 'Failed to save project. Please try again.';
+  const defaultMsg = "Failed to save project. Please try again.";
   if (err instanceof Error) {
     const raw = err.message;
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        if (typeof parsed.detail === 'string') return parsed.detail;
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.detail === "string") return parsed.detail;
         if (
           parsed.detail &&
-          typeof parsed.detail === 'object' &&
-          typeof parsed.detail.detail === 'string'
+          typeof parsed.detail === "object" &&
+          typeof parsed.detail.detail === "string"
         )
           return parsed.detail.detail;
-        if (typeof parsed.message === 'string') return parsed.message;
+        if (typeof parsed.message === "string") return parsed.message;
       }
       return raw || defaultMsg;
     } catch {
       return raw || defaultMsg;
     }
   }
-  if (typeof err === 'string') return err;
+  if (typeof err === "string") return err;
   return defaultMsg;
 }
 
 const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
-  className = '',
+  className = "",
   onSave,
   onClose,
   chatSessionId,
   existingProjectId,
-  onProjectSaveLoadingChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>('general');
+  const [activeTab, setActiveTab] = useState<TabId>("general");
   const DEFAULT_HEIGHT_PX = 340;
   const MIN_HEIGHT_PX = 70;
   const MAX_HEIGHT_RATIO = 0.75;
   const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
   const getMaxHeightPx = () =>
     Math.round(
-      (typeof window !== 'undefined' ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX) *
-        MAX_HEIGHT_RATIO
+      (typeof window !== "undefined"
+        ? window.innerHeight
+        : FALLBACK_VIEWPORT_HEIGHT_PX) * MAX_HEIGHT_RATIO,
     );
 
-  const [heightPx, setHeightPx] = useState(() => Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()));
+  const [heightPx, setHeightPx] = useState(() =>
+    Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()),
+  );
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const createProjectCreate = useCreateProjectCreate();
   const createBatchContexts = useCreateBatchContexts();
+  const editProjectContext = useEditProjectContext();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
@@ -302,6 +564,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const setSessionIds = useCanvasSessionStore((s) => s.setSessionIds);
+  const resetActivityLogState = useCanvasSessionStore(
+    (s) => s.resetActivityLogState,
+  );
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   // --- Edit mode state ---
@@ -312,26 +578,49 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
   const projectFetchedRef = useRef<string | null>(null);
   const prefillingProjectIdRef = useRef<string | null>(null);
+  const editBaselineRef = useRef<string | null>(null);
 
   // --- Form state (declare before any effect that calls these setters — avoids broken updates / silent save) ---
-  const [projectName, setProjectName] = useState('');
-  const [projectType, setProjectType] = useState('');
-  const [description, setDescription] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [projectName, setProjectName] = useState("");
+  const [projectType, setProjectType] = useState("");
+  const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [contextData, setContextData] = useState<ProjectContextData>({
-    client: '',
-    industry: '',
+    client: "",
+    industry: "",
     contexts: [],
   });
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
-    models: '',
-    agentSelectionPolicy: '',
+    models: "",
+    agentSelectionPolicy: "",
   });
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+
+  // --- Duplicate name modal state ---
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [duplicateEnteredName, setDuplicateEnteredName] = useState("");
+  const [duplicateSuggestedName, setDuplicateSuggestedName] = useState("");
+  const duplicateNameResolveRef = useRef<((proceed: boolean) => void) | null>(
+    null,
+  );
+  const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>(
+    [],
+  );
+
+  // Fetch archived project names once so duplicate checks include archived projects
+  useEffect(() => {
+    fetchGetArchiveProjects()
+      .then((items) =>
+        setArchivedProjectNames(items.map((p) => p.project_name)),
+      )
+      .catch(() => {
+        /* best-effort */
+      });
+  }, []);
 
   // Clear fetch guard when not bound to an existing project (create flow)
   useEffect(() => {
@@ -343,12 +632,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
   // --- Dropdown data from API ---
   const [clientOptions, setClientOptions] = useState<ProjectClientOption[]>([]);
-  const [industryOptions, setIndustryOptions] = useState<ProjectIndustryOption[]>([]);
-  const [modelOptions, setModelOptions] = useState<ProjectModelOption[]>([]);
-  const [projectTypeOptions, setProjectTypeOptions] = useState<ProjectTypeOption[]>([]);
-  const [agentSelectionPolicyOptions, setAgentSelectionPolicyOptions] = useState<
-    ProjectAgentSelectionPolicyOption[]
+  const [industryOptions, setIndustryOptions] = useState<
+    ProjectIndustryOption[]
   >([]);
+  const [modelOptions, setModelOptions] = useState<ProjectModelOption[]>([]);
+  const [projectTypeOptions, setProjectTypeOptions] = useState<
+    ProjectTypeOption[]
+  >([]);
+  const [agentSelectionPolicyOptions, setAgentSelectionPolicyOptions] =
+    useState<ProjectAgentSelectionPolicyOption[]>([]);
   const dropdownsFetchedRef = useRef(false);
 
   useEffect(() => {
@@ -357,26 +649,41 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
     getProjectClients()
       .then((clients) => setClientOptions(clients))
-      .catch((err) => console.warn('[ProjectConfigurationTabs] Failed to fetch clients', err));
+      .catch((err) =>
+        console.warn("[ProjectConfigurationTabs] Failed to fetch clients", err),
+      );
 
     getProjectIndustries()
       .then((industries) => setIndustryOptions(industries))
-      .catch((err) => console.warn('[ProjectConfigurationTabs] Failed to fetch industries', err));
+      .catch((err) =>
+        console.warn(
+          "[ProjectConfigurationTabs] Failed to fetch industries",
+          err,
+        ),
+      );
 
     getProjectModels()
       .then((models) => setModelOptions(models))
-      .catch((err) => console.warn('[ProjectConfigurationTabs] Failed to fetch models', err));
+      .catch((err) =>
+        console.warn("[ProjectConfigurationTabs] Failed to fetch models", err),
+      );
 
     getProjectTypes()
       .then((types) => setProjectTypeOptions(types))
       .catch((err) =>
-        console.warn('[ProjectConfigurationTabs] Failed to fetch project types', err)
+        console.warn(
+          "[ProjectConfigurationTabs] Failed to fetch project types",
+          err,
+        ),
       );
 
     getAgentSelectionPolicies()
       .then((policies) => setAgentSelectionPolicyOptions(policies))
       .catch((err) =>
-        console.warn('[ProjectConfigurationTabs] Failed to fetch agent selection policies', err)
+        console.warn(
+          "[ProjectConfigurationTabs] Failed to fetch agent selection policies",
+          err,
+        ),
       );
   }, [
     getProjectClients,
@@ -399,61 +706,63 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         if (isCancelled) return;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
-        setProjectName(project.project_name ?? '');
-        setProjectType(project.project_type ?? '');
-        setDescription(project.description ?? '');
-        setStartDate(isoDateToDdMmYyyy(project.project_start_date));
-        setEndDate(isoDateToDdMmYyyy(project.project_end_date));
+        const nextProjectName = project.project_name ?? "";
+        const nextProjectType = project.project_type ?? "";
+        const nextDescription = project.description ?? "";
+        const nextStartDate = isoDateToDdMmYyyy(project.project_start_date);
+        const nextEndDate = isoDateToDdMmYyyy(project.project_end_date);
+        setProjectName(nextProjectName);
+        setProjectType(nextProjectType);
+        setDescription(nextDescription);
+        setStartDate(nextStartDate);
+        setEndDate(nextEndDate);
+        const initialContexts = apiContextToPayloadItems(project);
         setContextData({
           client: firstStringValue(project.client),
           industry: firstStringValue(project.industry),
           attachments: [],
-          contexts: apiContextToPayloadItems(project),
+          contexts: initialContexts,
         });
-        const fromApi = Array.isArray(project.team_members)
-          ? (() => {
-              const seen = new Set<string>();
-              return project.team_members
-                .map((member, index) => {
-                  const firstName = typeof member.first_name === 'string' ? member.first_name : '';
-                  const lastName = typeof member.last_name === 'string' ? member.last_name : '';
-                  const fullName = `${firstName} ${lastName}`.trim();
-                  const rawUserId =
-                    (typeof member.id === 'string' && member.id.trim()) ||
-                    (typeof (member as { user_id?: string }).user_id === 'string' &&
-                      (member as { user_id: string }).user_id.trim()) ||
-                    '';
-                  const safeId = rawUserId || `member-${index + 1}`;
-
-                  return {
-                    id: safeId,
-                    name: fullName.length > 0 ? fullName : safeId,
-                    first_name: firstName,
-                    last_name: lastName,
-                    role: normalizeTeamMemberRole(member.role),
-                    email: member.email
-                  } as TeamMember;
-                })
-                .filter((m) => {
-                  if (seen.has(m.id)) return false;
-                  seen.add(m.id);
-                  return true;
-                });
-            })()
-          : [];
-        setTeamMembers(fromApi.length > 0 ? fromApi : user ? [teamMemberFromAuthUser(user)] : []);
+        const resolvedTeamMembers = resolveTeamMembersFromProject(
+          project,
+          user,
+        );
+        setTeamMembers(resolvedTeamMembers);
         setPropertiesData({
           models: firstStringValue(project.models),
-          agentSelectionPolicy: firstStringValue(project.agent_selection_policy),
+          agentSelectionPolicy: firstStringValue(
+            project.agent_selection_policy,
+          ),
+        });
+        editBaselineRef.current = JSON.stringify({
+          projectName: (nextProjectName ?? "").trim(),
+          projectType: (nextProjectType ?? "").trim(),
+          description: (nextDescription ?? "").trim(),
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          client: (firstStringValue(project.client) ?? "").trim(),
+          industry: (firstStringValue(project.industry) ?? "").trim(),
+          models: (firstStringValue(project.models) ?? "").trim(),
+          agentSelectionPolicy: (
+            firstStringValue(project.agent_selection_policy) ?? ""
+          ).trim(),
+          contexts: serializeContexts(initialContexts),
+          teamMembers: serializeTeamMembers(resolvedTeamMembers),
         });
         setGeneralErrors({});
-        setActiveTab('general');
+        setActiveTab("general");
         prefillingProjectIdRef.current = existingProjectId;
-        console.info('[ProjectConfigurationTabs] Loaded existing project:', project.project_id);
+        console.info(
+          "[ProjectConfigurationTabs] Loaded existing project:",
+          project.project_id,
+        );
       })
       .catch((err) => {
         if (!isCancelled) {
-          console.error('[ProjectConfigurationTabs] Failed to fetch project', err);
+          console.error(
+            "[ProjectConfigurationTabs] Failed to fetch project",
+            err,
+          );
         }
       })
       .finally(() => {
@@ -470,7 +779,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     if (!existingProjectId) return;
     const row = projects.find((p) => p.project_id === existingProjectId);
     if (!row) return;
-    setProjectName((prev) => (row.project_name !== prev ? row.project_name : prev));
+    setProjectName((prev) =>
+      row.project_name !== prev ? row.project_name : prev,
+    );
   }, [existingProjectId, projects]);
 
   // Reset form state when existingProjectId becomes undefined (e.g., switching to a new tab)
@@ -478,21 +789,22 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     if (existingProjectId) return;
     projectFetchedRef.current = null;
     prefillingProjectIdRef.current = null;
+    editBaselineRef.current = null;
     setEditProjectId(null);
     setIsEditMode(false);
-    setProjectName('');
-    setDescription('');
-    setStartDate('');
-    setEndDate('');
+    setProjectName("");
+    setDescription("");
+    setStartDate("");
+    setEndDate("");
     setContextData({
-      client: '',
-      industry: '',
+      client: "",
+      industry: "",
       contexts: [],
     });
     setTeamMembers([]);
     setPropertiesData({
-      models: '',
-      agentSelectionPolicy: '',
+      models: "",
+      agentSelectionPolicy: "",
     });
     setGeneralErrors({});
   }, [existingProjectId]);
@@ -502,31 +814,176 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   useEffect(() => {
     if (!user) return;
     if (existingProjectId && loadingProject) return;
-    setTeamMembers((prev) => (prev.length > 0 ? prev : [teamMemberFromAuthUser(user)]));
+    setTeamMembers((prev) =>
+      prev.length > 0 ? prev : [teamMemberFromAuthUser(user)],
+    );
   }, [user, existingProjectId, loadingProject]);
 
   const validate = (): boolean => {
-    // In edit mode, skip duplicate-name check for the current project's own name
-    const existingProjectNames = isEditMode
-      ? projects.filter((p) => p.project_id !== editProjectId).map((p) => p.project_name)
-      : projects.map((p) => p.project_name);
+    // Duplicate detection is handled in handleSaveClick (modal + auto-suffix),
+    // so validation here checks only field format/rules.
+    const existingProjectNames: string[] = [];
     const errors = validateProjectGeneral(
       { projectName, description, startDate, endDate },
-      existingProjectNames
+      existingProjectNames,
     );
     setGeneralErrors(errors);
     if (Object.keys(errors).length > 0) {
-      const msg = [errors.projectName, errors.startDate, errors.endDate].filter(Boolean).join(' ');
-      setSaveError(msg || 'Please fix the fields on the General tab.');
-      setActiveTab('general');
+      const msg = [
+        errors.projectName,
+        errors.description,
+        errors.startDate,
+        errors.endDate,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      setSaveError(msg || "Please fix the fields on the General tab.");
+      setActiveTab("general");
       return false;
     }
     return true;
   };
 
-  const handleContextChange = useCallback((partial: Partial<ProjectContextData>) => {
-    setContextData((prev) => ({ ...prev, ...partial }));
-  }, []);
+  const handleContextChange = useCallback(
+    (partial: Partial<ProjectContextData>) => {
+      setContextData((prev) => ({ ...prev, ...partial }));
+    },
+    [],
+  );
+
+  const findAttachmentFiles = useCallback(
+    (labels: string[], attachments: File[]) => {
+      return labels.reduce<File[]>((matched, label) => {
+        const normalizedLabel = stripAttachmentSizeSuffix(label);
+        const file = attachments.find(
+          (attachment) =>
+            attachment.name === normalizedLabel ||
+            attachment.name.endsWith(`/${normalizedLabel}`) ||
+            normalizedLabel === attachment.name.split("/").pop(),
+        );
+        if (file) {
+          matched.push(file);
+        }
+        return matched;
+      }, []);
+    },
+    [],
+  );
+
+  const syncEditedContexts = useCallback(
+    async (
+      projectId: string,
+      contexts: ProjectContextPayloadItem[],
+      attachments: File[],
+    ) => {
+      const existingContexts = contexts.filter(
+        (
+          context,
+        ): context is ProjectContextPayloadItem & { contextId: string } =>
+          typeof context.contextId === "string" &&
+          context.contextId.trim().length > 0,
+      );
+
+      for (const context of existingContexts) {
+        const currentFiles = context.files.map((file) =>
+          stripAttachmentSizeSuffix(file),
+        );
+        const originalFiles = (context.existingAttachments ?? []).map(
+          (attachment) => stripAttachmentSizeSuffix(attachment.filename),
+        );
+        const retainedExistingAttachments = (
+          context.existingAttachments ?? []
+        ).filter((attachment) =>
+          currentFiles.includes(stripAttachmentSizeSuffix(attachment.filename)),
+        );
+        const newFiles = findAttachmentFiles(context.files, attachments).filter(
+          (file) =>
+            !retainedExistingAttachments.some(
+              (attachment) => attachment.filename === file.name,
+            ),
+        );
+        const documentList = [
+          ...retainedExistingAttachments.map((attachment) => ({
+            filename: attachment.filename,
+            ...(attachment.documentId
+              ? { document_id: attachment.documentId }
+              : {}),
+          })),
+          ...newFiles.map((file) => ({ filename: file.name })),
+        ];
+        const titleChanged =
+          (context.name ?? "").trim() !==
+          (context.originalName ?? context.name ?? "").trim();
+        const descriptionChanged =
+          (context.desc ?? "").trim() !==
+          (context.originalDesc ?? context.desc ?? "").trim();
+        const filesChanged =
+          JSON.stringify(currentFiles) !== JSON.stringify(originalFiles);
+
+        if (!titleChanged && !descriptionChanged && !filesChanged) {
+          continue;
+        }
+
+        if (documentList.length === 0) {
+          throw new Error(
+            "At least one document is required to update a context.",
+          );
+        }
+
+        await editProjectContext(context.contextId, {
+          project_id: projectId,
+          ...(titleChanged ? { context_title: context.name.trim() } : {}),
+          ...(descriptionChanged
+            ? { context_description: context.desc.trim() }
+            : {}),
+          document_list: documentList,
+          files: newFiles,
+        });
+      }
+    },
+    [editProjectContext, findAttachmentFiles],
+  );
+
+  const createNewContexts = useCallback(
+    async (
+      projectId: string,
+      contexts: ProjectContextPayloadItem[],
+      attachments: File[],
+    ) => {
+      const newContexts = contexts.filter(
+        (context) => !context.contextId && context.files.length > 0,
+      );
+      if (newContexts.length === 0) return;
+
+      const allFiles: File[] = [];
+      const contextsPayload: { name: string; desc: string; files: string }[] =
+        [];
+
+      for (const context of newContexts) {
+        const matchedFiles = findAttachmentFiles(context.files, attachments);
+        if (matchedFiles.length === 0) continue;
+        const indices: number[] = [];
+        matchedFiles.forEach((file) => {
+          indices.push(allFiles.length);
+          allFiles.push(file);
+        });
+        contextsPayload.push({
+          name: context.name || "Context",
+          desc: context.desc ?? "",
+          files: indices.join(","),
+        });
+      }
+
+      if (contextsPayload.length === 0 || allFiles.length === 0) return;
+
+      await createBatchContexts({
+        project_id: projectId,
+        contexts: contextsPayload,
+        files: allFiles,
+      });
+    },
+    [createBatchContexts, findAttachmentFiles],
+  );
 
   const handleSaveClick = async () => {
     if (isSaving) return;
@@ -537,8 +994,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       id: member.id,
       first_name: member.first_name,
       last_name: member.last_name,
-      role: member.role ?? '',
-      email: member.email ?? ''
+      role: member.role ?? "",
+      email: member.email ?? "",
     }));
     const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
 
@@ -555,33 +1012,130 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
+    let finalProjectName = formData.projectName;
+    const contextAttachments = [...(contextData.attachments ?? [])];
+    const buildBatchContextsPayload = (
+      contexts: ProjectContextPayloadItem[],
+      attachments: File[],
+    ): {
+      contextsPayload: { name: string; desc: string; files: string }[];
+      allFiles: File[];
+    } => {
+      const allFiles: File[] = [];
+      const contextsPayload: { name: string; desc: string; files: string }[] =
+        [];
+      const contextsWithAttachments = contexts.filter(
+        (ctx) => ctx.files && ctx.files.length > 0,
+      );
 
-    let endCanvasSaveLoading = false;
-    let enforceMinLoadingForEdit = false;
-    let saveStartedAt = 0;
+      for (const ctx of contextsWithAttachments) {
+        const indices: number[] = [];
+        for (const att of ctx.files) {
+          const fileName =
+            typeof att === "string" ? att.trim() : String(att).trim();
+          const file = attachments.find(
+            (candidate) =>
+              candidate.name === fileName ||
+              candidate.name.endsWith(`/${fileName}`) ||
+              fileName === candidate.name.split("/").pop(),
+          );
+          if (file) {
+            indices.push(allFiles.length);
+            allFiles.push(file);
+          }
+        }
+        if (indices.length > 0) {
+          contextsPayload.push({
+            name: ctx.name || "Context",
+            desc: ctx.desc ?? "",
+            files: indices.join(","),
+          });
+        }
+      }
+
+      if (contextsPayload.length === 0 && attachments.length > 0) {
+        contextsPayload.push({
+          name: finalProjectName || "Project context",
+          desc: formData.description || "",
+          files: attachments.map((_, index) => index).join(","),
+        });
+        return { contextsPayload, allFiles: [...attachments] };
+      }
+
+      return { contextsPayload, allFiles };
+    };
+
+    if (isEditMode && editBaselineRef.current) {
+      const current = JSON.stringify({
+        projectName: (formData.projectName ?? "").trim(),
+        projectType: (formData.projectType ?? "").trim(),
+        description: (formData.description ?? "").trim(),
+        startDate: formData.startDate || "",
+        endDate: formData.endDate || "",
+        client: (formData.client ?? "").trim(),
+        industry: (formData.industry ?? "").trim(),
+        models: (formData.models ?? "").trim(),
+        agentSelectionPolicy: (formData.agentSelectionPolicy ?? "").trim(),
+        contexts: serializeContexts(formData.context),
+        teamMembers: serializeTeamMembers(teamMembers),
+      });
+
+      if (current === editBaselineRef.current) {
+        setSaveError("No changes to update.");
+        return;
+      }
+    }
+
+    // --- Duplicate name check (create + edit, includes archived projects) ---
+    {
+      const activeTakenNames = projects
+        .filter((p) => !(isEditMode && p.project_id === editProjectId))
+        .map((p) => p.project_name);
+      const allTakenNames = [...activeTakenNames, ...archivedProjectNames];
+      const isDuplicate = allTakenNames.some(
+        (n) =>
+          normalizeNameForComparison(n) ===
+          normalizeNameForComparison(finalProjectName),
+      );
+      if (isDuplicate) {
+        const suggested = buildUniqueProjectName(
+          finalProjectName,
+          allTakenNames,
+        );
+        setDuplicateEnteredName(finalProjectName);
+        setDuplicateSuggestedName(suggested);
+        setShowDuplicateModal(true);
+        const shouldProceed = await new Promise<boolean>((resolve) => {
+          duplicateNameResolveRef.current = resolve;
+        });
+        duplicateNameResolveRef.current = null;
+        if (!shouldProceed) {
+          setActiveTab("general");
+          return;
+        }
+        finalProjectName = suggested;
+      }
+    }
+
     try {
       setIsSaving(true);
-      saveStartedAt = Date.now();
       if (isEditMode && editProjectId) {
-        enforceMinLoadingForEdit = true;
-        endCanvasSaveLoading = true;
-        onProjectSaveLoadingChange?.(true, 'edit');
         // --- Update existing project ---
         const industryArray = formData.industry
           ? formData.industry
-              .split(',')
+              .split(",")
               .map((s) => s.trim())
               .filter(Boolean)
           : [];
         const modelsArray = formData.models
           ? formData.models
-              .split(',')
+              .split(",")
               .map((s) => s.trim())
               .filter(Boolean)
           : [];
 
         await updateProject(editProjectId, {
-          project_name: formData.projectName,
+          project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
           industry: industryArray.length > 0 ? industryArray : null,
@@ -590,132 +1144,195 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             first_name: m.first_name,
             last_name: m.last_name,
             role: m.role,
-            email: m.email
+            email: m.email,
           })),
-          context: formData.context,
           models: modelsArray.length > 0 ? modelsArray : null,
           agent_selection_policy: formData.agentSelectionPolicy || null,
           description: formData.description || null,
-          project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
-          project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
+          project_start_date: formData.startDate
+            ? toIsoDateTimeOrNull(formData.startDate)
+            : null,
+          project_end_date: formData.endDate
+            ? toIsoDateTimeOrNull(formData.endDate)
+            : null,
+        });
+        await syncEditedContexts(
+          editProjectId,
+          formData.context,
+          contextAttachments,
+        );
+        await createNewContexts(
+          editProjectId,
+          formData.context,
+          contextAttachments,
+        );
+
+        const refreshedProject = await getProject(editProjectId);
+        const refreshedTeamMembers = resolveTeamMembersFromProject(
+          refreshedProject,
+          user,
+        );
+        const refreshedContexts = apiContextToPayloadItems(refreshedProject);
+        const refreshedProjectName =
+          refreshedProject.project_name ?? finalProjectName;
+        const refreshedProjectType =
+          refreshedProject.project_type ?? formData.projectType;
+        const refreshedDescription =
+          refreshedProject.description ?? formData.description;
+        const refreshedStartDate = isoDateToDdMmYyyy(
+          refreshedProject.project_start_date,
+        );
+        const refreshedEndDate = isoDateToDdMmYyyy(
+          refreshedProject.project_end_date,
+        );
+
+        setProjectName(refreshedProjectName);
+        setProjectType(refreshedProjectType);
+        setDescription(refreshedDescription);
+        setStartDate(refreshedStartDate);
+        setEndDate(refreshedEndDate);
+        setContextData({
+          client: firstStringValue(refreshedProject.client),
+          industry: firstStringValue(refreshedProject.industry),
+          attachments: [],
+          contexts: refreshedContexts,
+        });
+        setTeamMembers(refreshedTeamMembers);
+        setPropertiesData({
+          models: firstStringValue(refreshedProject.models),
+          agentSelectionPolicy: firstStringValue(
+            refreshedProject.agent_selection_policy,
+          ),
+        });
+        editBaselineRef.current = JSON.stringify({
+          projectName: (refreshedProjectName ?? "").trim(),
+          projectType: (refreshedProjectType ?? "").trim(),
+          description: (refreshedDescription ?? "").trim(),
+          startDate: refreshedStartDate,
+          endDate: refreshedEndDate,
+          client: (firstStringValue(refreshedProject.client) ?? "").trim(),
+          industry: (firstStringValue(refreshedProject.industry) ?? "").trim(),
+          models: (firstStringValue(refreshedProject.models) ?? "").trim(),
+          agentSelectionPolicy: (
+            firstStringValue(refreshedProject.agent_selection_policy) ?? ""
+          ).trim(),
+          contexts: serializeContexts(refreshedContexts),
+          teamMembers: serializeTeamMembers(refreshedTeamMembers),
         });
 
         const previousProjectName =
-          projects.find((project) => project.project_id === editProjectId)?.project_name?.trim() ??
-          '';
-        const nextProjectName = formData.projectName.trim();
+          projects
+            .find((project) => project.project_id === editProjectId)
+            ?.project_name?.trim() ?? "";
+        const nextProjectName = finalProjectName.trim();
         if (nextProjectName && nextProjectName !== previousProjectName) {
           markProjectUpdated({
             projectId: editProjectId,
             project_name: nextProjectName,
             previous_project_name: previousProjectName || undefined,
-            kind: 'renamed',
+            kind: "renamed",
           });
         }
-
+        useCanvasSessionStore.getState().setProjectTeamMembers(
+          editProjectId,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name:
+              `${member.first_name} ${member.last_name}`.trim() ||
+              member.email ||
+              member.id,
+            email: member.email || undefined,
+          })),
+        );
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
         window.dispatchEvent(
-          new CustomEvent('project-saved-send-to-chat', {
-            detail: { message: 'The project has been successfully updated.', chatSessionId },
-          })
+          new CustomEvent("project-saved", {
+            detail: {
+              projectId: editProjectId,
+              projectName: refreshedProjectName,
+            },
+          }),
+        );
+        window.dispatchEvent(
+          new CustomEvent("project-saved-send-to-chat", {
+            detail: {
+              message: "The project has been successfully updated.",
+              chatSessionId,
+            },
+          }),
         );
       } else {
-        endCanvasSaveLoading = true;
-        onProjectSaveLoadingChange?.(true, 'create');
         // --- Create new project ---
         const resolvedChatSessionId = chatSessionId ?? chatId ?? null;
         const industryArray = formData.industry
           ? formData.industry
-              .split(',')
+              .split(",")
               .map((s) => s.trim())
               .filter(Boolean)
           : [];
         const modelsArray = formData.models
           ? formData.models
-              .split(',')
+              .split(",")
               .map((s) => s.trim())
               .filter(Boolean)
           : [];
 
         const res = await createProjectCreate({
-          project_name: formData.projectName,
-          project_type: formData.projectType ?? '',
+          project_name: finalProjectName,
+          project_type: formData.projectType ?? "",
           chat_session_id: resolvedChatSessionId,
           client: formData.client,
-          industry: industryArray.length > 0 ? industryArray.join(',') : formData.industry,
+          industry:
+            industryArray.length > 0
+              ? industryArray.join(",")
+              : formData.industry,
           team_members: formData.teamMembers.map((m) => ({
             id: m.id,
             first_name: m.first_name,
             last_name: m.last_name,
             role: m.role,
-            email:m.email
+            email: m.email,
           })),
-          context: formData.context,
-          models: modelsArray.length > 0 ? modelsArray.join(',') : formData.models,
+          models:
+            modelsArray.length > 0 ? modelsArray.join(",") : formData.models,
           agent_selection_policy: formData.agentSelectionPolicy,
           description: formData.description,
           attachments: [],
-          project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
-          project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
-          files: contextData.attachments ?? [],
+          project_start_date: formData.startDate
+            ? toIsoDateTimeOrNull(formData.startDate)
+            : null,
+          project_end_date: formData.endDate
+            ? toIsoDateTimeOrNull(formData.endDate)
+            : null,
         });
-
-        addProject(formData.projectName, res.project_id);
-
-        // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
-        // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
-        const attachments = contextData.attachments ?? [];
-        const contextsWithAttachments = formData.context.filter(
-          (ctx) => ctx.attachments && ctx.attachments.length > 0
+        const createContextsRequest = buildBatchContextsPayload(
+          formData.context,
+          contextAttachments,
         );
 
-        const buildBatchContextsPayload = (): {
-          contextsPayload: { name: string; desc: string; files: string }[];
-          allFiles: File[];
-        } => {
-          const allFiles: File[] = [];
-          const contextsPayload: { name: string; desc: string; files: string }[] = [];
+        setSessionIds({
+          projectId: res.project_id,
+          projectName: finalProjectName,
+        });
 
-          for (const ctx of contextsWithAttachments) {
-            const indices: number[] = [];
-            for (const att of ctx.attachments) {
-              const fileName = typeof att === 'string' ? att.trim() : String(att).trim();
-              const file = attachments.find(
-                (f) =>
-                  f.name === fileName ||
-                  f.name.endsWith(`/${fileName}`) ||
-                  fileName === f.name.split('/').pop()
-              );
-              if (file) {
-                indices.push(allFiles.length);
-                allFiles.push(file);
-              }
-            }
-            if (indices.length > 0) {
-              contextsPayload.push({
-                name: ctx.title || 'Context',
-                desc: ctx.description ?? '',
-                files: indices.join(','),
-              });
-            }
-          }
-
-          // Fallback: files were uploaded with project but no context rows matched (e.g. unchecked rows)
-          if (contextsPayload.length === 0 && attachments.length > 0) {
-            const indices = attachments.map((_, i) => i);
-            contextsPayload.push({
-              name: formData.projectName || 'Project context',
-              desc: formData.description || '',
-              files: indices.join(','),
-            });
-            return { contextsPayload, allFiles: [...attachments] };
-          }
-
-          return { contextsPayload, allFiles };
-        };
-
-        const { contextsPayload, allFiles } = buildBatchContextsPayload();
+        addProject(finalProjectName, res.project_id);
+        useCanvasSessionStore.getState().setProjectTeamMembers(
+          res.project_id,
+          formData.teamMembers.map((member) => ({
+            user_id: member.id,
+            role: member.role,
+            name:
+              `${member.first_name} ${member.last_name}`.trim() ||
+              member.email ||
+              member.id,
+            email: member.email || undefined,
+          })),
+        );
+        // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
+        // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
+        const { contextsPayload, allFiles } = createContextsRequest;
         if (contextsPayload.length > 0 && allFiles.length > 0) {
           try {
             await createBatchContexts({
@@ -724,7 +1341,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               files: allFiles,
             });
           } catch (ctxErr) {
-            console.error('[ProjectConfigurationTabs] POST /v1/projects/context failed:', ctxErr);
+            console.error(
+              "[ProjectConfigurationTabs] POST /v1/projects/context failed:",
+              ctxErr,
+            );
           }
         }
 
@@ -732,95 +1352,58 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         onSave?.(res.project_id);
         onClose?.();
         window.dispatchEvent(
-          new CustomEvent('project-saved-send-to-chat', {
-            detail: { message: 'The project has been successfully saved.', chatSessionId },
-          })
+          new CustomEvent("project-saved", {
+            detail: {
+              projectId: res.project_id,
+              projectName: finalProjectName,
+            },
+          }),
+        );
+        window.dispatchEvent(
+          new CustomEvent("project-saved-send-to-chat", {
+            detail: {
+              message: "The project has been successfully saved.",
+              chatSessionId,
+            },
+          }),
         );
       }
     } catch (err) {
       const message = extractApiErrorMessage(err);
       setSaveError(message);
-      console.error('[ProjectConfigurationTabs] Failed to save project', err);
+      console.error("[ProjectConfigurationTabs] Failed to save project", err);
     } finally {
-      if (enforceMinLoadingForEdit) {
-        const elapsed = Date.now() - saveStartedAt;
-        const remaining = Math.max(0, MIN_PROJECT_UPDATE_LOADING_MS - elapsed);
-        if (remaining > 0) {
-          await new Promise((resolve) => setTimeout(resolve, remaining));
-        }
-      }
       setIsSaving(false);
-      if (endCanvasSaveLoading) {
-        onProjectSaveLoadingChange?.(false);
-      }
     }
-
-    console.info(JSON.stringify(formData, null, 2));
+    resetActivityLogState();
   };
 
   const handleCloseClick = () => {
     onClose?.();
-    // Notify app to send this message to chat (render in UI + stream API)
-    window.dispatchEvent(
-      new CustomEvent('project-saved-send-to-chat', {
-        detail: {
-          message: 'No changes have been made to the project',
-          chatSessionId,
-        },
-      })
-    );
+    // Store a history-only message; do not trigger stream.
+    emitCustomChatMessage("No changes have been made to the project", {
+      addToChat: true,
+    });
+    resetActivityLogState();
   };
 
-  // Custom scroll indicator (same as StepsList)
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
-  const INDICATOR_HEIGHT = 77;
-
-  const calculateScrollIndicator = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    const scrollableHeight = scrollHeight - clientHeight;
-
-    if (scrollableHeight <= 0) {
-      setScrollIndicatorTop(0);
-      return;
-    }
-
-    const scrollPercentage = scrollTop / scrollableHeight;
-    const availableHeight = clientHeight - INDICATOR_HEIGHT;
-    const top = scrollPercentage * availableHeight;
-
-    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
+  const focusProjectNameInput = useCallback(() => {
+    // Input is rendered in the General tab and identified by id in ProjectGeneral.
+    requestAnimationFrame(() => {
+      const input = document.getElementById(
+        "project-name",
+      ) as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
   }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const handleScroll = () => {
-      requestAnimationFrame(calculateScrollIndicator);
-    };
-
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    calculateScrollIndicator();
-
-    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
-    resizeObserver.observe(container);
-
-    return () => {
-      container.removeEventListener('scroll', handleScroll);
-      resizeObserver.disconnect();
-    };
-  }, [calculateScrollIndicator, activeTab]);
 
   const handleDragStart = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       dragStartRef.current = { y: e.clientY, height: heightPx };
     },
-    [heightPx]
+    [heightPx],
   );
 
   const handlePointerMove = useCallback((e: PointerEvent) => {
@@ -829,7 +1412,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
     const deltaY = start.y - e.clientY;
     const maxHeightPx = getMaxHeightPx();
-    const next = Math.min(maxHeightPx, Math.max(MIN_HEIGHT_PX, start.height + deltaY));
+    const next = Math.min(
+      maxHeightPx,
+      Math.max(MIN_HEIGHT_PX, start.height + deltaY),
+    );
     setHeightPx(next);
   }, []);
 
@@ -840,39 +1426,43 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const KEYBOARD_STEP_PX = 10;
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     const maxHeightPx = getMaxHeightPx();
-    if (e.key === 'ArrowUp') {
+    if (e.key === "ArrowUp") {
       e.preventDefault();
       setHeightPx((h) => Math.min(maxHeightPx, h + KEYBOARD_STEP_PX));
-    } else if (e.key === 'ArrowDown') {
+    } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setHeightPx((h) => Math.max(MIN_HEIGHT_PX, h - KEYBOARD_STEP_PX));
     }
   }, []);
 
   useEffect(() => {
-    document.addEventListener('pointermove', handlePointerMove);
-    document.addEventListener('pointerup', handlePointerUp);
-    document.addEventListener('pointercancel', handlePointerUp);
+    document.addEventListener("pointermove", handlePointerMove);
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("pointercancel", handlePointerUp);
     return () => {
-      document.removeEventListener('pointermove', handlePointerMove);
-      document.removeEventListener('pointerup', handlePointerUp);
-      document.removeEventListener('pointercancel', handlePointerUp);
+      document.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointercancel", handlePointerUp);
     };
   }, [handlePointerMove, handlePointerUp]);
+
+  const duplicateContinueActionLabel = isEditMode
+    ? "save the project as"
+    : "create the project as";
 
   return (
     <div
       ref={containerRef}
-      className={`bg-[var(--color-bg-white)] border border-[var(--color-border-default)] flex flex-col relative ${className}`}
+      className={`bg-[var(--color-bg-white)] border-x border-b border-[var(--color-border-default)] flex flex-col relative ${className}`}
       style={{
         height: `${heightPx}px`,
-        maxHeight: '75vh',
+        maxHeight: "75vh",
       }}
     >
       {/* Drag Handle */}
       <div
         className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
-        style={{ height: '1px' }}
+        style={{ height: "1px" }}
         onPointerDown={handleDragStart}
         onKeyDown={handleKeyDown}
         role="separator"
@@ -883,18 +1473,26 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       {/* Header Section */}
       <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-bg-default shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
         <div className="flex items-center gap-2 text-[color:var(--color-text-primary)] text-base font-medium font-['Graphik'] leading-4">
-          <img src={saveIcon} alt="" aria-hidden className="w-5 h-5" />
-          <span>{isEditMode ? 'Project Details' : 'Create Project'}</span>
+          <img
+            src={saveIcon}
+            alt=""
+            aria-hidden
+            className="project-config-icon w-5 h-5"
+          />
+          <span>{isEditMode ? "Project Details" : "Create Project"}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleSaveClick}
             disabled={loadingProject || isSaving}
-            aria-label={isEditMode ? 'Update project' : 'Save project'}
+            aria-label={isEditMode ? "Update project" : "Save project"}
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <MdCheck className={`w-4 h-4 ${isSaving ? 'animate-pulse' : ''}`} aria-hidden />
+            <MdCheck
+              className={`w-4 h-4 ${isSaving ? "animate-pulse" : ""}`}
+              aria-hidden
+            />
           </button>
           <button
             type="button"
@@ -903,7 +1501,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             aria-label="Close"
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            <img src={closeIcon} alt="" aria-hidden className="w-3.5 h-3.5" />
+            <img
+              src={closeIcon}
+              alt=""
+              aria-hidden
+              className="project-config-icon w-3.5 h-3.5"
+            />
           </button>
         </div>
       </div>
@@ -927,10 +1530,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 disabled={tab.disabled}
                 className={`w-48 h-12 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 focus:outline-none ${
                   tab.disabled
-                    ? 'opacity-40 cursor-not-allowed text-[color:var(--color-text-secondary)]'
+                    ? "opacity-40 cursor-not-allowed text-[color:var(--color-text-secondary)]"
                     : isActive
-                      ? '!bg-[var(--color-bg-muted)] z-10 hover:bg-[var(--color-bg-muted)]'
-                      : 'text-text-secondary font-normal hover:bg-bg-muted focus-visible:bg-bg-muted active:bg-bg-muted'
+                      ? "!bg-[var(--color-bg-muted)] z-10 hover:bg-[var(--color-bg-muted)]"
+                      : "text-text-secondary font-normal hover:bg-bg-muted focus-visible:bg-bg-muted active:bg-bg-muted"
                 }`}
                 aria-pressed={isActive}
                 aria-label={`${tab.label} tab`}
@@ -958,12 +1561,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         </div>
 
         {/* Right Side - Dynamic Content Area */}
-        <div className="flex-1 relative overflow-hidden">
-          <div
-            ref={scrollContainerRef}
-            className="h-full overflow-y-auto pt-3 pb-6 px-6 [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
-          >
-            {activeTab === 'general' && (
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <div className="project-config-scroll flex-1 pt-3 pb-6 px-6">
+            {activeTab === "general" && (
               <ProjectGeneral
                 projectName={projectName}
                 projectType={projectType}
@@ -1008,47 +1608,68 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
             <div
-              className={activeTab === 'context' ? '' : 'hidden'}
-              aria-hidden={activeTab !== 'context'}
+              className={activeTab === "context" ? "" : "hidden"}
+              aria-hidden={activeTab !== "context"}
             >
               <ProjectContext
-                key={existingProjectId ?? 'new'}
+                key={existingProjectId ?? "new"}
                 data={contextData}
                 onChange={handleContextChange}
                 showClientIndustry={false}
                 existingProjectId={existingProjectId}
               />
             </div>
-            {activeTab === 'team-members' && (
-              <ProjectTeamMembers teamMembers={teamMembers} onTeamMembersChange={setTeamMembers} />
+            {activeTab === "team-members" && (
+              <ProjectTeamMembers
+                teamMembers={teamMembers}
+                onTeamMembersChange={setTeamMembers}
+              />
             )}
-            {activeTab === 'properties' && (
+            {activeTab === "properties" && (
               <ProjectProperties
                 data={propertiesData}
-                onChange={(partial) => setPropertiesData((prev) => ({ ...prev, ...partial }))}
+                onChange={(partial) =>
+                  setPropertiesData((prev) => ({ ...prev, ...partial }))
+                }
                 modelOptions={modelOptions}
                 agentSelectionPolicyOptions={agentSelectionPolicyOptions}
               />
             )}
-            {activeTab === 'activity-log' && (
-              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} showTitle={true} />
+            {activeTab === "activity-log" && (
+              <ProjectActivityLog
+                projectId={existingProjectId}
+                projectName={projectName}
+                isEmpty={!isEditMode}
+                showTitle={true}
+              />
             )}
           </div>
-          <div
-            className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
-            style={{
-              top: `${scrollIndicatorTop}px`,
-              height: INDICATOR_HEIGHT,
-              transition: 'top 100ms',
-            }}
-          />
         </div>
       </div>
+
+      <DuplicateProjectNameDialog
+        isOpen={showDuplicateModal}
+        enteredName={duplicateEnteredName}
+        suggestedName={duplicateSuggestedName}
+        continueLabelPrefix={duplicateContinueActionLabel}
+        onEditName={() => {
+          duplicateNameResolveRef.current?.(false);
+          setShowDuplicateModal(false);
+          setActiveTab("general");
+          focusProjectNameInput();
+        }}
+        onContinue={() => {
+          duplicateNameResolveRef.current?.(true);
+          setShowDuplicateModal(false);
+        }}
+      />
 
       {/* Loading Overlay */}
       {isSaving && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/20 bg-bg-default rounded-md z-50">
-          <EllipseLoader size={80} speed={1.5} />
+          <SaveLoader
+            text={isEditMode ? "Updating Project..." : "Saving Project..."}
+          />
         </div>
       )}
     </div>

@@ -116,6 +116,10 @@
   font-size: var(--font-size-body-sm);
   font-weight: var(--font-weight-body-sm);
   color: var(--color-text-primary);
+
+  img {
+    display: block;
+  }
   letter-spacing: -0.12px;
   line-height: var(--font-line-height-body-sm);
   font-family: var(--font-family-primary);
@@ -162,14 +166,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
-}
-
-.app-chat__messages-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-3xl) var(--spacing-xl);
-  min-height: 200px;
 }
 
 .app-chat__message {
@@ -316,6 +312,7 @@
   align-items: center;
   justify-content: center;
   transition: opacity 0.2s;
+  color: var(--color-icon-default, #74777a);
 
   img {
     width: 16px;
@@ -768,9 +765,17 @@
 }
 
 .leftUtilities {
+  // Natural width (content-sized); shrink when space is genuinely tight.
+  flex: 0 0 auto;
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
+
+  // Each child takes its natural (max-content) width and only shrinks when forced.
+  > * {
+    flex: 0 1 max-content;
+    min-width: 0;
+  }
 }
 
 /* Medium narrow: start compressing dropdowns */
@@ -786,32 +791,13 @@
   .chatUtilityRow .leftUtilities {
     gap: 4px;
     min-width: 0;
-    flex: 1 1 auto;
+    flex-shrink: 1;
     overflow: hidden;
   }
 
   .chatUtilityRow .leftUtilities > * {
     min-width: 0;
     flex-shrink: 1;
-  }
-
-  .chatUtilityRow .leftUtilities .relative {
-    min-width: 0;
-    max-width: 80px;
-  }
-
-  .chatUtilityRow .leftUtilities .brain-model-menu {
-    min-width: 0;
-    max-width: 80px;
-  }
-
-  .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
-  .chatUtilityRow .leftUtilities [role="combobox"] {
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .chatUtilityRow .rightUtilities {
@@ -834,7 +820,7 @@
   }
 }
 
-/* Only when panel is narrow (min resize / less space): compact buttons, dropdowns, and padding */
+/* Only when panel is narrow: compact buttons, dropdowns, and padding */
 @container chat-panel (max-width: 320px) {
   .chatTextareaContainer {
     padding: 12px 12px 10px 12px;
@@ -849,41 +835,14 @@
     gap: 4px;
   }
 
-  /* Reduce spacer and allow left utilities to take more of the row */
-  .chatUtilityRow__spacer {
-    flex: 0 0 8px;
-    min-width: 8px;
-  }
-
   .chatUtilityRow .leftUtilities {
     min-width: 0;
-    max-width: 72%;
-    flex: 1 1 auto;
+    flex-shrink: 1;
   }
 
   .chatUtilityRow .leftUtilities > * {
-    max-width: 96px;
     min-width: 0;
-    flex: 0 1 auto;
-  }
-
-  .chatUtilityRow .leftUtilities .relative {
-    max-width: 96px;
-    min-width: 0;
-  }
-
-  .chatUtilityRow .leftUtilities .brain-model-menu {
-    max-width: 96px;
-    min-width: 0;
-  }
-
-  .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
-  .chatUtilityRow .leftUtilities [role="combobox"] {
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex-shrink: 1;
   }
 
   .chatUtilityRow .rightUtilities {
@@ -917,30 +876,13 @@
 
   .chatUtilityRow .leftUtilities {
     gap: 3px;
-    max-width: 66%;
-  }
-
-  /* Reduce spacer to give left utilities more room */
-  .chatUtilityRow__spacer {
-    flex: 0 0 6px;
-    min-width: 6px;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .chatUtilityRow .leftUtilities > * {
-    max-width: 80px;
-  }
-
-  .chatUtilityRow .leftUtilities .relative,
-  .chatUtilityRow .leftUtilities .brain-model-menu {
-    max-width: 80px;
-  }
-
-  /* Hide the text label inside dropdowns, show only the icon/chevron */
-  .chatUtilityRow
-    .leftUtilities
-    [role="combobox"]
-    span:not(.dropdown__chevron) {
-    display: none;
+    min-width: 0;
+    flex-shrink: 1;
   }
 
   .chatUtilityRow .bubbleIcon {
@@ -1018,8 +960,8 @@
 }
 
 .filePreviewCard {
-  width: 228px;
-  height: 52px;
+  width: auto;
+  height: auto;
   box-sizing: border-box;
   border-radius: 4px;
   border: 1px solid var(--color-border-default);
@@ -1105,6 +1047,22 @@
   gap: 12px;
   padding: 0 12px;
   box-sizing: border-box;
+}
+
+.pptCard--with-link {
+  height: auto;
+  min-height: 52px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.pptCard--clickable {
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 .pptCard__text {
@@ -1198,6 +1156,97 @@
 .fileType {
   font-size: 11px;
   color: var(--color-text-tertiary, #74777a);
+}
+
+// Canvas reference button (shown below chat messages that triggered a canvas update)
+.canvasRefBtn {
+  width: 100%;
+  max-width: 85%;
+  min-height: 48px;
+  border-radius: 12px;
+  border: none;
+  background: var(--color-bg-muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  margin-top: 8px;
+}
+
+.canvasRefBtn__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.canvasRefBtn__title {
+  color: var(--color-text-primary);
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 100%;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasRefBtn__sub {
+  color: var(--color-text-secondary, #74777a);
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 100%;
+  letter-spacing: -0.01em;
+}
+
+.canvasRefBtn__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.canvasRefBtn__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 4px;
+  border: none;
+  background: var(--color-bg-muted);
+  cursor: pointer;
+
+  img {
+    filter: var(
+      --filter-icon-default,
+      brightness(0) saturate(100%) invert(48%) sepia(6%) saturate(400%)
+        hue-rotate(175deg) brightness(92%)
+    );
+  }
+
+  &:hover {
+    background: var(--color-bg-hover-light);
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.dark .canvasRefBtn {
+  border: 1px solid var(--color-border-default);
 }
 
 .fileCard__uploaded {
@@ -1299,6 +1348,13 @@
   letter-spacing: -0.154px;
 }
 
+.fileBubble--with-link {
+  height: auto;
+  min-height: 52px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 .fileBubble__icon {
   font-size: 18px;
   opacity: 0.9;
@@ -1332,6 +1388,15 @@
 }
 
 .fileBubble__link {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
   font-size: var(--font-size-chat-regular);
   line-height: 150%;
   color: var(--color-primary, #46afb8);
@@ -1339,6 +1404,18 @@
 
   &:hover {
     text-decoration: underline;
+  }
+
+  &:disabled {
+    opacity: 0.7;
+    cursor: wait;
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary, #46afb8);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 }
 
@@ -1665,11 +1742,13 @@
   justify-content: space-between;
   gap: 0.375rem;
   height: 2rem;
+  width: 100%;
+  min-width: 0;
   padding: 0 0.75rem;
-  border-radius: 18px;
+  border-radius: var(--radius-md);
   background: var(--color-bg-hover);
   border: 1px solid transparent;
-  font-size: var(--font-size-body-sm);
+  font-size: 14px;
   color: var(--color-text-secondary);
   cursor: pointer;
   transition:
@@ -1678,6 +1757,10 @@
   font-family: var(--font-family-primary), sans-serif;
   appearance: none;
   -webkit-appearance: none;
+
+  svg {
+    display: block;
+  }
 
   &:hover:not([aria-disabled="true"]) {
     background: var(--color-bg-hover-light);
@@ -1696,11 +1779,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1;
 }
 
 .brain-model-menu__trigger-chevron {
   flex-shrink: 0;
   transition: transform 0.2s;
+  color: var(--color-text-tertiary);
 
   &--open {
     transform: rotate(180deg);
@@ -1712,7 +1797,7 @@
   font-size: 12px;
   background: var(--color-bg-white);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-dropdown);
   overflow: hidden;
   font-family: var(--font-family-primary), sans-serif;
@@ -1742,7 +1827,7 @@
 }
 
 .brain-model-menu__toggle-label {
-  font-size: 12px;
+  font-size: var(--font-size-body-sm);
   font-weight: 400;
   color: var(--color-text-primary);
 
@@ -1819,7 +1904,7 @@
 }
 
 .brain-model-menu__option-label {
-  font-size: 12px;
+  font-size: var(--font-size-body-sm);
   font-weight: 500;
   color: var(--color-text-primary);
 
@@ -1848,7 +1933,52 @@
   stroke: currentColor;
 }
 
+.dark .brain-model-menu__trigger {
+  color: var(--color-text-primary);
+}
+
+.dark .brain-model-menu__trigger-chevron {
+  color: var(--color-icon-default);
+}
+
+.dark .chat-agent-dropdown [role="combobox"] {
+  color: var(--color-text-primary);
+
+  span,
+  svg {
+    color: inherit;
+  }
+}
+
+.dark .chat-agent-dropdown [role="combobox"] svg {
+  color: var(--color-icon-default);
+}
+
+.dark .chat-agent-dropdown__panel {
+  background: var(--color-bg-elevated);
+
+  [role="option"] {
+    color: var(--color-text-primary);
+  }
+
+  [role="option"][aria-selected="true"] {
+    color: var(--color-text-primary);
+  }
+
+  [role="option"] span:first-child {
+    color: var(--color-text-primary);
+  }
+
+  [role="option"] span:last-child {
+    color: var(--color-icon-default);
+  }
+}
+
 @keyframes brain-model-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }

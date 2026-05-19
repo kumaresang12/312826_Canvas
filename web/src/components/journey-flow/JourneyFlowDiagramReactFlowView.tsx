@@ -8,8 +8,10 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  PanOnScrollMode,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   type EdgeTypes,
   type NodeTypes,
 } from "@xyflow/react";
@@ -39,16 +41,16 @@ import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 
 import AddNewPhasePopover from "./AddNewPhasePopover";
 import AddNewStepPopover from "./AddNewStepPopover";
+import AppTooltip from "../AppTooltip";
 import DiagramPhaseNode from "./DiagramPhaseNode";
 import DiagramStepNode from "./DiagramStepNode";
+import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import PhaseToPhaseEdge from "./PhaseToPhaseEdge";
 import PhaseToStepEdge from "./PhaseToStepEdge";
 import StepToStepEdge from "./StepToStepEdge";
 
 import "@xyflow/react/dist/style.css";
 
-const JOURNEY_HEXAGON_ICON = img("journey-hexagon.svg");
-const JOURNEY_LOADER_BG = img("journey-loader-text.svg");
 const JOURNEY_PREVIEW_ICON = img("journey-preview.svg");
 const JOURNEY_ROUTE_ICON = img("journey-route.svg");
 
@@ -118,23 +120,45 @@ function DiagramFlowInner({
   isSaving?: boolean;
   isReadOnly?: boolean;
 }) {
+  const handleSelectionChange = useCallback(
+    ({ nodes: selectedNodes }: { nodes: Array<{ type?: string; data?: unknown }> }) => {
+      const allSelectedSteps = selectedNodes
+        .filter((n) => n.type === "diagramStep")
+        .map((n) => n.data as Record<string, unknown>)
+        .filter(Boolean);
+
+      const selectedSteps = allSelectedSteps.filter((s) => !s.parentStepId);
+      const selectedSubSteps = allSelectedSteps.filter((s) => Boolean(s.parentStepId));
+
+      if (selectedSteps.length > 0) {
+        console.log("Selected steps:", selectedSteps.map((s) => ({ id: s.id, title: s.displayTitle ?? s.title, phaseId: s.phaseId })));
+      }
+      if (selectedSubSteps.length > 0) {
+        console.log("Selected sub-steps:", selectedSubSteps.map((s) => ({ id: s.id, title: s.displayTitle ?? s.title, parentStepId: s.parentStepId })));
+      }
+    },
+    [],
+  );
+
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
       <div className="app-canvas__content-actions app-canvas__content-actions--with-toggle">
         <div className="app-canvas__content-actions-left">
-          <button
-            type="button"
-            className="app-canvas__view-toggle"
-            role="switch"
-            aria-checked={!isPreviewSelected}
-            aria-label="Toggle between Preview and Journey"
-            title={
+          <AppTooltip
+            content={
               !journeyRunStarted
                 ? "Preview available after journey run starts"
                 : isPreviewSelected
                   ? "Preview (click for Journey)"
                   : "Journey (click for Preview)"
             }
+          >
+          <button
+            type="button"
+            className="app-canvas__view-toggle"
+            role="switch"
+            aria-checked={!isPreviewSelected}
+            aria-label="Toggle between Preview and Journey"
             disabled={!journeyRunStarted}
             onClick={() => {
               if (!journeyRunStarted) return;
@@ -173,37 +197,38 @@ function DiagramFlowInner({
               </span>
             </span>
           </button>
+          </AppTooltip>
         </div>
         <span className="app-canvas__content-actions-separator" aria-hidden>
           |
         </span>
         <div className="app-canvas__content-actions-right">
           {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-            <button
-              key={key}
-              type="button"
-              className="app-canvas__action-icon"
-              aria-label={ariaLabel}
-              title={ariaLabel}
-              disabled={key === "menu" || (isReadOnly && key !== "project-view")}
-              onClick={(e) => {
-                if (isReadOnly && key !== "project-view") return;
-                if (key === "journey-save") {
-                  onSaveJourney?.();
-                } else if (key === "project-view") {
-                  onOpenProjectConfig?.("view");
-                } else if (key === "menu") {
-                  setMenuDropdown(menuDropdown ? null : e.currentTarget);
-                }
-              }}
-            >
-              <img
-                src={src}
-                alt=""
-                aria-hidden
-                className="app-canvas__action-icon-img"
-              />
-            </button>
+            <AppTooltip key={key} content={ariaLabel} disabled={key === "menu" || (isReadOnly && key !== "project-view")}>
+              <button
+                type="button"
+                className="app-canvas__action-icon"
+                aria-label={ariaLabel}
+                disabled={key === "menu" || (isReadOnly && key !== "project-view")}
+                onClick={(e) => {
+                  if (isReadOnly && key !== "project-view") return;
+                  if (key === "journey-save") {
+                    onSaveJourney?.();
+                  } else if (key === "project-view") {
+                    onOpenProjectConfig?.("view");
+                  } else if (key === "menu") {
+                    setMenuDropdown(menuDropdown ? null : e.currentTarget);
+                  }
+                }}
+              >
+                <img
+                  src={src}
+                  alt=""
+                  aria-hidden
+                  className="app-canvas__action-icon-img"
+                />
+              </button>
+            </AppTooltip>
           ))}
           {menuDropdown && (
             <div className="app-canvas__menu-dropdown">
@@ -277,8 +302,14 @@ function DiagramFlowInner({
           nodesDraggable={!isReadOnly}
           nodesConnectable={!isReadOnly}
           elementsSelectable={!isReadOnly}
-          panOnDrag={!isReadOnly}
-          zoomOnScroll={!isReadOnly}
+          onSelectionChange={handleSelectionChange}
+          selectionOnDrag={!isReadOnly}
+          selectionMode={SelectionMode.Partial}
+          panOnDrag={isReadOnly ? false : [1, 2]}
+          panOnScroll={!isReadOnly}
+          panOnScrollMode={PanOnScrollMode.Vertical}
+          zoomOnScroll={false}
+          preventScrolling
           proOptions={{ hideAttribution: true }}
           className="journey-flow-diagram-reactflow"
         >
@@ -660,6 +691,8 @@ function JourneyFlowDiagramReactFlowView({
 
         return {
           ...node,
+          dragHandle: ".journey-flow-diagram__drag-handle",
+          selectable: !isReadOnly,
           data: {
             ...node.data,
             disabled,
@@ -677,6 +710,8 @@ function JourneyFlowDiagramReactFlowView({
         }
         return {
           ...node,
+          dragHandle: ".journey-flow-diagram__drag-handle",
+          selectable: false,
           data: {
             ...dataExt,
             onRequestAddPhase: handleRequestAddPhase,
@@ -701,59 +736,11 @@ function JourneyFlowDiagramReactFlowView({
   ]);
 
   if (doc === null) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img
-              src={JOURNEY_HEXAGON_ICON}
-              alt=""
-              className="svg-icon"
-              width={20}
-              height={20}
-            />
-          </div>
-          <h2 className="journey-flow-empty__title">
-            Start your reinvention journey
-          </h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
+    return <JourneyFlowEmptyState />;
   }
 
   if (!doc || (doc.phases?.length ?? 0) === 0) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img
-              src={JOURNEY_HEXAGON_ICON}
-              alt=""
-              className="svg-icon"
-              width={20}
-              height={20}
-            />
-          </div>
-          <h2 className="journey-flow-empty__title">
-            Start your reinvention journey
-          </h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
+    return <JourneyFlowEmptyState />;
   }
 
   return (

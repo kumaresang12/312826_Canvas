@@ -4,6 +4,7 @@ import { AuthCallback } from '../auth/components/AuthCallback';
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
+import { ReviewAndPublish } from '../components/agent-creation/ReviewAndPublish';
 import SuccessToastExample from '../components/successToastExample';
 import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
@@ -14,12 +15,16 @@ import ExampleScreen from '../pages/ExampleScreen';
 import EarlyPreviewPage from '../pages/EarlyPreviewPage';
 import FavoritesPage from '../pages/FavoritesPage';
 import HomePage from '../pages/HomePage';
+import HelpSupportPage from '../pages/HelpSupportPage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import BriefsPage from '../pages/BriefsPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import AgentDetailPage from '../pages/AgentDetailPage';
+import AgentsPage from '../pages/AgentsPage';
+import AgentNewPage from '../pages/AgentNewPage';
 import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
@@ -29,35 +34,10 @@ import UmpBriefNewPage from '../pages/UmpBriefNewPage';
 import UmpProjectDetailPage from '../pages/UmpProjectDetailPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import WorklistPage from '../pages/WorklistPage';
+import { ROUTE_PATHS, type RoutePath } from './paths';
 
-export const ROUTE_PATHS = {
-  HOME: '/home',
-  CANVAS: '/canvas',
-  STRATEGY: '/strategy',
-  EXAMPLE: '/example',
-  EARLY_PREVIEW: '/early-preview',
-  PLAYGROUND: '/playground',
-  TYPOGRAPHY_DEMO: '/typography-demo',
-  ICON_SHOWCASE: '/icon-showcase',
-  SUCCESS_TOAST: '/success-toast',
-  DROPDOWN_DEMO: '/dropdown-demo',
-  LOGIN: '/',
-  AUTH_CALLBACK: '/auth/callback',
-  LOGOUT: '/auth/logout',
-  UNAUTHORIZED: '/unauthorized',
-  MARKETPLACE: '/marketplace',
-  PROMPT_LIBRARY: '/prompt-library',
-  DASHBOARD: '/dashboard',
-  COLLECTIONS: '/collections',
-  ARCHIVE: '/archive',
-  PROJECTS: '/projects',
-  WORKLIST: '/worklist',
-  FAVORITES: '/favorites',
-  UMP_BRIEF_NEW: '/home/projects/:projectId/brief/new',
-  UMP_BRIEF_EDIT: '/home/projects/:projectId/brief/:briefId',
-} as const;
-
-export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
+export { ROUTE_PATHS };
+export type { RoutePath };
 
 export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
@@ -93,8 +73,12 @@ export const routes: RouteObject[] = [
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
+      { path: 'agents', element: <AgentsPage /> },
+      { path: 'agents/new', element: <AgentNewPage /> },
+      { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'support', element: <HelpSupportPage /> },
     ],
   },
   {
@@ -144,6 +128,17 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  {
+    path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
+    element: (
+      <ProtectedRoute>
+        <ReviewAndPublish />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   {

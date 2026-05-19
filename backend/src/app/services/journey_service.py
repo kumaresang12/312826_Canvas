@@ -1,17 +1,130 @@
 """Business logic for Journey operations."""
 import logging
+import json
+from typing import Any
 from uuid import UUID
 from datetime import datetime, timezone
 
 from sqlmodel import Session, select
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.engine import engine
-from app.db.models import Journey, JourneyDraft, JourneyChatSession, ChatSession, JourneyVersion, User
+from app.db.models import (
+    Journey,
+    JourneyDraft,
+    JourneyChatSession,
+    ChatSession,
+    JourneyTemplate,
+    JourneyVersion,
+    User,
+)
+from app.helpers.authorization_helpers import (
+    get_project_id_linked_to_journey,
+    is_user_in_project_team,
+)
 from app.helpers.journey_helpers import append_or_create_draft
+from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_journey_draft_access_context(
+    session: Session,
+    journey_uuid: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> tuple[UUID, UUID | None, str]:
+    """Authorize draft access and return (chat_id, project_id, chat_title)."""
+    journey_stmt = (
+        select(Journey)
+        .where(Journey.journey_id == journey_uuid)
+        .where(Journey.tenant_id == tenant_id)
+    )
+    journey = session.exec(journey_stmt).first()
+    if not journey:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    owner_link_stmt = (
+        select(JourneyChatSession)
+        .where(JourneyChatSession.journey_id == journey_uuid)
+        .where(JourneyChatSession.user_id == user_id)
+        .where(JourneyChatSession.tenant_id == tenant_id)
+        .order_by(desc(JourneyChatSession.created_at))
+    )
+    owner_link = session.exec(owner_link_stmt).first()
+    if owner_link:
+        owner_chat_stmt = (
+            select(ChatSession)
+            .where(ChatSession.chat_id == owner_link.chat_id)
+            .where(ChatSession.tenant_id == tenant_id)
+        )
+        owner_chat = session.exec(owner_chat_stmt).first()
+        if not owner_chat:
+            raise NotFoundError(
+                message=f"Draft for journey {journey_uuid} not found",
+                resource="journey_draft",
+            )
+
+        resolved_project_id = (
+            owner_link.project_id
+            or owner_chat.project_id
+            or journey.project_id
+        )
+        return owner_link.chat_id, resolved_project_id, owner_chat.title or ""
+
+    resolved_project_id = get_project_id_linked_to_journey(
+        session,
+        journey_id=journey_uuid,
+        tenant_id=tenant_id,
+    )
+    if resolved_project_id is None:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    if not is_user_in_project_team(
+        session,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        project_id=resolved_project_id,
+    ):
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    team_link_stmt = (
+        select(JourneyChatSession)
+        .where(JourneyChatSession.journey_id == journey_uuid)
+        .where(JourneyChatSession.tenant_id == tenant_id)
+        .order_by(desc(JourneyChatSession.created_at))
+    )
+    team_link = session.exec(team_link_stmt).first()
+    if not team_link:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    team_chat_stmt = (
+        select(ChatSession)
+        .where(ChatSession.chat_id == team_link.chat_id)
+        .where(ChatSession.tenant_id == tenant_id)
+    )
+    team_chat = session.exec(team_chat_stmt).first()
+    if not team_chat:
+        raise NotFoundError(
+            message=f"Draft for journey {journey_uuid} not found",
+            resource="journey_draft",
+        )
+
+    resolved_project_id = team_link.project_id or team_chat.project_id or resolved_project_id
+    return team_link.chat_id, resolved_project_id, team_chat.title or ""
 
 
 def _get_journey_link_and_chat_session(
@@ -59,6 +172,9 @@ def create_journey(
     execution_payload: dict | None = None,
     project_id: str | None = None,
     tenant_id: str | None = None,
+    source_type: str | None = None,
+    repo_config: dict | None = None,
+    ih_workflow_id: str | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -73,6 +189,8 @@ def create_journey(
         execution_payload: Initial execution payload for the journey (optional, defaults to {})
         project_id: Optional project UUID (inferred from chat session if not provided)
         tenant_id: Tenant identifier (inferred from chat session if not provided)
+        source_type: Source type for the journey (e.g., 'gitlab'), optional
+        repo_config: Repository configuration as dict with keys like repo_id and ref, optional
     
     Returns:
         Journey entity as dict
@@ -105,6 +223,8 @@ def create_journey(
                 project_id=final_project_id,
                 tenant_id=resolved_tenant_id,
                 status="DRAFT",
+                source_type=source_type,
+                repo_config=repo_config,
                 created_at=datetime.now(timezone.utc),
             )
             
@@ -124,6 +244,7 @@ def create_journey(
                 status="ACTIVE",
                 is_auto_save=True,
                 updated_at=datetime.now(timezone.utc),
+                ih_workflow_id=ih_workflow_id,
             )
             
             session.add(journey_draft)
@@ -250,6 +371,75 @@ def get_journey_for_user(
         ) from e
 
 
+def validate_journey_access_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Validate that a tenant/user has access to the given journey.
+
+    Raises:
+        NotFoundError: If the journey does not exist or access is not allowed
+        DatabaseError: If validation fails unexpectedly
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+            )
+            journey_link = session.exec(link_statement).first()
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_session = session.exec(chat_statement).first()
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            journey_statement = (
+                select(Journey.journey_id)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            )
+            journey_exists = session.exec(journey_statement).first()
+            if not journey_exists:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error validating journey access %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to validate journey access", details=str(e)
+        ) from e
+
+
 def get_journey_draft_for_user(
     journey_id: str,
     tenant_id: str,
@@ -275,36 +465,12 @@ def get_journey_draft_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-
-            link_statement = (
-                select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)
-                .where(JourneyChatSession.user_id == user_id)
-                .where(JourneyChatSession.tenant_id == tenant_id)
+            _, _, chat_title = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
             )
-            link_result = session.exec(link_statement)
-            journey_link = link_result.first()
-
-            if not journey_link:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
-
-            chat_statement = (
-                select(ChatSession)
-                .where(ChatSession.chat_id == journey_link.chat_id)
-                .where(ChatSession.tenant_id == tenant_id)
-                .where(ChatSession.user_id == user_id)
-            )
-            chat_result = session.exec(chat_statement)
-            chat_session = chat_result.first()
-
-            if not chat_session:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
 
             statement = (
                 select(JourneyDraft)
@@ -325,7 +491,7 @@ def get_journey_draft_for_user(
                 )
 
             result = draft.model_dump(mode="json")
-            result["journey_title"] = chat_session.title
+            result["journey_title"] = chat_title
             return result
 
     except NotFoundError:
@@ -344,6 +510,72 @@ def get_journey_draft_for_user(
             message="Failed to fetch journey draft", details=str(e)
         ) from e
 
+def get_workflowid_for_journey(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> tuple[str, dict[str, Any]]:
+    """Retrieve the latest ih_workflow_id and flow_json for a journey."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)       
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+            )
+
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            # Fetch the latest draft that has an IH workflow assigned.
+            draft_statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .where(JourneyDraft.ih_workflow_id.isnot(None))
+                .order_by(desc(JourneyDraft.updated_at))
+                .limit(1)
+            )
+            draft = session.exec(draft_statement).first()
+
+            if not draft:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} does not have an associated IH workflow. "
+                            "The journey must be executed via the AI assistant first.",
+                    resource="journey_draft",
+                )
+
+            workflow_id = str(draft.ih_workflow_id).strip() if draft.ih_workflow_id else ""
+            if not workflow_id:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} does not have an associated IH workflow. "
+                            "The journey must be executed via the AI assistant first.",
+                    resource="journey_draft",
+                )
+
+            return workflow_id, draft.flow_json or {}
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error fetching workflow ID for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch workflow ID for journey", details=str(e)
+        ) from e
 
 def update_journey_draft_for_user(
     journey_id: str,
@@ -371,36 +603,12 @@ def update_journey_draft_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-
-            link_statement = (
-                select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)
-                .where(JourneyChatSession.user_id == user_id)
-                .where(JourneyChatSession.tenant_id == tenant_id)
+            _, resolved_project_id, _ = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
             )
-            link_result = session.exec(link_statement)
-            journey_link = link_result.first()
-
-            if not journey_link:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
-
-            chat_statement = (
-                select(ChatSession)
-                .where(ChatSession.chat_id == journey_link.chat_id)
-                .where(ChatSession.tenant_id == tenant_id)
-                .where(ChatSession.user_id == user_id)
-            )
-            chat_result = session.exec(chat_statement)
-            chat_session = chat_result.first()
-
-            if not chat_session:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
 
             statement = (
                 select(JourneyDraft)
@@ -421,9 +629,15 @@ def update_journey_draft_for_user(
 
             existing_flow_metadata = draft.flow_metadata or {}
 
+            if resolved_project_id is None:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
             append_or_create_draft(
                 journey_id=journey_uuid,
-                project_id=journey_link.project_id or chat_session.project_id,
+                project_id=resolved_project_id,
                 flow_json=flow_json,
                 flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
             )
@@ -483,8 +697,11 @@ def get_journey_draft_context_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            journey_link, chat_session = _get_journey_link_and_chat_session(
-                session, journey_uuid, tenant_id, user_id
+            chat_id, project_id, _ = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
             )
 
             statement = (
@@ -501,8 +718,8 @@ def get_journey_draft_context_for_user(
             current_flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
 
             return (
-                journey_link.chat_id,
-                journey_link.project_id or chat_session.project_id,
+                chat_id,
+                project_id,
                 current_flow,
             )
 
@@ -729,4 +946,576 @@ def get_journey_version_for_user(
         )
         raise DatabaseError(
             message="Failed to fetch journey version", details=str(e)
+        ) from e
+
+def create_journey_template_for_user(
+    draft_id: str,
+    template_title: str,
+    template_prompt: str,
+    mode: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],    
+    industry: list[str],
+    template_type: str = "journey",
+) -> dict:
+    """Create a JourneyTemplate from a draft."""
+    try:
+        with Session(engine) as session:
+            draft_uuid = UUID(draft_id)
+
+            draft_statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.draft_id == draft_uuid)
+            )
+            draft_result = session.exec(draft_statement)
+            draft = draft_result.first()
+
+            if not draft:
+                raise NotFoundError(
+                    message=f"Draft {draft_id} not found",
+                    resource="journey_draft",
+                )
+
+            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
+            template = JourneyTemplate(
+                title=template_title,
+                template_prompt=template_prompt,
+                mode=mode,
+                flow_json=draft.flow_json,
+                execution_payload=draft.execution_payload,
+                role=role,
+                buyer_persona=buyer_persona,
+                industry=industry,
+                template_type=template_type,
+            )
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+
+            return {
+                "template_id": template.template_id
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating journey template from draft %s: %s",
+            draft_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create journey template", details=str(e)
+        ) from e        
+
+def create_prompt_template_for_user(
+    template_title: str,
+    template_prompt: str,
+    mode: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],    
+    industry: list[str],
+    template_type: str = "prompt",
+) -> dict:
+    """Create a JourneyTemplate from a draft."""
+    try:
+        with Session(engine) as session:
+            template, _, _ = _save_prompt_template(
+                session=session,
+                template_title=template_title,
+                template_prompt=template_prompt,
+                mode=mode,
+                role=role,
+                buyer_persona=buyer_persona,
+                industry=industry,
+                template_type=template_type,
+                allow_update_if_exists=False,
+            )
+            session.commit()
+            session.refresh(template)
+
+            return {
+                "template_id": template.template_id
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating journey template from draft: %s",
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create prompt template", details=str(e)
+        ) from e        
+
+
+def _prompt_template_has_changes(
+    existing: JourneyTemplate,
+    *,
+    template_title: str,
+    template_prompt: str,
+    mode: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],
+    industry: list[str],
+    template_type: str,
+) -> bool:
+    return any(
+        (
+            existing.title != template_title,
+            existing.template_prompt != template_prompt,
+            existing.mode != mode,
+            existing.role != role,
+            existing.buyer_persona != buyer_persona,
+            existing.industry != industry,
+            existing.template_type != template_type,
+        )
+    )
+
+
+def _save_prompt_template(
+    *,
+    session: Session,
+    template_title: str,
+    template_prompt: str,
+    mode: str,
+    role: list[str],
+    buyer_persona: list[dict[str, Any]],
+    industry: list[str],
+    template_type: str,
+    allow_update_if_exists: bool,
+) -> tuple[JourneyTemplate, bool, bool]:
+    existing_statement = (
+        select(JourneyTemplate)
+        .where(JourneyTemplate.template_prompt == template_prompt)
+        .where(JourneyTemplate.template_type == template_type)
+    )
+    existing_result = session.exec(existing_statement)
+    existing = existing_result.first()
+
+    if existing:
+        if allow_update_if_exists and _prompt_template_has_changes(
+            existing,
+            template_title=template_title,
+            template_prompt=template_prompt,
+            mode=mode,
+            role=role,
+            buyer_persona=buyer_persona,
+            industry=industry,
+            template_type=template_type,
+        ):
+            existing.title = template_title
+            existing.template_prompt = template_prompt
+            existing.mode = mode
+            existing.role = role
+            existing.buyer_persona = buyer_persona
+            existing.industry = industry
+            existing.template_type = template_type
+            session.add(existing)
+            return existing, False, True
+
+        return existing, False, False
+
+    template = JourneyTemplate(
+        title=template_title,
+        template_prompt=template_prompt,
+        mode=mode,
+        role=role,
+        buyer_persona=buyer_persona,
+        industry=industry,
+        template_type=template_type,
+    )
+    session.add(template)
+    return template, True, False
+
+
+def seed_prompt_templates_from_json_content(
+    json_content: str,
+    source_name: str,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Insert prompt templates from uploaded JSON content."""
+
+    try:
+        payload = json.loads(json_content)
+    except Exception as e:
+        raise DatabaseError(
+            message="Failed to load prompt template seed data",
+            details=str(e),
+        ) from e
+
+    if not isinstance(payload, list):
+        raise DatabaseError(
+            message="Prompt template seed data must be a JSON array",
+            details=f"source={source_name}",
+        )
+
+    inserted = 0
+    skipped = 0
+    skipped_objects: list[dict[str, Any]] = []
+    valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
+
+    try:
+        for index, item in enumerate(payload):
+            if not isinstance(item, dict):
+                skipped += 1
+                skipped_objects.append(
+                    {
+                        "index": index,
+                        "object": item,
+                        "reason": "Record is not a JSON object",
+                    }
+                )
+                continue
+
+            try:
+                validated = JourneyTemplateRequest.model_validate(item)
+            except Exception as e:
+                skipped += 1
+                skipped_objects.append(
+                    {
+                        "index": index,
+                        "object": item,
+                        "reason": f"Schema validation failed: {e}",
+                    }
+                )
+                continue
+
+            if validated.template_type != TemplateType.PROMPT:
+                skipped += 1
+                skipped_objects.append(
+                    {
+                        "index": index,
+                        "object": item,
+                        "reason": "template_type must be 'prompt'",
+                    }
+                )
+                continue
+
+            valid_records.append((index, item, validated))
+
+        with Session(engine) as session:
+            for index, item, validated in valid_records:
+                try:
+                    template = JourneyTemplate(
+                        title=validated.template_title,
+                        template_prompt=validated.template_prompt,
+                        mode=validated.mode.value,
+                        role=validated.role,
+                        buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                        industry=validated.industry,
+                        template_type=validated.template_type.value,
+                    )
+                    session.add(template)
+                    inserted += 1
+
+                except Exception as e:
+                    skipped += 1
+                    skipped_objects.append(
+                        {
+                            "index": index,
+                            "object": item,
+                            "reason": f"Insert failed: {e}",
+                        }
+                    )
+                    continue
+
+            if dry_run:
+                session.rollback()
+            else:
+                session.commit()
+
+    except NotFoundError:
+        raise
+    except DatabaseError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error seeding prompt templates from uploaded source %s: %s",
+            source_name,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to seed prompt templates",
+            details=str(e),
+        ) from e
+
+    no_valid_records = inserted == 0 and skipped == len(payload)
+
+    if dry_run:
+        message = "Dry run completed. No records were inserted."
+    elif no_valid_records:
+        message = "No valid prompt templates to insert."
+    else:
+        message = "Prompt templates inserted successfully."
+
+    return {
+        "source_path": source_name,
+        "total": len(payload),
+        "inserted": inserted,
+        "skipped": skipped,
+        "skipped_objects": skipped_objects,
+        "dry_run": dry_run,
+        "message": message,
+    }
+
+
+def get_journey_template_for_user(
+    page: int = 1,
+    page_size: int = 20,
+    template_type: str | None = None,
+    role: list[str] | None = None,
+    industry: list[str] | None = None,
+    buyer_persona_group: str | None = None,
+    cxo_level: str | None = None,
+    vp_level: str | None = None,
+    description: str | None = None,
+) -> dict:
+    """Retrieve paginated JourneyTemplates with optional filtering.
+    
+    Args:
+        page: 1-based page number (default: 1)
+        page_size: Results per page (default: 20, max: 100)
+        template_type: Filter by template type ('journey' or 'prompt')
+        role: Filter by roles (JSONB array contains)
+        industry: Filter by industries (JSONB array contains)
+        buyer_persona_group: Strict same-object buyer persona group filter
+        cxo_level: Strict same-object buyer persona cxo_level filter
+        vp_level: Strict same-object buyer persona vp_level filter
+        description: Case-insensitive substring search on template_prompt
+    
+    Returns:
+        Paginated response dict with items, pagination metadata, and applied filters.
+    
+    Raises:
+        DatabaseError: If query execution fails
+    """
+    try:
+        with Session(engine) as session:
+            normalized_buyer_persona_group = (
+                buyer_persona_group.strip() if buyer_persona_group and buyer_persona_group.strip() else None
+            )
+            normalized_cxo_level = cxo_level.strip() if cxo_level and cxo_level.strip() else None
+            normalized_vp_level = vp_level.strip() if vp_level and vp_level.strip() else None
+
+            # Helper to apply all filters to a query
+            def _apply_filters(query):
+                if template_type is not None:
+                    query = query.where(JourneyTemplate.template_type == template_type)
+                if role:
+                    query = query.where(JourneyTemplate.role.contains(role))
+                if industry:
+                    query = query.where(JourneyTemplate.industry.contains(industry))
+                if normalized_buyer_persona_group or normalized_cxo_level or normalized_vp_level:
+                    strict_persona_filter: dict[str, object] = {}
+                    if normalized_buyer_persona_group:
+                        strict_persona_filter["group"] = normalized_buyer_persona_group
+                    if normalized_cxo_level:
+                        strict_persona_filter["cxo_level"] = [normalized_cxo_level]
+                    if normalized_vp_level:
+                        strict_persona_filter["vp_level"] = [normalized_vp_level]
+                    query = query.where(
+                        JourneyTemplate.buyer_persona.contains([strict_persona_filter])
+                    )
+                if description and description.strip():
+                    query = query.where(
+                        JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
+                    )
+                print("Constructed query with filters:", query)    
+                return query
+            
+            # Count total matching records
+            total_statement = select(func.count()).select_from(JourneyTemplate)
+            total_statement = _apply_filters(total_statement)
+            total = session.exec(total_statement).one()
+            
+            # Fetch paginated results with stable ordering
+            offset = (page - 1) * page_size
+            template_statement = (
+                select(JourneyTemplate)
+                .order_by(
+                    desc(JourneyTemplate.created_at),
+                    desc(JourneyTemplate.template_id),
+                )
+                .offset(offset)
+                .limit(page_size)
+            )
+            template_statement = _apply_filters(template_statement)
+            template_result = session.exec(template_statement)
+            templates = template_result.all()
+
+            items = [
+                {
+                    "template_id": template.template_id,
+                    "title": template.title,
+                    "template_prompt": template.template_prompt,
+                    "mode": template.mode,
+                    "template_type": template.template_type,
+                    "role": template.role,
+                    "buyer_persona": template.buyer_persona,
+                    "industry": template.industry,
+                }
+                for template in templates
+            ]
+
+            total_pages = (total + page_size - 1) // page_size if total else 0
+            return {
+                "items": items,
+                "page": page,
+                "page_size": page_size,
+                "template_type": template_type,
+                "role": role,
+                "industry": industry,
+                "buyer_persona_group": normalized_buyer_persona_group,
+                "cxo_level": normalized_cxo_level,
+                "vp_level": normalized_vp_level,
+                "description": description,
+                "total": total,
+                "total_pages": total_pages,
+            }
+
+    except Exception as e:
+        logger.error(
+            "Error fetching journey template: %s",
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey template", details=str(e)
+        ) from e        
+
+def get_journey_template_details(
+    template_id: str,
+) -> dict:
+    """Retrieve a JourneyTemplate by ID."""
+    try:
+        with Session(engine) as session:
+            template_uuid = UUID(template_id)
+            template_statement = (
+                select(JourneyTemplate)
+                .where(JourneyTemplate.template_id == template_uuid)
+                .where(JourneyTemplate.template_type == "journey")
+            )
+            template_result = session.exec(template_statement)
+            template = template_result.first()
+
+            if not template:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+
+            return {
+                "template_id": template.template_id,
+                "title": template.title,
+                "template_prompt": template.template_prompt,
+                "mode": template.mode,
+                "template_type": template.template_type,
+                "flow_json": template.flow_json or {"steps": []},
+                "execution_payload": template.execution_payload or {},
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching journey template %s: %s",
+            template_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey template", details=str(e)
+        ) from e
+
+def delete_template(
+    template_id: str,
+) -> None:
+    """Delete a JourneyTemplate by ID."""
+    try:
+        with Session(engine) as session:
+            template_uuid = UUID(template_id)
+            template_statement = (
+                select(JourneyTemplate)
+                .where(JourneyTemplate.template_id == template_uuid)
+            )
+            template_result = session.exec(template_statement)
+            template = template_result.first()
+
+            if not template:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+
+            session.delete(template)
+            session.commit()
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error deleting journey template %s: %s",
+            template_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to delete journey template", details=str(e)
+        ) from e
+        
+def update_journey_status(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    new_status: JourneyStatus,
+) -> dict:
+    """Update the status of a Journey."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+
+            journey_statement = (
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+                .with_for_update()
+            )
+            journey_result = session.exec(journey_statement)
+            journey = journey_result.first()
+
+            if not journey:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+            journey.status = new_status
+            session.add(journey)
+            session.commit()
+            session.refresh(journey)
+            return {
+                "journey_id": str(journey.journey_id),
+                "status": str(journey.status),
+            }
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error updating status for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update journey status", details=str(e)
         ) from e

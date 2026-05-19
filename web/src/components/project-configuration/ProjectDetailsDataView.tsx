@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FiArrowRight, FiBookmark, FiEdit2, FiMessageSquare, FiMoreVertical } from 'react-icons/fi';
+import { RiAttachment2 } from 'react-icons/ri';
 import { useNavigate } from 'react-router-dom';
 
 import type {
@@ -11,7 +12,7 @@ import type {
 import { useGetArchivedProjectDetail, useGetProject } from '../../api/session-api';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import ProjectActivityLog from './ProjectActivityLog';
@@ -159,34 +160,96 @@ function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
 
 function teamMemberName(member: GetProjectTeamMember): string {
   const name = `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim();
-  return name.length > 0 ? name : (member.id ?? 'Unknown');
+  return name.length > 0 ? name : 'Unknown';
 }
 
-function normalizeAttachmentLabels(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
+interface ContextViewItem {
+  id: string;
+  title: string;
+  description: string;
+  dateLabel: string;
+  attachmentLabels: string[];
+}
 
-  return input
-    .map((attachment) => {
-      if (typeof attachment === 'string') return attachment;
-      if (attachment && typeof attachment === 'object') {
-        const candidate = attachment as Record<string, unknown>;
-        if (typeof candidate.file_name === 'string' && candidate.file_name.trim().length > 0) {
-          return candidate.file_name.trim();
-        }
-        if (typeof candidate.name === 'string' && candidate.name.trim().length > 0) {
-          return candidate.name.trim();
-        }
-        if (
-          typeof candidate.document_path === 'string' &&
-          candidate.document_path.trim().length > 0
-        ) {
-          const segments = candidate.document_path.split('/');
-          return segments[segments.length - 1] ?? candidate.document_path;
-        }
-      }
-      return '';
+function formatAttachmentSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10}MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)}KB`;
+  }
+  return `${bytes}B`;
+}
+
+function formatContextDate(value: unknown): string {
+  if (typeof value !== 'string') return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: '2-digit',
+  }).format(date);
+}
+
+function toContextAttachmentLabel(entry: unknown): string {
+  if (typeof entry === 'string') return entry.trim();
+  if (!entry || typeof entry !== 'object') return '';
+
+  const candidate = entry as Record<string, unknown>;
+  const filenameRaw =
+    candidate.canvas_filename ?? candidate.filename ?? candidate.name ?? candidate.file_name;
+  const filename = typeof filenameRaw === 'string' ? filenameRaw.trim() : '';
+  if (!filename) return '';
+
+  const sizeRaw = candidate.file_size ?? candidate.size;
+  if (typeof sizeRaw === 'number' && Number.isFinite(sizeRaw) && sizeRaw > 0) {
+    return `${filename} (${formatAttachmentSize(sizeRaw)})`;
+  }
+  return filename;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeProjectContextItems(project: GetProjectResponse | null): ContextViewItem[] {
+  if (!project?.context) return [];
+
+  const rawContext: unknown[] = Array.isArray(project.context)
+    ? project.context
+    : [project.context];
+  return rawContext
+    .map((entry, index): ContextViewItem | null => {
+      if (!isRecord(entry)) return null;
+
+      const contextObj = entry;
+      const contextIdRaw = contextObj.context_id ?? contextObj.contextId ?? contextObj.id ?? index;
+      const titleRaw =
+        contextObj.context_title ?? contextObj.title ?? contextObj.name ?? contextObj.contextTitle;
+      const descRaw =
+        contextObj.context_description ??
+        contextObj.description ??
+        contextObj.desc ??
+        contextObj.contextDescription;
+      const dateRaw =
+        contextObj.updated_at ?? contextObj.updatedAt ?? contextObj.created_at ?? contextObj.createdAt;
+
+      const attachmentLabels = Array.isArray(contextObj.attachments)
+        ? contextObj.attachments.map(toContextAttachmentLabel).filter((label) => label.length > 0)
+        : [];
+
+      return {
+        id: `context-${String(contextIdRaw)}`,
+        title:
+          typeof titleRaw === 'string' && titleRaw.trim().length > 0
+            ? titleRaw.trim()
+            : `Context ${index + 1}`,
+        description: typeof descRaw === 'string' ? descRaw.trim() : '',
+        dateLabel: formatContextDate(dateRaw),
+        attachmentLabels,
+      };
     })
-    .filter((name) => name.length > 0);
+    .filter((item): item is ContextViewItem => item !== null);
 }
 
 interface DetailFieldProps {
@@ -225,40 +288,61 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const navigate = useNavigate();
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
-  useEffect(() => {
-    let isCancelled = false;
+  // Shared cancellation ref so both the initial load and event-triggered reloads
+  // can be aborted when the component unmounts or projectId changes.
+  const loadCancelledRef = useRef(false);
 
-    if (!projectId) {
-      setProject(null);
-      setIsLoading(false);
-      setError('No project is linked to this session yet.');
-      return;
-    }
+  const loadProjectDetails = useCallback(
+    async (isCancelledRef: { current: boolean }) => {
+      if (!projectId) {
+        setProject(null);
+        setIsLoading(false);
+        setError('No project is linked to this session yet.');
+        return;
+      }
 
-    setIsLoading(true);
-    setError(null);
+      setIsLoading(true);
+      setError(null);
 
-    const loadProject = isReadOnly ? getArchivedProjectDetail : getProject;
-
-    loadProject(projectId)
-      .then((response) => {
-        if (isCancelled) return;
+      try {
+        const loader = isReadOnly ? getArchivedProjectDetail : getProject;
+        const response = await loader(projectId);
+        if (isCancelledRef.current) return;
         setProject(response);
-      })
-      .catch((err) => {
-        if (isCancelled) return;
+      } catch (err) {
+        if (isCancelledRef.current) return;
         setError(err instanceof Error ? err.message : 'Failed to load project details');
         setProject(null);
-      })
-      .finally(() => {
-        if (isCancelled) return;
-        setIsLoading(false);
-      });
+      } finally {
+        if (!isCancelledRef.current) setIsLoading(false);
+      }
+    },
+    [getArchivedProjectDetail, getProject, isReadOnly, projectId],
+  );
 
+  useEffect(() => {
+    loadCancelledRef.current = false;
+    void loadProjectDetails(loadCancelledRef);
     return () => {
-      isCancelled = true;
+      loadCancelledRef.current = true;
     };
-  }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
+  }, [loadProjectDetails]);
+
+  useEffect(() => {
+    const handleProjectSaved = (event: Event) => {
+      const customEvent = event as CustomEvent<{ projectId?: string }>;
+      const savedProjectId = customEvent.detail?.projectId;
+      if (!savedProjectId || !projectId || savedProjectId !== projectId) return;
+      // Create a fresh cancellation ref for this on-demand reload.
+      const cancelRef = { current: false };
+      void loadProjectDetails(cancelRef);
+    };
+
+    window.addEventListener('project-saved', handleProjectSaved as EventListener);
+    return () => {
+      window.removeEventListener('project-saved', handleProjectSaved as EventListener);
+    };
+  }, [projectId, loadProjectDetails]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -269,7 +353,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   }, [projectId, lastProjectUpdate]);
 
   const teamMembers = useMemo(() => normalizeTeamMembers(project?.team_members), [project]);
-  const attachments = useMemo(() => normalizeAttachmentLabels(project?.attachments), [project]);
+  const contextItems = useMemo(() => normalizeProjectContextItems(project), [project]);
   const chatSessions = useMemo<ProjectChatSessionInfo[]>(
     () => project?.chat_sessions ?? [],
     [project]
@@ -452,31 +536,56 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const renderContextTab = () => {
     if (!project) return renderEmpty();
 
+    if (contextItems.length === 0) {
+      return (
+        <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
+          No contexts available for this project yet.
+        </div>
+      );
+    }
+
     return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <DetailField label="Purpose" value={toDisplayValue(project.purpose)} />
-          <DetailField label="Classification" value={toDisplayValue(project.classification)} />
+      <div className="space-y-3">
+        <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
+          Contexts ({contextItems.length})
         </div>
-        <div>
-          <h3 className="mb-2 text-sm font-medium text-[color:var(--color-text-primary)]">
-            Attachments
-          </h3>
-          {attachments.length === 0 ? (
-            <p className="text-sm text-[color:var(--color-text-secondary)]">No attachments.</p>
-          ) : (
-            <ul className="space-y-2">
-              {attachments.map((name) => (
-                <li
-                  key={name}
-                  className="rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm text-[color:var(--color-text-primary)]"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {contextItems.map((context) => (
+          <div
+            key={context.id}
+            className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="truncate text-sm font-semibold text-[color:var(--color-text-primary)]">
+                    {context.title}
+                  </p>
+                  <span className="whitespace-nowrap rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2 text-xs text-[color:var(--color-text-tertiary)]">
+                    {context.dateLabel}
+                  </span>
+                </div>
+                {context.description.length > 0 && (
+                  <p className="mt-0.5 text-xs text-[color:var(--color-text-secondary)]">
+                    {context.description}
+                  </p>
+                )}
+                {context.attachmentLabels.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {context.attachmentLabels.map((label, index) => (
+                      <div
+                        key={`${context.id}-attachment-${index}`}
+                        className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                      >
+                        <RiAttachment2 className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--color-text-secondary)]" />
+                        <span className="text-xs text-[color:var(--color-text-primary)]">{label}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     );
   };
@@ -500,11 +609,10 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           return (
             <div
               key={`${member.id}-${name}`}
-              className="grid grid-cols-1 gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm md:grid-cols-3"
+              className="grid grid-cols-1 gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm md:grid-cols-2"
             >
               <div className="text-[color:var(--color-text-primary)]">{name}</div>
               <div className="text-[color:var(--color-text-secondary)]">{role}</div>
-              <div className="break-all text-[color:var(--color-text-tertiary)]">{member.id}</div>
             </div>
           );
         })}
@@ -530,7 +638,12 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (!project) return renderEmpty();
 
     return (
-      <ProjectActivityLog projectId={project.project_id} showTitle={true} />
+      <ProjectActivityLog
+        projectId={project.project_id}
+        showTitle={true}
+        isReadOnly={isReadOnly}
+        projectName={project.project_name}
+      />
       // <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       //   <DetailField label="Status" value={toDisplayValue(project.status)} />
       //   <DetailField
@@ -562,7 +675,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   return (
     <div
-      className={`bg-[var(--color-bg-white)] border border-[var(--color-border-default)] flex flex-col relative ${className}`}
+      className={`bg-[var(--color-bg-white)] border-x border-b border-[var(--color-border-default)] flex flex-col relative ${className}`}
       style={{
         height: `${heightPx}px`,
         maxHeight: "75vh",
@@ -591,21 +704,21 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               <path
                 d="M16.6665 16.6667C17.1085 16.6667 17.5325 16.4911 17.845 16.1785C18.1576 15.866 18.3332 15.442 18.3332 15V6.66667C18.3332 6.22464 18.1576 5.80072 17.845 5.48816C17.5325 5.17559 17.1085 5 16.6665 5H10.0832C9.80443 5.00273 9.52946 4.93551 9.28342 4.80448C9.03738 4.67346 8.82814 4.48281 8.67484 4.25L7.99984 3.25C7.84808 3.01956 7.64148 2.8304 7.39859 2.6995C7.15569 2.56859 6.88409 2.50005 6.60817 2.5H3.33317C2.89114 2.5 2.46722 2.67559 2.15466 2.98816C1.8421 3.30072 1.6665 3.72464 1.6665 4.16667V15C1.6665 15.442 1.8421 15.866 2.15466 16.1785C2.46722 16.4911 2.89114 16.6667 3.33317 16.6667H16.6665Z"
                 stroke="#46afb8"
-                stroke-width="1.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
               <path
                 d="M9.77286 12.7271C11.6554 12.7271 13.182 10.6817 13.182 10.6817C13.182 10.6817 11.6554 8.63623 9.77286 8.63623C7.89036 8.63623 6.36377 10.6817 6.36377 10.6817C6.36377 10.6817 7.89036 12.7271 9.77286 12.7271Z"
                 stroke="#46afb8"
-                stroke-width="1.2"
-                stroke-linejoin="round"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
               />
               <path
                 d="M9.76562 10.6816H9.77176"
                 stroke="#46afb8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </svg>
             Project Details
@@ -631,7 +744,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
             aria-label="Close"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
           >
-            <img src={closeIcon} alt="" aria-hidden className="h-3.5 w-3.5" />
+            <img src={closeIcon} alt="" aria-hidden className="project-config-icon h-3.5 w-3.5" />
           </button>
         </div>
       </div>
