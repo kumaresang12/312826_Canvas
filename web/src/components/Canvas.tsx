@@ -532,7 +532,7 @@ const Canvas: React.FC<CanvasProps> = ({
     : undefined;
   const resolvedJourneyStatusForActiveTab = activeDocTabChatSessionId
     ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyStatus ?? undefined)
+      ? (activeDocTabSessionSnapshot.journeyStatus ?? journeyStatus ?? undefined)
       : journeyStatus
     : undefined;
 
@@ -543,6 +543,15 @@ const Canvas: React.FC<CanvasProps> = ({
       journeyId: sessionJourneyId,
     });
   }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
+
+  // Persist journeyStatus in tab snapshot so it survives tab switches and
+  // left-rail re-opens.
+  useEffect(() => {
+    if (!activeChatSessionId || journeyStatus == null) return;
+    setTabSessionSnapshot(activeChatSessionId, {
+      journeyStatus,
+    });
+  }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
 
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
@@ -576,7 +585,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
   // preventing state from tab 1 leaking into tab 2.
   useEffect(() => {
-    if (journeyStatus == null) return;
+    if (resolvedJourneyStatusForActiveTab == null) return;
     if (
       resolvedJourneyStatusForActiveTab === "execution_started" ||
       resolvedJourneyStatusForActiveTab === "execution_completed" ||
@@ -1492,13 +1501,23 @@ const Canvas: React.FC<CanvasProps> = ({
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       if (targetSessionId) {
         const markdown = meta.markdown as string;
-        setAskModeItemsByChatSession((prev) => ({
-          ...prev,
-          [targetSessionId]: [
-            ...(prev[targetSessionId] ?? []),
-            { kind: "markdown", content: markdown },
-          ],
-        }));
+       setAskModeItemsByChatSession((prev) => {
+          const existingItems = prev[targetSessionId] ?? [];
+          const firstItem = existingItems[0];
+
+          if (
+            existingItems.length === 1 &&
+            firstItem?.kind === "markdown" &&
+            firstItem.content === markdown
+          ) {
+            return prev;
+          }
+
+          return {
+            ...prev,
+            [targetSessionId]: [{ kind: "markdown", content: markdown }],
+          };
+        });
       }
       // Update the active tab title dynamically from the first entity name
       if (meta.title) {
