@@ -6,10 +6,14 @@ import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
-import { listRoleOptions } from '../api/rbac-api';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
-export type TeamMemberRole = string;
+export type TeamMemberRole =
+  | 'Sub Journey Owner'
+  | 'Journey Orchestrator'
+  | 'Step Owner'
+  | 'Step Executor'
+  | 'Reviewer';
 
 export interface TeamMember extends StrategyFlowStepUser {
   first_name: string;
@@ -44,17 +48,18 @@ const BASE_AVATAR_STYLES: Record<string, string> = {
 
 const CURRENT_USER_AVATAR_STYLE = 'bg-blue-100/30 outline-blue-400';
 
-const FALLBACK_PROJECT_ROLE_OPTIONS: DropdownOption[] = [
-  { id: 'project-owner', label: 'Project Owner', value: 'Project Owner' },
-  { id: 'project-editor', label: 'Project Editor', value: 'Project Editor' },
-  { id: 'project-member', label: 'Project Member', value: 'Project Member' },
+// Role options for dropdowns
+const PROJECT_ROLE_OPTIONS: DropdownOption[] = [
+  { id: 'sub-journey-owner', label: 'Sub Journey Owner', value: 'Sub Journey Owner' },
+  { id: 'journey-orchestrator', label: 'Journey Orchestrator', value: 'Journey Orchestrator' },
+  { id: 'step-owner', label: 'Step Owner', value: 'Step Owner' },
+  { id: 'step-executor', label: 'Step Executor', value: 'Step Executor' },
+  { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
 ];
 
-const DEFAULT_OWNER_ROLE = 'Project Owner';
-const DEFAULT_MEMBER_ROLE = 'Project Member';
+const OWNER_ROLE_OPTION: DropdownOption = PROJECT_ROLE_OPTIONS[0];
 
-const isOwnerRole = (role: string | undefined): boolean =>
-  typeof role === 'string' && role.trim().toLowerCase().includes('owner');
+const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = PROJECT_ROLE_OPTIONS;
 
 const getInitials = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -83,37 +88,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const { user: currentUser } = useAuth();
 
   const [availableUsers, setAvailableUsers] = useState<TeamMember[]>([]);
-  const [projectRoleOptions, setProjectRoleOptions] = useState<DropdownOption[]>(FALLBACK_PROJECT_ROLE_OPTIONS);
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
   const [availableUsersError, setAvailableUsersError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    listRoleOptions('project')
-      .then((roles) => {
-        if (!isMounted) return;
-        const mapped: DropdownOption[] = roles
-          .filter((role) => role.is_active)
-          .map((role) => ({
-            id: role.role_id,
-            label: role.display_name,
-            value: role.display_name,
-          }));
-
-        if (mapped.length > 0) {
-          setProjectRoleOptions(mapped);
-        }
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        setProjectRoleOptions(FALLBACK_PROJECT_ROLE_OPTIONS);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   // Fetch available users from API
   useEffect(() => {
@@ -176,14 +152,10 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
+
+  // Use controlled mode whenever initialMembers is provided (including an empty array).
   const isControlled = initialMembers !== undefined;
-
-  // Initialize team members with the logged-in user as owner when no initial list is provided.
   const [internalMembers, setInternalMembers] = useState<TeamMember[]>(() => {
-    if (initialMembers !== undefined && initialMembers.length > 0) {
-      return initialMembers;
-    }
-
     const fullName = currentUser?.name ?? 'Current User';
     const nameParts = fullName.trim().split(/\s+/);
     const firstName = nameParts[0] ?? '';
@@ -195,13 +167,13 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       first_name: firstName,
       last_name: lastName,
       email: currentUser?.email,
-      role: DEFAULT_OWNER_ROLE,
+      role: 'Sub Journey Owner',
     };
 
     return [owner];
   });
 
-  const teamMembers = isControlled ? (initialMembers ?? []) : internalMembers;
+  const teamMembers = isControlled ? initialMembers : internalMembers;
   const setTeamMembers = useCallback(
     (nextMembers: TeamMember[]) => {
       if (!isControlled) {
@@ -227,7 +199,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
     // Prevent changing the owner's role
     const member = teamMembers.find((m) => m.id === memberId);
-    if (isOwnerRole(member?.role)) {
+    if (member?.role === 'Sub Journey Owner') {
       return;
     }
 
@@ -247,8 +219,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       first_name: u.first_name,
       last_name: u.last_name,
       email: u.email,
-      role: (projectRoleOptions.find((option) => !isOwnerRole(String(option.value)))?.value as TeamMemberRole) ||
-        DEFAULT_MEMBER_ROLE,
+      role: 'Reviewer' as TeamMemberRole,
     }));
 
     const updated = [...teamMembers, ...usersToAdd];
@@ -304,11 +275,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
   const isProjectVariant = variant === 'project';
   const visibleMembers = teamMembers;
-  const ownerMembers = visibleMembers.filter((m) => isOwnerRole(m.role));
-  const nonOwnerMembers = visibleMembers.filter((m) => !isOwnerRole(m.role));
-  const ownerRoleOption =
-    projectRoleOptions.find((option) => isOwnerRole(String(option.value))) ?? FALLBACK_PROJECT_ROLE_OPTIONS[0];
-  
+  const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
+  const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
+
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
       {isProjectVariant && (
@@ -349,9 +318,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               </div>
               <div className="min-w-[120px] shrink-0">
                 <Dropdown
-                  options={[ownerRoleOption]}
+                  options={[OWNER_ROLE_OPTION]}
                   size="sm"
-                  value={member.role || String(ownerRoleOption.value)}
+                  value={member.role || 'Sub Journey Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
@@ -469,7 +438,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     <div className="flex shrink-0 items-center gap-4">
                       <div className="min-w-[120px]">
                         <Dropdown
-                          options={projectRoleOptions}
+                          options={PROJECT_ROLE_OPTIONS}
                           size="sm"
                           value={member.role ?? ''}
                           onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
@@ -515,8 +484,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   <div className="flex items-center gap-spacing-sm">
                     <div className="min-w-[120px]">
                       <Dropdown
-                        options={projectRoleOptions}
-                        value={member.role || DEFAULT_MEMBER_ROLE}
+                        options={NON_OWNER_ROLE_OPTIONS}
+                        value={member.role || 'Reviewer'}
                         onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                         className="w-full"
                         placeholder="Select role"
@@ -691,8 +660,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               </div>
               <div className="min-w-[140px]">
                 <Dropdown
-                  options={[ownerRoleOption]}
-                  value={member.role || String(ownerRoleOption.value)}
+                  options={[OWNER_ROLE_OPTION]}
+                  value={member.role || 'Sub Journey Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"

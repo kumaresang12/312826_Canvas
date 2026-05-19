@@ -1172,10 +1172,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
     return (
       project?.team_members?.some(
-          (m) =>
-            m.id === user?.id &&
-            typeof m.role === 'string' &&
-            m.role.toLowerCase().includes('owner'),
+        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
       ) ?? false
     );
   })();
