@@ -71,8 +71,7 @@ def log_conversation_message(
                     details=f"chat_id={chat_id}"
                 )
 
-            # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
-            resolved_mode = "ask" if ask_mode is True else mode
+            resolved_mode = mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
