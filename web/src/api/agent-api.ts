@@ -3,7 +3,7 @@
  * Covers: build, status polling, list, sync execute, streaming chat, preview
  */
 
-import { API_BASE_URL } from "./session-api";
+import { API_BASE_URL, authFetch } from "./auth-fetch";
 
 
 
@@ -93,9 +93,7 @@ export interface AgentExecuteResponse {
 
 
 export async function getEmConfig(): Promise<Omit<EnterpriseMemoryConfig, "ingestion_ids">> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/em-config`, {
-    credentials: "include",
-  });
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/em-config`, {});
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
@@ -120,10 +118,9 @@ export async function updateAgent(
   agentId: string,
   payload: AgentUpdatePayload,
 ): Promise<AgentStatusResponse> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -137,10 +134,9 @@ export async function updateAgent(
 export async function buildAgent(
   payload: AgentBuildPayload,
 ): Promise<AgentBuildResponse> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/build`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/build`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
@@ -151,10 +147,9 @@ export async function buildAgent(
 }
 
 export async function rebuildAgent(agentId: string): Promise<AgentBuildResponse> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/rebuild`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/rebuild`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -167,9 +162,8 @@ export async function rebuildAgent(agentId: string): Promise<AgentBuildResponse>
 export async function publishAgent(
   agentId: string,
 ): Promise<AgentStatusResponse> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/publish`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/publish`, {
     method: "POST",
-    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -182,9 +176,7 @@ export async function publishAgent(
 export async function getAgentStatus(
   agentId: string,
 ): Promise<AgentStatusResponse> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
-    credentials: "include",
-  });
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}`, {});
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
@@ -194,9 +186,7 @@ export async function getAgentStatus(
 
 
 export async function listAgents(): Promise<AgentStatusResponse[]> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents`, {
-    credentials: "include",
-  });
+  const res = await authFetch(`${API_BASE_URL}/v1/agents`, {});
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
@@ -206,9 +196,8 @@ export async function listAgents(): Promise<AgentStatusResponse[]> {
 
 
 export async function deleteAgent(agentId: string): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}`, {
     method: "DELETE",
-    credentials: "include",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -221,10 +210,9 @@ export async function executeAgent(
   message: string,
   sessionId?: string,
 ): Promise<AgentExecuteResponse> {
-  const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/execute`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/execute`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify({ message, session_id: sessionId }),
   });
   if (!res.ok) {
@@ -273,13 +261,12 @@ export function streamAgentChat(
         body.history = options.history;
       }
 
-      const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/chat`, {
+      const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
         },
-        credentials: "include",
         body: JSON.stringify(body),
         signal: controller.signal,
       });
@@ -340,9 +327,7 @@ export function streamAgentChat(
  */
 export async function pingAgentWarmup(agentId: string): Promise<{ ready: boolean; reason?: string }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/warmup`, {
-      credentials: "include",
-    });
+    const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/warmup`, {});
     if (!res.ok) return { ready: false, reason: "http_error" };
     return res.json() as Promise<{ ready: boolean; reason?: string }>;
   } catch {
@@ -372,11 +357,10 @@ export function streamBuildStatus(
 
   (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/v1/agents/${agentId}/build-stream`, {
+      const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/build-stream`, {
         headers: {
           Accept: "text/event-stream",
         },
-        credentials: "include",
         signal: controller.signal,
       });
 
@@ -456,13 +440,12 @@ export function streamAgentPreview(
 
   (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/v1/agents/preview`, {
+      const res = await authFetch(`${API_BASE_URL}/v1/agents/preview`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
         },
-        credentials: "include",
         body: JSON.stringify({ message, model, instructions, history }),
         signal: controller.signal,
       });
@@ -530,9 +513,8 @@ export async function uploadKnowledgeFile(
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch(`${API_BASE_URL}/v1/agents/upload-knowledge-file`, {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/upload-knowledge-file`, {
     method: "POST",
-    credentials: "include",
     body: formData,
   });
   if (!res.ok) {
