@@ -596,6 +596,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     models: "",
     agentSelectionPolicy: "",
   });
+  const [githubRepoLink, setGithubRepoLink] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [patToken, setPatToken] = useState("");
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
@@ -704,6 +707,11 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     getProject(existingProjectId)
       .then((project: GetProjectResponse) => {
         if (isCancelled) return;
+        const projectWithItsm = project as GetProjectResponse & {
+          githubRepoLink?: string | null;
+          branchName?: string | null;
+          patToken?: string | null;
+        };
         setEditProjectId(project.project_id);
         setIsEditMode(true);
         const nextProjectName = project.project_name ?? "";
@@ -716,6 +724,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setDescription(nextDescription);
         setStartDate(nextStartDate);
         setEndDate(nextEndDate);
+        setGithubRepoLink(
+          (
+            project.github_repo_link ??
+            projectWithItsm.githubRepoLink ??
+            ""
+          ).toString(),
+        );
+        setBranchName(
+          (project.branch_name ?? projectWithItsm.branchName ?? "").toString(),
+        );
+        setPatToken(
+          (project.pat_token ?? projectWithItsm.patToken ?? "").toString(),
+        );
         const initialContexts = apiContextToPayloadItems(project);
         setContextData({
           client: firstStringValue(project.client),
@@ -745,6 +766,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           models: (firstStringValue(project.models) ?? "").trim(),
           agentSelectionPolicy: (
             firstStringValue(project.agent_selection_policy) ?? ""
+          ).trim(),
+          githubRepoLink: (
+            (project.github_repo_link ??
+              projectWithItsm.githubRepoLink ??
+              "") as string
+          ).trim(),
+          branchName: (
+            (project.branch_name ?? projectWithItsm.branchName ?? "") as string
+          ).trim(),
+          patToken: (
+            (project.pat_token ?? projectWithItsm.patToken ?? "") as string
           ).trim(),
           contexts: serializeContexts(initialContexts),
           teamMembers: serializeTeamMembers(resolvedTeamMembers),
@@ -806,6 +838,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: "",
       agentSelectionPolicy: "",
     });
+    setGithubRepoLink("");
+    setBranchName("");
+    setPatToken("");
     setGeneralErrors({});
   }, [existingProjectId]);
 
@@ -1011,6 +1046,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       teamMembers: teamMembersForApi,
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
+      githubRepoLink: githubRepoLink.trim(),
+      branchName: branchName.trim(),
+      patToken: patToken.trim(),
     };
     let finalProjectName = formData.projectName;
     const contextAttachments = [...(contextData.attachments ?? [])];
@@ -1279,7 +1317,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        const res = await createProjectCreate({
+        const createPayload: any = {
           project_name: finalProjectName,
           project_type: formData.projectType ?? "",
           chat_session_id: resolvedChatSessionId,
@@ -1306,7 +1344,16 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        // Add ITSM-specific fields if project type is ITSM
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          createPayload.github_repo_link = formData.githubRepoLink || null;
+          createPayload.branch_name = formData.branchName || null;
+          createPayload.pat_token = formData.patToken || null;
+        }
+
+        const res = await createProjectCreate(createPayload);
         const createContextsRequest = buildBatchContextsPayload(
           formData.context,
           contextAttachments,
@@ -1572,6 +1619,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 endDate={endDate}
                 client={contextData.client}
                 industry={contextData.industry}
+                githubRepoLink={githubRepoLink}
+                branchName={branchName}
+                patToken={patToken}
                 projectTypeOptions={projectTypeOptions}
                 clientOptions={clientOptions}
                 industryOptions={industryOptions}
@@ -1605,6 +1655,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                     industry: v,
                   }))
                 }
+                onGithubRepoLinkChange={(v) => setGithubRepoLink(v)}
+                onBranchNameChange={(v) => setBranchName(v)}
+                onPatTokenChange={(v) => setPatToken(v)}
               />
             )}
             <div
