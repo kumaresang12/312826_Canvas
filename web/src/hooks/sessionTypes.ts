@@ -91,6 +91,12 @@ export interface ChatMessage {
     subject: string;
     content: string;
     kind?: "journey_source";
+    /** For journey_source entries: mode from flow_name */
+    mode?: string;
+    /** For journey_source entries: model name */
+    model?: string;
+    /** For journey_source entries: links to show in expanded state */
+    links?: LinkItem[];
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
