@@ -656,7 +656,7 @@ export interface FullScreenMarkdownPreviewProps {
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onClose: _onClose,
   chatSessionId,
-  projectId,
+  projectId: _projectId,
   onOpenPublishedCode,
 }) => {
   const { mode } = useTheme();
