@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from contextvars import ContextVar
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -37,6 +38,15 @@ logger = logging.getLogger(__name__)
 _PROMPT_RAILS: Any | None = None
 _DOC_RAILS: Any | None = None
 _LOCK = Lock()
+
+# Per-call capture of the parsed JSON responses from every
+# ``self_check_input_json`` invocation that happened inside a single
+# ``generate_async`` call. Keyed by task name (e.g. ``"doc_classifier"``).
+# The runner resets this before each call and reads it afterwards to surface
+# the LLM-generated ``reason`` string to the caller / frontend.
+last_classifier_results: ContextVar[dict[str, dict] | None] = ContextVar(
+    "guardrails_last_classifier_results", default=None
+)
 
 # Match the first balanced JSON object in an LLM response. Greedy by design —
 # the wrapping prompts forbid prose so any extra text is a stray code fence.
@@ -96,10 +106,18 @@ async def _self_check_input_json(
         return {}
 
     try:
-        return json.loads(match.group(0))
+        parsed = json.loads(match.group(0))
     except json.JSONDecodeError:
         logger.warning("guardrails: JSON parse failed for task=%s", task)
         return {}
+
+    # Stash for the runner so it can surface ``reason`` to the caller.
+    # Fails silently if no ContextVar bucket was installed (e.g. unit tests
+    # bypassing runner._run).
+    bucket = last_classifier_results.get()
+    if bucket is not None and isinstance(parsed, dict):
+        bucket[task] = parsed
+    return parsed
 
 
 # ─── Wave 2B: Heuristic actions (no LLM calls) ────────────────────────────

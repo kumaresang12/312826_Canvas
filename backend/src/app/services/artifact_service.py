@@ -398,12 +398,12 @@ class ArtifactService:
         )
 
     @staticmethod
-    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, str]]:
-        """Return all ingestion_ids associated with a chat_id as IH documents.
+    def get_documents_for_chat(chat_id: str | UUID) -> list[dict]:
+        """Return all chat ingestion rows formatted for IH + guardrails.
 
-        Returns a list of ``{"ingestion_id": "..."}`` dicts ordered by upload
-        time (oldest first).  Returns an empty list when no ingestions exist
-        or on error.
+        Returns a list of dicts ordered by upload time (oldest first):
+        ``{"ingestion_id": "...", "filenames": ["file1.pdf", ...]}``.
+        Returns an empty list when no ingestions exist or on error.
         """
         try:
             chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
@@ -419,7 +419,13 @@ class ArtifactService:
                     .order_by(ChatIngestion.created_at)
                 )
                 rows = session.exec(stmt).all()
-            return [{"ingestion_id": row.ingestion_id} for row in rows]
+            return [
+                {
+                    "ingestion_id": row.ingestion_id,
+                    "filenames": list(row.filenames or []),
+                }
+                for row in rows
+            ]
         except Exception:
             logger.exception("Failed to load chat_ingestion rows for chat_id=%s", chat_id)
             return []

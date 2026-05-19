@@ -210,13 +210,42 @@ async def upload_document(
                 )
                 if doc_decision.block:
                     category = _format_rule_category(doc_decision.rule_violated)
+                    reason = (doc_decision.reason or "").strip()
+                    rule = (doc_decision.rule_violated or "").strip()
+                    # Compose the user-facing message: prefer the LLM's
+                    # rationale when available, fall back to the static
+                    # default rejection text + category label otherwise.
+                    if reason and rule:
+                        composed_message = (
+                            f"{doc_decision.message}\n\n"
+                            f"Blocked Category: {category}\n"
+                            f"Failed Rule: {rule}\n"
+                            f"Reason: {reason}"
+                        )
+                    elif reason:
+                        composed_message = (
+                            f"{doc_decision.message}\n\n"
+                            f"Blocked Category: {category}\n"
+                            f"Reason: {reason}"
+                        )
+                    elif rule:
+                        composed_message = (
+                            f"{doc_decision.message}\n\n"
+                            f"Blocked Category: {category}\n"
+                            f"Failed Rule: {rule}"
+                        )
+                    else:
+                        composed_message = (
+                            f"{doc_decision.message}\n\nBlocked Category: {category}"
+                        )
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail={
                             "code": "policy_reject",
                             "rule": doc_decision.rule_violated,
                             "category": category,
-                            "message": f"{doc_decision.message}\n\nBlocked Category: {category}",
+                            "reason": reason,
+                            "message": composed_message,
                             "filename": filename,
                         },
                     )

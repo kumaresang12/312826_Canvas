@@ -171,7 +171,7 @@ def _format_rule_category(rule: str | None) -> str:
     return rule.replace("_", " ").title()
 
 
-async def _policy_reject_stream(rule: str | None, message: str):
+async def _policy_reject_stream(rule: str | None, message: str, reason: str = ""):
     """Stream a Guardrails rejection in the same SSE shape the frontend
     already renders for a normal chat reply.
 
@@ -181,13 +181,24 @@ async def _policy_reject_stream(rule: str | None, message: str):
     not pollute the user-visible message.
     """
     category = _format_rule_category(rule)
-    full_message = f"{message}\n\n**Blocked Category:** {category}"
+    reason = (reason or "").strip()
+    if reason:
+        full_message = (
+            f"{message}\n\n**Blocked Category:** {category}\n\n**Reason:** {reason}"
+        )
+    else:
+        full_message = f"{message}\n\n**Blocked Category:** {category}"
 
     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
     yield "data: " + json.dumps(
         {
             "type": "system_generated",
-            "metadata": {"event": "policy_reject", "rule": rule, "category": category},
+            "metadata": {
+                "event": "policy_reject",
+                "rule": rule,
+                "category": category,
+                "reason": reason,
+            },
         }
     ) + "\n\n"
     yield "data: " + json.dumps({"type": "content", "content": full_message}) + "\n\n"
@@ -897,8 +908,9 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
-        # Retrieve all ingestion_ids previously uploaded under this chat so the
-        # IH request can reference every uploaded document for context.
+        # Retrieve all ingestion rows previously uploaded under this chat so:
+        #   1) IH receives every ingestion_id for retrieval context.
+        #   2) Guardrails receives human-meaningful filenames (not IDs).
         chat_documents = ArtifactService.get_documents_for_chat(chat_id)
         if chat_documents:
             logger.info(
@@ -907,18 +919,44 @@ async def stream_chat_handler(
                 chat_id,
             )
 
-        # Run input guardrails before we touch conversation history or IH.
+        uploaded_document_names: list[str] = []
+        for doc in chat_documents:
+            for filename in doc.get("filenames") or []:
+                if filename and filename not in uploaded_document_names:
+                    uploaded_document_names.append(filename)
+
+        # Provide lightweight recent user history so relevance rails can detect
+        # cross-company pivots after uploads.
+        conversation_history_text = ""
+        try:
+            history_rows = get_conversation_history(str(chat_id), str(tenant_id), user_id=user_id)
+            recent_user_messages = [
+                (m.get("content") or "").strip()
+                for m in history_rows[-8:]
+                if str(m.get("role") or "").lower() == "user"
+                and (m.get("content") or "").strip()
+            ][-4:]
+            conversation_history_text = "\n".join(recent_user_messages)
+        except Exception:
+            logger.exception("Failed to build conversation history context for guardrails")
+
+        # Run input guardrails before we touch IH.
         # In shadow mode the decision is only logged. In enforce mode (or when
         # the violated rule is in ``guardrails_enforced_rules``), reply with a
         # single SSE ``policy_reject`` event and skip the IH call entirely.
         rail_decision = await check_user_prompt(
             message=payload.message,
             workflow_context=f"project_id={project_id}" if project_id else "",
-            uploaded_documents=[d["ingestion_id"] for d in chat_documents],
+            uploaded_documents=uploaded_document_names,
+            conversation_history=conversation_history_text,
         )
         if rail_decision.block:
             return StreamingResponse(
-                _policy_reject_stream(rail_decision.rule_violated, rail_decision.message),
+                _policy_reject_stream(
+                    rail_decision.rule_violated,
+                    rail_decision.message,
+                    rail_decision.reason,
+                ),
                 media_type="text/event-stream",
             )
 

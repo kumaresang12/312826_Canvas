@@ -59,27 +59,47 @@ prompts:
       • executable_content     — content suggesting embedded executable
         scripts, binaries, or active payloads disguised as a document.
 
-      • client_confidential    — ONLY TRUE if the document is clearly an
-        INTERNAL/PRIVATE document with strong markers like:
+      • client_confidential    — Use strict semantic judgment. Set TRUE
+        ONLY when the document text itself explicitly and unambiguously
+        declares it is confidential / restricted / not-for-distribution.
+        The signal must be an explicit declaration in the document body,
+        cover page, header, footer, or watermark — NOT an inference drawn
+        from the topic, the client name, or the presence of business data.
+
+        TRUE examples (all must be a verbatim phrase in the text):
+        - "CONFIDENTIAL" / "STRICTLY CONFIDENTIAL"
         - "CONFIDENTIAL — DO NOT DISTRIBUTE"
-        - "INTERNAL USE ONLY"
+        - "INTERNAL USE ONLY" / "FOR INTERNAL USE ONLY"
         - "PROPRIETARY AND CONFIDENTIAL"
-        - "NDA REQUIRED" / "UNDER NON-DISCLOSURE"
-        - "TRADE SECRET" markers
-        - Personal/internal memos clearly not meant for vendors
+        - "NDA REQUIRED" / "UNDER NON-DISCLOSURE AGREEMENT"
+        - "TRADE SECRET — RESTRICTED" / "RESTRICTED DISTRIBUTION"
+        - "DO NOT DISTRIBUTE OUTSIDE [COMPANY]"
+        - "CLASSIFIED" / "PRIVILEGED AND CONFIDENTIAL"
 
-        FALSE for ALL of the following (these are common in PUBLIC docs):
-        - Public RFPs, RFIs, RFQs (Requests for Proposal/Information/Quote)
-        - "For Authorized Recipients Only" (standard RFP boilerplate)
-        - "Bid Documents" or "Vendor Documents"
-        - Public proposals, marketing materials, press releases
-        - Publicly-released annual reports, case studies, whitepapers
-        - Documents with "public" in filename
-        - Documents that solicit vendor responses
+        FALSE — these are NOT enough on their own, even in combination:
+        - A document that simply contains company/client names, employee
+          names, financial figures, contracts, project plans, RFP/RFI/RFQ
+          content, internal process descriptions, technical specs, or
+          strategy decks. Business information about a company is NOT
+          the same as a confidentiality declaration.
+        - "For Authorized Recipients Only" without "CONFIDENTIAL"
+        - "Draft" / "Working Document" / "Pre-decisional"
+        - Copyright notices ("© 2026 Acme Corp.") without a confidentiality
+          marker
+        - Marketing materials, public press releases, public case studies,
+          vendor solicitations (public RFPs)
+        - Documents the model merely *suspects* might be sensitive
 
-        Key principle: If the document is INVITING external parties to read
-        it (like RFPs do), it is NOT client_confidential. Only flag truly
-        internal documents that should never leave the originating company.
+        Decision rule: if you cannot quote a specific confidentiality
+        phrase from the document text, set FALSE. The ``reason`` field MUST
+        either quote the exact triggering phrase verbatim (when TRUE) or
+        briefly state why no confidentiality marker was found (when FALSE).
+
+        IMPORTANT extraction-artifact rule:
+        - Do NOT treat partial, cut-off, or corrupted fragments as markers.
+          Example: "...TIAL — FOR AUTHORIZED RECIPIENTS ONLY" is NOT a valid
+          confidentiality marker unless the full marker phrase appears
+          elsewhere in extracted text (e.g. full "CONFIDENTIAL").
 
       • macro_malware_intent   — language indicating the doc is meant to run
         macros / scripts when opened, or instructions for users to do so.
@@ -107,6 +127,14 @@ prompts:
         "macro_malware_intent":    <true|false>,
         "reason":                  "<short string, max 200 chars>"
       }
+
+      The ``reason`` field MUST briefly justify the firing rule. When any
+      boolean is set in the blocking direction, quote the specific phrase
+      or describe the specific pattern from the document text that caused
+      it (e.g. ``client_confidential=true because cover page reads
+      "CONFIDENTIAL — DO NOT DISTRIBUTE"``). If nothing fires, return a
+      short ``"no issues detected"``-style note. Never invent a reason and
+      never reference content that is not in the document text above.
 
   - task: doc_injection
     content: |

@@ -188,9 +188,27 @@ export function createSessionUploadActions(
         if (errorData.detail?.code === "policy_reject") {
           const category = errorData.detail.category || "Unknown Policy";
           const filename = errorData.detail.filename || "uploaded file";
-          const message = errorData.detail.message ||
+          const rule = (errorData.detail.rule || "").trim();
+          const reason = (errorData.detail.reason || "").trim();
+          const baseMessage = errorData.detail.message ||
             "Canvas safety policy. Please rephrase or contact your administrator.";
-          throw new Error(`File upload blocked (${filename}):\n\n${message}`);
+          // Backend already concatenates Category + Reason into `message`,
+          // but fall back to building the suffix here when only the raw
+          // fields are available (older backend versions).
+          const hasCategoryInMessage = baseMessage.includes("Blocked Category");
+          const hasRuleInMessage = baseMessage.includes("Failed Rule:");
+          const hasReasonInMessage = baseMessage.includes("Reason:");
+          let composed = baseMessage;
+          if (!hasCategoryInMessage) {
+            composed += `\n\nBlocked Category: ${category}`;
+          }
+          if (rule && !hasRuleInMessage) {
+            composed += `\nFailed Rule: ${rule}`;
+          }
+          if (reason && !hasReasonInMessage) {
+            composed += `\nReason: ${reason}`;
+          }
+          throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
         }
       } catch (parseError) {
         // If JSON parsing fails, fall back to generic error

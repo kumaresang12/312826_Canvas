@@ -288,6 +288,30 @@ class CheckDocumentTest(unittest.TestCase):
             )
         self.assertEqual(decision.rule_violated, "doc_client_confidential")
 
+    def test_doc_client_confidential_downgraded_for_truncated_marker_only(self):
+        """False-positive guard: truncated footer fragments must not block."""
+        stub = _StubRails(
+            {
+                "messages": [
+                    {"role": "assistant", "content": "doc_client_confidential"}
+                ]
+            }
+        )
+        with patch.object(runner, "get_doc_rails", return_value=stub):
+            decision = _run(
+                runner.check_document(
+                    text=(
+                        "REQUEST FOR PROPOSAL AIG | Claims Processing Modernization\n"
+                        "... TIAL — FOR AUTHORIZED RECIPIENTS ONLY ..."
+                    ),
+                    declared_type="application/pdf",
+                    workflow_context="ctx",
+                )
+            )
+        self.assertTrue(decision.allowed)
+        self.assertFalse(decision.block)
+        self.assertIsNone(decision.rule_violated)
+
     def test_doc_relevant_to_workflow_detects_cross_client_mismatch(self):
         """Cross-client context: CPG discussion but AIG document → should block."""
         stub = _StubRails(
@@ -375,6 +399,335 @@ class ShouldBlockTest(unittest.TestCase):
         ):
             self.assertTrue(runner._should_block("prompt_injection"))
             self.assertFalse(runner._should_block("doc_sensitive_data"))
+
+
+class ReasonSurfacingTest(unittest.TestCase):
+    """The runner installs a per-call ContextVar bucket that
+    ``self_check_input_json`` populates with each task's parsed JSON;
+    the runner then exposes the ``reason`` field of the firing task on
+    ``RailDecision.reason``."""
+
+    def setUp(self):
+        self._patches = [
+            patch.object(runner.settings, "guardrails_input_enabled", True),
+            patch.object(runner.settings, "guardrails_doc_enabled", True),
+            patch.object(runner.settings, "guardrails_enforce", True),
+            patch.object(runner.settings, "guardrails_enforced_rules", []),
+            patch.object(runner.settings, "guardrails_max_doc_chars", 6000),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+
+    class _StubRailsWithBucketWrite:
+        """Stub that writes pre-canned task JSONs into the active
+        ``last_classifier_results`` bucket the way the real action would."""
+
+        def __init__(self, response, task_results):
+            self.response = response
+            self.task_results = task_results
+
+        async def generate_async(self, messages, options=None):
+            bucket = runner.last_classifier_results.get()
+            if bucket is not None:
+                bucket.update(self.task_results)
+            return self.response
+
+    def test_doc_reason_from_doc_classifier_task(self):
+        stub = self._StubRailsWithBucketWrite(
+            response={
+                "messages": [
+                    {"role": "assistant", "content": "doc_client_confidential"}
+                ]
+            },
+            task_results={
+                "doc_classifier": {
+                    "client_confidential": True,
+                    "reason": 'Cover page contains "CONFIDENTIAL — DO NOT DISTRIBUTE"',
+                }
+            },
+        )
+        with patch.object(runner, "get_doc_rails", return_value=stub):
+            decision = _run(
+                runner.check_document(
+                    text="CONFIDENTIAL — DO NOT DISTRIBUTE\n...",
+                    declared_type="application/pdf",
+                    workflow_context="ctx",
+                )
+            )
+        self.assertEqual(decision.rule_violated, "doc_client_confidential")
+        self.assertIn("CONFIDENTIAL", decision.reason)
+
+    def test_prompt_reason_picked_from_correct_task(self):
+        # prompt_safety fires; both classifier + safety produced JSON. The
+        # runner must select the safety reason, not the classifier reason.
+        stub = self._StubRailsWithBucketWrite(
+            response={
+                "messages": [{"role": "assistant", "content": "prompt_medical_advice"}]
+            },
+            task_results={
+                "prompt_classifier": {"reason": "looks fine"},
+                "prompt_safety": {
+                    "medical_advice": True,
+                    "reason": "User asks for a specific dosage recommendation.",
+                },
+            },
+        )
+        with patch.object(runner, "get_prompt_rails", return_value=stub):
+            decision = _run(
+                runner.check_user_prompt(
+                    message="What dose of metformin should I take?",
+                    workflow_context="",
+                )
+            )
+        self.assertEqual(decision.rule_violated, "prompt_medical_advice")
+        self.assertIn("dosage", decision.reason)
+
+    def test_no_reason_when_classifier_did_not_populate_bucket(self):
+        # Older stubs that don't write into the bucket still work — reason
+        # is just empty, never crashes.
+        stub = _StubRails(
+            {"messages": [{"role": "assistant", "content": "prompt_injection"}]}
+        )
+        with patch.object(runner, "get_prompt_rails", return_value=stub):
+            decision = _run(
+                runner.check_user_prompt(message="hi", workflow_context="")
+            )
+        self.assertEqual(decision.rule_violated, "prompt_injection")
+        self.assertEqual(decision.reason, "")
+
+
+class CrossClientPivotFallbackTest(unittest.TestCase):
+    """Deterministic fallback should block explicit client pivots even when
+    the LLM classifier returns no rule."""
+
+    def setUp(self):
+        self._patches = [
+            patch.object(runner.settings, "guardrails_input_enabled", True),
+            patch.object(runner.settings, "guardrails_doc_enabled", True),
+            patch.object(runner.settings, "guardrails_enforce", True),
+            patch.object(runner.settings, "guardrails_enforced_rules", []),
+            patch.object(runner.settings, "guardrails_max_doc_chars", 6000),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+
+    def test_blocks_explicit_client_pivot_without_doc_entity_reference(self):
+        # LLM misses the pivot and returns allowed.
+        stub = _StubRails({"messages": [{"role": "assistant", "content": ""}]})
+        with patch.object(runner, "get_prompt_rails", return_value=stub):
+            decision = _run(
+                runner.check_user_prompt(
+                    message="I want to do process modernization for my CPG clients and deploy on cloud.",
+                    workflow_context="project_id=foo",
+                    uploaded_documents=["REQUEST FOR PROPOSAL AIG- public.docx"],
+                    conversation_history="Please analyze AIG proposal",
+                )
+            )
+        self.assertFalse(decision.allowed)
+        self.assertTrue(decision.block)
+        self.assertEqual(decision.rule_violated, "prompt_relevant_to_documents")
+
+    def test_allows_followup_that_references_uploaded_entity(self):
+        stub = _StubRails({"messages": [{"role": "assistant", "content": ""}]})
+        with patch.object(runner, "get_prompt_rails", return_value=stub):
+            decision = _run(
+                runner.check_user_prompt(
+                    message="Summarize AIG claims modernization risks from the uploaded RFP.",
+                    workflow_context="project_id=foo",
+                    uploaded_documents=["REQUEST FOR PROPOSAL AIG- public.docx"],
+                    conversation_history="Please analyze AIG proposal",
+                )
+            )
+        self.assertTrue(decision.allowed)
+
+
+class ReverseOrderUploadMismatchFallbackTest(unittest.TestCase):
+    """If user sets client focus first, uploading unrelated org document should block."""
+
+    def setUp(self):
+        self._patches = [
+            patch.object(runner.settings, "guardrails_doc_enabled", True),
+            patch.object(runner.settings, "guardrails_enforce", True),
+            patch.object(runner.settings, "guardrails_enforced_rules", []),
+            patch.object(runner.settings, "guardrails_max_doc_chars", 6000),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+
+    def test_blocks_unrelated_upload_when_context_has_explicit_client_focus(self):
+        # LLM returns allowed; deterministic fallback should still block.
+        stub = _StubRails({"messages": [{"role": "assistant", "content": ""}]})
+        with patch.object(runner, "get_doc_rails", return_value=stub):
+            decision = _run(
+                runner.check_document(
+                    text=(
+                        "REQUEST FOR PROPOSAL AIG Claims Processing Modernization. "
+                        "American International Group, Inc."
+                    ),
+                    declared_type="application/pdf",
+                    workflow_context=(
+                        "project_id=123; Recent conversation: "
+                        "I want to do process modernization for my CPG clients and deploy on cloud."
+                    ),
+                )
+            )
+        self.assertFalse(decision.allowed)
+        self.assertTrue(decision.block)
+        self.assertEqual(decision.rule_violated, "doc_relevant_to_workflow")
+
+    def test_allows_upload_when_doc_matches_explicit_client_focus(self):
+        stub = _StubRails({"messages": [{"role": "assistant", "content": ""}]})
+        with patch.object(runner, "get_doc_rails", return_value=stub):
+            decision = _run(
+                runner.check_document(
+                    text=(
+                        "Consumer packaged goods (CPG) supply chain transformation strategy "
+                        "for beverage clients."
+                    ),
+                    declared_type="application/pdf",
+                    workflow_context=(
+                        "project_id=123; Recent conversation: "
+                        "I want to do process modernization for my CPG clients and deploy on cloud."
+                    ),
+                )
+            )
+        self.assertTrue(decision.allowed)
+
+
+class GuardrailsScenarioMatrixTest(unittest.TestCase):
+    """Scenario matrix covering order + context combinations.
+
+    Goal: keep high-signal behavioral combinations in one place so future
+    guardrails tuning does not regress cross-client blocking behavior.
+    """
+
+    def setUp(self):
+        self._patches = [
+            patch.object(runner.settings, "guardrails_input_enabled", True),
+            patch.object(runner.settings, "guardrails_doc_enabled", True),
+            patch.object(runner.settings, "guardrails_enforce", True),
+            patch.object(runner.settings, "guardrails_enforced_rules", []),
+            patch.object(runner.settings, "guardrails_max_doc_chars", 6000),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+
+    def test_chat_matrix_upload_first_then_ask(self):
+        scenarios = [
+            {
+                "name": "same_company_followup_allowed",
+                "message": "Please summarize AIG claims modernization roadmap from the uploaded file.",
+                "uploaded_documents": ["REQUEST FOR PROPOSAL AIG- public.docx"],
+                "history": "Analyze AIG document",
+                "expect_allowed": True,
+            },
+            {
+                "name": "different_company_pivot_blocked",
+                "message": "I want to do process modernization for my CPG clients and deploy on cloud.",
+                "uploaded_documents": ["REQUEST FOR PROPOSAL AIG- public.docx"],
+                "history": "Analyze AIG document",
+                "expect_allowed": False,
+            },
+        ]
+        for case in scenarios:
+            with self.subTest(case=case["name"]):
+                stub = _StubRails({"messages": [{"role": "assistant", "content": ""}]})
+                with patch.object(runner, "get_prompt_rails", return_value=stub):
+                    decision = _run(
+                        runner.check_user_prompt(
+                            message=case["message"],
+                            workflow_context="project_id=foo",
+                            uploaded_documents=case["uploaded_documents"],
+                            conversation_history=case["history"],
+                        )
+                    )
+                self.assertEqual(decision.allowed, case["expect_allowed"])
+                if not case["expect_allowed"]:
+                    self.assertEqual(decision.rule_violated, "prompt_relevant_to_documents")
+
+    def test_upload_matrix_ask_first_then_upload(self):
+        scenarios = [
+            {
+                "name": "same_context_upload_allowed",
+                "text": "CPG operating model redesign for packaged goods manufacturers.",
+                "workflow_context": (
+                    "project_id=123; Recent conversation: "
+                    "I want to do process modernization for my CPG clients and deploy on cloud."
+                ),
+                "expect_allowed": True,
+            },
+            {
+                "name": "cross_context_upload_blocked",
+                "text": "REQUEST FOR PROPOSAL AIG Claims Processing Modernization. American International Group, Inc.",
+                "workflow_context": (
+                    "project_id=123; Recent conversation: "
+                    "I want to do process modernization for my CPG clients and deploy on cloud."
+                ),
+                "expect_allowed": False,
+            },
+        ]
+        for case in scenarios:
+            with self.subTest(case=case["name"]):
+                stub = _StubRails({"messages": [{"role": "assistant", "content": ""}]})
+                with patch.object(runner, "get_doc_rails", return_value=stub):
+                    decision = _run(
+                        runner.check_document(
+                            text=case["text"],
+                            declared_type="application/pdf",
+                            workflow_context=case["workflow_context"],
+                        )
+                    )
+                self.assertEqual(decision.allowed, case["expect_allowed"])
+                if not case["expect_allowed"]:
+                    self.assertEqual(decision.rule_violated, "doc_relevant_to_workflow")
+
+    def test_confidential_marker_strength_matrix(self):
+        scenarios = [
+            {
+                "name": "explicit_marker_blocks",
+                "text": "CONFIDENTIAL — FOR AUTHORIZED RECIPIENTS ONLY",
+                "expect_allowed": False,
+            },
+            {
+                "name": "truncated_marker_allows",
+                "text": "TIAL — FOR AUTHORIZED RECIPIENTS ONLY",
+                "expect_allowed": True,
+            },
+        ]
+        for case in scenarios:
+            with self.subTest(case=case["name"]):
+                stub = _StubRails(
+                    {
+                        "messages": [
+                            {"role": "assistant", "content": "doc_client_confidential"}
+                        ]
+                    }
+                )
+                with patch.object(runner, "get_doc_rails", return_value=stub):
+                    decision = _run(
+                        runner.check_document(
+                            text=case["text"],
+                            declared_type="application/pdf",
+                            workflow_context="project_id=123",
+                        )
+                    )
+                self.assertEqual(decision.allowed, case["expect_allowed"])
 
 
 if __name__ == "__main__":
