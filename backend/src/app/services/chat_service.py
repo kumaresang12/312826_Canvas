@@ -25,6 +25,7 @@ from app.helpers.conversation_helpers import (
     prune_latest_project_context_replay,
     log_conversation_message,
     reorder_user_document_then_chat_message,
+    get_latest_non_null_mode_for_chat,
     should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
@@ -1500,6 +1501,22 @@ def _extract_flow_name_from_chain_events(pending_chain_events: list | None) -> s
     return None
 
 
+def _resolve_detected_mode(flow_name: str | None) -> str | None:
+    """Map IH flow_name to canonical mode label when available."""
+    flow_name_lc = str(flow_name or "").strip().lower()
+    if not flow_name_lc:
+        return None
+    return "ask" if flow_name_lc == "ask" else "agent"
+
+
+def _resolve_effective_ask_mode(flow_name: str | None, requested_ask_mode: bool) -> bool:
+    """Choose ask-mode behavior using IH-detected mode first, then request fallback."""
+    detected_mode = _resolve_detected_mode(flow_name)
+    if detected_mode is not None:
+        return detected_mode == "ask"
+    return bool(requested_ask_mode)
+
+
 def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID | None, tenant_id: str | None = None) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
@@ -2136,8 +2153,9 @@ async def stream_and_log_chat_completion(
                                             # Extract flow_name BEFORE yielding content
                                             flow_name = _extract_flow_name_from_chain_events(_stream_state.get("pending_chain_events"))
 
-                                            # Normalize to "ask"/"agent" — used for SSE event, DB comparison, and payload builder
-                                            _current_mode = ("ask" if (flow_name or "").lower().strip() == "ask" else "agent") if flow_name else None
+                                            # Normalize to canonical mode labels and resolve formatter behavior.
+                                            _current_mode = _resolve_detected_mode(flow_name)
+                                            _effective_ask_mode = _resolve_effective_ask_mode(flow_name, ask_mode)
 
                                             # Emit mode_detected so the frontend dropdown syncs immediately
                                             if _current_mode:
@@ -2147,13 +2165,11 @@ async def stream_and_log_chat_completion(
                                             _inner_mode_changed = False
                                             if _current_mode:
                                                 try:
-                                                    from app.helpers.conversation_helpers import get_conversation_history as _gcf_inner
-                                                    _hist_inner = _gcf_inner(str(chat_id), tenant_id, user_id)
-                                                    _last_mode_inner = None
-                                                    for _hmi in reversed(_hist_inner):
-                                                        if _hmi.get("mode"):
-                                                            _last_mode_inner = _hmi["mode"]
-                                                            break
+                                                    _last_mode_inner = get_latest_non_null_mode_for_chat(
+                                                        str(chat_id),
+                                                        tenant_id,
+                                                        user_id,
+                                                    )
                                                     if _last_mode_inner and _last_mode_inner != _current_mode:
                                                         _confirmation_payload = build_mode_change_confirmation_payload(_last_mode_inner, _current_mode)
                                                         if _confirmation_payload:
@@ -2167,7 +2183,7 @@ async def stream_and_log_chat_completion(
                                                 _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                                                     chat_response_for_formatting
                                                 )
-                                                if ask_mode:
+                                                if _effective_ask_mode:
                                                     # Stream chat tokens to UI as they arrive; canvas emitted at end
                                                     async for kind, value in generate_ask_mode_output(
                                                         message,
@@ -2256,7 +2272,7 @@ async def stream_and_log_chat_completion(
                                                     mcp_ui_content=_stream_state.get("mcp_ui_content"),
                                                     time_taken_ms=_elapsed_ms,
                                                     pending_chain_events=_stream_state.get("pending_chain_events"),
-                                                    ask_mode=ask_mode,
+                                                    ask_mode=_effective_ask_mode,
                                                     journey_description=_stream_state.get("journey_description"),
                                                     journey_title=_stream_state.get("journey_title"),
                                                     ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
@@ -2361,8 +2377,9 @@ async def stream_and_log_chat_completion(
                         _stream_state.get("pending_chain_events")
                     )
 
-                    # Normalize to "ask"/"agent" — used for SSE event, DB comparison, and payload builder
-                    _current_mode = ("ask" if (flow_name or "").lower().strip() == "ask" else "agent") if flow_name else None
+                    # Normalize to canonical mode labels and resolve formatter behavior.
+                    _current_mode = _resolve_detected_mode(flow_name)
+                    _effective_ask_mode = _resolve_effective_ask_mode(flow_name, ask_mode)
 
                     # Emit mode_detected so the frontend dropdown syncs immediately
                     if _current_mode:
@@ -2372,13 +2389,11 @@ async def stream_and_log_chat_completion(
                     _finally_mode_changed = False
                     if _current_mode:
                         try:
-                            from app.helpers.conversation_helpers import get_conversation_history as _gcf_finally
-                            _hist_finally = _gcf_finally(str(chat_id), tenant_id, user_id)
-                            _last_mode_finally = None
-                            for _hm in reversed(_hist_finally):
-                                if _hm.get("mode"):
-                                    _last_mode_finally = _hm["mode"]
-                                    break
+                            _last_mode_finally = get_latest_non_null_mode_for_chat(
+                                str(chat_id),
+                                tenant_id,
+                                user_id,
+                            )
                             if _last_mode_finally and _last_mode_finally != _current_mode:
                                 _confirmation_payload = build_mode_change_confirmation_payload(_last_mode_finally, _current_mode)
                                 if _confirmation_payload:
@@ -2393,7 +2408,7 @@ async def stream_and_log_chat_completion(
                         _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
                             chat_response_for_formatting
                         )
-                        if ask_mode:
+                        if _effective_ask_mode:
                             # Stream chat tokens to UI as they arrive; canvas emitted at end
                             async for kind, value in generate_ask_mode_output(
                                 message,
@@ -2481,7 +2496,7 @@ async def stream_and_log_chat_completion(
                             mcp_ui_content=_stream_state.get("mcp_ui_content"),
                             time_taken_ms=_elapsed_ms,
                             pending_chain_events=_stream_state.get("pending_chain_events"),
-                            ask_mode=ask_mode,
+                            ask_mode=_effective_ask_mode,
                             journey_description=_stream_state.get("journey_description"),
                             journey_title=_stream_state.get("journey_title"),
                             ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
@@ -2815,8 +2830,8 @@ async def handleIHResponse(
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise.
     """
-    # Normalize flow_name to "ask" or "agent" for DB storage
-    _db_mode: str | None = "ask" if (flow_name or "").lower().strip() == "ask" else ("agent" if flow_name else None)
+    # Persist mode on every row: prefer IH-detected mode, otherwise fallback to request/effective ask_mode.
+    _db_mode = _resolve_detected_mode(flow_name) or ("ask" if ask_mode else "agent")
 
     journey_id = None
     journey_message_id = None
