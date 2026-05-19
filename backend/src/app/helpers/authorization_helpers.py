@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+from dataclasses import dataclass
 from typing import Any, Iterable
 from uuid import UUID
 
@@ -7,10 +9,22 @@ from sqlalchemy import desc
 from sqlmodel import Session, select
 
 from app.db.engine import engine
-from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, JourneyCollaborator, Project, ProjectTeamMember, User
+from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, JourneyCollaborator, Project, ProjectTeamMember, User, Visualization
 
 
 _STEP_MEMBER_KEYS = ("users", "teamMembers", "team_members", "assignees", "assignee", "members")
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class StepContext:
+    step_id: UUID
+    tenant_id: str
+    journey: Journey
+    journey_id: UUID
+    project_id: UUID | None
+    step_name: str | None = None
+    source: str = "unknown"
 
 
 def _iter_flow_steps(flow_json: dict | None) -> Iterable[dict[str, Any]]:
@@ -104,12 +118,50 @@ def _is_journey_owner(
     return False
 
 
-def _get_journey_for_step(
+def _get_project_id_from_journey_record(
+    db: Session,
+    *,
+    journey: Journey,
+    tenant_id: str,
+) -> UUID | None:
+    journey_project_id = getattr(journey, "project_id", None)
+    if journey_project_id is not None:
+        return journey_project_id
+
+    journey_id = getattr(journey, "journey_id", None)
+    if journey_id is None:
+        return None
+
+    link_stmt = (
+        select(JourneyChatSession)
+        .where(
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.tenant_id == tenant_id,
+        )
+        .order_by(desc(JourneyChatSession.created_at))
+    )
+    link = db.exec(link_stmt).first()
+    if link is not None and getattr(link, "project_id", None) is not None:
+        return getattr(link, "project_id", None)
+
+    if link is not None:
+        chat_stmt = select(ChatSession).where(
+            ChatSession.chat_id == link.chat_id,
+            ChatSession.tenant_id == tenant_id,
+        )
+        chat = db.exec(chat_stmt).first()
+        if chat is not None:
+            return getattr(chat, "project_id", None)
+
+    return None
+
+
+def _find_step_in_drafts(
     db: Session,
     *,
     step_id_text: str,
     tenant_id: str,
-) -> Journey | None:
+) -> tuple[Journey | None, dict[str, Any] | None]:
     draft_stmt = (
         select(JourneyDraft, Journey)
         .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
@@ -122,8 +174,148 @@ def _get_journey_for_step(
         flow_json = getattr(draft, "flow_json", None)
         for step_obj in _iter_flow_steps(flow_json):
             if str(step_obj.get("id") or "").strip() == step_id_text:
-                return journey
-    return None
+                return journey, step_obj
+    return None, None
+
+
+def resolve_step_context(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+) -> StepContext | None:
+    """Resolve a step's journey/project context with relational-first lookup.
+
+    Lookup order:
+    1. Visualization rows for the step (fast relational path)
+    2. JourneyCollaborator rows for the step (fast relational path)
+    3. JourneyDraft flow_json scan (fallback only)
+    """
+    step_id_text = str(step_id).strip()
+    if not step_id_text:
+        return None
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except ValueError:
+        return None
+
+    viz_journey_id = db.exec(
+        select(Visualization.journey_id)
+        .where(
+            Visualization.step_id == step_uuid,
+            Visualization.journey_id != None,  # noqa: E711
+        )
+        .order_by(
+            desc(Visualization.created_at),
+            desc(Visualization.version),
+            desc(Visualization.visualization_id),
+        )
+    ).first()
+    if viz_journey_id is not None:
+        journey = db.exec(
+            select(Journey).where(
+                Journey.journey_id == viz_journey_id,
+                Journey.tenant_id == tenant_id,
+            )
+        ).first()
+        if journey is not None:
+            project_id = _get_project_id_from_journey_record(
+                db,
+                journey=journey,
+                tenant_id=tenant_id,
+            )
+            return StepContext(
+                step_id=step_uuid,
+                tenant_id=tenant_id,
+                journey=journey,
+                journey_id=getattr(journey, "journey_id"),
+                project_id=project_id,
+                step_name=None,
+                source="visualization",
+            )
+
+    collab_row = db.exec(
+        select(JourneyCollaborator.journey_id, JourneyCollaborator.project_id)
+        .where(
+            JourneyCollaborator.step_id == step_uuid,
+            JourneyCollaborator.journey_id != None,  # noqa: E711
+        )
+        .order_by(desc(JourneyCollaborator.invited_at))
+    ).first()
+    if collab_row is not None:
+        collab_journey_id, collab_project_id = collab_row
+        journey = db.exec(
+            select(Journey).where(
+                Journey.journey_id == collab_journey_id,
+                Journey.tenant_id == tenant_id,
+            )
+        ).first()
+        if journey is not None:
+            project_id = (
+                getattr(journey, "project_id", None)
+                or collab_project_id
+                or _get_project_id_from_journey_record(
+                    db,
+                    journey=journey,
+                    tenant_id=tenant_id,
+                )
+            )
+            return StepContext(
+                step_id=step_uuid,
+                tenant_id=tenant_id,
+                journey=journey,
+                journey_id=getattr(journey, "journey_id"),
+                project_id=project_id,
+                step_name=None,
+                source="journey_collaborator",
+            )
+
+    journey, step_obj = _find_step_in_drafts(
+        db,
+        step_id_text=step_id_text,
+        tenant_id=tenant_id,
+    )
+    if journey is None:
+        return None
+
+    project_id = _get_project_id_from_journey_record(
+        db,
+        journey=journey,
+        tenant_id=tenant_id,
+    )
+    step_name = None
+    if step_obj is not None:
+        step_name = (
+            step_obj.get("stepName")
+            or step_obj.get("step_name")
+            or step_obj.get("title")
+            or step_obj.get("name")
+        )
+        step_name = str(step_name).strip() if step_name else None
+    return StepContext(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        journey=journey,
+        journey_id=getattr(journey, "journey_id"),
+        project_id=project_id,
+        step_name=step_name,
+        source="journey_draft",
+    )
+
+
+def _get_journey_for_step(
+    db: Session,
+    *,
+    step_id_text: str,
+    tenant_id: str,
+) -> Journey | None:
+    journey, _step_obj = _find_step_in_drafts(
+        db,
+        step_id_text=step_id_text,
+        tenant_id=tenant_id,
+    )
+    return journey
 
 
 def _extract_project_member_ids(project: Project | None) -> set[str]:
@@ -158,32 +350,11 @@ def get_project_id_linked_to_journey(
     if journey is None:
         return None
 
-    journey_project_id = getattr(journey, "project_id", None)
-    if journey_project_id is not None:
-        return journey_project_id
-
-    link_stmt = (
-        select(JourneyChatSession)
-        .where(
-            JourneyChatSession.journey_id == journey_id,
-            JourneyChatSession.tenant_id == tenant_id,
-        )
-        .order_by(desc(JourneyChatSession.created_at))
+    return _get_project_id_from_journey_record(
+        db,
+        journey=journey,
+        tenant_id=tenant_id,
     )
-    link = db.exec(link_stmt).first()
-    if link is not None and getattr(link, "project_id", None) is not None:
-        return getattr(link, "project_id", None)
-
-    if link is not None:
-        chat_stmt = select(ChatSession).where(
-            ChatSession.chat_id == link.chat_id,
-            ChatSession.tenant_id == tenant_id,
-        )
-        chat = db.exec(chat_stmt).first()
-        if chat is not None:
-            return getattr(chat, "project_id", None)
-
-    return None
 
 
 def get_project_id_linked_to_step(
@@ -193,23 +364,12 @@ def get_project_id_linked_to_step(
     tenant_id: str,
 ) -> UUID | None:
     """Return project_id associated with a step in tenant scope."""
-    step_id_text = str(step_id).strip()
-    if not step_id_text:
-        return None
-
-    journey = _get_journey_for_step(db, step_id_text=step_id_text, tenant_id=tenant_id)
-    if journey is None:
-        return None
-
-    journey_id = getattr(journey, "journey_id", None)
-    if journey_id is None:
-        return None
-
-    return get_project_id_linked_to_journey(
+    context = resolve_step_context(
         db,
-        journey_id=journey_id,
+        step_id=step_id,
         tenant_id=tenant_id,
     )
+    return context.project_id if context is not None else None
 
 
 def get_journey_id_linked_to_step(
@@ -219,15 +379,12 @@ def get_journey_id_linked_to_step(
     tenant_id: str,
 ) -> UUID | None:
     """Return journey_id associated with a step in tenant scope."""
-    step_id_text = str(step_id).strip()
-    if not step_id_text:
-        return None
-
-    journey = _get_journey_for_step(db, step_id_text=step_id_text, tenant_id=tenant_id)
-    if journey is None:
-        return None
-
-    return getattr(journey, "journey_id", None)
+    context = resolve_step_context(
+        db,
+        step_id=step_id,
+        tenant_id=tenant_id,
+    )
+    return context.journey_id if context is not None else None
 
 
 def is_user_journey_owner(
@@ -292,29 +449,34 @@ def get_step_name_from_draft(
     tenant_id: str,
 ) -> str | None:
     """Return the display name of a step from its journey draft flow_json, or None."""
-    step_id_text = str(step_id).strip()
-    if not step_id_text:
+    context = resolve_step_context(
+        db,
+        step_id=step_id,
+        tenant_id=tenant_id,
+    )
+    if context is None:
+        return None
+    if context.step_name:
+        return context.step_name
+
+    draft = db.exec(
+        select(JourneyDraft)
+        .where(JourneyDraft.journey_id == context.journey_id)
+        .order_by(desc(JourneyDraft.updated_at))
+    ).first()
+    if draft is None:
         return None
 
-    draft_stmt = (
-        select(JourneyDraft, Journey)
-        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
-        .where(Journey.tenant_id == tenant_id)
-        .order_by(desc(JourneyDraft.updated_at))
-    )
-    rows = db.exec(draft_stmt).all()
-
-    for draft, _journey in rows:
-        flow_json = getattr(draft, "flow_json", None)
-        for step_obj in _iter_flow_steps(flow_json):
-            if str(step_obj.get("id") or "").strip() == step_id_text:
-                name = (
-                    step_obj.get("stepName")
-                    or step_obj.get("step_name")
-                    or step_obj.get("title")
-                    or step_obj.get("name")
-                )
-                return str(name).strip() if name else None
+    for step_obj in _iter_flow_steps(getattr(draft, "flow_json", None)):
+        if str(step_obj.get("id") or "").strip() != str(context.step_id):
+            continue
+        name = (
+            step_obj.get("stepName")
+            or step_obj.get("step_name")
+            or step_obj.get("title")
+            or step_obj.get("name")
+        )
+        return str(name).strip() if name else None
     return None
 
 
@@ -377,16 +539,18 @@ def get_uninvited_project_members(
     step_id: UUID | str,
     tenant_id: str,
     invited_user_ids: set[str],
+    project_id: UUID | None = None,
 ) -> list[dict]:
     """Return project team members for the step's project who are not already collaborators.
 
     Each entry: {user_id, user_name, collab_status: 'uninvited'}
     """
-    project_id = get_project_id_linked_to_step(
-        db,
-        step_id=step_id,
-        tenant_id=tenant_id,
-    )
+    if project_id is None:
+        project_id = get_project_id_linked_to_step(
+            db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
     if project_id is None:
         return []
 
@@ -448,6 +612,8 @@ def evaluate_step_edit_permission(
     user_id: str,
     tenant_id: str,
     db_session: Session | None = None,
+    journey_id: UUID | None = None,
+    project_id: UUID | None = None,
 ) -> tuple[bool, str | None]:
     """Evaluate edit permission using journey chat-session project membership rules.
 
@@ -467,25 +633,26 @@ def evaluate_step_edit_permission(
     db = db_session or Session(engine)
 
     try:
-        journey = _get_journey_for_step(db, step_id_text=step_id_text, tenant_id=tenant_id)
-        if journey is None:
-            return False, "The requested step was not found in your tenant context."
+        context = None
+        if journey_id is None or project_id is None:
+            context = resolve_step_context(
+                db,
+                step_id=step_id_text,
+                tenant_id=tenant_id,
+            )
+        if journey_id is None and context is not None:
+            journey_id = context.journey_id
+        if project_id is None and context is not None:
+            project_id = context.project_id
 
-        journey_id = getattr(journey, "journey_id", None)
         if journey_id is None:
-            return False, "No journey is associated with the requested step."
+            return False, "The requested step was not found in your tenant context."
 
         is_owner = is_user_journey_owner(
             db,
             user_id=user_id,
             tenant_id=tenant_id,
             journey_id=journey_id,
-        )
-
-        project_id = get_project_id_linked_to_step(
-            db,
-            step_id=step_id_text,
-            tenant_id=tenant_id,
         )
 
         if project_id is None and not is_owner:

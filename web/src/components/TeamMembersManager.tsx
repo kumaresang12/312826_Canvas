@@ -200,11 +200,15 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     return [owner];
   });
 
-  useEffect(() => {
-    if (initialMembers !== undefined && initialMembers.length > 0) {
-      setTeamMembers(initialMembers);
-    }
-  }, [initialMembers]);
+  const teamMembers = isControlled ? initialMembers : internalMembers;
+  const setTeamMembers = useCallback(
+    (nextMembers: TeamMember[]) => {
+      if (!isControlled) {
+        setInternalMembers(nextMembers);
+      }
+    },
+    [isControlled]
+  );
 
   const filteredAvailableUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -226,13 +230,11 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       return;
     }
 
-    setTeamMembers((prev) => {
-      const updated = prev.map((member) =>
-        member.id === memberId ? { ...member, role: newRole } : member
-      );
-      onMembersChange?.(updated);
-      return updated;
-    });
+    const updated = teamMembers.map((existingMember) =>
+      existingMember.id === memberId ? { ...existingMember, role: newRole } : existingMember
+    );
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
   };
 
   const handleAddSelectedUsers = () => {
@@ -248,11 +250,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         DEFAULT_MEMBER_ROLE,
     }));
 
-    setTeamMembers((prev) => {
-      const updated = [...prev, ...usersToAdd];
-      onMembersChange?.(updated);
-      return updated;
-    });
+    const updated = [...teamMembers, ...usersToAdd];
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
 
     setSelectedUserIds([]);
     setQuery('');
@@ -271,11 +271,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleRemoveMember = (memberId: string) => {
-    setTeamMembers((prev) => {
-      const updated = prev.filter((m) => m.id !== memberId);
-      onMembersChange?.(updated);
-      return updated;
-    });
+    const updated = teamMembers.filter((member) => member.id !== memberId);
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
   };
 
   // Close add-users dropdown when clicking outside

@@ -371,7 +371,7 @@ def list_project_chat_sessions_for_project(
     tenant_id: str,
     filter_to_user_id: str | None = None,
 ) -> list[ProjectChatSessionInfo]:
-    """All chat sessions linked to the project, with title from `chat_session` and last activity from `conversation_history`.
+    """List chat sessions for a project, optionally scoped to one owner, with title from `chat_session` and last activity from `conversation_history`.
 
     `last_accessed` is the latest `created_at` among rows for that chat (and tenant), scoped to this
     `project_id` when set on history rows, or any row with NULL `project_id` (legacy messages).
