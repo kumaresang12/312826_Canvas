@@ -1432,6 +1432,117 @@ export function useRemediateServiceNowIncident() {
 }
 
 /**
+ * Send "execute the plan" into the existing remediation chat session.
+ * The IH stream survives client disconnect via the backend's detached task,
+ * so the FE can fire this and immediately navigate to the Ask AI tab where
+ * the chat session hydration renders the live output.
+ *
+ * POST /v1/servicenow/incidents/{incident_id}/execute  (text/event-stream)
+ */
+export async function executeServiceNowRemediationStream(
+  incidentId: string,
+  handlers: RemediateStreamHandlers = {},
+): Promise<RemediateStreamMeta> {
+  const { onOpen, onEvent, onComplete, onError, signal } = handlers;
+  const token = getAccessToken();
+  let response: Response;
+  try {
+    response = await authFetch(
+      `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/execute`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      },
+    );
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  }
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    const error = new Error(errorMessage);
+    onError?.(error);
+    throw error;
+  }
+
+  const meta: RemediateStreamMeta = {
+    chat_id: response.headers.get("X-Chat-Id"),
+  };
+  onOpen?.(meta);
+
+  if (!response.body) {
+    onComplete?.();
+    return meta;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sepIdx: number;
+      while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
+        const rawEvent = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
+        const dataLines: string[] = [];
+        for (const line of rawEvent.split("\n")) {
+          if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).replace(/^\s/, ""));
+          }
+        }
+        if (dataLines.length > 0) {
+          onEvent?.(dataLines.join("\n"));
+        }
+      }
+    }
+    onComplete?.();
+    return meta;
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function useExecuteServiceNowRemediation() {
+  const { user } = useAuth();
+  return useCallback(
+    async (
+      incidentId: string,
+      handlers?: RemediateStreamHandlers,
+    ): Promise<RemediateStreamMeta> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return executeServiceNowRemediationStream(incidentId, handlers);
+    },
+    [user],
+  );
+}
+
+/**
  * Get ServiceNow dashboard tickets callback for UI components.
  */
 export function useGetServiceNowDashboardTickets() {

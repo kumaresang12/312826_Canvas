@@ -14,6 +14,7 @@ import {
   type JourneyStepStatusFromApi,
   type ServiceNowDashboardTicketItem,
   useGetChatSessionById,
+  useExecuteServiceNowRemediation,
   useGetServiceNowIncidentsByPriority,
   useGetServiceNowDashboardTickets,
   useGetServiceNowIncidentsMttr,
@@ -94,12 +95,22 @@ function createInitialIncidentActionState(
 
 type ActionButtonKind = "remediate" | "execute" | "view";
 
+// Journey statuses that indicate the plan has already been executed (or is
+// mid-execution). In those states the button should be Open, not Execute,
+// to prevent re-dispatching "execute the plan".
+const EXECUTED_OR_RUNNING_STATUSES = new Set([
+  "execution_started",
+  "execution_completed",
+  "execution_failed",
+]);
+
 function getActionKind(
   row: ServiceNowDashboardTicketItem,
 ): ActionButtonKind {
   if (!row.journey_id) return "remediate";
-  if ((row.journey_status ?? "").toUpperCase() === "APPROVED") return "execute";
-  return "view";
+  const normalized = (row.journey_status ?? "").toLowerCase();
+  if (EXECUTED_OR_RUNNING_STATUSES.has(normalized)) return "view";
+  return "execute";
 }
 
 type IncidentStatus = string;
@@ -235,6 +246,7 @@ export const AmsIncidentDashboard: React.FC = () => {
     useGetServiceNowIncidentsByPriority();
   const getServiceNowDashboardTickets = useGetServiceNowDashboardTickets();
   const remediateIncident = useRemediateServiceNowIncident();
+  const executeIncident = useExecuteServiceNowRemediation();
   const [remediatingIncidents, setRemediatingIncidents] = useState<
     Record<string, boolean>
   >({});
@@ -1105,13 +1117,46 @@ export const AmsIncidentDashboard: React.FC = () => {
                                 const onClick =
                                   kind === "remediate"
                                     ? () => handleRemediate(row)
-                                    : () => {
-                                        void openHydratedIncidentSession(
-                                          row,
-                                          index,
-                                          actionState,
-                                        );
-                                      };
+                                    : kind === "execute"
+                                      ? () => {
+                                          // Fire "execute the plan" into the
+                                          // existing chat session; do NOT
+                                          // await — the backend keeps the IH
+                                          // stream alive via a detached task,
+                                          // and we navigate to Ask AI tab
+                                          // immediately so the user watches
+                                          // the run there.
+                                          void executeIncident(row.id).catch(
+                                            (error) => {
+                                              console.error(
+                                                "[AmsIncidentDashboard] Execute failed for %s",
+                                                row.id,
+                                                error,
+                                              );
+                                              const message =
+                                                error instanceof Error
+                                                  ? error.message
+                                                  : "Failed to start execution";
+                                              setRemediateToast({
+                                                title: "Unable to execute plan",
+                                                message,
+                                                variant: "error",
+                                              });
+                                            },
+                                          );
+                                          void openHydratedIncidentSession(
+                                            row,
+                                            index,
+                                            actionState,
+                                          );
+                                        }
+                                      : () => {
+                                          void openHydratedIncidentSession(
+                                            row,
+                                            index,
+                                            actionState,
+                                          );
+                                        };
                                 return (
                                   <button
                                     type="button"

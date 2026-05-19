@@ -24,6 +24,8 @@ from app.services.servicenow_service import (
     get_ticket_detail,
     list_dashboard_tickets,
     prepare_remediation,
+    resolve_chat_for_execute,
+    start_execute_stream,
     start_remediation_stream,
 )
 
@@ -256,6 +258,58 @@ async def remediate_incident(
         media_type="text/event-stream",
         headers={
             "X-Chat-Id": str(prepared["chat_id"]),
+            "Access-Control-Expose-Headers": "X-Chat-Id",
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post(
+    "/incidents/{incident_id}/execute",
+    summary="Send 'execute the plan' to the existing remediation chat session",
+    responses={
+        200: {"description": "SSE stream of IH events for the execution run."},
+        404: {"description": "No remediation journey exists for this incident."},
+    },
+)
+async def execute_remediation(
+    incident_id: str = Path(..., description="ServiceNow incident number, e.g. INC0000051."),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> StreamingResponse:
+    """Send the follow-up `execute the plan` message into the Remediate chat
+    session and stream IH events back.
+
+    Behaves like Remediate: the IH consumer runs in a detached task so the
+    execution continues even if the FE disconnects (e.g. user navigates to
+    the Ask AI tab to watch the output rendered there).
+
+    Response header `X-Chat-Id` echoes the chat session so the FE can route.
+    """
+    try:
+        tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    try:
+        chat_id, project_id = resolve_chat_for_execute(tenant_id, incident_id)
+    except Exception as exc:
+        raise _map_servicenow_errors(exc, f"execute_remediation({incident_id})") from exc
+
+    stream = start_execute_stream(
+        access_token=credentials.credentials,
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        incident_id=incident_id,
+    )
+
+    return StreamingResponse(
+        stream,
+        media_type="text/event-stream",
+        headers={
+            "X-Chat-Id": str(chat_id),
             "Access-Control-Expose-Headers": "X-Chat-Id",
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
