@@ -10,7 +10,8 @@ flow — lives in `app.services.servicenow_service`. Pure helpers
 import logging
 
 import requests
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import NotFoundError
@@ -23,7 +24,7 @@ from app.services.servicenow_service import (
     get_ticket_detail,
     list_dashboard_tickets,
     prepare_remediation,
-    run_remediate_stream,
+    start_remediation_stream,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,27 +195,35 @@ async def get_ticket(
     "/incidents/{incident_id}/remediate",
     summary="Kick off an ITSM remediation journey for a ServiceNow incident",
     responses={
-        202: {"description": "Remediation journey accepted; runs asynchronously."},
+        200: {"description": "SSE stream of IH events for this remediation."},
         404: {"description": "Incident not found in ServiceNow."},
         412: {"description": "User has no ITSM project. Create one before remediating."},
         503: {"description": "ServiceNow integration is not configured."},
     },
 )
 async def remediate_incident(
-    background_tasks: BackgroundTasks,
     incident_id: str = Path(..., description="ServiceNow incident number, e.g. INC0000051."),
     credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> dict:
+) -> StreamingResponse:
     """Create a chat session in the user's existing ITSM project and stream
-    an ITSM remediation journey to Integration Hub as a background task.
+    the ITSM remediation journey events from Integration Hub back to the caller.
 
-    The user must have an existing project with `project_type='itsm'`
-    (which is where the GitHub config ProjectContext lives). If absent,
-    returns 412 with a message instructing the user to create one — Canvas
-    does not auto-create ITSM projects on Remediate.
+    The user must have a project with `project_type='itsm'` (which is where the
+    GitHub config ProjectContext lives). If absent, returns 412 with a message
+    instructing the user to create one — Canvas does not auto-create ITSM
+    projects on Remediate.
 
-    The resulting Journey row carries `external_ref.source='servicenow'` so the
-    dashboard list endpoint can join on it and toggle the FE button state.
+    Response is `text/event-stream`. The FE keeps the connection open so it
+    sees journey status transitions in real time and can flip the dashboard
+    button from Remediate → status pill → Execute (when status='APPROVED').
+
+    The IH consumer runs in an independent asyncio task — if the SSE
+    consumer disconnects (tab closed, network blip), the IH stream
+    continues to completion in the background so the Journey row is still
+    persisted. The dashboard list endpoint picks it up on next refetch.
+
+    Response header `X-Chat-Id` exposes the newly created chat session id
+    so the FE can update its row state before the first SSE event arrives.
     """
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
@@ -232,8 +241,7 @@ async def remediate_incident(
     except Exception as exc:
         raise _map_servicenow_errors(exc, f"remediate_incident({incident_id})") from exc
 
-    background_tasks.add_task(
-        run_remediate_stream,
+    stream = start_remediation_stream(
         message=prepared["message"],
         access_token=credentials.credentials,
         chat_id=prepared["chat_id"],
@@ -243,11 +251,13 @@ async def remediate_incident(
         external_ref=prepared["external_ref"],
     )
 
-    return {
-        "status": "accepted",
-        "incident_id": incident_id,
-        "sys_id": prepared["sys_id"],
-        "project_id": str(prepared["project_id"]),
-        "chat_id": str(prepared["chat_id"]),
-        "template_id": prepared["template_id"],
-    }
+    return StreamingResponse(
+        stream,
+        media_type="text/event-stream",
+        headers={
+            "X-Chat-Id": str(prepared["chat_id"]),
+            "Access-Control-Expose-Headers": "X-Chat-Id",
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

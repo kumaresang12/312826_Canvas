@@ -168,6 +168,24 @@ export const AmsIncidentDashboard: React.FC = () => {
   const [remediateToast, setRemediateToast] = useState<RemediateToast | null>(
     null,
   );
+  const [dashboardTickets, setDashboardTickets] = useState<
+    ServiceNowDashboardTicketItem[]
+  >([]);
+  const [isTicketsLoading, setIsTicketsLoading] = useState(true);
+
+  const refreshTickets = useCallback(async () => {
+    try {
+      const result = await getServiceNowDashboardTickets(20);
+      setDashboardTickets(result);
+    } catch (error) {
+      console.error(
+        "[AmsIncidentDashboard] Failed to load dashboard tickets",
+        error,
+      );
+    } finally {
+      setIsTicketsLoading(false);
+    }
+  }, [getServiceNowDashboardTickets]);
 
   const handleRemediate = useCallback(
     async (row: ServiceNowDashboardTicketItem) => {
@@ -175,23 +193,29 @@ export const AmsIncidentDashboard: React.FC = () => {
       if (!incidentId || remediatingIncidents[incidentId]) return;
       setRemediatingIncidents((prev) => ({ ...prev, [incidentId]: true }));
       try {
-        const result = await remediateIncident(incidentId);
-        setDashboardTickets((tickets) =>
-          tickets.map((t) =>
-            t.id === incidentId
-              ? {
-                  ...t,
-                  chat_id: result.chat_id,
-                  journey_id: t.journey_id ?? null,
-                  journey_status: t.journey_status ?? "DRAFT",
-                }
-              : t,
-          ),
-        );
-        setRemediateToast({
-          title: "Remediation started",
-          message: `Journey kicked off for ${incidentId}.`,
-          variant: "success",
+        await remediateIncident(incidentId, {
+          onOpen: (meta) => {
+            setDashboardTickets((tickets) =>
+              tickets.map((t) =>
+                t.id === incidentId
+                  ? {
+                      ...t,
+                      chat_id: meta.chat_id ?? t.chat_id,
+                      journey_id: t.journey_id ?? null,
+                      journey_status: t.journey_status ?? "DRAFT",
+                    }
+                  : t,
+              ),
+            );
+            setRemediateToast({
+              title: "Remediation started",
+              message: `Journey kicked off for ${incidentId}.`,
+              variant: "success",
+            });
+          },
+          onComplete: () => {
+            void refreshTickets();
+          },
         });
       } catch (error) {
         console.error(
@@ -215,7 +239,7 @@ export const AmsIncidentDashboard: React.FC = () => {
         });
       }
     },
-    [remediateIncident, remediatingIncidents],
+    [remediateIncident, remediatingIncidents, refreshTickets],
   );
 
   const handleOpenChat = useCallback(
@@ -240,10 +264,6 @@ export const AmsIncidentDashboard: React.FC = () => {
   const [priorityTotal, setPriorityTotal] = useState<number | null>(null);
   const [priorityItems, setPriorityItems] = useState<PrioritySegment[]>([]);
   const [isPriorityLoading, setIsPriorityLoading] = useState(true);
-  const [dashboardTickets, setDashboardTickets] = useState<
-    ServiceNowDashboardTicketItem[]
-  >([]);
-  const [isTicketsLoading, setIsTicketsLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -352,30 +372,18 @@ export const AmsIncidentDashboard: React.FC = () => {
   }, [getServiceNowIncidentsByPriority]);
 
   useEffect(() => {
-    let cancelled = false;
+    void refreshTickets();
+  }, [refreshTickets]);
 
-    const loadTickets = async () => {
-      try {
-        const result = await getServiceNowDashboardTickets(20);
-        if (cancelled) return;
-        setDashboardTickets(result);
-      } catch (error) {
-        console.error(
-          "[AmsIncidentDashboard] Failed to load dashboard tickets",
-          error,
-        );
-      } finally {
-        if (!cancelled) {
-          setIsTicketsLoading(false);
-        }
-      }
+  useEffect(() => {
+    const onFocus = () => {
+      void refreshTickets();
     };
-
-    void loadTickets();
+    window.addEventListener("focus", onFocus);
     return () => {
-      cancelled = true;
+      window.removeEventListener("focus", onFocus);
     };
-  }, [getServiceNowDashboardTickets]);
+  }, [refreshTickets]);
 
   const openCount = summaryByState.open ?? 0;
   const pendingCount = summaryByState.pending ?? 0;

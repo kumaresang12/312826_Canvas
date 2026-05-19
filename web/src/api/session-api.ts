@@ -959,6 +959,28 @@ export interface RemediateServiceNowIncidentResponse {
   template_id: string;
 }
 
+/**
+ * Metadata exposed in response headers when the remediate endpoint opens its
+ * SSE stream. Lets the FE update the row immediately, before any event arrives.
+ */
+export interface RemediateStreamMeta {
+  chat_id: string | null;
+}
+
+/** Callbacks for {@link remediateServiceNowIncidentStream}. */
+export interface RemediateStreamHandlers {
+  /** Fired once with metadata extracted from response headers (before first SSE event). */
+  onOpen?: (meta: RemediateStreamMeta) => void;
+  /** Fired for each parsed SSE event (raw data string). Filtering is the caller's responsibility. */
+  onEvent?: (data: string) => void;
+  /** Fired when the stream closes normally. */
+  onComplete?: () => void;
+  /** Fired on transport-level failure (network, auth, server error). */
+  onError?: (error: Error) => void;
+  /** Optional AbortSignal so the caller can cancel mid-stream. */
+  signal?: AbortSignal;
+}
+
 export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
@@ -1307,23 +1329,36 @@ export async function fetchServiceNowDashboardTickets(
 }
 
 /**
- * Kick off an ITSM remediation journey for a ServiceNow incident.
- * POST /v1/servicenow/incidents/{incident_id}/remediate
+ * Kick off an ITSM remediation journey for a ServiceNow incident and stream
+ * the IH events back. Returns when the stream closes (or rejects on transport
+ * failure / non-2xx response).
+ *
+ * POST /v1/servicenow/incidents/{incident_id}/remediate (text/event-stream)
  */
-export async function remediateServiceNowIncident(
+export async function remediateServiceNowIncidentStream(
   incidentId: string,
-): Promise<RemediateServiceNowIncidentResponse> {
+  handlers: RemediateStreamHandlers = {},
+): Promise<RemediateStreamMeta> {
+  const { onOpen, onEvent, onComplete, onError, signal } = handlers;
   const token = getAccessToken();
-  const response = await authFetch(
-    `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/remediate`,
-    {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
+  let response: Response;
+  try {
+    response = await authFetch(
+      `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/remediate`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
       },
-    },
-  );
+    );
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  }
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -1333,20 +1368,73 @@ export async function remediateServiceNowIncident(
     } catch {
       errorMessage = response.statusText || errorMessage;
     }
-    throw new Error(errorMessage);
+    const error = new Error(errorMessage);
+    onError?.(error);
+    throw error;
   }
 
-  return (await response.json()) as RemediateServiceNowIncidentResponse;
+  const meta: RemediateStreamMeta = {
+    chat_id: response.headers.get("X-Chat-Id"),
+  };
+  onOpen?.(meta);
+
+  if (!response.body) {
+    onComplete?.();
+    return meta;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      // SSE events are separated by a blank line. Each event may carry
+      // multiple `data:` lines that should be concatenated.
+      let sepIdx: number;
+      while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
+        const rawEvent = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
+        const dataLines: string[] = [];
+        for (const line of rawEvent.split("\n")) {
+          if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).replace(/^\s/, ""));
+          }
+        }
+        if (dataLines.length > 0) {
+          onEvent?.(dataLines.join("\n"));
+        }
+      }
+    }
+    onComplete?.();
+    return meta;
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function useRemediateServiceNowIncident() {
   const { user } = useAuth();
   return useCallback(
-    async (incidentId: string): Promise<RemediateServiceNowIncidentResponse> => {
+    async (
+      incidentId: string,
+      handlers?: RemediateStreamHandlers,
+    ): Promise<RemediateStreamMeta> => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
-      return remediateServiceNowIncident(incidentId);
+      return remediateServiceNowIncidentStream(incidentId, handlers);
     },
     [user],
   );
