@@ -2830,8 +2830,8 @@ async def handleIHResponse(
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise.
     """
-    # Persist mode on every row: prefer IH-detected mode, otherwise fallback to request/effective ask_mode.
-    _db_mode = _resolve_detected_mode(flow_name) or ("ask" if ask_mode else "agent")
+    # Normalize flow_name to "ask" or "agent" for DB storage
+    _db_mode: str | None = "ask" if (flow_name or "").lower().strip() == "ask" else ("agent" if flow_name else None)
 
     journey_id = None
     journey_message_id = None

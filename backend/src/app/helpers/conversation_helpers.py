@@ -71,8 +71,7 @@ def log_conversation_message(
                     details=f"chat_id={chat_id}"
                 )
 
-            # Preserve legacy behavior for callers that still pass ask_mode only.
-            resolved_mode = mode if mode is not None else ("ask" if ask_mode else None)
+            resolved_mode = mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
