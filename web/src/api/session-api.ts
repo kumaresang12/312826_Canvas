@@ -950,25 +950,16 @@ export interface ServiceNowDashboardTicketItem {
   journey_status: string | null;
 }
 
-/**
- * Metadata exposed in response headers when the remediate endpoint opens its
- * SSE stream. Lets the FE update the row immediately, before any event arrives.
- */
+/** Headers from `POST /v1/servicenow/incidents/{id}/remediate`. */
 export interface RemediateStreamMeta {
   chat_id: string | null;
 }
 
-/** Callbacks for {@link remediateServiceNowIncidentStream}. */
 export interface RemediateStreamHandlers {
-  /** Fired once with metadata extracted from response headers (before first SSE event). */
   onOpen?: (meta: RemediateStreamMeta) => void;
-  /** Fired for each parsed SSE event (raw data string). Filtering is the caller's responsibility. */
   onEvent?: (data: string) => void;
-  /** Fired when the stream closes normally. */
   onComplete?: () => void;
-  /** Fired on transport-level failure (network, auth, server error). */
   onError?: (error: Error) => void;
-  /** Optional AbortSignal so the caller can cancel mid-stream. */
   signal?: AbortSignal;
 }
 
@@ -1431,38 +1422,27 @@ export function useRemediateServiceNowIncident() {
   );
 }
 
-/**
- * Send "execute the plan" into the existing remediation chat session.
- * The IH stream survives client disconnect via the backend's detached task,
- * so the FE can fire this and immediately navigate to the Ask AI tab where
- * the chat session hydration renders the live output.
- *
- * POST /v1/servicenow/incidents/{incident_id}/execute  (text/event-stream)
- */
-export async function executeServiceNowRemediationStream(
-  incidentId: string,
-  handlers: RemediateStreamHandlers = {},
-): Promise<RemediateStreamMeta> {
-  const { onOpen, onEvent, onComplete, onError, signal } = handlers;
-  const token = getAccessToken();
-  let response: Response;
-  try {
-    response = await authFetch(
-      `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/execute`,
-      {
-        method: "POST",
-        headers: {
-          Accept: "text/event-stream",
-          Authorization: `Bearer ${token}`,
-        },
-        signal,
+/** POST /v1/journeys/execute/step — fire-and-drain; Ask AI hydration handles the UI. */
+export async function executeJourneyAllSteps(
+  params: { chatId: string; journeyId: string; stepIds: string[] },
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/execute/step`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
       },
-    );
-  } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    onError?.(error);
-    throw error;
-  }
+      body: JSON.stringify({
+        chat_id: params.chatId,
+        journey_id: params.journeyId,
+        steps: params.stepIds,
+      }),
+      signal,
+    },
+  );
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -1472,71 +1452,38 @@ export async function executeServiceNowRemediationStream(
     } catch {
       errorMessage = response.statusText || errorMessage;
     }
-    const error = new Error(errorMessage);
-    onError?.(error);
-    throw error;
+    throw new Error(errorMessage);
   }
 
-  const meta: RemediateStreamMeta = {
-    chat_id: response.headers.get("X-Chat-Id"),
-  };
-  onOpen?.(meta);
-
-  if (!response.body) {
-    onComplete?.();
-    return meta;
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sepIdx: number;
-      while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
-        const rawEvent = buffer.slice(0, sepIdx);
-        buffer = buffer.slice(sepIdx + 2);
-        const dataLines: string[] = [];
-        for (const line of rawEvent.split("\n")) {
-          if (line.startsWith("data:")) {
-            dataLines.push(line.slice(5).replace(/^\s/, ""));
-          }
+  if (response.body) {
+    const reader = response.body.getReader();
+    void (async () => {
+      try {
+        while (true) {
+          const { done } = await reader.read();
+          if (done) break;
         }
-        if (dataLines.length > 0) {
-          onEvent?.(dataLines.join("\n"));
+      } catch {
+        // drain errors are non-fatal
+      } finally {
+        try {
+          reader.releaseLock();
+        } catch {
+          // ignore
         }
       }
-    }
-    onComplete?.();
-    return meta;
-  } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    onError?.(error);
-    throw error;
-  } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // ignore
-    }
+    })();
   }
 }
 
-export function useExecuteServiceNowRemediation() {
+export function useExecuteJourneyAllSteps() {
   const { user } = useAuth();
   return useCallback(
-    async (
-      incidentId: string,
-      handlers?: RemediateStreamHandlers,
-    ): Promise<RemediateStreamMeta> => {
+    async (params: { chatId: string; journeyId: string; stepIds: string[] }) => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
-      return executeServiceNowRemediationStream(incidentId, handlers);
+      return executeJourneyAllSteps(params);
     },
     [user],
   );
@@ -1790,6 +1737,13 @@ export interface CreateProjectCreateTeamMember {
   role: string;
 }
 
+/** GitHub creds for ITSM projects; backend stores as project_context (status='itsm'). */
+export interface ItsmConfigPayload {
+  github_url: string;
+  github_branch: string;
+  github_token: string;
+}
+
 export interface CreateProjectCreateRequest {
   project_name: string;
   project_type: string;
@@ -1804,6 +1758,7 @@ export interface CreateProjectCreateRequest {
   attachments: ProjectAttachmentRequest[];
   project_start_date: string | null;
   project_end_date: string | null;
+  itsm_config?: ItsmConfigPayload | null;
 }
 
 export interface CreateProjectCreateResponse {
@@ -2007,6 +1962,9 @@ export function useCreateProjectCreate() {
       }
       if (body.project_end_date) {
         formData.append("project_end_date", body.project_end_date);
+      }
+      if (body.itsm_config && body.project_type?.toLowerCase() === "itsm") {
+        formData.append("itsm_config", JSON.stringify(body.itsm_config));
       }
       const requestInit: RequestInit = {
         method: "POST",
@@ -2947,6 +2905,7 @@ export interface UpdateProjectRequest {
   project_start_date?: string | null;
   project_end_date?: string | null;
   status?: string | null;
+  itsm_config?: ItsmConfigPayload | null;
 }
 
 /**
@@ -3006,6 +2965,9 @@ export function useUpdateProject() {
           "agent_selection_policy",
           body.agent_selection_policy ?? "",
         );
+      }
+      if (body.itsm_config !== undefined && body.itsm_config !== null) {
+        formData.append("itsm_config", JSON.stringify(body.itsm_config));
       }
 
       const hasAnyField = Array.from(formData.keys()).length > 0;

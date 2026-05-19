@@ -82,6 +82,7 @@ class UpdateProjectRequest(BaseModel):
     team_members: Optional[list[ProjectTeamMemberInput]] = Field(default=None, alias="teamMembers")
     models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(default=None, alias="agentSelectionPolicy")
+    itsm_config: Optional[ItsmConfigInput] = Field(default=None, alias="itsmConfig")
 
 
 class ContextAttachmentResponse(BaseModel):

@@ -1172,7 +1172,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        await updateProject(editProjectId, {
+        const updatePayload: Parameters<typeof updateProject>[1] = {
           project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
@@ -1193,7 +1193,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          updatePayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        await updateProject(editProjectId, updatePayload);
         await syncEditedContexts(
           editProjectId,
           formData.context,
@@ -1346,11 +1356,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             : null,
         };
 
-        // Add ITSM-specific fields if project type is ITSM
         if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
-          createPayload.github_repo_link = formData.githubRepoLink || null;
-          createPayload.branch_name = formData.branchName || null;
-          createPayload.pat_token = formData.patToken || null;
+          createPayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
         }
 
         const res = await createProjectCreate(createPayload);

@@ -1253,6 +1253,7 @@ async def edit_project_handler(
     team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
+    itsm_config: str | None = Form(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Edit an existing project without context updates.
@@ -1284,6 +1285,8 @@ async def edit_project_handler(
             provided_fields.add("models")
         if agent_selection_policy is not None:
             provided_fields.add("agent_selection_policy")
+        if itsm_config is not None:
+            provided_fields.add("itsm_config")
 
         previous_team_members = (
             existing_project.get("team_members")
@@ -1353,6 +1356,15 @@ async def edit_project_handler(
                 except json.JSONDecodeError as e:
                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
 
+        parsed_itsm_config = None
+        if itsm_config is not None and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         request = UpdateProjectRequest(
             project_name=normalized_project_name,
             project_type=normalized_project_type,
@@ -1364,6 +1376,7 @@ async def edit_project_handler(
             team_members=parsed_team_members,
             models=parsed_models,
             agent_selection_policy=normalized_agent_selection_policy,
+            itsm_config=parsed_itsm_config,
         )
 
         updated_project_id = update_project_new(

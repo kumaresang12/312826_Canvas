@@ -24,8 +24,6 @@ from app.services.servicenow_service import (
     get_ticket_detail,
     list_dashboard_tickets,
     prepare_remediation,
-    resolve_chat_for_execute,
-    start_execute_stream,
     start_remediation_stream,
 )
 
@@ -207,25 +205,13 @@ async def remediate_incident(
     incident_id: str = Path(..., description="ServiceNow incident number, e.g. INC0000051."),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> StreamingResponse:
-    """Create a chat session in the user's existing ITSM project and stream
-    the ITSM remediation journey events from Integration Hub back to the caller.
+    """Plan an ITSM remediation journey for the incident.
 
-    The user must have a project with `project_type='itsm'` (which is where the
-    GitHub config ProjectContext lives). If absent, returns 412 with a message
-    instructing the user to create one — Canvas does not auto-create ITSM
-    projects on Remediate.
-
-    Response is `text/event-stream`. The FE keeps the connection open so it
-    sees journey status transitions in real time and can flip the dashboard
-    button from Remediate → status pill → Execute (when status='APPROVED').
-
-    The IH consumer runs in an independent asyncio task — if the SSE
-    consumer disconnects (tab closed, network blip), the IH stream
-    continues to completion in the background so the Journey row is still
-    persisted. The dashboard list endpoint picks it up on next refetch.
-
-    Response header `X-Chat-Id` exposes the newly created chat session id
-    so the FE can update its row state before the first SSE event arrives.
+    Requires a user-owned `project_type='itsm'` project (412 otherwise); the
+    GitHub ProjectContext on that project feeds the IH PROJECT_CONTEXT block.
+    The IH consumer runs as a detached task so the run survives client
+    disconnect. `X-Chat-Id` is exposed on the response so the FE can update
+    its row before the first SSE event lands.
     """
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
@@ -265,53 +251,3 @@ async def remediate_incident(
     )
 
 
-@router.post(
-    "/incidents/{incident_id}/execute",
-    summary="Send 'execute the plan' to the existing remediation chat session",
-    responses={
-        200: {"description": "SSE stream of IH events for the execution run."},
-        404: {"description": "No remediation journey exists for this incident."},
-    },
-)
-async def execute_remediation(
-    incident_id: str = Path(..., description="ServiceNow incident number, e.g. INC0000051."),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> StreamingResponse:
-    """Send the follow-up `execute the plan` message into the Remediate chat
-    session and stream IH events back.
-
-    Behaves like Remediate: the IH consumer runs in a detached task so the
-    execution continues even if the FE disconnects (e.g. user navigates to
-    the Ask AI tab to watch the output rendered there).
-
-    Response header `X-Chat-Id` echoes the chat session so the FE can route.
-    """
-    try:
-        tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
-
-    try:
-        chat_id, project_id = resolve_chat_for_execute(tenant_id, incident_id)
-    except Exception as exc:
-        raise _map_servicenow_errors(exc, f"execute_remediation({incident_id})") from exc
-
-    stream = start_execute_stream(
-        access_token=credentials.credentials,
-        chat_id=chat_id,
-        project_id=project_id,
-        tenant_id=tenant_id,
-        user_id=user_id,
-        incident_id=incident_id,
-    )
-
-    return StreamingResponse(
-        stream,
-        media_type="text/event-stream",
-        headers={
-            "X-Chat-Id": str(chat_id),
-            "Access-Control-Expose-Headers": "X-Chat-Id",
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
-    )

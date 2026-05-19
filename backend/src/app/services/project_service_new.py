@@ -549,6 +549,37 @@ def update_project(
                     [member.model_dump() for member in request.team_members]
                 )
 
+            if "itsm_config" in provided and request.itsm_config is not None:
+                import json as _json
+                existing_ctx = session.exec(
+                    select(ProjectContext)
+                    .where(ProjectContext.project_id == project_id)
+                    .where(func.lower(ProjectContext.status) == "itsm")
+                    .order_by(ProjectContext.updated_at.desc())
+                ).first()
+                payload = _json.dumps(
+                    {
+                        "github_url": request.itsm_config.github_url,
+                        "github_branch": request.itsm_config.github_branch,
+                        "github_token": request.itsm_config.github_token,
+                    },
+                    ensure_ascii=False,
+                )
+                if existing_ctx is None:
+                    session.add(
+                        ProjectContext(
+                            project_id=project_id,
+                            context_title="ITSM GitHub Config",
+                            context_description=payload,
+                            status="itsm",
+                            attachments=[],
+                        )
+                    )
+                else:
+                    existing_ctx.context_description = payload
+                    existing_ctx.updated_at = datetime.now(timezone.utc)
+                    session.add(existing_ctx)
+
             project.updated_at = datetime.now(timezone.utc)
 
             session.add(project)
@@ -691,13 +722,8 @@ ITSM_CONTEXT_STATUS = "itsm"
 
 
 def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
-    """Return the github credentials stored in an ITSM-tagged ProjectContext row.
-
-    Convention: a ProjectContext row with status='itsm' on the ITSM project
-    carries the credentials needed to send PROJECT_CONTEXT into IH. The
-    payload is expected to live in `context_description` as a JSON string
-    with keys `github_url`, `github_branch`, `github_token`. Returns None
-    if no such context exists or it isn't parseable.
+    """Return {github_url, github_branch, github_token} from the project's
+    status='itsm' ProjectContext row, or None if absent/unparseable.
     """
     import json as _json
 
@@ -737,15 +763,8 @@ def get_user_itsm_project(
     tenant_id: str,
     user_id: str,
 ) -> UUID:
-    """Return the user's existing ITSM project, or raise NotFoundError.
-
-    Looks up the latest non-deleted project owned by (tenant_id, user_id)
-    with LOWER(project_type) = 'itsm'. Remediation is gated on the user
-    having pre-created an ITSM project (which is where the GitHub project
-    context lives) — Canvas does not auto-create one on Remediate.
-
-    Raises:
-        NotFoundError: when the user has no ITSM project.
+    """Return the user's latest non-deleted ITSM project, or raise
+    NotFoundError. Canvas does not auto-create ITSM projects on Remediate.
     """
     with Session(engine) as session:
         stmt = (

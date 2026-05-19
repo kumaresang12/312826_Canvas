@@ -1533,14 +1533,8 @@ def find_latest_journeys_for_incidents(
     tenant_id: str,
     incident_ids: list[str],
 ) -> dict[str, dict]:
-    """Return the latest non-ARCHIVED journey per ServiceNow incident_id.
-
-    Looks up journeys whose external_ref->>'source' = 'servicenow' and
-    external_ref->>'incident_id' matches one of the given ids. For each
-    incident, picks the journey with the most recent created_at, and joins
-    journey_chat_session for the linked chat_id.
-
-    Returns dict {incident_id: {"journey_id": str, "status": str, "chat_id": str | None}}.
+    """Return {incident_id: {journey_id, status, chat_id}} for the latest
+    non-ARCHIVED ServiceNow-sourced journey per incident.
     """
     if not incident_ids:
         return {}
@@ -1588,11 +1582,8 @@ def find_latest_journeys_for_incidents(
 
 
 def get_or_seed_itsm_template() -> dict:
-    """Return the latest ITSM template, seeding a default if none exists.
-
-    The seeded template stores the canonical 10-step ITSM remediation plan
-    in `execution_payload` with `{{incident_id}}` placeholders so callers
-    can substitute the real incident number at remediate time.
+    """Return the latest ITSM JourneyTemplate, seeding the canonical 10-step
+    plan (with `{{incident_id}}` placeholders) if none exists.
     """
     with Session(engine) as session:
         stmt = (

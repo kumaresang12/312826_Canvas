@@ -14,7 +14,7 @@ import {
   type JourneyStepStatusFromApi,
   type ServiceNowDashboardTicketItem,
   useGetChatSessionById,
-  useExecuteServiceNowRemediation,
+  useExecuteJourneyAllSteps,
   useGetServiceNowIncidentsByPriority,
   useGetServiceNowDashboardTickets,
   useGetServiceNowIncidentsMttr,
@@ -95,9 +95,6 @@ function createInitialIncidentActionState(
 
 type ActionButtonKind = "remediate" | "execute" | "view";
 
-// Journey statuses that indicate the plan has already been executed (or is
-// mid-execution). In those states the button should be Open, not Execute,
-// to prevent re-dispatching "execute the plan".
 const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_started",
   "execution_completed",
@@ -246,7 +243,7 @@ export const AmsIncidentDashboard: React.FC = () => {
     useGetServiceNowIncidentsByPriority();
   const getServiceNowDashboardTickets = useGetServiceNowDashboardTickets();
   const remediateIncident = useRemediateServiceNowIncident();
-  const executeIncident = useExecuteServiceNowRemediation();
+  const executeJourneyAll = useExecuteJourneyAllSteps();
   const [remediatingIncidents, setRemediatingIncidents] = useState<
     Record<string, boolean>
   >({});
@@ -335,7 +332,6 @@ export const AmsIncidentDashboard: React.FC = () => {
         );
         const message =
           error instanceof Error ? error.message : "Failed to start remediation";
-        // 412 from the API for "no ITSM project" lands here with a clear message.
         setRemediateToast({
           title: "Unable to start remediation",
           message,
@@ -350,6 +346,71 @@ export const AmsIncidentDashboard: React.FC = () => {
       }
     },
     [remediateIncident, remediatingIncidents, refreshTickets],
+  );
+
+  const handleExecute = useCallback(
+    async (
+      row: ServiceNowDashboardTicketItem,
+      index: number,
+      actionState: IncidentActionState,
+    ) => {
+      void openHydratedIncidentSession(row, index, actionState);
+
+      const chatId = actionState.chatSessionId ?? row.chat_id;
+      const journeyId = actionState.journeyId ?? row.journey_id;
+      if (!chatId || !journeyId) {
+        setRemediateToast({
+          title: "Unable to execute plan",
+          message: "Missing chat or journey reference for this incident.",
+          variant: "error",
+        });
+        return;
+      }
+
+      let stepIds: string[] = (actionState.journeyStepStatuses ?? [])
+        .map((s) => s.step_id)
+        .filter((id): id is string => Boolean(id));
+      if (stepIds.length === 0) {
+        try {
+          const session = await getChatSessionById(chatId);
+          stepIds = (session.journey_step_statuses ?? [])
+            .map((s) => s.step_id)
+            .filter((id): id is string => Boolean(id));
+        } catch (error) {
+          setRemediateToast({
+            title: "Unable to execute plan",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Could not load journey steps.",
+            variant: "error",
+          });
+          return;
+        }
+      }
+      if (stepIds.length === 0) {
+        setRemediateToast({
+          title: "Unable to execute plan",
+          message: "No executable steps found on this journey.",
+          variant: "error",
+        });
+        return;
+      }
+
+      try {
+        await executeJourneyAll({ chatId, journeyId, stepIds });
+      } catch (error) {
+        setRemediateToast({
+          title: "Unable to execute plan",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to start execution",
+          variant: "error",
+        });
+      }
+    },
+    [executeJourneyAll, getChatSessionById],
   );
 
   const [summaryTotal, setSummaryTotal] = useState<number | null>(null);
@@ -1119,32 +1180,7 @@ export const AmsIncidentDashboard: React.FC = () => {
                                     ? () => handleRemediate(row)
                                     : kind === "execute"
                                       ? () => {
-                                          // Fire "execute the plan" into the
-                                          // existing chat session; do NOT
-                                          // await — the backend keeps the IH
-                                          // stream alive via a detached task,
-                                          // and we navigate to Ask AI tab
-                                          // immediately so the user watches
-                                          // the run there.
-                                          void executeIncident(row.id).catch(
-                                            (error) => {
-                                              console.error(
-                                                "[AmsIncidentDashboard] Execute failed for %s",
-                                                row.id,
-                                                error,
-                                              );
-                                              const message =
-                                                error instanceof Error
-                                                  ? error.message
-                                                  : "Failed to start execution";
-                                              setRemediateToast({
-                                                title: "Unable to execute plan",
-                                                message,
-                                                variant: "error",
-                                              });
-                                            },
-                                          );
-                                          void openHydratedIncidentSession(
+                                          void handleExecute(
                                             row,
                                             index,
                                             actionState,

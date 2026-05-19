@@ -344,15 +344,9 @@ def prepare_remediation(
     tenant_id: str,
     user_id: str,
 ) -> dict:
-    """Resolve everything needed to start an ITSM remediation, without streaming.
-
-    Returns a dict with `message`, `chat_id`, `project_id`, `external_ref`,
-    `template_id`, `sys_id` — the route handler hands these to
-    `stream_and_log_chat_completion` and returns its SSE generator to the client.
-
-    Raises:
-        FileNotFoundError: incident not found in ServiceNow.
-        requests.HTTPError: other ServiceNow API failures.
+    """Resolve incident -> ITSM project/template/chat, return everything the
+    route needs to start the IH stream. Raises FileNotFoundError when the
+    incident is missing in ServiceNow.
     """
     incident = sn_client.get_ticket_by_number(
         number=incident_id, table="incident", display_value="true"
@@ -393,52 +387,9 @@ def prepare_remediation(
     }
 
 
-# Decoupled IH consumer + SSE fan-out --------------------------------------
-
-# Module-level reference set so `asyncio.create_task` results are not
-# garbage-collected mid-run when the request handler returns.
+# Holds refs to asyncio tasks so they aren't garbage-collected after the
+# request handler returns — the IH stream must survive client disconnect.
 _REMEDIATION_TASKS: set[asyncio.Task] = set()
-
-
-EXECUTE_PLAN_MESSAGE = "execute the plan"
-
-
-def resolve_chat_for_execute(tenant_id: str, incident_id: str) -> tuple[UUID, UUID | None]:
-    """Find the chat_id + project_id for the latest journey of an incident.
-
-    Used by the Execute endpoint to send the follow-up "execute the plan"
-    message into the same chat session that Remediate created.
-
-    Raises NotFoundError when no journey exists for the incident.
-    """
-    from app.api.exceptions import NotFoundError
-
-    journey_map = find_latest_journeys_for_incidents(tenant_id, [incident_id])
-    link = journey_map.get(incident_id)
-    if not link or not link.get("chat_id"):
-        raise NotFoundError(
-            message=(
-                f"No remediation journey found for incident {incident_id}. "
-                "Click Remediate first."
-            ),
-            resource="journey",
-        )
-
-    chat_uuid = UUID(link["chat_id"])
-
-    # Look up project_id from the chat session (cheap; we already have it cached
-    # in the dashboard payload but the FE shouldn't have to round-trip it).
-    from sqlmodel import Session, select
-    from app.db.engine import engine
-    from app.db.models import ChatSession
-
-    with Session(engine) as session:
-        cs = session.exec(
-            select(ChatSession).where(ChatSession.chat_id == chat_uuid)
-        ).first()
-        project_uuid = cs.project_id if cs else None
-
-    return chat_uuid, project_uuid
 
 
 async def _drain_ih_into_queue(
@@ -454,12 +405,7 @@ async def _drain_ih_into_queue(
     log_tag: str = "remediation",
     log_incident_id: str | None = None,
 ) -> None:
-    """Consume a single IH stream to completion, forwarding events into ``queue``.
-
-    Runs independently of any HTTP response. Posts a final ``None`` sentinel
-    so SSE consumers know to close. If the SSE consumer disconnects, this
-    task keeps running so journey persistence completes.
-    """
+    """Drain the IH stream into ``queue``; post ``None`` sentinel on exit."""
     incident_id = log_incident_id or (external_ref or {}).get("incident_id")
     try:
         async for event in stream_and_log_chat_completion(
@@ -501,12 +447,8 @@ def _spawn_decoupled_stream(
     log_tag: str,
     log_incident_id: str | None = None,
 ) -> AsyncGenerator[str, None]:
-    """Shared machinery: run an IH stream in a detached task, fan to SSE.
-
-    The IH consumer task is kept alive via ``_REMEDIATION_TASKS`` so a client
-    disconnect does not interrupt journey persistence. The returned generator
-    yields events as they arrive in the queue and terminates on the sentinel.
-    Cancelling the generator (client disconnect) does NOT cancel the IH task.
+    """Spawn the IH consumer as a detached task and fan events to an SSE
+    generator. SSE cancellation does not cancel the producer task.
     """
     queue: asyncio.Queue = asyncio.Queue()
     task = asyncio.create_task(
@@ -556,7 +498,7 @@ def start_remediation_stream(
     user_id: str,
     external_ref: dict,
 ) -> AsyncGenerator[str, None]:
-    """SSE generator for the initial Remediate (plan) action."""
+    """SSE generator for the Remediate action."""
     return _spawn_decoupled_stream(
         message=message,
         access_token=access_token,
@@ -569,29 +511,3 @@ def start_remediation_stream(
     )
 
 
-def start_execute_stream(
-    *,
-    access_token: str,
-    chat_id: UUID,
-    project_id: UUID | None,
-    tenant_id: str,
-    user_id: str,
-    incident_id: str,
-) -> AsyncGenerator[str, None]:
-    """SSE generator for the Execute action — sends 'execute the plan'.
-
-    No ``external_ref`` is passed: the Journey row already exists (created by
-    the preceding Remediate stream). The pipeline updates the existing draft
-    via the journey_chat_session link. ``incident_id`` is logged only.
-    """
-    return _spawn_decoupled_stream(
-        message=EXECUTE_PLAN_MESSAGE,
-        access_token=access_token,
-        chat_id=chat_id,
-        project_id=project_id,
-        tenant_id=tenant_id,
-        user_id=user_id,
-        external_ref=None,
-        log_tag="Execute",
-        log_incident_id=incident_id,
-    )
