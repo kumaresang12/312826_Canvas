@@ -34,6 +34,7 @@ from app.helpers.authorization_helpers import (
 )
 from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
+from app.services.ih_service import send_step_output as send_output_to_ih
 from app.db.engine import engine
 
 logger = logging.getLogger(__name__)
@@ -439,6 +440,27 @@ async def api_save_visualization(
                 "activity_name": activity_name,
             },
         )
+
+        # If final_submit flag is true and journey_id is available, send output to IH (non-blocking)
+        if payload.final_submit and saved.journey_id:
+            access_token = (
+                credentials.credentials
+                if credentials and credentials.credentials
+                else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+            )
+            ih_response = await send_output_to_ih(
+                journey_id=saved.journey_id,
+                step_id=step_uuid,
+                markdown_output=payload.content,
+                access_token=access_token,
+            )
+            if ih_response:
+                result.ih_response = ih_response
+                logger.info(
+                    "Successfully sent output to IH for journey=%s step=%s",
+                    saved.journey_id,
+                    step_uuid,
+                )
 
         return result
     except HTTPException:
