@@ -26,7 +26,6 @@ from app.models.visualization import (
 from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
-    get_journey_id_linked_to_step,
     get_project_id_linked_to_step,
     resolve_step_context,
     get_step_collaborators,
@@ -34,15 +33,13 @@ from app.helpers.authorization_helpers import (
     get_uninvited_project_members,
 )
 from app.services.audit_service import emit_audit_event
-from app.services.ih_service import get_ih_step_output
-from app.services.journey_service import get_workflowid_for_journey
+from app.services.journey_backfill_service import backfill_missing_visualization_for_step
 from app.services.visualization_service import VisualizationService
 from app.db.engine import engine
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer(auto_error=False)
 router = APIRouter()
-global_settings = None
 
 
 def get_db():
@@ -61,110 +58,14 @@ async def _try_ih_visualization_fallback(
     access_token: str,
     viz_service: VisualizationService,
 ) -> bool:
-    """When a visualization is missing locally, attempt to fetch it from IH and persist.
-
-    Returns True if a visualization was successfully fetched from IH and stored,
-    so the caller can re-query the DB and return real data instead of 404.
-    """
-    with Session(engine) as db_session:
-        journey_id = get_journey_id_linked_to_step(
-            db_session, step_id=step_uuid, tenant_id=tenant_id
-        )
-
-    if journey_id is None:
-        logger.debug("IH fallback: no journey found for step_id=%s", step_uuid)
-        return False
-
-    try:
-        workflow_id, flow_json = get_workflowid_for_journey(
-            journey_id=str(journey_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-    except Exception:
-        logger.debug(
-            "IH fallback: no IH workflow for journey=%s step=%s",
-            journey_id, step_uuid, exc_info=True,
-        )
-        return False
-
-    # Map step UUID → IH step_id (e.g. "step_3") from flow_json
-    target_ih_step_id: str | None = None
-    steps_in_flow = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
-    for step in steps_in_flow:
-        if not isinstance(step, dict):
-            continue
-        if str(step.get("id") or "").strip() == str(step_uuid):
-            target_ih_step_id = str(step.get("step_id") or "").strip() or None
-            break
-
-    if not target_ih_step_id:
-        logger.debug(
-            "IH fallback: could not map step UUID=%s to IH step_id in flow_json (journey=%s)",
-            step_uuid, journey_id,
-        )
-        return False
-
-    try:
-        ih_access_token = await exchange_token_for_access(
-            access_token, audience=settings.ih_audience
-        )
-    except Exception:
-        logger.warning("IH fallback: token exchange failed", exc_info=True)
-        return False
-
-    try:
-        step_data = await get_ih_step_output(
-            workflow_id=workflow_id,
-            step_id=target_ih_step_id,
-            ih_access_token=ih_access_token,
-            tenant_id=settings.ih_tenant_id,
-        )
-    except HTTPException as exc:
-        logger.warning(
-            "IH fallback: get_ih_step_output failed for step=%s ih_step=%s (status=%s)",
-            step_uuid, target_ih_step_id, exc.status_code,
-        )
-        return False
-
-    output_text = step_data.get("output") if isinstance(step_data, dict) else None
-    if not output_text:
-        logger.debug(
-            "IH fallback: IH returned no output for step=%s ih_step=%s",
-            step_uuid, target_ih_step_id,
-        )
-        return False
-
-    raw_output = {
-        "step_id": target_ih_step_id,
-        "status": step_data.get("status"),
-        "output": output_text,
-        "error": step_data.get("error"),
-        "duration_ms": step_data.get("duration_ms"),
-        "agent_used": step_data.get("agent_used"),
-        "started_at": step_data.get("started_at"),
-        "completed_at": step_data.get("completed_at"),
-    }
-
-    try:
-        viz_service.store_visual_output(
-            step_id=step_uuid,
-            visualization_output=output_text,
-            journey_id=journey_id,
-            raw_output=raw_output,
-            visualization_type="markdown",
-        )
-    except Exception:
-        logger.warning(
-            "IH fallback: store_visual_output failed for step=%s", step_uuid, exc_info=True,
-        )
-        return False
-
-    logger.info(
-        "IH fallback: backfilled visualization for step=%s ih_step=%s (journey=%s)",
-        step_uuid, target_ih_step_id, journey_id,
+    """When local visualization is missing, try shared service backfill from IH."""
+    return await backfill_missing_visualization_for_step(
+        step_uuid=step_uuid,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        access_token=access_token,
+        viz_service=viz_service,
     )
-    return True
 
 
 @router.post("/visualization/{step_id}/collab/invite", response_model=CollabInviteResponse)

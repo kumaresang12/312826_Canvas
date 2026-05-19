@@ -54,6 +54,7 @@ from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.journey_backfill_service import backfill_completed_steps_for_journey
 from app.services.visualization_service import VisualizationService
 from app.db.engine import engine
 from sqlmodel import Session
@@ -1776,125 +1777,16 @@ async def api_backfill_completed_steps(
     """
     try:
         tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
-
-        workflow_id, flow_json = get_workflowid_for_journey(
-            journey_id=journey_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-
-        ih_access_token = await exchange_token_for_access(
-            credentials.credentials, audience=settings.ih_audience
-        )
-
-        ih_status_data = await get_ih_journey_status(
-            workflow_id=workflow_id,
-            ih_access_token=ih_access_token,
-            tenant_id=settings.ih_tenant_id,
-        )
-
-        steps_completed_count: int = int(ih_status_data.get("steps_completed", 0))
-        ih_journey_status: str = str(ih_status_data.get("status", "unknown"))
-
-        # Build step_id → step UUID map from flow_json
-        steps_in_flow: list[dict] = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
-        step_id_to_uuid: dict[str, str] = {}
-        all_step_ids: list[str] = []
-        for step in steps_in_flow:
-            if not isinstance(step, dict):
-                continue
-            sid = str(step.get("step_id") or "").strip()
-            uuid_val = str(step.get("id") or "").strip()
-            if sid:
-                all_step_ids.append(sid)
-            if sid and uuid_val:
-                step_id_to_uuid[sid] = uuid_val
-
-        # IH step IDs are 1-indexed: step_1 … step_N
-        ih_completed_step_ids = [f"step_{i}" for i in range(1, steps_completed_count + 1)]
-
-        backfilled_steps: list[str] = []
-
         with Session(engine) as db_session:
-            viz_service = VisualizationService(db_session)
+            result = await backfill_completed_steps_for_journey(
+                journey_id=journey_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                access_token=credentials.credentials,
+                viz_service=VisualizationService(db_session),
+            )
 
-            for step_id in ih_completed_step_ids:
-                step_uuid_str = step_id_to_uuid.get(step_id)
-                if not step_uuid_str:
-                    logger.debug(
-                        "No UUID mapping for step_id=%s in flow_json (journey=%s); skipping backfill",
-                        step_id, journey_id,
-                    )
-                    continue
-
-                try:
-                    step_uuid = UUID(step_uuid_str)
-                except ValueError:
-                    logger.warning("Invalid UUID %s for step_id=%s; skipping", step_uuid_str, step_id)
-                    continue
-
-                existing = viz_service.get_latest_visualization_by_step_id(step_uuid)
-                if existing:
-                    logger.debug("Visualization already exists for step_id=%s; skipping backfill", step_id)
-                    continue
-
-                try:
-                    step_data = await get_ih_step_output(
-                        workflow_id=workflow_id,
-                        step_id=step_id,
-                        ih_access_token=ih_access_token,
-                        tenant_id=settings.ih_tenant_id,
-                    )
-                except HTTPException as exc:
-                    logger.warning(
-                        "Could not fetch IH step output for step_id=%s (status=%s); skipping",
-                        step_id, exc.status_code,
-                    )
-                    continue
-
-                output_text: str | None = step_data.get("output")
-                if not output_text:
-                    logger.debug("IH returned no output for step_id=%s; skipping backfill", step_id)
-                    continue
-
-                raw_output = {
-                    "step_id": step_id,
-                    "status": step_data.get("status"),
-                    "output": output_text,
-                    "error": step_data.get("error"),
-                    "duration_ms": step_data.get("duration_ms"),
-                    "agent_used": step_data.get("agent_used"),
-                    "started_at": step_data.get("started_at"),
-                    "completed_at": step_data.get("completed_at"),
-                }
-
-                try:
-                    journey_uuid = UUID(journey_id)
-                except ValueError:
-                    journey_uuid = None
-
-                viz_service.store_visual_output(
-                    step_id=step_uuid,
-                    visualization_output=output_text,
-                    journey_id=journey_uuid,
-                    raw_output=raw_output,
-                    visualization_type="markdown",
-                )
-                backfilled_steps.append(step_id)
-                logger.info(
-                    "Backfilled visualization for step_id=%s (journey=%s)",
-                    step_id, journey_id,
-                )
-
-        # Remaining steps: those in flow_json that are NOT in the IH-completed set
-        ih_completed_set = set(ih_completed_step_ids)
-        remaining_steps = [sid for sid in all_step_ids if sid not in ih_completed_set]
-
-        return BackfillCompletedStepsResponse(
-            backfilled_steps=backfilled_steps,
-            remaining_steps=remaining_steps,
-            ih_status=ih_journey_status,
-        )
+        return BackfillCompletedStepsResponse(**result)
 
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
