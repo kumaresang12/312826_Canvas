@@ -110,6 +110,20 @@ def _persist_hitl_response(
     except Exception:
         logger.exception("persist_hitl_response: failed to write conversation row")
 
+    try:
+        from app.services.journey_service import record_hitl_response_by_request_id
+        record_hitl_response_by_request_id(
+            request_id=str(request_id) if request_id else "",
+            response_payload={
+                "step_id": step_id,
+                "tool_name": tool_name,
+                "scenario": scenario,
+                "submitted_inputs": masked,
+            },
+        )
+    except Exception:
+        logger.exception("persist_hitl_response: failed to update journey_step_execution")
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 security = HTTPBearer()

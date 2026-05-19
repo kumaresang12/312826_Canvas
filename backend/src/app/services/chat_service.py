@@ -780,11 +780,15 @@ def update_journey_step_status(
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
-) -> UUID | None:
-    """Persist per-step execution status in latest draft flow_json."""
+) -> tuple[UUID | None, UUID | None]:
+    """Persist per-step execution status in latest draft flow_json.
+
+    Returns (journey_id, step_uuid). Either may be None when the journey or
+    step couldn't be resolved.
+    """
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
-        return None
+        return None, None
 
     try:
         with Session(engine) as session:
@@ -796,7 +800,7 @@ def update_journey_step_status(
                     status,
                     step_identifier,
                 )
-                return None
+                return None, None
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -806,7 +810,7 @@ def update_journey_step_status(
             draft = session.exec(draft_stmt).first()
             if not draft:
                 logger.info("No draft found for journey %s while setting step status", target_journey_id)
-                return target_journey_id
+                return target_journey_id, None
 
             flow = _coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
@@ -856,7 +860,7 @@ def update_journey_step_status(
                     target_journey_id,
                     step_identifier,
                 )
-                return target_journey_id
+                return target_journey_id, None
 
             now = datetime.now(timezone.utc)
             matched_step["status"] = status
@@ -864,9 +868,9 @@ def update_journey_step_status(
 
             execution = dict(flow.get("execution") or {})
             step_states = dict(execution.get("stepStates") or {})
-            step_uuid = matched_step.get("id")
-            if step_uuid:
-                step_states[str(step_uuid)] = {
+            step_uuid_raw = matched_step.get("id")
+            if step_uuid_raw:
+                step_states[str(step_uuid_raw)] = {
                     "status": status,
                     "updatedAt": now.isoformat(),
                     "stepIndex": matched_step.get("stepIndex") if matched_step.get("stepIndex") is not None else matched_step.get("order"),
@@ -880,7 +884,12 @@ def update_journey_step_status(
             draft.updated_at = now
             session.add(draft)
             session.commit()
-            return target_journey_id
+
+            try:
+                step_uuid = UUID(str(step_uuid_raw)) if step_uuid_raw else None
+            except (ValueError, TypeError):
+                step_uuid = None
+            return target_journey_id, step_uuid
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
@@ -888,7 +897,7 @@ def update_journey_step_status(
             step_identifier,
             status,
         )
-        return None
+        return None, None
 
 
 def create_chat_session(
@@ -2029,7 +2038,9 @@ async def stream_and_log_chat_completion(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=900.0) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0),
+        ) as client:
             async with client.stream(
                 "POST", url, json=payload, headers=headers
             ) as response:

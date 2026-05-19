@@ -3,6 +3,7 @@ import logging
 import uuid
 import re
 import os
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
@@ -343,6 +344,7 @@ def _persist_step_execution_status(
     state: Dict,
     context: Dict,
     status: str,
+    metadata_patch: Dict[str, Any] | None = None,
 ) -> UUID | None:
     update_fn = context.get("update_journey_step_status")
     if not callable(update_fn):
@@ -358,17 +360,43 @@ def _persist_step_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        persisted_journey_id = update_fn(
+        result = update_fn(
             chat_id=chat_id,
             step_identifier=step_identifier,
             status=status,
             journey_id=journey_id,
         )
+        # Back-compat: old callers may return UUID | None.
+        if isinstance(result, tuple):
+            persisted_journey_id, step_uuid = result
+        else:
+            persisted_journey_id, step_uuid = result, None
+
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
             except Exception:
                 pass
+
+            if step_uuid is not None:
+                try:
+                    from app.services.journey_service import record_step_execution
+                    now = datetime.now(timezone.utc)
+                    started_at = now if status == "started" else None
+                    ended_at = now if status in {"completed", "failed", "skipped"} else None
+                    record_step_execution(
+                        journey_id=persisted_journey_id,
+                        step_uuid=step_uuid,
+                        status=status,
+                        started_at=started_at,
+                        ended_at=ended_at,
+                        metadata_patch=metadata_patch,
+                    )
+                except Exception:
+                    logger.exception(
+                        "record_step_execution failed for journey=%s step=%s status=%s",
+                        persisted_journey_id, step_uuid, status,
+                    )
         return persisted_journey_id
     except Exception:
         logger.exception(
@@ -2159,7 +2187,13 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
             if v is not None:
                 metadata.setdefault(k, v)
 
-        if est == "Plan Approved" and event_data.get("status") == "completed":
+        _should_mark_approved = (
+            est == "Plan Approved" and event_data.get("status") == "completed"
+        ) or (
+            est == "Awaiting Review" and event_data.get("status") == "started"
+        )
+
+        if _should_mark_approved:
             journey_id = _extract_journey_id_from_state_or_event(state, event_data)
             if journey_id is None:
                 try:
@@ -2310,6 +2344,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 existing_journey_id=existing_jid_uuid,
                 draft_update_context=context.get("draft_update_context"),
                 tenant_id=context.get("tenant_id"),
+                external_ref=context.get("external_ref"),
             )
 
             if isinstance(res, (list, tuple)) and len(res) >= 2:
@@ -2519,6 +2554,26 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                 )
             except Exception:
                 logger.exception("Failed to register HITL pending request")
+
+            try:
+                _persist_step_execution_status(
+                    event_type="hitl_request",
+                    event_data=event_data if isinstance(event_data, dict) else {},
+                    state=state,
+                    context=context,
+                    status="hitl_awaiting",
+                    metadata_patch={
+                        "_hitl": {
+                            "request_id": req_id,
+                            "state": "awaiting_input",
+                            "event": event_data if isinstance(event_data, dict) else None,
+                            "requested_at": datetime.now(timezone.utc).isoformat(),
+                            "responded": False,
+                        }
+                    },
+                )
+            except Exception:
+                logger.exception("Failed to record HITL awaiting in journey_step_execution")
 
             # Generate MCP UI and persist to conversation history
             mcp_ui_json: str | None = None

@@ -14,6 +14,7 @@ from app.db.models import (
     Journey,
     JourneyDraft,
     JourneyChatSession,
+    JourneyStepExecution,
     ChatSession,
     JourneyTemplate,
     JourneyVersion,
@@ -1634,6 +1635,133 @@ def render_itsm_execution_payload(template_payload: dict, incident_id: str) -> d
     except json.JSONDecodeError:
         logger.warning("render_itsm_execution_payload: substitution broke JSON; returning raw template")
         return template_payload
+
+
+# Per-step execution audit -----------------------------------------------------
+
+_VALID_STEP_EXECUTION_STATUSES = {
+    "pending",
+    "started",
+    "completed",
+    "failed",
+    "skipped",
+    "hitl_awaiting",
+    "hitl_submitted",
+}
+
+
+def _deep_merge(base: dict, patch: dict) -> dict:
+    """Recursive merge: scalars/lists in patch overwrite, dicts merge in-place."""
+    out = dict(base or {})
+    for key, value in (patch or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def record_step_execution(
+    journey_id: UUID,
+    step_uuid: UUID,
+    status: str,
+    started_at: datetime | None = None,
+    ended_at: datetime | None = None,
+    metadata_patch: dict | None = None,
+) -> UUID | None:
+    """Upsert one journey_step_execution row per (journey_id, step_uuid).
+
+    `metadata_patch` is deep-merged into the existing `step_metadata` so prior
+    event context (e.g. `_hitl` block) survives subsequent status transitions.
+    Returns the row id, or None when the input is invalid.
+    """
+    if status not in _VALID_STEP_EXECUTION_STATUSES:
+        logger.warning("record_step_execution: invalid status %s; ignoring", status)
+        return None
+
+    now = datetime.now(timezone.utc)
+    try:
+        with Session(engine) as session:
+            existing = session.exec(
+                select(JourneyStepExecution)
+                .where(JourneyStepExecution.journey_id == journey_id)
+                .where(JourneyStepExecution.step_id == step_uuid)
+            ).first()
+
+            if existing is None:
+                row = JourneyStepExecution(
+                    journey_id=journey_id,
+                    step_id=step_uuid,
+                    status=status,
+                    execution_started_at=started_at,
+                    execution_ended_at=ended_at,
+                    step_metadata=metadata_patch or None,
+                    updated_at=now,
+                )
+                session.add(row)
+                session.commit()
+                session.refresh(row)
+                return row.id
+
+            existing.status = status
+            if started_at is not None and existing.execution_started_at is None:
+                existing.execution_started_at = started_at
+            if ended_at is not None:
+                existing.execution_ended_at = ended_at
+            if metadata_patch:
+                existing.step_metadata = _deep_merge(existing.step_metadata or {}, metadata_patch)
+            existing.updated_at = now
+            session.add(existing)
+            session.commit()
+            return existing.id
+    except Exception as e:
+        logger.error(
+            "record_step_execution failed for journey=%s step=%s: %s",
+            journey_id, step_uuid, e, exc_info=True,
+        )
+        return None
+
+
+def record_hitl_response_by_request_id(
+    request_id: str,
+    response_payload: dict,
+) -> UUID | None:
+    """Find the journey_step_execution row whose step_metadata._hitl.request_id
+    matches `request_id` and merge the submitted response into its `_hitl` block.
+    Returns the row id, or None when no matching row exists.
+    """
+    if not request_id:
+        return None
+    try:
+        with Session(engine) as session:
+            stmt = select(JourneyStepExecution).where(
+                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext == request_id
+            )
+            row = session.exec(stmt).first()
+            if row is None:
+                logger.info("record_hitl_response_by_request_id: no row for request_id=%s", request_id)
+                return None
+            now = datetime.now(timezone.utc)
+            patch = {
+                "_hitl": {
+                    "state": "submitted",
+                    "response": response_payload,
+                    "responded": True,
+                    "responded_at": now.isoformat(),
+                }
+            }
+            row.status = "hitl_submitted"
+            row.step_metadata = _deep_merge(row.step_metadata or {}, patch)
+            row.updated_at = now
+            session.add(row)
+            session.commit()
+            return row.id
+    except Exception as e:
+        logger.error(
+            "record_hitl_response_by_request_id failed for request_id=%s: %s",
+            request_id, e, exc_info=True,
+        )
+        return None
 
 
 _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {

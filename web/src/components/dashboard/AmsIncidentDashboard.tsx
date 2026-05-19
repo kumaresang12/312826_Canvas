@@ -325,6 +325,76 @@ export const AmsIncidentDashboard: React.FC = () => {
               variant: "success",
             });
           },
+          onEvent: (data) => {
+            let evt: {
+              type?: string;
+              metadata?: {
+                event?: string;
+                journey_id?: string;
+                eventStatus?: string;
+              };
+            };
+            try {
+              evt = JSON.parse(data);
+            } catch {
+              return;
+            }
+            if (!evt || typeof evt !== "object") return;
+            const meta = evt.metadata;
+            if (!meta) return;
+
+            if (
+              evt.type === "system_generated" &&
+              meta.event === "journey_created" &&
+              typeof meta.journey_id === "string"
+            ) {
+              const newJourneyId = meta.journey_id;
+              setDashboardTickets((tickets) =>
+                tickets.map((t) =>
+                  t.id === incidentId
+                    ? { ...t, journey_id: newJourneyId }
+                    : t,
+                ),
+              );
+              setRemediatingIncidents((prev) => {
+                const next = { ...prev };
+                delete next[incidentId];
+                return next;
+              });
+              return;
+            }
+
+            if (
+              evt.type === "system_generated" &&
+              meta.event === "agent_activity" &&
+              meta.eventStatus === "Awaiting Review"
+            ) {
+              setDashboardTickets((tickets) =>
+                tickets.map((t) =>
+                  t.id === incidentId
+                    ? { ...t, journey_status: "APPROVED" }
+                    : t,
+                ),
+              );
+              return;
+            }
+
+            if (evt.type === "system_generated" && meta.event) {
+              const statusMap: Record<string, string> = {
+                journey_run_started: "execution_started",
+                journey_run_completed: "execution_completed",
+                journey_run_failed: "execution_failed",
+              };
+              const mapped = statusMap[meta.event];
+              if (mapped) {
+                setDashboardTickets((tickets) =>
+                  tickets.map((t) =>
+                    t.id === incidentId ? { ...t, journey_status: mapped } : t,
+                  ),
+                );
+              }
+            }
+          },
           onComplete: () => {
             void refreshTickets();
           },
@@ -834,20 +904,39 @@ export const AmsIncidentDashboard: React.FC = () => {
                 />
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("ask-ai")}
-              className={`relative pb-0.5 ${activeTab === "ask-ai" ? "font-semibold text-text-primary" : "text-text-secondary"}`}
-              aria-selected={activeTab === "ask-ai"}
-            >
-              Ask AI
-              {activeTab === "ask-ai" && (
-                <span
-                  className="absolute left-0 right-0 top-[calc(100%+8px)] h-0.5 rounded-full bg-brand-teal z-10"
-                  aria-hidden
-                />
-              )}
-            </button>
+            {(() => {
+              const askAiEnabled =
+                Boolean(selectedIncident?.chat_id) ||
+                dashboardTickets.some((t) => Boolean(t.chat_id));
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (askAiEnabled) setActiveTab("ask-ai");
+                  }}
+                  disabled={!askAiEnabled}
+                  title={
+                    askAiEnabled
+                      ? undefined
+                      : "Remediate an incident to enable Ask AI"
+                  }
+                  className={`relative pb-0.5 ${
+                    activeTab === "ask-ai"
+                      ? "font-semibold text-text-primary"
+                      : "text-text-secondary"
+                  } ${askAiEnabled ? "" : "opacity-50 cursor-not-allowed"}`}
+                  aria-selected={activeTab === "ask-ai"}
+                >
+                  Ask AI
+                  {activeTab === "ask-ai" && askAiEnabled && (
+                    <span
+                      className="absolute left-0 right-0 top-[calc(100%+8px)] h-0.5 rounded-full bg-brand-teal z-10"
+                      aria-hidden
+                    />
+                  )}
+                </button>
+              );
+            })()}
           </div>
           <div className="relative">
             <hr className="m-0 border-0 border-t border-border-light" />

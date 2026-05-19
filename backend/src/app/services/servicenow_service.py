@@ -31,8 +31,10 @@ from app.helpers.conversation_helpers import log_conversation_message
 from app.services.chat_service import (
     create_chat_session,
     stream_and_log_chat_completion,
+    update_chat_session_title,
 )
 from app.services.journey_service import (
+    create_journey,
     find_latest_journeys_for_incidents,
     get_or_seed_itsm_template,
     render_itsm_execution_payload,
@@ -368,6 +370,10 @@ def prepare_remediation(
         created_from=CHAT_CREATED_FROM_REMEDIATE,
     )
     chat_id = chat_session["chat_id"]
+    try:
+        update_chat_session_title(str(chat_id), f"Remediate {incident_id}")
+    except Exception:
+        logger.exception("Failed to set remediate chat title for incident=%s", incident_id)
 
     github_config = get_itsm_github_config_for_project(project_id)
     message = build_remediate_message(incident_id, execution_payload, github_config)
@@ -377,6 +383,25 @@ def prepare_remediation(
         "incident_id": incident_id,
         "sys_id": sys_id,
     }
+
+    try:
+        journey_dict = create_journey(
+            chat_id=str(chat_id),
+            flow_json={},
+            execution_payload={},
+            project_id=str(project_id),
+            tenant_id=tenant_id,
+            external_ref=external_ref,
+        )
+        logger.info(
+            "Pre-created Journey %s for incident=%s chat=%s",
+            journey_dict.get("journey_id"), incident_id, chat_id,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to pre-create Journey for incident=%s chat=%s",
+            incident_id, chat_id,
+        )
 
     return {
         "message": message,
