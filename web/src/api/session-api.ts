@@ -950,15 +950,6 @@ export interface ServiceNowDashboardTicketItem {
   journey_status: string | null;
 }
 
-export interface RemediateServiceNowIncidentResponse {
-  status: string;
-  incident_id: string;
-  sys_id: string;
-  project_id: string;
-  chat_id: string;
-  template_id: string;
-}
-
 /**
  * Metadata exposed in response headers when the remediate endpoint opens its
  * SSE stream. Lets the FE update the row immediately, before any event arrives.
@@ -1322,9 +1313,9 @@ export async function fetchServiceNowDashboardTickets(
     priority: String(item?.priority ?? ""),
     completion_pct: Number(item?.completion_pct ?? 0),
     last_updated: String(item?.last_updated ?? ""),
-    chat_id: item?.chat_id ? String(item.chat_id) : null,
-    journey_id: item?.journey_id ? String(item.journey_id) : null,
-    journey_status: item?.journey_status ? String(item.journey_status) : null,
+  chat_id: item?.chat_id ? String(item.chat_id) : null,
+  journey_id: item?.journey_id ? String(item.journey_id) : null,
+  journey_status: item?.journey_status ? String(item.journey_status) : null,
   }));
 }
 

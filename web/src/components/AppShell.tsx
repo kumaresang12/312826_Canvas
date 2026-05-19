@@ -9,6 +9,7 @@ import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
+  type JourneyStepStatusFromApi,
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
@@ -21,6 +22,7 @@ import {
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
+import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
@@ -643,6 +645,44 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setActiveRuntimeChatId,
     setActiveRuntimeCanvasDocument,
   ]);
+
+  const { request, chatSessionId, isNewRequest } = useAmsHydrationRequest();
+
+  useEffect(() => {
+    if (!isNewRequest || !chatSessionId) return;
+
+    setKnownChatIds((prev) =>
+      prev.includes(chatSessionId) ? prev : [...prev, chatSessionId],
+    );
+    setCurrentChatIDState(chatSessionId);
+    setIsChatPanelCollapsed(false);
+    setIsJourneyTabActive(true);
+
+    const statuses = request?.journeyStepStatuses;
+    if (statuses && statuses.length > 0) {
+      const mappedStatuses = statuses.map((status) => ({
+        step_index: status.step_index,
+        status: status.status,
+        step_uuid: status.step_uuid,
+      }));
+
+      useTabContentStore
+        .getState()
+        .setJourneyStepStatuses(chatSessionId, mappedStatuses);
+      useStepProgressStore
+        .getState()
+        .setProgressFromJourneyStepStatuses(mappedStatuses, chatSessionId);
+    }
+
+    if (request?.journeyId || request?.projectId) {
+      useCanvasSessionStore.getState().setSessionIds({
+        projectId: request?.projectId ?? null,
+        chatId: chatSessionId,
+        journeyId: request?.journeyId ?? null,
+        journeyIds: request?.journeyId ? [request.journeyId] : [],
+      });
+    }
+  }, [isNewRequest, chatSessionId, request]);
 
   useEffect(() => {
     if (!currentChatIDState) return;

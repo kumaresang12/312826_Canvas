@@ -25,6 +25,7 @@ import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
 import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
+import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import {
   useCanvasSessionStore,
   useConversationTitleStore,
@@ -2436,6 +2437,41 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-agents", handleOpenAgents);
     };
   }, []);
+
+  const { chatSessionId: amsHydratedChatId, isNewRequest } =
+    useAmsHydrationRequest();
+
+  useEffect(() => {
+    if (!isNewRequest || !amsHydratedChatId) return;
+
+    const existingAmsDashboardTab = docTabsRef.current.find(
+      (tab) => tab.isAmsDashboard,
+    );
+
+    if (existingAmsDashboardTab) {
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === existingAmsDashboardTab.id
+            ? { ...tab, chatSessionId: amsHydratedChatId }
+            : tab,
+        ),
+      );
+      setActiveDocTabId(existingAmsDashboardTab.id);
+      return;
+    }
+
+    const tabId = `ams-dashboard-${amsHydratedChatId}`;
+    setDocTabs((prev) => [
+      ...prev,
+      {
+        id: tabId,
+        title: "AMS Dashboard",
+        isAmsDashboard: true,
+        chatSessionId: amsHydratedChatId,
+      },
+    ]);
+    setActiveDocTabId(tabId);
+  }, [isNewRequest, amsHydratedChatId]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {

@@ -1,8 +1,8 @@
 import { Toast } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { CiFilter } from "react-icons/ci";
+import AmsAskAiStepOnlyPreview from "./AmsAskAiStepOnlyPreview";
 
 type RemediateToast = {
   title: string;
@@ -11,13 +11,86 @@ type RemediateToast = {
 };
 
 import {
+  type JourneyStepStatusFromApi,
   type ServiceNowDashboardTicketItem,
+  useGetChatSessionById,
   useGetServiceNowIncidentsByPriority,
   useGetServiceNowDashboardTickets,
   useGetServiceNowIncidentsMttr,
   useGetServiceNowIncidentsSummary,
   useRemediateServiceNowIncident,
 } from "../../api/session-api";
+import { useAmsSessionHydrationStore } from "../../stores/useAmsSessionHydrationStore";
+
+function normalizeLinkedId(value: string | null | undefined): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const normalized = value.trim();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function getIncidentLinkage(incident: ServiceNowDashboardTicketItem): {
+  chatSessionId: string | null;
+  journeyId: string | null;
+  hasLinkedSessionAndJourney: boolean;
+} {
+  const chatSessionId = normalizeLinkedId(incident.chat_id);
+  const journeyId = normalizeLinkedId(incident.journey_id);
+
+  return {
+    chatSessionId,
+    journeyId,
+    hasLinkedSessionAndJourney: Boolean(chatSessionId && journeyId),
+  };
+}
+
+type IncidentActionState = {
+  chatSessionId: string | null;
+  journeyId: string | null;
+  journeyStepStatuses: JourneyStepStatusFromApi[] | null;
+  canExecute: boolean;
+  isHydrationEnabled: boolean;
+  isRemediateLoading: boolean;
+  isExecuteLoading: boolean;
+};
+
+const MOCK_LINKED_INCIDENT_INDEX = 0;
+const MOCK_LINKED_CHAT_SESSION_ID = "651fb20b-0852-4260-b7ff-d599f7cec40e";
+const MOCK_LINKED_JOURNEY_ID = "9a51c2d4-f9cd-4c8e-94b8-58401e231068";
+
+function getIncidentKey(incident: ServiceNowDashboardTicketItem): string {
+  return (incident.sys_id || incident.id || "").trim();
+}
+
+function createInitialIncidentActionState(
+  incident: ServiceNowDashboardTicketItem,
+  index: number,
+): IncidentActionState {
+  const linkage = getIncidentLinkage(incident);
+  const shouldUseMockLinkedSession =
+    index === MOCK_LINKED_INCIDENT_INDEX &&
+    !linkage.chatSessionId &&
+    !linkage.journeyId;
+
+  const chatSessionId = shouldUseMockLinkedSession
+    ? MOCK_LINKED_CHAT_SESSION_ID
+    : linkage.chatSessionId;
+  const journeyId = shouldUseMockLinkedSession
+    ? MOCK_LINKED_JOURNEY_ID
+    : linkage.journeyId;
+
+  return {
+    chatSessionId,
+    journeyId,
+    journeyStepStatuses: null,
+    canExecute: false,
+    isHydrationEnabled:
+      linkage.hasLinkedSessionAndJourney || shouldUseMockLinkedSession,
+    isRemediateLoading: false,
+    isExecuteLoading: false,
+  };
+}
 
 type ActionButtonKind = "remediate" | "execute" | "view";
 
@@ -155,13 +228,13 @@ export const AmsIncidentDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
     "dashboard",
   );
+  const getChatSessionById = useGetChatSessionById();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
   const getServiceNowIncidentsByPriority =
     useGetServiceNowIncidentsByPriority();
   const getServiceNowDashboardTickets = useGetServiceNowDashboardTickets();
   const remediateIncident = useRemediateServiceNowIncident();
-  const navigate = useNavigate();
   const [remediatingIncidents, setRemediatingIncidents] = useState<
     Record<string, boolean>
   >({});
@@ -173,10 +246,35 @@ export const AmsIncidentDashboard: React.FC = () => {
   >([]);
   const [isTicketsLoading, setIsTicketsLoading] = useState(true);
 
+  const [incidentActionStateByKey, setIncidentActionStateByKey] = useState<
+    Record<string, IncidentActionState>
+  >({});
+
   const refreshTickets = useCallback(async () => {
     try {
       const result = await getServiceNowDashboardTickets(20);
       setDashboardTickets(result);
+      setIncidentActionStateByKey((prev) => {
+        const next: Record<string, IncidentActionState> = {};
+        result.forEach((incident, index) => {
+          const key = getIncidentKey(incident);
+          if (!key) return;
+          const existing = prev[key];
+          const initialState = createInitialIncidentActionState(incident, index);
+          next[key] = existing
+            ? {
+                ...existing,
+                chatSessionId:
+                  existing.chatSessionId ?? initialState.chatSessionId,
+                journeyId: existing.journeyId ?? initialState.journeyId,
+                journeyStepStatuses:
+                  existing.journeyStepStatuses ??
+                  initialState.journeyStepStatuses,
+              }
+            : initialState;
+        });
+        return next;
+      });
     } catch (error) {
       console.error(
         "[AmsIncidentDashboard] Failed to load dashboard tickets",
@@ -242,13 +340,6 @@ export const AmsIncidentDashboard: React.FC = () => {
     [remediateIncident, remediatingIncidents, refreshTickets],
   );
 
-  const handleOpenChat = useCallback(
-    (row: ServiceNowDashboardTicketItem) => {
-      if (!row.chat_id) return;
-      navigate(`/chat/${row.chat_id}`);
-    },
-    [navigate],
-  );
   const [summaryTotal, setSummaryTotal] = useState<number | null>(null);
   const [summaryDeltaPct, setSummaryDeltaPct] = useState<number | null>(null);
   const [summaryByState, setSummaryByState] = useState<Record<string, number>>(
@@ -264,6 +355,104 @@ export const AmsIncidentDashboard: React.FC = () => {
   const [priorityTotal, setPriorityTotal] = useState<number | null>(null);
   const [priorityItems, setPriorityItems] = useState<PrioritySegment[]>([]);
   const [isPriorityLoading, setIsPriorityLoading] = useState(true);
+  const [selectedIncident, setSelectedIncident] =
+    useState<ServiceNowDashboardTicketItem | null>(null);
+  const requestSessionHydration = useAmsSessionHydrationStore(
+    (state) => state.requestSessionHydration,
+  );
+
+  const getIncidentActionState = (
+    incident: ServiceNowDashboardTicketItem,
+    index: number,
+  ): IncidentActionState => {
+    const key = getIncidentKey(incident);
+    if (!key) {
+      return createInitialIncidentActionState(incident, index);
+    }
+    return (
+      incidentActionStateByKey[key] ??
+      createInitialIncidentActionState(incident, index)
+    );
+  };
+
+  const openHydratedIncidentSession = async (
+    incident: ServiceNowDashboardTicketItem,
+    index: number,
+    actionState: IncidentActionState,
+  ) => {
+    setSelectedIncident(incident);
+    setActiveTab("ask-ai");
+
+    if (!actionState.chatSessionId || !actionState.journeyId) {
+      return;
+    }
+
+    let resolvedState = actionState;
+    const incidentKey = getIncidentKey(incident);
+
+    if (resolvedState.chatSessionId) {
+      try {
+        const sessionResponse = await getChatSessionById(
+          resolvedState.chatSessionId,
+        );
+        const fetchedJourneyId =
+          normalizeLinkedId(sessionResponse.journey_ids?.[0]) ??
+          resolvedState.journeyId;
+        const fetchedStepStatuses = Array.isArray(
+          sessionResponse.journey_step_statuses,
+        )
+          ? sessionResponse.journey_step_statuses
+          : null;
+
+        resolvedState = {
+          ...resolvedState,
+          journeyId: fetchedJourneyId,
+          journeyStepStatuses: fetchedStepStatuses,
+        };
+
+        if (incidentKey) {
+          setIncidentActionStateByKey((prev) => ({
+            ...prev,
+            [incidentKey]: {
+              ...(prev[incidentKey] ??
+                createInitialIncidentActionState(incident, index)),
+              ...resolvedState,
+              isHydrationEnabled: true,
+            },
+          }));
+        }
+      } catch (error) {
+        console.warn(
+          "[AmsIncidentDashboard] Failed to fetch chat session for AMS hydration",
+          error,
+        );
+      }
+    }
+
+    const hydratedChatSessionId = resolvedState.chatSessionId;
+    if (!hydratedChatSessionId) {
+      return;
+    }
+
+    requestSessionHydration({
+      chatSessionId: hydratedChatSessionId,
+      journeyId: resolvedState.journeyId,
+      projectId: null,
+      journeyStepStatuses: resolvedState.journeyStepStatuses,
+    });
+  };
+
+  const handleIncidentRowClick = (
+    incident: ServiceNowDashboardTicketItem,
+    index: number,
+  ) => {
+    const actionState = getIncidentActionState(incident, index);
+    if (!actionState.isHydrationEnabled) {
+      return;
+    }
+
+    void openHydratedIncidentSession(incident, index, actionState);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -384,6 +573,44 @@ export const AmsIncidentDashboard: React.FC = () => {
       window.removeEventListener("focus", onFocus);
     };
   }, [refreshTickets]);
+
+  useEffect(() => {
+    if (dashboardTickets.length === 0) {
+      if (selectedIncident) {
+        setSelectedIncident(null);
+      }
+      return;
+    }
+
+    const hasSelectedIncident = selectedIncident
+      ? dashboardTickets.some(
+          (ticket) =>
+            ticket.sys_id === selectedIncident.sys_id ||
+            ticket.id === selectedIncident.id,
+        )
+      : false;
+
+    if (!hasSelectedIncident) {
+      setSelectedIncident(dashboardTickets[0]);
+    }
+  }, [dashboardTickets, selectedIncident]);
+
+  const selectedIncidentActionState = useMemo(() => {
+    if (!selectedIncident) {
+      return null;
+    }
+
+    const selectedIndex = dashboardTickets.findIndex(
+      (ticket) =>
+        ticket.sys_id === selectedIncident.sys_id || ticket.id === selectedIncident.id,
+    );
+
+    if (selectedIndex < 0) {
+      return null;
+    }
+
+    return getIncidentActionState(selectedIncident, selectedIndex);
+  }, [dashboardTickets, selectedIncident, incidentActionStateByKey]);
 
   const openCount = summaryByState.open ?? 0;
   const pendingCount = summaryByState.pending ?? 0;
@@ -761,7 +988,9 @@ export const AmsIncidentDashboard: React.FC = () => {
                         </td>
                       </tr>
                     ) : (
-                      dashboardTickets.map((row) => {
+                      dashboardTickets.map((row, index) => {
+                        const actionState = getIncidentActionState(row, index);
+                        const isRowClickable = actionState.isHydrationEnabled;
                         const appLabel =
                           row.application.trim() ||
                           row.application_category.trim() ||
@@ -781,7 +1010,8 @@ export const AmsIncidentDashboard: React.FC = () => {
                         return (
                           <tr
                             key={row.sys_id || row.id}
-                            className="border-b border-border-light last:border-0"
+                            className={`border-b border-border-light last:border-0 ${selectedIncident?.sys_id === row.sys_id ? "bg-bg-muted" : ""} ${isRowClickable ? "cursor-pointer" : "cursor-default"}`}
+                            onClick={() => handleIncidentRowClick(row, index)}
                           >
                             <td className="px-5 py-4 align-top">
                               <span className="mt-1 block h-4 w-4 rounded-[4px] border border-brand-teal" />
@@ -861,13 +1091,13 @@ export const AmsIncidentDashboard: React.FC = () => {
                                 const isRemediating =
                                   Boolean(remediatingIncidents[row.id]);
                                 const label =
-                                  kind === "execute"
-                                    ? "Execute"
-                                    : kind === "view"
-                                      ? "View"
-                                      : isRemediating
-                                        ? "Starting…"
-                                        : "Remediate";
+                                  kind === "remediate"
+                                    ? isRemediating
+                                      ? "Starting…"
+                                      : "Remediate"
+                                    : kind === "execute"
+                                      ? "Execute"
+                                      : "Open";
                                 const disabled =
                                   kind === "remediate"
                                     ? isRemediating
@@ -875,7 +1105,13 @@ export const AmsIncidentDashboard: React.FC = () => {
                                 const onClick =
                                   kind === "remediate"
                                     ? () => handleRemediate(row)
-                                    : () => handleOpenChat(row);
+                                    : () => {
+                                        void openHydratedIncidentSession(
+                                          row,
+                                          index,
+                                          actionState,
+                                        );
+                                      };
                                 return (
                                   <button
                                     type="button"
@@ -898,7 +1134,20 @@ export const AmsIncidentDashboard: React.FC = () => {
             </section>
           </>
         ) : (
-          <section className="min-h-[420px] rounded-xl border border-border-light bg-bg-white" />
+          <section className="min-h-[420px] rounded-xl border border-border-light bg-bg-white">
+            {selectedIncident ? (
+              <div className="h-full min-h-[420px]">
+                <AmsAskAiStepOnlyPreview
+                  incident={selectedIncident}
+                  stepStatuses={selectedIncidentActionState?.journeyStepStatuses ?? undefined}
+                />
+              </div>
+            ) : (
+              <div className="flex min-h-[420px] items-center justify-center px-6 text-sm text-text-secondary">
+                Select an incident from Dashboard to load Step-only Preview in Ask AI.
+              </div>
+            )}
+          </section>
         )}
       </div>
       {remediateToast && (
