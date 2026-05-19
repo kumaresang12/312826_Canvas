@@ -29,12 +29,12 @@ logger = logging.getLogger(__name__)
 # Strategy: "sleep" = fixed asyncio.sleep delay; "poll" = poll EM status endpoint
 INGESTION_WAIT_STRATEGY = "poll"  # options: "sleep" or "poll"
 INGESTION_SLEEP_SECONDS = 30  # wait at least 30s when using sleep strategy
-INGESTION_POLL_TIMEOUT = 30  # total time window to wait for readiness (seconds)
+INGESTION_POLL_TIMEOUT = 300  # total time window to wait for readiness (seconds)
 INGESTION_POLL_START_DELAY = 5  # initial delay before first poll (seconds)
 INGESTION_POLL_INITIAL_INTERVAL = 1
 INGESTION_POLL_MAX_INTERVAL = 5
-INGESTION_POLL_ATTEMPTS = 6  # number of attempts: first at 5s, then every 5s until 30s total
-INGESTION_POLL_INTERVAL = 5  # fixed interval between consecutive requests when using fixed attempts
+INGESTION_POLL_ATTEMPTS = 30  # number of attempts: 30 attempts × 10s interval = ~300s (5 minutes)
+INGESTION_POLL_INTERVAL = 10  # fixed interval between consecutive requests when using fixed attempts 
 
 # Allowed MIME types for upload validation
 ALLOWED_CONTENT_TYPES: set[str] = {
