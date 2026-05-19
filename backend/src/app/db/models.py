@@ -710,9 +710,9 @@ class JourneyStepExecution(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
     )
-    metadata: Optional[dict] = Field(
+    step_metadata: Optional[dict] = Field(
         default=None,
-        sa_column=Column(JSONB, nullable=True),
+        sa_column=Column("metadata", JSONB, nullable=True),
     )
 
 

@@ -901,7 +901,7 @@ def update_journey_step_status(
                         journey_id=target_journey_id,
                         step_id=step_uuid,
                         status=status,
-                        metadata=None,
+                        step_metadata=None,
                     )
 
                 exec_row.status = status

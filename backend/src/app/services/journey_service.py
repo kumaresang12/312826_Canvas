@@ -48,6 +48,19 @@ def _parse_datetime_value(value: object) -> datetime | None:
     return None
 
 
+def _normalize_to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _to_utc_iso(value: object) -> str | None:
+    dt = _parse_datetime_value(value)
+    if dt is None:
+        return None
+    return _normalize_to_utc(dt).isoformat().replace("+00:00", "Z")
+
+
 def _compute_time_elapsed(
     start_value: object,
     end_value: object,
@@ -58,11 +71,14 @@ def _compute_time_elapsed(
     end_dt = _parse_datetime_value(end_value)
     if start_dt is None:
         return None
+    start_dt = _normalize_to_utc(start_dt)
 
     if end_dt is None:
         if not allow_running:
             return None
         end_dt = datetime.now(timezone.utc)
+    else:
+        end_dt = _normalize_to_utc(end_dt)
 
     elapsed_seconds = (end_dt - start_dt).total_seconds()
     if elapsed_seconds < 0:
@@ -79,6 +95,11 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
     if not isinstance(journey_payload, dict):
         return journey_payload
 
+    journey_payload["created_at"] = _to_utc_iso(journey_payload.get("created_at"))
+    journey_payload["updated_at"] = _to_utc_iso(journey_payload.get("updated_at"))
+    journey_payload["execution_started_at"] = _to_utc_iso(journey_payload.get("execution_started_at"))
+    journey_payload["execution_ended_at"] = _to_utc_iso(journey_payload.get("execution_ended_at"))
+
     journey_payload["time_elapsed"] = _compute_time_elapsed(
         journey_payload.get("execution_started_at"),
         journey_payload.get("execution_ended_at"),
@@ -90,6 +111,9 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         for step_data in step_execution.values():
             if not isinstance(step_data, dict):
                 continue
+            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
+            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
                 step_data.get("execution_ended_at"),
@@ -99,6 +123,9 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         for step_data in step_execution:
             if not isinstance(step_data, dict):
                 continue
+            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
+            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
                 step_data.get("execution_ended_at"),
