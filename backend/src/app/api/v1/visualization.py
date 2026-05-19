@@ -33,9 +33,11 @@ from app.helpers.authorization_helpers import (
     get_step_name_from_draft,
     get_uninvited_project_members,
 )
+from app.core.config import settings
 from app.services.audit_service import emit_audit_event
 from app.services.ih_service import get_ih_step_output
 from app.services.journey_service import get_workflowid_for_journey
+from app.utils.keycloak import exchange_token_for_access
 from app.services.visualization_service import VisualizationService
 from app.db.engine import engine
 
