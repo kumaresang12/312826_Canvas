@@ -19,6 +19,7 @@ import {
   useRightPanel,
   useStrategyFlowStore,
 } from "../stores";
+import { useIsStepLocked } from "../stores/stepProgressStore";
 import type {
   StrategyFlowDocument,
   StrategyFlowStep,
@@ -135,6 +136,9 @@ const StepsList: FC<StepsListProps> = ({
     const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
     return fromStore ?? stepFallback ?? null;
   }, [storeDocument, resolvedActiveStepId, stepFallback]);
+  const isStepLocked = useIsStepLocked(
+    step ? { stepUuid: step.stepUuid, id: step.id, stepIndex: step.stepIndex, status: step.status } : null,
+  );
   const stepDraftKey = useMemo(
     () => withSelectionToken(getStepDraftKey(step), selectionToken),
     [step, selectionToken],
@@ -609,8 +613,9 @@ const StepsList: FC<StepsListProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving}
-                aria-label={isSaving ? "Saving step" : "Save step"}
+                disabled={isSaving || isStepLocked}
+                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
+                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img
