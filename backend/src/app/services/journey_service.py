@@ -24,6 +24,7 @@ from app.helpers.authorization_helpers import (
     is_user_in_project_team,
 )
 from app.helpers.journey_helpers import append_or_create_draft
+from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 
 logger = logging.getLogger(__name__)
@@ -175,6 +176,7 @@ def create_journey(
     source_type: str | None = None,
     repo_config: dict | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -225,6 +227,7 @@ def create_journey(
                 status="DRAFT",
                 source_type=source_type,
                 repo_config=repo_config,
+                external_ref=external_ref,
                 created_at=datetime.now(timezone.utc),
             )
             
@@ -1519,3 +1522,332 @@ def update_journey_status(
         raise DatabaseError(
             message="Failed to update journey status", details=str(e)
         ) from e
+
+
+# ServiceNow / external_ref helpers --------------------------------------------
+
+ITSM_TEMPLATE_TITLE = "ITSM Remediation"
+
+
+def find_latest_journeys_for_incidents(
+    tenant_id: str,
+    incident_ids: list[str],
+) -> dict[str, dict]:
+    """Return the latest non-ARCHIVED journey per ServiceNow incident_id.
+
+    Looks up journeys whose external_ref->>'source' = 'servicenow' and
+    external_ref->>'incident_id' matches one of the given ids. For each
+    incident, picks the journey with the most recent created_at, and joins
+    journey_chat_session for the linked chat_id.
+
+    Returns dict {incident_id: {"journey_id": str, "status": str, "chat_id": str | None}}.
+    """
+    if not incident_ids:
+        return {}
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(
+                    Journey.external_ref["incident_id"].astext.label("incident_id"),
+                    Journey.journey_id,
+                    Journey.status,
+                    JourneyChatSession.chat_id,
+                    Journey.created_at,
+                )
+                .outerjoin(
+                    JourneyChatSession,
+                    JourneyChatSession.journey_id == Journey.journey_id,
+                )
+                .where(Journey.tenant_id == tenant_id)
+                .where(Journey.status != "ARCHIVED")
+                .where(Journey.external_ref["source"].astext == EXTERNAL_REF_SOURCE_SERVICENOW)
+                .where(Journey.external_ref["incident_id"].astext.in_(incident_ids))
+                .order_by(desc(Journey.created_at))
+            )
+            rows = session.exec(stmt).all()
+
+            out: dict[str, dict] = {}
+            for incident_id, journey_id, status, chat_id, _created_at in rows:
+                if incident_id in out:
+                    continue
+                out[incident_id] = {
+                    "journey_id": str(journey_id),
+                    "status": status,
+                    "chat_id": str(chat_id) if chat_id else None,
+                }
+            return out
+    except Exception as e:
+        logger.error(
+            "find_latest_journeys_for_incidents failed for tenant=%s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        return {}
+
+
+def get_or_seed_itsm_template() -> dict:
+    """Return the latest ITSM template, seeding a default if none exists.
+
+    The seeded template stores the canonical 10-step ITSM remediation plan
+    in `execution_payload` with `{{incident_id}}` placeholders so callers
+    can substitute the real incident number at remediate time.
+    """
+    with Session(engine) as session:
+        stmt = (
+            select(JourneyTemplate)
+            .where(JourneyTemplate.template_type == "itsm")
+            .order_by(desc(JourneyTemplate.created_at))
+        )
+        template = session.exec(stmt).first()
+
+        if template is None:
+            template = JourneyTemplate(
+                title=ITSM_TEMPLATE_TITLE,
+                template_prompt=(
+                    "Remediate ServiceNow incident {{incident_id}} by following "
+                    "the standard ITSM 10-step remediation plan."
+                ),
+                mode="ask",
+                flow_json={"steps": []},
+                execution_payload=_ITSM_DEFAULT_EXECUTION_PAYLOAD,
+                role=[],
+                buyer_persona=[],
+                industry=[],
+                template_type="itsm",
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+            logger.info("Seeded default ITSM journey template %s", template.template_id)
+
+        return {
+            "template_id": str(template.template_id),
+            "title": template.title,
+            "template_prompt": template.template_prompt,
+            "mode": template.mode,
+            "template_type": template.template_type,
+            "flow_json": template.flow_json or {"steps": []},
+            "execution_payload": template.execution_payload or {},
+        }
+
+
+def render_itsm_execution_payload(template_payload: dict, incident_id: str) -> dict:
+    """Replace `{{incident_id}}` placeholders in a template payload."""
+    rendered = json.dumps(template_payload, ensure_ascii=False)
+    rendered = rendered.replace("{{incident_id}}", incident_id)
+    try:
+        return json.loads(rendered)
+    except json.JSONDecodeError:
+        logger.warning("render_itsm_execution_payload: substitution broke JSON; returning raw template")
+        return template_payload
+
+
+_ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
+    "strategy": "single-shot-llm-matching",
+    "model": "sonnet-4-5",
+    "matches": [
+        {
+            "phase": "Phase 1: Ticket Discovery",
+            "phase_description": "Retrieve and analyze the ITSM incident details from ServiceNow to understand the issue scope.",
+            "sub_phase": "ITSM Lookup",
+            "sub_phase_description": "Query ServiceNow for incident metadata, priority, and affected systems.",
+            "stepNumber": "Step: 1",
+            "step_name": "Collect Ticket Details",
+            "step_description": "Fetch the ITSM incident details including priority, description, and affected CI from ServiceNow. Produce a structured incident summary with impact assessment and affected components. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.95,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.52},
+                {"agentId": "engineer-006", "score": 0.48},
+                {"agentId": "engineer-004", "score": 0.45},
+            ],
+        },
+        {
+            "phase": "Phase 1: Ticket Discovery",
+            "phase_description": "Retrieve and analyze the ITSM incident details from ServiceNow to understand the issue scope.",
+            "sub_phase": "ITSM Lookup",
+            "sub_phase_description": "Query ServiceNow for incident metadata, priority, and affected systems.",
+            "stepNumber": "Step: 2",
+            "step_name": "Fetch Ticket History",
+            "step_description": "Retrieve the work notes, comments, and resolution history for the incident. Produce a timeline of actions taken and any partial fixes attempted. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 1"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.94,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.5},
+                {"agentId": "engineer-006", "score": 0.47},
+                {"agentId": "engineer-004", "score": 0.44},
+            ],
+        },
+        {
+            "phase": "Phase 2: Context & Analysis",
+            "phase_description": "Search enterprise knowledge for similar past incidents and gather repository context.",
+            "sub_phase": "Similar Ticket Search",
+            "sub_phase_description": "Query enterprise memory for historically similar incidents and their resolutions.",
+            "stepNumber": "Step: 3",
+            "step_name": "Search Enterprise Knowledge",
+            "step_description": "Search the enterprise knowledge base for similar past incidents and their resolutions. Produce a ranked list of similar tickets with resolution patterns and fix approaches. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 2"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.96,
+            "secondaryAgents": [
+                {"agentId": "engineer-006", "score": 0.49},
+                {"agentId": "master-005", "score": 0.48},
+                {"agentId": "engineer-004", "score": 0.46},
+            ],
+        },
+        {
+            "phase": "Phase 2: Context & Analysis",
+            "phase_description": "Search enterprise knowledge for similar past incidents and gather repository context.",
+            "sub_phase": "Repository Setup",
+            "sub_phase_description": "At execution time, the orchestrator pauses and asks the user for the GitHub repository URL, branch, and access token via in-step HITL.",
+            "stepNumber": "Step: 4",
+            "step_name": "Collect GitHub Repository",
+            "step_description": "At execution time, pause and ask the user for the GitHub repository URL, branch, and access token via HITL. Produce a validated repository reference ready for code inspection. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 3"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.88,
+            "secondaryAgents": [
+                {"agentId": "codebuilder-009", "score": 0.55},
+                {"agentId": "engineer-004", "score": 0.5},
+                {"agentId": "master-005", "score": 0.45},
+            ],
+        },
+        {
+            "phase": "Phase 3: Fix Identification",
+            "phase_description": "Analyze similar ticket resolutions and repository code to identify the optimal fix approach.",
+            "sub_phase": "Fix Analysis",
+            "sub_phase_description": "Synthesize fix patterns from similar resolutions and map them to affected code areas.",
+            "stepNumber": "Step: 5",
+            "step_name": "Identify Fix Patterns",
+            "step_description": "Analyze resolutions from similar tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to affected code areas. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 3"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.93,
+            "secondaryAgents": [
+                {"agentId": "engineer-004", "score": 0.68},
+                {"agentId": "engineer-006", "score": 0.58},
+                {"agentId": "master-005", "score": 0.52},
+            ],
+        },
+        {
+            "phase": "Phase 3: Fix Identification",
+            "phase_description": "Analyze similar ticket resolutions and repository code to identify the optimal fix approach.",
+            "sub_phase": "Code Analysis",
+            "sub_phase_description": "Inspect the repository source code to understand structure and identify files requiring modification.",
+            "stepNumber": "Step: 6",
+            "step_name": "Analyze Repository Code",
+            "step_description": "Fetch and analyze relevant source files from the GitHub repository to understand code structure. Produce a code analysis report identifying specific files and functions requiring modification. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 4"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.92,
+            "secondaryAgents": [
+                {"agentId": "reverseeng-013", "score": 0.85},
+                {"agentId": "engineer-004", "score": 0.75},
+                {"agentId": "codebuilder-009", "score": 0.68},
+            ],
+        },
+        {
+            "phase": "Phase 4: Fix Planning & Approval",
+            "phase_description": "Generate a detailed fix plan with specific code changes and obtain user confirmation before proceeding.",
+            "sub_phase": "Plan Generation",
+            "sub_phase_description": "Create a comprehensive fix plan with file-level changes, rollback strategy, and risk assessment.",
+            "stepNumber": "Step: 7",
+            "step_name": "Generate Fix Plan",
+            "step_description": "Generate a detailed fix plan specifying exact file changes, modifications, and rollback strategy. Produce a structured change plan with risk assessment and expected resolution outcome. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 5", "Step: 6"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.94,
+            "secondaryAgents": [
+                {"agentId": "engineer-004", "score": 0.72},
+                {"agentId": "codebuilder-009", "score": 0.65},
+                {"agentId": "engineer-006", "score": 0.6},
+            ],
+        },
+        {
+            "phase": "Phase 4: Fix Planning & Approval",
+            "phase_description": "Generate a detailed fix plan with specific code changes and obtain user confirmation before proceeding.",
+            "sub_phase": "User Approval",
+            "sub_phase_description": "Present the fix plan to the user and obtain explicit confirmation before executing code changes.",
+            "stepNumber": "Step: 8",
+            "step_name": "Confirm Fix Execution",
+            "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 7"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.9,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.58},
+                {"agentId": "engineer-004", "score": 0.52},
+                {"agentId": "engineer-006", "score": 0.5},
+            ],
+        },
+        {
+            "phase": "Phase 5: Code Fix & Deployment",
+            "phase_description": "Apply the approved code fix, create a pull request, and update the ITSM ticket with resolution details.",
+            "sub_phase": "Code Change",
+            "sub_phase_description": "Create a feature branch, apply code modifications, commit changes, and open a pull request.",
+            "stepNumber": "Step: 9",
+            "step_name": "Apply Code Fix",
+            "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and create a PR. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 8"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.97,
+            "secondaryAgents": [
+                {"agentId": "codebuilder-009", "score": 0.7},
+                {"agentId": "engineer-004", "score": 0.62},
+                {"agentId": "master-005", "score": 0.48},
+            ],
+        },
+        {
+            "phase": "Phase 5: Code Fix & Deployment",
+            "phase_description": "Apply the approved code fix, create a pull request, and update the ITSM ticket with resolution details.",
+            "sub_phase": "ITSM Update",
+            "sub_phase_description": "Update the ServiceNow incident with resolution notes, PR link, and transition to resolved state.",
+            "stepNumber": "Step: 10",
+            "step_name": "Update ServiceNow Ticket",
+            "step_description": "Update the ServiceNow incident with resolution notes, PR link, and transition to resolved state. Produce a closed-loop confirmation with ticket status updated to resolved. Context: incident={{incident_id}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": ["Step: 9"],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.96,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.55},
+                {"agentId": "engineer-006", "score": 0.5},
+                {"agentId": "engineer-004", "score": 0.48},
+            ],
+        },
+    ],
+}

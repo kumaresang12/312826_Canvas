@@ -1085,6 +1085,7 @@ def persist_flow_json_and_emit_event(
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -1201,6 +1202,7 @@ def persist_flow_json_and_emit_event(
             source_type="gitlab",
             repo_config=None,
             ih_workflow_id=ih_workflow_id,
+            external_ref=external_ref,
         )
 
         new_jid = UUID(journey_dict["journey_id"])

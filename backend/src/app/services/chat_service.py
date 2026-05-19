@@ -1726,6 +1726,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    external_ref: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1962,6 +1963,7 @@ async def stream_and_log_chat_completion(
         "update_chat_session_title": update_chat_session_title,
         "prefer_agentic_metadata": True,
         "draft_update_context": draft_update_context,
+        "external_ref": external_ref,
     }
 
     try:
@@ -2194,6 +2196,7 @@ async def stream_and_log_chat_completion(
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                                                external_ref=_stream_context.get("external_ref"),
                                             )
 
                                             # Flush deferred chat-placed mcp-ui (quickActions) AFTER the assistant
@@ -2400,6 +2403,7 @@ async def stream_and_log_chat_completion(
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                        external_ref=_stream_context.get("external_ref"),
                     )
 
                     try:
@@ -2715,6 +2719,7 @@ async def handleIHResponse(
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2975,6 +2980,7 @@ async def handleIHResponse(
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,
                     ih_workflow_id=ih_workflow_id,
+                    external_ref=external_ref,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]

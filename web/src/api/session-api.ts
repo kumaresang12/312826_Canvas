@@ -945,6 +945,18 @@ export interface ServiceNowDashboardTicketItem {
   priority: string;
   completion_pct: number;
   last_updated: string;
+  chat_id: string | null;
+  journey_id: string | null;
+  journey_status: string | null;
+}
+
+export interface RemediateServiceNowIncidentResponse {
+  status: string;
+  incident_id: string;
+  sys_id: string;
+  project_id: string;
+  chat_id: string;
+  template_id: string;
 }
 
 export interface ListWorklistTasksParams {
@@ -1288,7 +1300,56 @@ export async function fetchServiceNowDashboardTickets(
     priority: String(item?.priority ?? ""),
     completion_pct: Number(item?.completion_pct ?? 0),
     last_updated: String(item?.last_updated ?? ""),
+    chat_id: item?.chat_id ? String(item.chat_id) : null,
+    journey_id: item?.journey_id ? String(item.journey_id) : null,
+    journey_status: item?.journey_status ? String(item.journey_status) : null,
   }));
+}
+
+/**
+ * Kick off an ITSM remediation journey for a ServiceNow incident.
+ * POST /v1/servicenow/incidents/{incident_id}/remediate
+ */
+export async function remediateServiceNowIncident(
+  incidentId: string,
+): Promise<RemediateServiceNowIncidentResponse> {
+  const token = getAccessToken();
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/remediate`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as RemediateServiceNowIncidentResponse;
+}
+
+export function useRemediateServiceNowIncident() {
+  const { user } = useAuth();
+  return useCallback(
+    async (incidentId: string): Promise<RemediateServiceNowIncidentResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return remediateServiceNowIncident(incidentId);
+    },
+    [user],
+  );
 }
 
 /**

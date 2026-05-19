@@ -878,6 +878,7 @@ async def create_project_handler(
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     chat_session_id: str | None = Form(None),
+    itsm_config: str | None = Form(None),
 ):
     """Create a new project with team members.
     
@@ -946,6 +947,15 @@ async def create_project_handler(
             except json.JSONDecodeError as e:
                 raise ValidationError(f"team_members must be valid JSON: {str(e)}") from e
         
+        parsed_itsm_config = None
+        if itsm_config and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         # Build request object
         request = CreateProjectRequest(
             project_name=project_name,
@@ -959,6 +969,7 @@ async def create_project_handler(
             models=parsed_models,
             agent_selection_policy=agent_selection_policy,
             chat_session_id=UUID(chat_session_id) if chat_session_id else None,
+            itsm_config=parsed_itsm_config,
         )
         
         # Create project

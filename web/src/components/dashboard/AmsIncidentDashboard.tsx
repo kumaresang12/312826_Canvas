@@ -1,6 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { Toast } from "@reinvention-ai/canvas-core";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { CiFilter } from "react-icons/ci";
+
+type RemediateToast = {
+  title: string;
+  message?: string;
+  variant: "success" | "error" | "info";
+};
 
 import {
   type ServiceNowDashboardTicketItem,
@@ -8,7 +16,18 @@ import {
   useGetServiceNowDashboardTickets,
   useGetServiceNowIncidentsMttr,
   useGetServiceNowIncidentsSummary,
+  useRemediateServiceNowIncident,
 } from "../../api/session-api";
+
+type ActionButtonKind = "remediate" | "execute" | "view";
+
+function getActionKind(
+  row: ServiceNowDashboardTicketItem,
+): ActionButtonKind {
+  if (!row.journey_id) return "remediate";
+  if ((row.journey_status ?? "").toUpperCase() === "APPROVED") return "execute";
+  return "view";
+}
 
 type IncidentStatus = string;
 
@@ -141,6 +160,71 @@ export const AmsIncidentDashboard: React.FC = () => {
   const getServiceNowIncidentsByPriority =
     useGetServiceNowIncidentsByPriority();
   const getServiceNowDashboardTickets = useGetServiceNowDashboardTickets();
+  const remediateIncident = useRemediateServiceNowIncident();
+  const navigate = useNavigate();
+  const [remediatingIncidents, setRemediatingIncidents] = useState<
+    Record<string, boolean>
+  >({});
+  const [remediateToast, setRemediateToast] = useState<RemediateToast | null>(
+    null,
+  );
+
+  const handleRemediate = useCallback(
+    async (row: ServiceNowDashboardTicketItem) => {
+      const incidentId = row.id;
+      if (!incidentId || remediatingIncidents[incidentId]) return;
+      setRemediatingIncidents((prev) => ({ ...prev, [incidentId]: true }));
+      try {
+        const result = await remediateIncident(incidentId);
+        setDashboardTickets((tickets) =>
+          tickets.map((t) =>
+            t.id === incidentId
+              ? {
+                  ...t,
+                  chat_id: result.chat_id,
+                  journey_id: t.journey_id ?? null,
+                  journey_status: t.journey_status ?? "DRAFT",
+                }
+              : t,
+          ),
+        );
+        setRemediateToast({
+          title: "Remediation started",
+          message: `Journey kicked off for ${incidentId}.`,
+          variant: "success",
+        });
+      } catch (error) {
+        console.error(
+          "[AmsIncidentDashboard] Remediate failed for %s",
+          incidentId,
+          error,
+        );
+        const message =
+          error instanceof Error ? error.message : "Failed to start remediation";
+        // 412 from the API for "no ITSM project" lands here with a clear message.
+        setRemediateToast({
+          title: "Unable to start remediation",
+          message,
+          variant: "error",
+        });
+      } finally {
+        setRemediatingIncidents((prev) => {
+          const next = { ...prev };
+          delete next[incidentId];
+          return next;
+        });
+      }
+    },
+    [remediateIncident, remediatingIncidents],
+  );
+
+  const handleOpenChat = useCallback(
+    (row: ServiceNowDashboardTicketItem) => {
+      if (!row.chat_id) return;
+      navigate(`/chat/${row.chat_id}`);
+    },
+    [navigate],
+  );
   const [summaryTotal, setSummaryTotal] = useState<number | null>(null);
   const [summaryDeltaPct, setSummaryDeltaPct] = useState<number | null>(null);
   const [summaryByState, setSummaryByState] = useState<Record<string, number>>(
@@ -764,12 +848,37 @@ export const AmsIncidentDashboard: React.FC = () => {
                               </p>
                             </td>
                             <td className="px-5 py-4 align-top">
-                              <button
-                                type="button"
-                                className="inline-flex items-center rounded-md border border-brand-teal px-3 py-1.5 text-[12px] font-semibold text-brand-teal transition-colors hover:bg-[#E7F8F5]"
-                              >
-                                Remediate
-                              </button>
+                              {(() => {
+                                const kind = getActionKind(row);
+                                const isRemediating =
+                                  Boolean(remediatingIncidents[row.id]);
+                                const label =
+                                  kind === "execute"
+                                    ? "Execute"
+                                    : kind === "view"
+                                      ? "View"
+                                      : isRemediating
+                                        ? "Starting…"
+                                        : "Remediate";
+                                const disabled =
+                                  kind === "remediate"
+                                    ? isRemediating
+                                    : !row.chat_id;
+                                const onClick =
+                                  kind === "remediate"
+                                    ? () => handleRemediate(row)
+                                    : () => handleOpenChat(row);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={onClick}
+                                    disabled={disabled}
+                                    className="inline-flex items-center rounded-md border border-brand-teal px-3 py-1.5 text-[12px] font-semibold text-brand-teal transition-colors hover:bg-[#E7F8F5] disabled:opacity-50 disabled:cursor-not-allowed"
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })()}
                             </td>
                           </tr>
                         );
@@ -784,6 +893,14 @@ export const AmsIncidentDashboard: React.FC = () => {
           <section className="min-h-[420px] rounded-xl border border-border-light bg-bg-white" />
         )}
       </div>
+      {remediateToast && (
+        <Toast
+          title={remediateToast.title}
+          message={remediateToast.message}
+          variant={remediateToast.variant}
+          onClose={() => setRemediateToast(null)}
+        />
+      )}
     </section>
   );
 };

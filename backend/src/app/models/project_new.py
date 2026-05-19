@@ -37,10 +37,23 @@ class ProjectTeamMemberInput(BaseModel):
     email: Optional[str] = None
 
 
+class ItsmConfigInput(BaseModel):
+    """ITSM-specific GitHub credentials accepted only when project_type='itsm'.
+
+    These fields are persisted as a single `project_context` row with
+    `status='itsm'`, not sent to Enterprise Memory.
+    """
+    model_config = ConfigDict(populate_by_name=True)
+
+    github_url: str = Field(alias="githubUrl")
+    github_branch: str = Field(alias="githubBranch")
+    github_token: str = Field(alias="githubToken")
+
+
 class CreateProjectRequest(BaseModel):
     """Request body for POST /v1/projects/"""
     model_config = ConfigDict(populate_by_name=True)
-    
+
     project_name: str = Field(alias="projectName")
     project_type: str = Field(alias="projectType")
     project_description: Optional[str] = Field(default=None, alias="projectDescription")
@@ -52,6 +65,7 @@ class CreateProjectRequest(BaseModel):
     models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(default=None, alias="agentSelectionPolicy")
     chat_session_id: Optional[UUID] = Field(default=None, alias="chatSessionId")
+    itsm_config: Optional[ItsmConfigInput] = Field(default=None, alias="itsmConfig")
 
 
 class UpdateProjectRequest(BaseModel):
