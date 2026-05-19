@@ -543,7 +543,9 @@ const Canvas: React.FC<CanvasProps> = ({
     : undefined;
   const resolvedJourneyStatusForActiveTab = activeDocTabChatSessionId
     ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyStatus ?? journeyStatus ?? undefined)
+      ? (activeDocTabSessionSnapshot.journeyStatus ??
+        journeyStatus ??
+        undefined)
       : journeyStatus
     : undefined;
 
@@ -1515,7 +1517,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const targetSessionId = meta.chatSessionId ?? activeChatSessionId;
       if (targetSessionId) {
         const markdown = meta.markdown as string;
-       setAskModeItemsByChatSession((prev) => {
+        setAskModeItemsByChatSession((prev) => {
           const existingItems = prev[targetSessionId] ?? [];
           const firstItem = existingItems[0];
 
@@ -2343,15 +2345,29 @@ const Canvas: React.FC<CanvasProps> = ({
         (tab) => tab.isAmsDashboard,
       );
       if (existingAmsDashboardTab) {
+        if (existingAmsDashboardTab.chatSessionId) {
+          onSelectChatTab?.(existingAmsDashboardTab.chatSessionId);
+        } else {
+          pendingChatBindingTabRef.current = existingAmsDashboardTab.id;
+          onRequestNewChatTabStart?.();
+          onRequestNewChatTab?.();
+        }
         setActiveDocTabId(existingAmsDashboardTab.id);
         return;
       }
 
+      pendingChatBindingTabRef.current = tabId;
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "AMS Dashboard", isAmsDashboard: true },
+        {
+          id: tabId,
+          title: "AMS Dashboard",
+          isAmsDashboard: true,
+        },
       ]);
       setActiveDocTabId(tabId);
+      onRequestNewChatTabStart?.();
+      onRequestNewChatTab?.();
     };
 
     const handleOpenCanvasMcpTab = (e: Event) => {
