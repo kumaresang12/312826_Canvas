@@ -695,7 +695,7 @@ class JourneyStepExecution(SQLModel, table=True):
         sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
     )
     step_id: uuid.UUID = Field(
-        sa_column=Column(nullable=False)
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=False)
     )
     status: str = Field(max_length=50, nullable=False)
     execution_started_at: Optional[datetime] = Field(
