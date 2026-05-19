@@ -1438,7 +1438,7 @@ export async function executeJourneyAllSteps(
       body: JSON.stringify({
         chat_id: params.chatId,
         journey_id: params.journeyId,
-        steps: params.stepIds,
+        steps: [],
       }),
       signal,
     },

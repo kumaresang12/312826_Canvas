@@ -1429,11 +1429,7 @@ async def api_execute_journey_step(
             for step_id in request.steps
             if str(step_id).strip()
         ]
-        if not normalized_steps:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="At least one valid step ID is required",
-            )
+        
         # Preserve order while removing duplicates.
         steps_to_execute = list(dict.fromkeys(normalized_steps))
 
