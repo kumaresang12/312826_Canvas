@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
 import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
+import CommitDiffViewer from "../../components/CommitDiffViewer";
 import {
   type JourneyStepStatusFromApi,
   useGetAllVisualizationsByStepId,
@@ -29,6 +30,24 @@ interface AmsIncidentJourneyStep {
   stepId: string;
   stepIndex: number;
   status: string;
+}
+
+interface PullRequestInfo {
+  url?: string;
+  title?: string;
+  branch?: string;
+  number?: number;
+  base_branch?: string;
+}
+
+interface PullRequestRepoInfo {
+  owner: string;
+  repo: string;
+}
+
+interface PullRequestCompareFile {
+  filename: string;
+  status: "added" | "removed" | "modified";
 }
 
 const normalizeStepStatus = (value: unknown): string =>
@@ -125,6 +144,105 @@ const getVisualizationContent = (
   return "";
 };
 
+const getPullRequestInfoFromVisualization = (
+  response: VisualizationApiResponse | null | undefined,
+): PullRequestInfo | null => {
+  if (!response || typeof response !== "object") return null;
+
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const outputData = result?.output_data as Record<string, unknown> | undefined;
+  const pr = outputData?.pull_request as Record<string, unknown> | undefined;
+  if (!pr || typeof pr !== "object") return null;
+
+  const info: PullRequestInfo = {
+    url: typeof pr.url === "string" ? pr.url.trim() : undefined,
+    title: typeof pr.title === "string" ? pr.title.trim() : undefined,
+    branch: typeof pr.branch === "string" ? pr.branch.trim() : undefined,
+    number:
+      typeof pr.number === "number"
+        ? pr.number
+        : typeof pr.number === "string" && pr.number.trim().length > 0
+          ? Number(pr.number)
+          : undefined,
+    base_branch:
+      typeof pr.base_branch === "string" ? pr.base_branch.trim() : undefined,
+  };
+
+  if (!info.url && !info.title && !info.branch && !info.base_branch) {
+    return null;
+  }
+
+  return info;
+};
+
+const getPullRequestCompareFilesFromVisualization = (
+  response: VisualizationApiResponse | null | undefined,
+): PullRequestCompareFile[] => {
+  if (!response || typeof response !== "object") return [];
+
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const outputData = result?.output_data as Record<string, unknown> | undefined;
+  const commits = outputData?.commits;
+
+  if (!Array.isArray(commits)) return [];
+
+  const files: PullRequestCompareFile[] = [];
+  for (const item of commits) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const filename = typeof row.path === "string" ? row.path.trim() : "";
+    if (!filename) continue;
+    const errorText =
+      typeof row.error === "string" ? row.error.trim().toLowerCase() : "";
+    if (errorText.length > 0 && errorText.includes("not found")) {
+      continue;
+    }
+
+    const action = typeof row.action === "string" ? row.action.toLowerCase() : "";
+    const status: PullRequestCompareFile["status"] =
+      action === "created" || action === "add"
+        ? "added"
+        : action === "deleted" || action === "remove"
+          ? "removed"
+          : "modified";
+
+    files.push({ filename, status });
+  }
+
+  // Keep unique files in input order.
+  const seen = new Set<string>();
+  return files.filter((f) => {
+    if (seen.has(f.filename)) return false;
+    seen.add(f.filename);
+    return true;
+  });
+};
+
+const parseGitHubRepoInfoFromPullRequestUrl = (
+  pullRequestUrl: string | undefined,
+): PullRequestRepoInfo | null => {
+  if (!pullRequestUrl) return null;
+
+  try {
+    const url = new URL(pullRequestUrl);
+    if (!url.hostname.toLowerCase().includes("github.com")) return null;
+
+    const parts = url.pathname.split("/").filter(Boolean);
+    // Expected format: /{owner}/{repo}/pull/{number}
+    if (parts.length < 4 || parts[2] !== "pull") return null;
+
+    const owner = parts[0]?.trim();
+    const repo = parts[1]?.trim();
+    if (!owner || !repo) return null;
+
+    return { owner, repo };
+  } catch {
+    return null;
+  }
+};
+
 export function AmsAskAiStepOnlyPreview({
   incident: _incident,
   stepStatuses: initialStepStatuses,
@@ -135,6 +253,7 @@ export function AmsAskAiStepOnlyPreview({
   const [selectedVisualization, setSelectedVisualization] =
     useState<VisualizationApiResponse | null>(null);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
+  const [isPrDiffOpen, setIsPrDiffOpen] = useState(false);
   const [visualizationError, setVisualizationError] = useState<string | null>(
     null,
   );
@@ -346,10 +465,26 @@ export function AmsAskAiStepOnlyPreview({
     () => getVisualizationContent(selectedVisualization),
     [selectedVisualization],
   );
+  const pullRequestInfo = useMemo(
+    () => getPullRequestInfoFromVisualization(selectedVisualization),
+    [selectedVisualization],
+  );
+  const pullRequestCompareFiles = useMemo(
+    () => getPullRequestCompareFilesFromVisualization(selectedVisualization),
+    [selectedVisualization],
+  );
+  const pullRequestRepoInfo = useMemo(
+    () => parseGitHubRepoInfoFromPullRequestUrl(pullRequestInfo?.url),
+    [pullRequestInfo?.url],
+  );
 
   const selectedStepStatus = selectedStep
     ? toPreviewStepStatus(selectedStep.status)
     : "default";
+
+  useEffect(() => {
+    setIsPrDiffOpen(false);
+  }, [selectedStep?.id]);
 
   const handleStepClick = async (step: AmsIncidentJourneyStep) => {
     setSelectedStepId(step.id);
@@ -561,6 +696,126 @@ export function AmsAskAiStepOnlyPreview({
             <AmsTicketDetails
               payload={selectedVisualization.data as AmsTicketDetailsPayload}
             />
+          </>
+        ) : pullRequestInfo ? (
+          <>
+            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
+              {selectedStep && selectedStep.title}
+            </p>
+
+            {!isPrDiffOpen ? (
+              <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-base font-semibold text-text-primary">
+                    Pull Request Ready
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    {pullRequestInfo.url ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.open(
+                            pullRequestInfo.url,
+                            "_blank",
+                            "noopener,noreferrer",
+                          )
+                        }
+                        className="rounded-md bg-brand-teal px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+                      >
+                        Open Pull Request
+                      </button>
+                    ) : null}
+                    {pullRequestRepoInfo && pullRequestInfo.branch ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsPrDiffOpen(true)}
+                        className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-muted"
+                      >
+                        Open Diff For PR
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="mb-4 space-y-2 text-sm text-text-secondary">
+                  {pullRequestInfo.title ? (
+                    <p>
+                      <span className="font-medium text-text-primary">Title:</span>{" "}
+                      {pullRequestInfo.title}
+                    </p>
+                  ) : null}
+                  {pullRequestInfo.number != null ? (
+                    <p>
+                      <span className="font-medium text-text-primary">PR Number:</span>{" "}
+                      #{pullRequestInfo.number}
+                    </p>
+                  ) : null}
+                  {pullRequestInfo.branch ? (
+                    <p>
+                      <span className="font-medium text-text-primary">Branch:</span>{" "}
+                      {pullRequestInfo.branch}
+                    </p>
+                  ) : null}
+                  {pullRequestInfo.base_branch ? (
+                    <p>
+                      <span className="font-medium text-text-primary">Base Branch:</span>{" "}
+                      {pullRequestInfo.base_branch}
+                    </p>
+                  ) : null}
+                </div>
+
+                {visualizationContent.trim().length > 0 ? (
+                  <div className="markdown-body min-w-0 overflow-auto text-sm">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      rehypePlugins={[rehypeSanitize, rehypeSlug]}
+                    >
+                      {visualizationContent}
+                    </ReactMarkdown>
+                  </div>
+                ) : null}
+              </section>
+            ) : pullRequestRepoInfo && pullRequestInfo.branch ? (
+              <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-base font-semibold text-text-primary">
+                    Diff Editor
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsPrDiffOpen(false)}
+                    className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-muted"
+                  >
+                    Back To Summary
+                  </button>
+                </div>
+
+                <div className="h-[520px] overflow-hidden rounded-md border border-border-light">
+                  <CommitDiffViewer
+                    key={`${pullRequestRepoInfo.owner}/${pullRequestRepoInfo.repo}:${pullRequestInfo.base_branch ?? ""}->${pullRequestInfo.branch}`}
+                    repoOwner={pullRequestRepoInfo.owner}
+                    repoName={pullRequestRepoInfo.repo}
+                    branchName={pullRequestInfo.branch}
+                    baseBranchName={pullRequestInfo.base_branch}
+                    compareFiles={pullRequestCompareFiles}
+                    stepId={
+                      typeof selectedVisualization?.step_id === "string"
+                        ? selectedVisualization.step_id
+                        : undefined
+                    }
+                    journeyId={
+                      typeof selectedVisualization?.journey_id === "string"
+                        ? selectedVisualization.journey_id
+                        : undefined
+                    }
+                  />
+                </div>
+              </section>
+            ) : (
+              <div className="rounded-md border border-border-light bg-bg-muted p-3 text-sm text-text-secondary">
+                Unable to render inline diff viewer because repository or branch info is missing in pull request metadata.
+              </div>
+            )}
           </>
         ) : visualizationContent.trim().length > 0 ? (
           <>

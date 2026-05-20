@@ -10,13 +10,20 @@ existing tooling and documentation can be reused with minimal changes.
 
 import logging
 import re
+from uuid import UUID
 
 import requests
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlmodel import Session
 
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
+from app.db.engine import engine
+from app.helpers.authorization_helpers import (
+    get_project_id_linked_to_journey,
+    get_project_id_linked_to_step,
+)
 from app.models.github import (
     BranchCommitShasRequest,
     BranchCommitShasResponse,
@@ -24,6 +31,11 @@ from app.models.github import (
     ContentItem,
     ErrorResponse,
 )
+from app.services.project_service_new import (
+    _decrypt_pat_token,
+    get_itsm_github_config_for_project,
+)
+from app.services.visualization_service import VisualizationService
 from app.utils.github_client import GitHubClient
 
 logger = logging.getLogger(__name__)
@@ -38,6 +50,94 @@ optional_security = HTTPBearer(auto_error=False)
 # ---------------------------------------------------------------------------
 
 
+def get_db():
+    with Session(engine) as session:
+        yield session
+
+
+def _resolve_step_raw_pat_token(step_id: str | None, db: Session) -> str | None:
+    """Look up a step-scoped GitHub PAT from visualization raw_output.pat_token."""
+    if not step_id:
+        return None
+
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        return None
+
+    viz_service = VisualizationService(db)
+    results = viz_service.get_all_visualizations_by_step_id(step_uuid)
+    for item in results:
+        viz = item.get("visualization")
+        raw = getattr(viz, "raw_output", {}) or {}
+        token = _decrypt_pat_token(str(raw.get("pat_token") or ""))
+        if token:
+            return token
+    return None
+
+
+def _resolve_project_pat_token(
+    *,
+    tenant_id: str,
+    step_id: str | None,
+    journey_id: str | None,
+    db: Session,
+) -> str | None:
+    """Resolve GitHub PAT from project external_config tied to step/journey."""
+    project_id = None
+
+    if step_id:
+        project_id = get_project_id_linked_to_step(
+            db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+        )
+
+    if project_id is None and journey_id:
+        try:
+            journey_uuid = UUID(journey_id)
+        except Exception:
+            journey_uuid = None
+
+        if journey_uuid is not None:
+            project_id = get_project_id_linked_to_journey(
+                db,
+                journey_id=journey_uuid,
+                tenant_id=tenant_id,
+            )
+
+    if project_id is None:
+        return None
+
+    config = get_itsm_github_config_for_project(project_id)
+    if not isinstance(config, dict):
+        return None
+
+    token = _decrypt_pat_token(str(config.get("github_token") or ""))
+    return token or None
+
+
+def _resolve_github_pat_token(
+    *,
+    tenant_id: str | None,
+    step_id: str | None,
+    journey_id: str | None,
+    db: Session,
+) -> str | None:
+    """Resolve PAT in order: project external config -> step raw_output token."""
+    if tenant_id:
+        token = _resolve_project_pat_token(
+            tenant_id=tenant_id,
+            step_id=step_id,
+            journey_id=journey_id,
+            db=db,
+        )
+        if token:
+            return token
+
+    return _resolve_step_raw_pat_token(step_id, db)
+
+
 def _resolve_owner_repo(owner: str, repo: str) -> tuple[str, str]:
     """Strip whitespace and validate owner/repo path segments."""
     owner = owner.strip()
@@ -49,7 +149,7 @@ def _resolve_owner_repo(owner: str, repo: str) -> tuple[str, str]:
     return owner, repo
 
 
-def _build_github_client() -> GitHubClient:
+def _build_github_client(pat_token_override: str | None = None) -> GitHubClient:
     """Instantiate a GitHubClient using environment-level credentials.
 
     The ``GITHUB_URL`` setting is used solely to derive the API base URL when
@@ -60,7 +160,7 @@ def _build_github_client() -> GitHubClient:
     Raises:
         HTTPException 503: When GIT_PAT_TOKEN is not configured.
     """
-    pat_token = (settings.git_pat_token or "").strip()
+    pat_token = (pat_token_override or settings.git_pat_token or "").strip()
     if not pat_token:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -84,6 +184,23 @@ def _build_github_client() -> GitHubClient:
     client = GitHubClient(access_token=pat_token)
     client.base_url = api_base
     return client
+
+
+async def _resolve_optional_tenant_id(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+) -> str | None:
+    """Resolve tenant from cookie/bearer when available; allow anonymous fallback."""
+    try:
+        tenant_id, _user_id = await extract_tenant_and_user_from_cookie_or_bearer(
+            request,
+            credentials,
+        )
+        return tenant_id
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            return None
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +292,7 @@ def _build_github_client() -> GitHubClient:
     },
 )
 async def get_commit_details(
+    request: Request,
     owner: str = Path(..., description="GitHub repository owner (user or organisation name)", example="accenture"),
     repo: str = Path(..., description="GitHub repository name", example="hello-world"),
     sha: str = Path(
@@ -182,16 +300,33 @@ async def get_commit_details(
         description="Full or abbreviated commit SHA to retrieve details for",
         example="abc123def456abc123def456abc123def456abc1",
     ),
-    # credentials: HTTPAuthorizationCredentials = Depends(security),
+    step_id: str | None = Query(
+        None,
+        description="Optional step UUID to resolve a step-scoped PAT from visualization raw_output",
+    ),
+    journey_id: str | None = Query(
+        None,
+        description="Optional journey UUID to resolve project-scoped PAT from external_config",
+    ),
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
+    db: Session = Depends(get_db),
 ) -> CommitResponse:
     """Retrieve details of a specific commit from a GitHub repository.
 
     Internally calls ``GET https://api.github.com/repos/{owner}/{repo}/commits/{sha}``
     and returns the full commit object including diff statistics and changed files.
     """
-    # extract_tenant_and_user(credentials)
+    tenant_id = await _resolve_optional_tenant_id(request, credentials)
+
     owner, repo = _resolve_owner_repo(owner, repo)
-    client = _build_github_client()
+    client = _build_github_client(
+        _resolve_github_pat_token(
+            tenant_id=tenant_id,
+            step_id=step_id,
+            journey_id=journey_id,
+            db=db,
+        )
+    )
 
     try:
         data = client.get_commit(owner=owner, repo=repo, sha=sha)
@@ -302,6 +437,7 @@ async def get_commit_details(
     },
 )
 async def get_contents_by_ref(
+    request: Request,
     owner: str = Path(..., description="GitHub repository owner (user or organisation name)", example="accenture"),
     repo: str = Path(..., description="GitHub repository name", example="hello-world"),
     path: str = Path(
@@ -320,7 +456,16 @@ async def get_contents_by_ref(
         ),
         example="abc123def456abc123def456abc123def456abc1",
     ),
+    step_id: str | None = Query(
+        None,
+        description="Optional step UUID to resolve a step-scoped PAT from visualization raw_output",
+    ),
+    journey_id: str | None = Query(
+        None,
+        description="Optional journey UUID to resolve project-scoped PAT from external_config",
+    ),
     credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
+    db: Session = Depends(get_db),
 ) -> ContentItem | list[ContentItem]:
     """Retrieve the contents of a file or directory at a specific git reference.
 
@@ -337,10 +482,17 @@ async def get_contents_by_ref(
     Returns a single ``ContentItem`` for a file, or an array of ``ContentItem``
     objects when ``path`` resolves to a directory.
     """
-    if credentials is not None:
-        extract_tenant_and_user(credentials)
+    tenant_id = await _resolve_optional_tenant_id(request, credentials)
+
     owner, repo = _resolve_owner_repo(owner, repo)
-    client = _build_github_client()
+    client = _build_github_client(
+        _resolve_github_pat_token(
+            tenant_id=tenant_id,
+            step_id=step_id,
+            journey_id=journey_id,
+            db=db,
+        )
+    )
 
     try:
         data = client.get_contents(owner=owner, repo=repo, path=path, ref=ref)
@@ -421,6 +573,7 @@ async def get_contents_by_ref(
     },
 )
 async def get_branch_commit_shas(
+    request: Request,
     owner: str = Path(
         ...,
         description="GitHub repository owner (user or organisation name)",
@@ -432,7 +585,16 @@ async def get_branch_commit_shas(
         description="Git branch name",
         example="main",
     ),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    step_id: str | None = Query(
+        None,
+        description="Optional step UUID to resolve a step-scoped PAT from visualization raw_output",
+    ),
+    journey_id: str | None = Query(
+        None,
+        description="Optional journey UUID to resolve project-scoped PAT from external_config",
+    ),
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
+    db: Session = Depends(get_db),
 ) -> BranchCommitShasResponse:
     """Return the current (HEAD) and previous commit SHAs for a given branch.
 
@@ -445,9 +607,19 @@ async def get_branch_commit_shas(
     Internally calls:
     ``GET https://api.github.com/repos/{owner}/{repo}/commits?sha={branch}&per_page=2``
     """
-    extract_tenant_and_user(credentials)
+    tenant_id, _user_id = await extract_tenant_and_user_from_cookie_or_bearer(
+        request,
+        credentials,
+    )
     owner, repo = _resolve_owner_repo(owner, repo)
-    client = _build_github_client()
+    client = _build_github_client(
+        _resolve_github_pat_token(
+            tenant_id=tenant_id,
+            step_id=step_id,
+            journey_id=journey_id,
+            db=db,
+        )
+    )
 
     try:
         data = client.get_branch_commit_shas(owner=owner, repo=repo, branch=branch)

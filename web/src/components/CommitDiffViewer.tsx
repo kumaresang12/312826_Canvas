@@ -1,8 +1,7 @@
 import { DiffEditor } from "@monaco-editor/react";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
-import { getAccessToken } from "../auth/authUtils";
-import { API_BASE_URL } from "../api/session-api";
+import { API_BASE_URL, authFetch } from "../api/auth-fetch";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -45,12 +44,21 @@ type BranchCommitShasResponse = {
   previous_commit_sha: string | null;
 };
 
+type CompareRefs = {
+  current_commit_sha: string;
+  previous_commit_sha: string | null;
+};
+
 type DiffContentResponse = {
   type: string;
   path: string;
   content?: string | null;
   encoding?: string | null;
 };
+
+const BRANCH_SHA_CACHE = new Map<string, BranchCommitShasResponse>();
+const CONTENT_CACHE = new Map<string, string | null>();
+const CONTENT_REQUEST_CACHE = new Map<string, Promise<string | null>>();
 
 // ---------------------------------------------------------------------------
 // Component
@@ -61,8 +69,16 @@ interface CommitDiffViewerProps {
   repoOwner: string;
   /** GitHub repository name. */
   repoName: string;
-  /** Branch name used to resolve the latest two commit SHAs. */
+  /** Branch name used to resolve the latest commit SHA. */
   branchName: string;
+  /** Optional PR base branch name used for branch-to-branch compare. */
+  baseBranchName?: string;
+  /** Optional changed files from visualization output_data.commits. */
+  compareFiles?: Array<{ filename: string; status?: string }>;
+  /** Optional step UUID used by backend to resolve step-scoped PAT. */
+  stepId?: string;
+  /** Optional journey UUID used by backend to resolve project-scoped PAT. */
+  journeyId?: string;
   /** When true, automatically loads the diff on mount. Defaults to true. */
   autoLoad?: boolean;
 }
@@ -71,6 +87,10 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   repoOwner,
   repoName,
   branchName,
+  baseBranchName,
+  compareFiles,
+  stepId,
+  journeyId,
   autoLoad = true,
 }) => {
   const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(
@@ -90,6 +110,10 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     useState<BranchCommitShasResponse | null>(null);
   const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
     new Set(),
+  );
+  const isCombinedPrMode = useMemo(
+    () => Array.isArray(compareFiles) && compareFiles.length > 0,
+    [compareFiles],
   );
 
   // -------------------------------------------------------------------------
@@ -189,31 +213,99 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
   const fetchContentAtRef = useCallback(
     async (path: string, ref: string): Promise<string | null> => {
-      const accessToken = getAccessToken();
+      const contentCacheKey = `${repoOwner}/${repoName}:${ref}:${path}`;
+      if (CONTENT_CACHE.has(contentCacheKey)) {
+        return CONTENT_CACHE.get(contentCacheKey) ?? null;
+      }
+      if (CONTENT_REQUEST_CACHE.has(contentCacheKey)) {
+        return CONTENT_REQUEST_CACHE.get(contentCacheKey) ?? Promise.resolve(null);
+      }
+
+      const params = new URLSearchParams({ ref: ref });
+      if (stepId && stepId.trim().length > 0) {
+        params.set("step_id", stepId.trim());
+      }
+      if (journeyId && journeyId.trim().length > 0) {
+        params.set("journey_id", journeyId.trim());
+      }
+
       const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/contents/${path
         .split("/")
         .map((s) => encodeURIComponent(s))
-        .join("/")}?ref=${encodeURIComponent(ref)}`;
+        .join("/")}?${params.toString()}`;
 
-      const response = await fetch(endpoint, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        credentials: "include",
-      });
+      const request = (async (): Promise<string | null> => {
+        const response = await authFetch(endpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+          },
+        });
 
-      if (response.status === 404) return null;
-      if (!response.ok)
-        throw new Error(
-          `Failed to fetch file content: HTTP ${response.status}`,
-        );
+        if (response.status === 404) {
+          CONTENT_CACHE.set(contentCacheKey, null);
+          return null;
+        }
+        if (!response.ok)
+          throw new Error(
+            `Failed to fetch file content: HTTP ${response.status}`,
+          );
 
-      const data = (await response.json()) as DiffContentResponse;
-      return data.type === "file" ? (data.content ?? "") : null;
+        const data = (await response.json()) as DiffContentResponse;
+        const resolved = data.type === "file" ? (data.content ?? "") : null;
+        CONTENT_CACHE.set(contentCacheKey, resolved);
+        return resolved;
+      })();
+
+      CONTENT_REQUEST_CACHE.set(contentCacheKey, request);
+      try {
+        return await request;
+      } finally {
+        CONTENT_REQUEST_CACHE.delete(contentCacheKey);
+      }
     },
-    [],
+    [repoOwner, repoName, stepId, journeyId],
+  );
+
+  const buildCombinedDiffDocuments = useCallback(
+    async (
+      files: DiffSidebarFile[],
+      commitShas: CompareRefs,
+    ): Promise<{ original: string; modified: string }> => {
+      const blocks = await Promise.all(
+        files.map(async (file) => {
+          const basePath = file.previous_filename ?? file.filename;
+          const headPath = file.filename;
+
+          const [baseContent, headContent] = await Promise.all([
+            commitShas.previous_commit_sha
+              ? fetchContentAtRef(basePath, commitShas.previous_commit_sha)
+              : Promise.resolve(null),
+            fetchContentAtRef(headPath, commitShas.current_commit_sha),
+          ]);
+
+          return {
+            filename: file.filename,
+            original:
+              baseContent ??
+              `// Base: ${basePath}\n// File not present in this ref.`,
+            modified:
+              headContent ??
+              `// Head: ${headPath}\n// File not present in this ref.`,
+          };
+        }),
+      );
+
+      const original = blocks
+        .map((b) => `// ----- ${b.filename} -----\n${b.original}`)
+        .join("\n\n");
+      const modified = blocks
+        .map((b) => `// ----- ${b.filename} -----\n${b.modified}`)
+        .join("\n\n");
+
+      return { original, modified };
+    },
+    [fetchContentAtRef],
   );
 
   // -------------------------------------------------------------------------
@@ -269,7 +361,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   // -------------------------------------------------------------------------
 
   const handleCompareCommits = useCallback(
-    async (commitShas: BranchCommitShasResponse) => {
+    async (commitShas: CompareRefs) => {
       setIsComparingCommits(true);
       setDiffError(null);
       setDiffFiles([]);
@@ -280,28 +372,69 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       try {
         if (!commitShas.previous_commit_sha) {
           setDiffError(
-            "Previous commit SHA not available (may be the first commit).",
+            "Base commit SHA is not available for comparison.",
           );
           return;
         }
 
+        const hasVisualizationCompareFiles =
+          Array.isArray(compareFiles) && compareFiles.length > 0;
+
+        if (hasVisualizationCompareFiles) {
+          const mergedFiles: DiffSidebarFile[] = compareFiles
+            .map((item) => ({
+              filename: String(item.filename || "").trim(),
+              status: String(item.status || "modified").trim() || "modified",
+            }))
+            .filter((item) => item.filename.length > 0);
+
+          if (mergedFiles.length === 0) {
+            setDiffError("No changed files found in pull request metadata.");
+            return;
+          }
+
+          setDiffFiles(mergedFiles);
+          setSelectedDiffFilename(null);
+          setIsLoadingDiffFile(true);
+
+          try {
+            const combined = await buildCombinedDiffDocuments(
+              mergedFiles,
+              commitShas,
+            );
+            setDiffOriginalContent(combined.original);
+            setDiffModifiedContent(combined.modified);
+          } finally {
+            setIsLoadingDiffFile(false);
+          }
+          return;
+        }
+
         const makeCommitEndpoint = (sha: string) =>
-          `${API_BASE_URL}/v1/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/commits/${encodeURIComponent(sha)}`;
+          `${API_BASE_URL}/v1/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/commits/${encodeURIComponent(sha)}${(() => {
+            const params = new URLSearchParams();
+            if (stepId && stepId.trim().length > 0) {
+              params.set("step_id", stepId.trim());
+            }
+            if (journeyId && journeyId.trim().length > 0) {
+              params.set("journey_id", journeyId.trim());
+            }
+            const qs = params.toString();
+            return qs ? `?${qs}` : "";
+          })()}`;
+
+        const authHeaders: Record<string, string> = {
+          Accept: "application/json",
+        };
 
         const [baseResponse, headResponse] = await Promise.all([
-          fetch(makeCommitEndpoint(commitShas.previous_commit_sha), {
+          authFetch(makeCommitEndpoint(commitShas.previous_commit_sha), {
             method: "GET",
-            headers: {
-              Accept: "application/json",
-              Authorization: `Bearer ${await getAccessToken()}`,
-            },
+            headers: authHeaders,
           }),
-          fetch(makeCommitEndpoint(commitShas.current_commit_sha), {
+          authFetch(makeCommitEndpoint(commitShas.current_commit_sha), {
             method: "GET",
-            headers: {
-              Accept: "application/json",
-              Authorization: `Bearer ${await getAccessToken()}`,
-            },
+            headers: authHeaders,
           }),
         ]);
 
@@ -372,21 +505,40 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         setIsComparingCommits(false);
       }
     },
-    [handleSelectDiffFile],
+    [
+      buildCombinedDiffDocuments,
+      compareFiles,
+      handleSelectDiffFile,
+      journeyId,
+      repoName,
+      repoOwner,
+      stepId,
+    ],
   );
 
   // -------------------------------------------------------------------------
   // Branch SHAs + auto-load
   // -------------------------------------------------------------------------
 
-  const fetchBranchCommitShas =
-    useCallback(async (): Promise<BranchCommitShasResponse> => {
-      const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/branches/commit-shas?branch=${encodeURIComponent(branchName)}`;
+  const fetchBranchCommitShas = useCallback(
+    async (branch: string): Promise<BranchCommitShasResponse> => {
+      const branchCacheKey = `${repoOwner}/${repoName}:${branch}:${stepId ?? ""}:${journeyId ?? ""}`;
+      if (BRANCH_SHA_CACHE.has(branchCacheKey)) {
+        return BRANCH_SHA_CACHE.get(branchCacheKey) as BranchCommitShasResponse;
+      }
 
-      const response = await fetch(endpoint, {
+      const params = new URLSearchParams({ branch });
+      if (stepId && stepId.trim().length > 0) {
+        params.set("step_id", stepId.trim());
+      }
+      if (journeyId && journeyId.trim().length > 0) {
+        params.set("journey_id", journeyId.trim());
+      }
+      const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/branches/commit-shas?${params.toString()}`;
+
+      const response = await authFetch(endpoint, {
         method: "GET",
         headers: { Accept: "application/json" },
-        credentials: "include",
       });
 
       if (!response.ok) {
@@ -404,21 +556,49 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       }
 
       const data = (await response.json()) as BranchCommitShasResponse;
-      setBranchCommitShas(data);
+      BRANCH_SHA_CACHE.set(branchCacheKey, data);
       return data;
-    }, []);
+    },
+    [journeyId, repoName, repoOwner, stepId],
+  );
 
   const handleLoad = useCallback(async () => {
     setDiffError(null);
     try {
-      const commitShas = await fetchBranchCommitShas();
-      await handleCompareCommits(commitShas);
+      const head = await fetchBranchCommitShas(branchName);
+      const baseBranch = baseBranchName?.trim();
+      const compareRefs: CompareRefs = {
+        current_commit_sha: head.current_commit_sha,
+        previous_commit_sha: head.previous_commit_sha,
+      };
+
+      if (
+        baseBranch &&
+        baseBranch.length > 0 &&
+        baseBranch.toLowerCase() !== branchName.trim().toLowerCase()
+      ) {
+        const base = await fetchBranchCommitShas(baseBranch);
+        compareRefs.previous_commit_sha = base.current_commit_sha;
+      }
+
+      setBranchCommitShas({
+        branch: branchName,
+        current_commit_sha: compareRefs.current_commit_sha,
+        previous_commit_sha: compareRefs.previous_commit_sha,
+      });
+
+      await handleCompareCommits(compareRefs);
     } catch (err) {
       setDiffError(
         err instanceof Error ? err.message : "Failed to load diff details.",
       );
     }
-  }, [fetchBranchCommitShas, handleCompareCommits]);
+  }, [
+    baseBranchName,
+    branchName,
+    fetchBranchCommitShas,
+    handleCompareCommits,
+  ]);
 
   useEffect(() => {
     if (autoLoad) void handleLoad();
@@ -528,27 +708,35 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       {/* File tree + Monaco diff */}
       <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
         {/* Left: source-tree sidebar */}
-        <div className="w-72 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
-          {diffFileTree.length > 0 ? (
-            <ul className="py-1">{renderTree(diffFileTree, 0)}</ul>
-          ) : (
-            <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
-              Changed files will appear here after comparing commits.
-            </div>
-          )}
-        </div>
+        {!isCombinedPrMode && (
+          <div className="w-72 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+            {diffFileTree.length > 0 ? (
+              <ul className="py-1">{renderTree(diffFileTree, 0)}</ul>
+            ) : (
+              <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
+                Changed files will appear here after comparing commits.
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Right: diff editor */}
         <div className="flex-1" style={{ minHeight: 0 }}>
+          {isCombinedPrMode && diffFiles.length > 0 && (
+            <div className="px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
+              Showing full PR diff for {diffFiles.length} changed file(s).
+            </div>
+          )}
           {diffOriginalContent !== null && diffModifiedContent !== null ? (
             <DiffEditor
               height="100%"
-              language="typescript"
+              language="plaintext"
               original={diffOriginalContent}
               modified={diffModifiedContent}
               options={{
                 readOnly: true,
                 renderSideBySide: true,
+                automaticLayout: true,
                 minimap: { enabled: false },
                 scrollBeyondLastLine: false,
                 fontSize: 13,
