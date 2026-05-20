@@ -35,11 +35,17 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
     headers,
   });
 
-  if (response.status === 401 && !skipSsoRedirect && isAuthMeRequest(input)) {
+  // Handle 401 Unauthorized - session expired or invalid.
+  // Do not auto-redirect for /v1/auth/me so login page can render normally.
+  if (response.status === 401 && !skipSsoRedirect && !isAuthMeRequest(input)) {
     const alreadyRedirecting = sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1';
     if (!alreadyRedirecting) {
       sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
       const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      console.warn('[AuthFetch] 401 Unauthorized received. Redirecting to login.', {
+        url: typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url,
+        returnTo,
+      });
       redirectToSsoLogin(returnTo || '/home');
     }
   }
