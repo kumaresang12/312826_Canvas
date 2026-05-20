@@ -123,14 +123,6 @@ class Settings(BaseSettings):
         default=600,
         description="TTL for pre-auth PKCE/state transactions",
     )
-    auth_session_ttl_seconds: int = Field(
-        default=3600,
-        description="Authentication session TTL in seconds",
-    )
-    auth_refresh_token_ttl_seconds: int = Field(
-        default=86400,
-        description="Authentication refresh token TTL in seconds",
-    )
 
     # Integration Hub settings
     ih_url: str = Field(default="", description="Integration Hub API URL")

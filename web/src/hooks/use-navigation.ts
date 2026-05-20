@@ -1,6 +1,6 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 
-import { ROUTE_PATHS, type RoutePath } from '../router/routes';
+import { ROUTE_PATHS, type RoutePath } from '../router/paths';
 
 /**
  * Custom hook for navigation with type-safe route paths

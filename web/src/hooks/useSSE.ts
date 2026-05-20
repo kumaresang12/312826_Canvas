@@ -243,6 +243,16 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       onMessage?.(data);
                     }
 
+                    // mode_detected: backend tells us the detected flow mode → sync dropdown
+                    if (evtType === 'mode_detected' && typeof meta.mode === 'string') {
+                      const normalizedMode = meta.mode === 'ask' ? 'Ask' : 'Agent';
+                      window.dispatchEvent(
+                        new CustomEvent('chat-mode-detected', {
+                          detail: { mode: normalizedMode, chatSessionId },
+                        })
+                      );
+                    }
+
                     // Do NOT pass other system events to onMessage - they should not appear in chat
                     continue;
                   }
@@ -265,17 +275,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                           data?: { markdown?: string };
                         };
                         if (mcpParsed.uiKind === 'mdRenderer' && mcpParsed.data?.markdown) {
-                          window.dispatchEvent(
-                            new CustomEvent('llm-system-event', {
-                              detail: {
-                                event: 'ask_mode_context',
-                                markdown: mcpParsed.data.markdown,
-                                title: mcpParsed.title || 'Ask Mode Context',
-                                chatSessionId,
-                              },
-                            })
-                          );
-                          // Also forward to onMessage so useSession can attach canvasData to the current message
                           onMessage?.(data as SSEMessage);
                           continue;
                         }

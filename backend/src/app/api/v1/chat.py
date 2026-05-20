@@ -11,8 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.exceptions import AppException, DatabaseError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
-    CollabChatCreateRequest,
-    CollabChatCreateResponse,
+    ChatCollaborationInfo,
     ChatSessionRequest,
     ChatSessionResponse,
     ChatSessionTitleUpdateRequest,
@@ -22,8 +21,8 @@ from app.models.chat import (
     ConversationMessage,
 )
 from app.services.chat_service import (
-    create_collab_chat_session,
     delete_chat_session,
+    get_chat_collaboration_details,
     get_chat_session_by_id,
     get_archived_chat_session_by_id,
     get_conversation_history,
@@ -813,6 +812,8 @@ async def get_chat_session_by_id_handler(
             )
 
 
+        collaboration = get_chat_collaboration_details(str(chat_id), tenant_id, user_id)
+
         # Return the chat session
         return ChatSessionResponse(
             chat_id=row["chat_id"],
@@ -829,6 +830,7 @@ async def get_chat_session_by_id_handler(
             journey_step_statuses=row.get("journey_step_statuses", []),
             journey_source_type=row.get("journey_source_type"),
             journey_repo_config=row.get("journey_repo_config"),
+            collaboration=[ChatCollaborationInfo(**item) for item in collaboration],
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )

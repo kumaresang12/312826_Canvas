@@ -13,6 +13,7 @@ import {
   useGetChatSessionHistory,
   getDraftFromTemplateUrl,
 } from "../api/session-api";
+import type { CollabStepAccessFromApi } from "../api/session-api";
 import {
   createMetadataDetector,
   processStreamChunk,
@@ -67,6 +68,8 @@ export interface SessionData {
   projectId?: string;
   /** Chat session type (e.g. collab-chat) from chat session APIs. */
   chatType?: string | null;
+  /** Per-step collaboration access for collab chats. */
+  collab?: CollabStepAccessFromApi[] | null;
   /** Conversation title (e.g. from API or derived from messages) */
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
@@ -812,6 +815,7 @@ export const useSession = (
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
           chatType: cachedTab.chatType ?? undefined,
+          collab: cachedTab.collab ?? undefined,
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
           messages: cachedTab.chatHistory ?? [],
@@ -917,6 +921,7 @@ export const useSession = (
       ...(session.projectId != null ? { projectId: session.projectId } : {}),
       ...(session.journeyId != null ? { journeyId: session.journeyId } : {}),
       chatType: session.chatType ?? null,
+      collab: session.collab ?? null,
       title: session.title ?? null,
       journeyStatus: session.journeyStatus ?? null,
       historyAgentValue:
@@ -932,6 +937,7 @@ export const useSession = (
     session?.projectId,
     session?.journeyId,
     session?.chatType,
+    session?.collab,
     session?.title,
     session?.journeyStatus,
     session?.metadata,

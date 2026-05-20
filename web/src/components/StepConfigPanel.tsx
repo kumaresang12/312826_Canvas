@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../stores';
+import { useIsStepLocked } from '../stores/stepProgressStore';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
@@ -53,6 +54,9 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [isSaving, setIsSaving] = useState(false);
+  const isStepLocked = useIsStepLocked(
+    step ? { stepUuid: step.stepUuid, id: step.id, stepIndex: step.stepIndex, status: step.status } : null,
+  );
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Initialize form data from step when step changes (step comes from store)
@@ -270,8 +274,9 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSaveStep()}
-            disabled={isSaving}
-            aria-label={isSaving ? 'Saving step' : 'Save step'}
+            disabled={isSaving || isStepLocked}
+            aria-label={isStepLocked ? 'Step is locked (completed or in-progress)' : isSaving ? 'Saving step' : 'Save step'}
+            title={isStepLocked ? 'Cannot edit a completed or in-progress step' : undefined}
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <img
