@@ -73,7 +73,11 @@ const router = createBrowserRouter(
  * Provides routing functionality to the application
  */
 const AppRouter: React.FC = () => {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense fallback={null}>
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 };
 
 export default AppRouter;
