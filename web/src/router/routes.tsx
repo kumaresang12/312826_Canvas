@@ -20,6 +20,11 @@ const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
 const MicroSitePage = lazy(() => import('../pages/micro-site'));
+const DigitalCorePage = lazy(() => import('../pages/micro-site/DigitalCorePage'));
+const CybersecurityPage = lazy(() => import('../pages/micro-site/CybersecurityPage'));
+const FinancePage = lazy(() => import('../pages/micro-site/FinancePage'));
+const IndustryEnterprisePage = lazy(() => import('../pages/micro-site/IndustryEnterprisePage'));
+const SupplyChainEngineeringPage = lazy(() => import('../pages/micro-site/SupplyChainEngineeringPage'));
 
 let hasPreloadedJourneyPage = false;
 const preloadJourneyPage = () => {
@@ -102,6 +107,41 @@ export const routes: RouteObject[] = [
   { 
     path: ROUTE_PATHS.MICROSITE, 
     element: <MicroSitePage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  { 
+    path: ROUTE_PATHS.EXPLORE_DIGITAL_CORE, 
+    element: <DigitalCorePage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  { 
+    path: ROUTE_PATHS.EXPLORE_CYBERSECURITY, 
+    element: <CybersecurityPage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  { 
+    path: ROUTE_PATHS.EXPLORE_FINANCE, 
+    element: <FinancePage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  { 
+    path: ROUTE_PATHS.EXPLORE_INDUSTRY_ENTERPRISE, 
+    element: <IndustryEnterprisePage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  { 
+    path: ROUTE_PATHS.EXPLORE_SUPPLY_CHAIN, 
+    element: <SupplyChainEngineeringPage />,
     handle: {
       bypassLayout: true,
     },

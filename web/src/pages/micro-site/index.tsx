@@ -1,8 +1,7 @@
 import React from "react";
-import { Link } from "react-router-dom";
-import { img } from "../../utils/assets";
-import { useTheme } from "../../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../../router/routes";
+import Header from "./components/Header";
+import Footer from "./components/Footer";
+import JourneyCTA from "./components/JourneyCTA";
 import bannerImage from "./assert/Banner.png";
 import bgSection1 from "./assert/BG_Section1_2.png";
 import downArrowImage from "./assert/down_arrow.png";
@@ -23,7 +22,6 @@ import cpuChipIcon from "./assert/cpu-chip-01.svg";
 import cyberIcon from "./assert/cyber.svg";
 import coinsIcon from "./assert/coins-03.svg";
 import globeIcon from "./assert/globe.svg";
-import lineDesign from "./assert/line_design.svg";
 import "./microSite.css";
 import useCapabilities from "./useCapabilities";
 
@@ -35,76 +33,64 @@ const capabilityIcons: Record<string, string> = {
 };
 
 const MicroSitePage: React.FC = () => {
-  const { mode } = useTheme();
   const [isHeaderScrolled, setIsHeaderScrolled] = React.useState(false);
+  const capabilitiesScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = React.useState(false);
+  const [canScrollRight, setCanScrollRight] = React.useState(true);
 
   const handlePageScroll = (event: React.UIEvent<HTMLDivElement>) => {
     setIsHeaderScrolled(event.currentTarget.scrollTop > 0);
   };
+
+  const updateCapabilitiesScrollState = React.useCallback(() => {
+    const el = capabilitiesScrollRef.current;
+    if (!el) {
+      return;
+    }
+
+    const maxLeft = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft < maxLeft - 4);
+  }, []);
+
+  const scrollCapabilities = React.useCallback((direction: "left" | "right") => {
+    const el = capabilitiesScrollRef.current;
+    if (!el) {
+      return;
+    }
+
+    const amount = Math.max(320, el.clientWidth * 0.72);
+    el.scrollBy({
+      left: direction === "left" ? -amount : amount,
+      behavior: "smooth",
+    });
+  }, []);
+
+  React.useEffect(() => {
+    const el = capabilitiesScrollRef.current;
+    if (!el) {
+      return;
+    }
+
+    updateCapabilitiesScrollState();
+    const onScroll = () => updateCapabilitiesScrollState();
+    const onResize = () => updateCapabilitiesScrollState();
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [updateCapabilitiesScrollState]);
 
   return (
     <div
       className="microsite-page min-h-screen bg-white dark:bg-gray-900 overflow-y-auto h-screen"
       onScroll={handlePageScroll}
     >
-      {/* Header */}
-      <header
-        className={`microsite-header ${isHeaderScrolled ? "scrolled" : ""}`}
-      >
-        <div className="container microsite-header-inner py-4">
-          <Link
-            to="/microsite"
-            className="microsite-brand-link flex items-center gap-2"
-          >
-            <img
-              src={
-                mode === "dark"
-                  ? img("re-ai-full-logo-dark.svg")
-                  : img("re-ai-full-logo.svg")
-              }
-              alt="REINVENTION.AI"
-              className="h-5 w-auto"
-            />
-          </Link>
-          <nav
-            className="microsite-nav flex items-center gap-8"
-            aria-label="Primary"
-          >
-            <a
-              href="#home"
-              className="active text-sm text-gray-700 dark:text-gray-300 transition-colors"
-            >
-              Home
-            </a>
-            <a
-              href="#explore"
-              className="text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-primary transition-colors"
-            >
-              Explore
-            </a>
-            <a
-              href="#why"
-              className="text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-primary transition-colors"
-            >
-              Why Reinvention.ai
-            </a>
-            <a
-              href="#learn"
-              className="text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-primary transition-colors"
-            >
-              Learn
-            </a>
-          </nav>
-          <div className="microsite-header-cta">
-            <Link
-              to={ROUTE_PATHS.LOGIN}
-              className="microsite-connect-btn rounded-sm border border-[#46AFB8] text-black font-medium hover:bg-primary hover:text-white transition-colors"
-            >
-              Let's Connect
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Header isScrolled={isHeaderScrolled} />
 
       {/* Hero Section */}
       <section
@@ -388,11 +374,38 @@ const MicroSitePage: React.FC = () => {
             </p>
 
             <div className="microsite-capabilities-scroll-wrap">
-              <div className="microsite-capabilities-scroll" role="list">
-                {useCapabilities().map((cap) => (
+              <button
+                type="button"
+                className="microsite-cap-scroll-nav microsite-cap-scroll-nav-left"
+                aria-label="Scroll capabilities left"
+                onClick={() => scrollCapabilities("left")}
+                disabled={!canScrollLeft}
+              >
+                <svg
+                  className="microsite-cap-scroll-arrow"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                  style={{ transform: "rotate(180deg)" }}
+                >
+                  <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+                  <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+
+              <div
+                className="microsite-capabilities-scroll"
+                role="list"
+                ref={capabilitiesScrollRef}
+              >
+                {useCapabilities().map((cap, index) => (
                   <article
                     key={cap.id}
                     className={`microsite-capability-card ${cap.isActive ? "is-active" : ""}`}
+                    data-cap-number={`${index + 1}`.padStart(2, "0")}
                     role="listitem"
                   >
                     <div className="microsite-capability-card-inner">
@@ -416,6 +429,27 @@ const MicroSitePage: React.FC = () => {
                   </article>
                 ))}
               </div>
+
+              <button
+                type="button"
+                className="microsite-cap-scroll-nav microsite-cap-scroll-nav-right"
+                aria-label="Scroll capabilities right"
+                onClick={() => scrollCapabilities("right")}
+                disabled={!canScrollRight}
+              >
+                <svg
+                  className="microsite-cap-scroll-arrow"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+                  <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
@@ -594,109 +628,10 @@ const MicroSitePage: React.FC = () => {
       </section>
 
       {/* Section 8 - Journey CTA */}
-      <section className="microsite-journey-section">
-        <img
-          src={lineDesign}
-          alt=""
-          aria-hidden="true"
-          className="microsite-journey-line-design"
-        />
-        <div className="container mx-auto px-6">
-          <div className="microsite-journey-content">
-            <div className="microsite-journey-copy">
-              <p className="microsite-journey-kicker">START YOUR JOURNEY</p>
-              <h2 className="microsite-journey-title">Let&apos;s Reinvent Together</h2>
-            </div>
-            <Link to={ROUTE_PATHS.LOGIN} className="microsite-journey-cta">
-              <span>Connect With Us</span>
-              <span className="microsite-journey-cta-arrow" aria-hidden="true">
-                &rarr;
-              </span>
-            </Link>
-          </div>
-        </div>
-      </section>
+      <JourneyCTA />
 
       {/* Footer */}
-      <footer className="microsite-footer">
-        <div className="container mx-auto px-6">
-          <div className="microsite-footer-topline" aria-hidden="true"></div>
-
-          <div className="microsite-footer-main">
-            <div className="microsite-footer-brand-wrap">
-              <span className="microsite-footer-chevron" aria-hidden="true">
-                {'>'}
-              </span>
-              <span className="microsite-footer-brand-divider" aria-hidden="true"></span>
-              <img
-                src={img("re-ai-full-logo.svg")}
-                alt="REINVENTION.AI"
-                className="microsite-footer-brand-logo"
-              />
-            </div>
-
-            <div className="microsite-footer-links-grid">
-              <div className="microsite-footer-column">
-                <h3 className="microsite-footer-heading">Quick Links</h3>
-                <a href="#">Digital Core</a>
-                <a href="#">Cybersecurity</a>
-                <a href="#">Finance</a>
-                <a href="#">Industry & Enterprise</a>
-                <a href="#">Song</a>
-                <a href="#">Supply Chain & Engineering</a>
-                <a href="#">Talent</a>
-              </div>
-
-              <div className="microsite-footer-column">
-                <h3 className="microsite-footer-heading">Company</h3>
-                <a href="#">Learn</a>
-                <a href="#">Why Reinvent.ai</a>
-                <a href="#">Press</a>
-                <a href="#">Contact</a>
-              </div>
-
-              <div className="microsite-footer-column">
-                <h3 className="microsite-footer-heading">Support</h3>
-                <a href="#">Help Center</a>
-                <a href="#">Community</a>
-                <a href="#">Technical Support</a>
-                <a href="#">Accessibility</a>
-              </div>
-
-              <div className="microsite-footer-column">
-                <h3 className="microsite-footer-heading">Legal</h3>
-                <a href="#">Privacy Policy</a>
-                <a href="#">Terms of Service</a>
-                <a href="#">Cookie Policy</a>
-              </div>
-            </div>
-          </div>
-
-          <div className="microsite-footer-bottom">
-            <p>© 2026 Reinvention.ai. All rights reserved.</p>
-            <div className="microsite-footer-socials" aria-label="Social links">
-              <a href="#" aria-label="Facebook">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V5h-3c-2.8 0-5 2.2-5 5v2H7v3h2v5h3v-5h3l1-3h-4v-2c0-1.1.9-2 2-2z" fill="currentColor"/></svg>
-              </a>
-              <a href="#" aria-label="X">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h3.6l4.3 6.1L17.6 4H20l-7 8 7 8h-3.6l-4.7-6.6L5.8 20H3.4l7-8L4 4z" fill="currentColor"/></svg>
-              </a>
-              <a href="#" aria-label="Instagram">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H7zm10.5 1.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" fill="currentColor"/></svg>
-              </a>
-              <a href="#" aria-label="LinkedIn">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm-1 6h3v10H4V10zm6 0h3v1.6c.5-.9 1.7-1.8 3.5-1.8 3 0 3.5 2 3.5 4.6V20h-3v-5c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V20h-3V10z" fill="currentColor"/></svg>
-              </a>
-              <a href="#" aria-label="Google">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.2c0-.7-.1-1.2-.2-1.8H12v3.4h5.1c-.2 1.1-.9 2.1-2 2.8v2.3h3.2c1.9-1.7 2.7-4.2 2.7-6.7z" fill="currentColor"/><path d="M12 21c2.4 0 4.5-.8 6-2.1l-3.2-2.3c-.9.6-1.9.9-2.8.9-2.2 0-4.1-1.5-4.8-3.5H3.9v2.3A9 9 0 0 0 12 21z" fill="currentColor"/><path d="M7.2 14c-.2-.6-.4-1.2-.4-2s.1-1.4.4-2V7.7H3.9A9 9 0 0 0 3 12c0 1.4.3 2.8.9 4l3.3-2z" fill="currentColor"/><path d="M12 6.5c1.3 0 2.5.5 3.4 1.3L18 5.3A8.8 8.8 0 0 0 12 3a9 9 0 0 0-8.1 4.7l3.3 2.3C7.9 8 9.8 6.5 12 6.5z" fill="currentColor"/></svg>
-              </a>
-              <a href="#" aria-label="YouTube">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.6 8.2a2.9 2.9 0 0 0-2-2c-1.8-.5-7.6-.5-7.6-.5s-5.8 0-7.6.5a2.9 2.9 0 0 0-2 2A30.7 30.7 0 0 0 2 12a30.7 30.7 0 0 0 .4 3.8 2.9 2.9 0 0 0 2 2c1.8.5 7.6.5 7.6.5s5.8 0 7.6-.5a2.9 2.9 0 0 0 2-2A30.7 30.7 0 0 0 22 12a30.7 30.7 0 0 0-.4-3.8zM10 15.2V8.8l5.2 3.2L10 15.2z" fill="currentColor"/></svg>
-              </a>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 };

@@ -1,11 +1,15 @@
 /* Micro-site Styles */
-/* Using Inter font family consistent with app components */
+/* Using Graphik font family as primary */
 
 .microsite-page {
-    font-family: "Aptos", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
     overflow-y: auto;
     height: 100vh;
     scroll-behavior: smooth;
+}
+
+.microsite-page * {
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, -apple-system, sans-serif !important;
 }
 
 /* Header Styles */
@@ -97,7 +101,7 @@
 .microsite-nav a.active,
 .microsite-nav a[aria-current='page'] {
     color: #1f1b4b;
-    font-weight: 700;
+    font-weight: 500;
 }
 
 .microsite-nav a.active::after,
@@ -212,9 +216,9 @@
     padding: 12px 18px;
     background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
     color: #ffffff;
-    border-radius: 8px;
+    border-radius: 7px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     border: none;
     cursor: pointer;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
@@ -328,7 +332,7 @@
 .microsite-section-3-left {
     flex: 6;
     max-width: none;
-    margin: 4em;
+    margin: 4em 2em;
 }
 
 .microsite-section-3-title {
@@ -342,7 +346,7 @@
 }
 
 .microsite-section-3-description {
-    font-size: 17px;
+    font-size: 14px;
     line-height: 1.3;
     color: #74777A;
     margin-bottom: 2rem;
@@ -354,11 +358,12 @@
 }
 
 .microsite-section-3-result {
+    font-size: 14px;
     display: flex;
     gap: 12px;
     align-items: flex-start;
-    padding-top: 1rem;
-    padding-bottom: 1rem;
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
     position: relative;
 }
 
@@ -389,7 +394,7 @@
 }
 
 .microsite-result-label {
-    font-weight: 600;
+    font-weight: 500;
     color: #1f1b4b;
     display: inline;
 }
@@ -800,19 +805,25 @@
 .microsite-journey-section {
     position: relative;
     margin-top: 4.5rem;
-    min-height: 360px;
+    min-height: 275px;
+    height: 260px;
     display: flex;
     align-items: center;
     overflow: hidden;
     background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
 }
 
+.microsite-journey-section .container {
+    display: flex;
+    justify-content: center;
+}
+
 .microsite-journey-line-design {
     position: absolute;
-    left: -280px;
-    top: 50%;
+    left: -35%;
+    top: 79%;
     transform: translateY(-50%);
-    width: min(840px, 65vw);
+    width: 42em;
     max-width: none;
     opacity: 0.75;
     pointer-events: none;
@@ -825,18 +836,19 @@
     grid-template-columns: 1fr auto;
     align-items: center;
     gap: 2rem;
-    min-height: 240px;
+    width: min(49em, 100%);
+    min-height: 260px;
 }
 
 .microsite-journey-copy {
-    max-width: 760px;
+    max-width: 520px;
 }
 
 .microsite-journey-kicker {
-    margin: 0;
+    margin: 0 4px;
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: 16px;
+    font-weight: 500;
     letter-spacing: 0.01em;
     color: rgba(255, 255, 255, 0.92);
 }
@@ -844,7 +856,7 @@
 .microsite-journey-title {
     margin: 0.9rem 0 0;
     font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
-    font-size: clamp(44px, 5vw, 64px);
+    font-size: 2.79em;
     line-height: 1.02;
     font-weight: 300;
     letter-spacing: -0.03em;
@@ -856,10 +868,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 2rem;
-    min-width: 290px;
+    min-width: 230px;
     padding: 1.05rem 1.6rem;
     border: 2px solid rgba(255, 255, 255, 0.9);
-    border-radius: 12px;
+    border-radius: 8px;
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 15px;
     font-weight: 600;
@@ -880,6 +892,8 @@
 
 .microsite-capabilities-scroll-wrap {
     margin-top: 2.5rem;
+    position: relative;
+    padding: 0 3rem;
 }
 
 .microsite-capabilities-scroll {
@@ -889,17 +903,80 @@
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
-    padding-bottom: 0.4rem;
+    padding-bottom: 0;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     --cap-overlap: 110px; /* amount cards overlap by default */
 }
 
 .microsite-capabilities-scroll::-webkit-scrollbar {
-    height: 8px;
+    display: none;
 }
 
-.microsite-capabilities-scroll::-webkit-scrollbar-thumb {
-    background: rgba(70, 175, 184, 0.45);
+.microsite-cap-scroll-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    appearance: none;
+    width: 42px;
+    height: 42px;
+    padding: 0;
     border-radius: 999px;
+    border: 1px solid transparent;
+    background:
+        linear-gradient(#ffffff, #ffffff) padding-box,
+        linear-gradient(90deg, #46AFB8 0%, #D9A439 100%) border-box;
+    color: #1D163D;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    box-shadow: 0 6px 16px rgba(29, 22, 61, 0.14);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: none;
+    z-index: 8;
+}
+
+.microsite-cap-scroll-arrow {
+    width: 24px;
+    height: 24px;
+    display: block;
+}
+
+.microsite-cap-scroll-arrow path {
+    stroke: #46AFB8;
+}
+
+.microsite-cap-scroll-nav:hover,
+.microsite-cap-scroll-nav:focus,
+.microsite-cap-scroll-nav:active {
+    transform: translateY(-50%);
+}
+
+.microsite-capabilities-scroll-wrap:hover .microsite-cap-scroll-nav:not(:disabled),
+.microsite-capabilities-scroll-wrap:focus-within .microsite-cap-scroll-nav:not(:disabled) {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.microsite-cap-scroll-nav:disabled {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    cursor: default;
+    box-shadow: none;
+}
+
+.microsite-cap-scroll-nav-left {
+    left: 0;
+}
+
+.microsite-cap-scroll-nav-right {
+    right: 0;
 }
 
 .microsite-capability-card {
@@ -911,7 +988,26 @@
     scroll-snap-align: start;
     position: relative;
     z-index: 1;
+    overflow: hidden;
     transition: transform 0.28s cubic-bezier(.2,.9,.2,1), box-shadow 0.28s ease;
+}
+
+.microsite-capability-card::after {
+    content: attr(data-cap-number);
+    position: absolute;
+    right: 107px;
+    top: -10px;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 7em;
+    line-height: 0.88;
+    font-weight: 300;
+    letter-spacing: -11px;
+    color: rgba(204, 214, 155, 0.4);
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 0.28s cubic-bezier(.2,.9,.2,1), transform 0.28s cubic-bezier(.2,.9,.2,1);
 }
 
 .microsite-capability-card:nth-child(1) {
@@ -947,6 +1043,23 @@
 .microsite-capability-card:hover {
     background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
     box-shadow: 0 12px 30px rgba(31,27,75,0.12);
+}
+
+.microsite-capability-card:hover::after {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (max-width: 768px) {
+    .microsite-capabilities-scroll-wrap {
+        padding: 0 2.4rem;
+    }
+
+    .microsite-cap-scroll-nav {
+        width: 36px;
+        height: 36px;
+        font-size: 17px;
+    }
 }
 
 .microsite-capability-card:hover .microsite-capability-card-inner {
@@ -1008,7 +1121,7 @@
 }
 
 .microsite-capability-card-text {
-    margin: 1rem 0 0;
+    margin: 1rem 7em 0 0;
     max-width: 36ch;
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 15px;
@@ -1256,6 +1369,16 @@ button:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
+/* Navigation Button - No hover effects */
+.microsite-nav-button {
+    transition: none !important;
+}
+
+.microsite-nav-button:hover {
+    transform: none !important;
+    box-shadow: none !important;
+}
+
 /* Link Styles */
 a {
     transition: color 0.3s ease;
@@ -1443,7 +1566,8 @@ a {
     }
 
     .microsite-journey-section {
-        min-height: 300px;
+        min-height: 260px;
+        height: auto;
         margin-top: 3.5rem;
     }
 
@@ -1457,7 +1581,7 @@ a {
         grid-template-columns: 1fr;
         gap: 1.25rem;
         align-items: start;
-        min-height: 220px;
+        min-height: 200px;
         padding: 2.4rem 0;
     }
 
@@ -1508,6 +1632,11 @@ svg polygon {
     padding: 2.2rem 0 1.3rem;
 }
 
+/* Footer inner container spacing to match design */
+.microsite-footer > .container,
+.microsite-footer .container {
+     padding: 2em 8em 0;
+}
 .microsite-footer-topline {
     height: 1px;
     background: #d7e3e6;
@@ -1542,35 +1671,35 @@ svg polygon {
 }
 
 .microsite-footer-brand-logo {
-    width: min(280px, 100%);
+    width: min(215px, 100%);
     height: auto;
     object-fit: contain;
 }
 
 .microsite-footer-links-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(150px, 1fr));
+    grid-template-columns: 214px repeat(3, 1fr);
     gap: 1.5rem 2.6rem;
 }
 
 .microsite-footer-column {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.1rem;
 }
 
 .microsite-footer-heading {
     margin: 0;
     font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 14px;
-    font-weight: 500;
+    font-weight: 400;
     color: #1d163d;
 }
 
 .microsite-footer-column a {
     text-decoration: none;
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.2;
     color: #74777a;
     transition: color 0.2s ease;
@@ -1608,6 +1737,8 @@ svg polygon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 32px;
+    height: 32px;
     transition: color 0.2s ease, transform 0.2s ease;
 }
 
@@ -1616,9 +1747,11 @@ svg polygon {
     transform: translateY(-1px);
 }
 
-.microsite-footer-socials svg {
-    width: 14px;
-    height: 14px;
+.microsite-footer-socials img {
+    width: 24px;
+    height: 24px;
+    display: block;
+    object-fit: contain;
 }
 
 @media (max-width: 1024px) {
