@@ -1,9 +1,10 @@
-import { Button, Typography } from "@reinvention-ai/canvas-core";
+import { Button, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
 import { Link, Navigate } from "react-router-dom";
 
 import { useAuth } from "../auth/hooks/useAuth";
 import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
+import { STORAGE_KEYS } from '../auth/authUtils';
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from '../router/paths';
 import { img } from "../utils/assets";
@@ -14,6 +15,7 @@ const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
   const { mode } = useTheme();
   const [isSigningIn, setIsSigningIn] = React.useState(false);
+  const [showSessionExpiredToast, setShowSessionExpiredToast] = React.useState(false);
 
   React.useEffect(() => {
     document.documentElement.classList.add("login-no-scroll");
@@ -22,6 +24,15 @@ const LoginPage: React.FC = () => {
       document.documentElement.classList.remove("login-no-scroll");
       document.body.classList.remove("login-no-scroll");
     };
+  }, []);
+
+  React.useEffect(() => {
+    const shouldShowToast = sessionStorage.getItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST) === '1';
+    if (!shouldShowToast) {
+      return;
+    }
+    setShowSessionExpiredToast(true);
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
   }, []);
 
   if (status === "loading") {
@@ -47,6 +58,16 @@ const LoginPage: React.FC = () => {
 
   return (
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
+      {showSessionExpiredToast && (
+        <div className="fixed right-4 top-4 z-50">
+          <Toast
+            title="Session expired"
+            message="Your session has expired. Please sign in again."
+            variant="error"
+            onClose={() => setShowSessionExpiredToast(false)}
+          />
+        </div>
+      )}
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
           <img
