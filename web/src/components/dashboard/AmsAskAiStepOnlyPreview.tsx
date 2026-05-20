@@ -4,6 +4,8 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { useEffect, useMemo, useRef, useState } from "react";
+import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
+import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
 import {
   type JourneyStepStatusFromApi,
   useGetAllVisualizationsByStepId,
@@ -120,24 +122,8 @@ const getVisualizationContent = (
   return "";
 };
 
-function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value || "-";
-  }
-
-  return parsed.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
 export function AmsAskAiStepOnlyPreview({
-  incident,
+  incident: _incident,
   stepStatuses,
 }: AmsAskAiStepOnlyPreviewProps) {
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
@@ -243,7 +229,12 @@ export function AmsAskAiStepOnlyPreview({
 
         const vizList = response.visualizations ?? [];
 
-        // Priority: markdown > source-code > app-url / html (mirrors FullScreenMarkdownPreview)
+        // Priority: amsticketdetails > markdown > source-code > app-url / html
+        const mcpUiViz =
+          vizList.find(
+            (v) =>
+              normalizeVisualizationType(v.visualization_type) === "amsticketdetails",
+          ) ?? null;
         const mdViz =
           vizList.find(
             (v) =>
@@ -261,7 +252,7 @@ export function AmsAskAiStepOnlyPreview({
             return t === "app-url" || t === "html";
           }) ?? null;
 
-        const resolved = mdViz ?? scViz ?? otherViz ?? null;
+        const resolved = mcpUiViz ?? mdViz ?? scViz ?? otherViz ?? null;
         if (!resolved) {
           visualizationCacheRef.current.set(stepId, {
             visualization: null,
@@ -271,7 +262,10 @@ export function AmsAskAiStepOnlyPreview({
           return;
         }
 
-        const content = getVisualizationContent(resolved);
+        // amsticketdetails rows have structured data, not a string content field
+        const isMcpUi =
+          normalizeVisualizationType(resolved.visualization_type) === "amsticketdetails";
+        const content = isMcpUi ? "__mcp-ui__" : getVisualizationContent(resolved);
         if (!content || content.trim().length === 0) {
           visualizationCacheRef.current.set(stepId, {
             visualization: null,
@@ -323,7 +317,6 @@ export function AmsAskAiStepOnlyPreview({
     [selectedVisualization],
   );
 
-  const incidentOpenedOn = formatDateTime(incident.last_updated);
   const selectedStepStatus = selectedStep
     ? toPreviewStepStatus(selectedStep.status)
     : "default";
@@ -500,6 +493,18 @@ export function AmsAskAiStepOnlyPreview({
               This step does not have a visualization yet.
             </p>
           </div>
+        ) : selectedVisualization &&
+          normalizeVisualizationType(
+            selectedVisualization.visualization_type,
+          ) === "amsticketdetails" ? (
+          <>
+            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
+              {selectedStep && selectedStep.title}
+            </p>
+            <AmsTicketDetails
+              payload={selectedVisualization.data as AmsTicketDetailsPayload}
+            />
+          </>
         ) : visualizationContent.trim().length > 0 ? (
           <>
             {/* Incident context header */}

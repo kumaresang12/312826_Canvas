@@ -1202,6 +1202,21 @@ async def handle_step_completed_visualization(
                         except Exception:
                             saved_flag = False
                     logger.debug("save_visualization_for_step returned saved=%s uuid_step=%s (raw=%r)", saved_flag, uuid_step, res)
+
+                    # --- AMS Ticket Details mcp-ui visualization (no SSE emission) ---
+                    _step_name = (event_data.get("stepName") or event_data.get("step_name") or "").strip()
+                    if uuid_step is not None and _step_name.lower() == "collect ticket details":
+                        try:
+                            from app.services.ticket_step_ui_service import build_ticket_step_mcp_ui  # noqa: PLC0415
+                            await build_ticket_step_mcp_ui(
+                                event_data=event_data,
+                                step_id=uuid_step,
+                                journey_id=_extract_journey_id_from_state_or_event(state, event_data),
+                                message_id=str(message_id) if message_id is not None else None,
+                            )
+                        except Exception:
+                            logger.exception("Failed to build/save AMS ticket details mcp-ui visualization")
+
                     if saved_flag:
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")

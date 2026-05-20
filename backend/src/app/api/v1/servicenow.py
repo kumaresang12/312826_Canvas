@@ -75,8 +75,13 @@ async def list_tickets(
     offset: int = Query(0, ge=0),
     fields: str | None = Query(None, description="Comma-separated list of fields (sysparm_fields)."),
     display_value: str = Query("false", description="sysparm_display_value: 'true', 'false', or 'all'."),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> list[dict]:
     """Generic ServiceNow table-list passthrough."""
+    try:
+        extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     client = build_servicenow_client()
     try:
         return client.list_tickets(
@@ -135,7 +140,12 @@ async def list_tickets_dashboard(
 )
 async def incidents_summary(
     assignee: str | None = Query(None, description="'me', username, or sys_id."),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> dict:
+    try:
+        extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     client = build_servicenow_client()
     try:
         return get_incidents_summary(client, assignee)
@@ -150,7 +160,12 @@ async def incidents_summary(
 async def incidents_by_priority(
     assignee: str | None = Query(None),
     active_only: bool = Query(True),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> dict:
+    try:
+        extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     client = build_servicenow_client()
     try:
         return get_incidents_by_priority(client, assignee, active_only)
@@ -167,7 +182,12 @@ async def incidents_mttr(
     days: int = Query(5, ge=1, le=90),
     metric: str = Query("first_comment", description="'first_comment' or 'resolved'."),
     sample_limit: int = Query(500, ge=1, le=2000),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> dict:
+    try:
+        extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     client = build_servicenow_client()
     try:
         return get_incidents_mttr(client, assignee, days, metric, sample_limit)
@@ -183,7 +203,12 @@ async def get_ticket(
     ticket_id: str = Path(..., description="sys_id (32-char hex) or ticket number (e.g. INC0010001)."),
     table: str = Query("incident"),
     display_value: str = Query("false"),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> dict:
+    try:
+        extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     client = build_servicenow_client()
     try:
         return get_ticket_detail(client, ticket_id, table, display_value)

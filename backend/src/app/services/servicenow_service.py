@@ -376,7 +376,7 @@ def prepare_remediation(
     )
     chat_id = chat_session["chat_id"]
     try:
-        update_chat_session_title(str(chat_id), f"Remediate {incident_id}")
+        update_chat_session_title(str(chat_id), f"{incident_id} - {incident.get('short_description', '')}")
     except Exception:
         logger.exception("Failed to set remediate chat title for incident=%s", incident_id)
 
