@@ -10,7 +10,6 @@ from typing import Sequence, Union
 
 revision: str = "7ab4d2e9c1f0"
 down_revision: Union[str, Sequence[str], None] = (
-    "2c7a9e4b1d3f",
     "9f3e2d1c4b6a",
     "f1a2b3c4d5e6",
     "f8aba64586de",
