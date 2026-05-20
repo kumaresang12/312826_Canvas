@@ -1506,6 +1506,37 @@ const Canvas: React.FC<CanvasProps> = ({
     };
   }, [getJourneyExecutionTiming, hierarchicalDocument, resolvedJourneyId]);
 
+  // Re-fetch journey timing when execution completes so the timer shows final elapsed time.
+  useEffect(() => {
+    if (
+      !resolvedJourneyId ||
+      !resolvedJourneyStatusForActiveTab ||
+      (resolvedJourneyStatusForActiveTab !== "execution_completed" &&
+        resolvedJourneyStatusForActiveTab !== "partially_executed" &&
+        resolvedJourneyStatusForActiveTab !== "execution_failed")
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const timing = await getJourneyExecutionTiming(resolvedJourneyId);
+        if (cancelled) return;
+        setJourneyTimingById((prev) => ({
+          ...prev,
+          [resolvedJourneyId]: timing,
+        }));
+      } catch {
+        // Keep existing timing data on failure
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getJourneyExecutionTiming, resolvedJourneyId, resolvedJourneyStatusForActiveTab]);
+
   // Keep a ref to the latest handler logic so the event listener never needs to be
   // re-registered when dependencies (e.g. activeChatSessionId) change.
   // Re-registering the listener caused a brief gap where events fired between the

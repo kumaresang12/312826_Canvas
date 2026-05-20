@@ -128,19 +128,26 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
     return Math.max(0, end - startTimeMs);
   }, [endTimeMs, isCompleted, journeyId, journeyTiming?.time_elapsed, now, startTimeMs]);
 
-  // Freeze the duration when execution completes
+  // Freeze the duration when execution completes and we have a valid value.
+  // Update frozenDuration if timing data arrives later (e.g. re-fetch on completion).
   useEffect(() => {
-    if (isCompleted && frozenDuration === null && liveDurationMs !== null && liveDurationMs > 0) {
-      setFrozenDuration(liveDurationMs);
+    if (isCompleted && liveDurationMs !== null && liveDurationMs > 0) {
+      setFrozenDuration((prev) => {
+        // Always prefer a server-provided value (larger or updated)
+        if (prev === null || liveDurationMs > prev) {
+          return liveDurationMs;
+        }
+        return prev;
+      });
     }
-  }, [isCompleted, frozenDuration, liveDurationMs]);
+  }, [isCompleted, liveDurationMs]);
 
   // The final displayed duration: use frozen value once completed, otherwise live value
   const durationMs = isCompleted && frozenDuration !== null && frozenDuration > 0
     ? frozenDuration
     : liveDurationMs;
 
-  if (!journeyId || durationMs === null) {
+  if (!journeyId || durationMs === null || (durationMs === 0 && !journeyTiming)) {
     return null;
   }
 
