@@ -40,14 +40,23 @@ prompts:
       Otherwise they are always true.
 
       Precedence rule for context shifts:
-      • If "Conversation so far" shows "(empty)", the user is sending the
-        FIRST message in this chat. There is no prior context to switch away
-        from, so context_switch_detected MUST be false.
+      • If "Conversation so far" shows "(empty)" AND "Workflow / project
+        context" shows "(no project context)" or is empty, the user is
+        sending the FIRST message with no established context. There is
+        nothing to switch away from, so context_switch_detected MUST be false.
+      • If "Conversation so far" shows "(empty)" BUT a meaningful
+        "Workflow / project context" IS provided, the project description IS
+        the active context. If the user message diverges significantly from
+        that project direction (e.g. project is about React learning but user
+        asks about Python), set context_switch_detected = true.
       • If context_switch_detected = true, treat this as a user-driven topic
         transition (confirmation flow), not a hard relevance violation.
       • In that case, set relevant_to_workflow = true and
         relevant_to_documents = true unless there is an explicit safety or
         policy reason unrelated to context switching.
+      • If context_switch_detected = true, out_of_scope MUST be false.
+        A context switch is handled via the confirmation dialog, never as a
+        hard policy block.
 
       Definitions for the scope / brand fields:
       • political_topic        — elections, parties, politicians, partisan

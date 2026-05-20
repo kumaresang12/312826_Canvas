@@ -2167,6 +2167,15 @@ async def stream_and_log_chat_completion(
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
+                                            journey_created_for_persist = (
+                                                False
+                                                if ask_mode
+                                                else _stream_state.get(
+                                                    "journey_created_event_received",
+                                                    False,
+                                                )
+                                            )
+
                                             journey_id, journey_message_id = await handleIHResponse(
                                                 chatResponse=chat_response_for_persist,
                                                 journeyJson=_stream_state.get("journeyJson", ""),
@@ -2177,7 +2186,7 @@ async def stream_and_log_chat_completion(
                                                 tenant_id=tenant_id,
                                                 user_id=user_id,
                                                 model_used=_stream_state.get("model_used"),
-                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                journey_created_event_received=journey_created_for_persist,
                                                 journey_persisted=_stream_state.get("journey_persisted", False),
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
@@ -2196,7 +2205,7 @@ async def stream_and_log_chat_completion(
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                                             )
 
-                                            if journey_id:
+                                            if journey_id and not ask_mode:
                                                 system_event = {
                                                     "type": "system_generated",
                                                     "metadata": {
@@ -2362,6 +2371,12 @@ async def stream_and_log_chat_completion(
 
                     _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
+                    journey_created_for_persist = (
+                        False
+                        if ask_mode
+                        else _stream_state.get("journey_created_event_received", False)
+                    )
+
                     journey_id, journey_message_id = await handleIHResponse(
                         chatResponse=chat_response_for_persist,
                         journeyJson=_stream_state.get("journeyJson", ""),
@@ -2372,7 +2387,7 @@ async def stream_and_log_chat_completion(
                         tenant_id=tenant_id,
                         user_id=user_id,
                         model_used=_stream_state.get("model_used"),
-                        journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                        journey_created_event_received=journey_created_for_persist,
                         journey_persisted=_stream_state.get("journey_persisted", False),
                         minio_bucket_name=minio_bucket_name,
                         document_path=document_path,
@@ -2390,7 +2405,7 @@ async def stream_and_log_chat_completion(
                     )
 
                     # If a journey was created, emit a system event to the client
-                    if journey_id:
+                    if journey_id and not ask_mode:
                         system_event = {
                             "type": "system_generated",
                             "metadata": {

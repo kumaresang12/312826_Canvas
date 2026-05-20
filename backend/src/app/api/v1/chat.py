@@ -153,13 +153,9 @@ async def _context_switch_warning_stream(
 ):
     """Emit a non-blocking context-switch confirmation event.
 
-    Emits stream_start → system_generated (for the Yes/No card) → content
-    (visible assistant message in chat) → stream_end → [DONE].
+    Emits stream_start → system_generated (for the Yes/No card) → stream_end → [DONE].
+    The warning message is displayed inside the confirmation card, not as a chat bubble.
     """
-    chat_text = message
-    if reason:
-        chat_text = f"{message}\n\n**Reason:** {reason}"
-
     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
     yield "data: " + json.dumps({
         "type": "system_generated",
@@ -171,7 +167,6 @@ async def _context_switch_warning_stream(
             "actions": ["yes", "no"],
         },
     }) + "\n\n"
-    yield "data: " + json.dumps({"type": "content", "content": chat_text}) + "\n\n"
     yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
     yield "data: [DONE]\n\n"
 

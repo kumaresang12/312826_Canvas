@@ -6,6 +6,7 @@ export interface SSEMessage {
   type:
     | 'stream_start'
     | 'content'
+    | 'link'
     | 'stream_end'
     | 'error'
     | 'system_generated'
@@ -268,6 +269,13 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle content chunks
                   if (data.type === 'content' && data.content) {
                     onMessage?.(data);
+                    continue;
+                  }
+
+                  // Handle link chunks from Ask mode as normal markdown content
+                  // so follow-up questions/links appear in the chat bubble.
+                  if (data.type === 'link' && data.content) {
+                    onMessage?.({ ...data, type: 'content' });
                     continue;
                   }
 

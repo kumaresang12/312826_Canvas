@@ -739,6 +739,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
+  const initializedAgentForChatRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -750,6 +751,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     originalMessage: string;
     reason: string;
     files?: File[];
+    declined?: boolean;
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -792,10 +794,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Ask";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
+      initializedAgentForChatRef.current = null;
       return;
     }
+
+    // Initialize only once per chat session to avoid mid-conversation
+    // mode flips from external state refreshes.
+    if (initializedAgentForChatRef.current === chatSessionId) {
+      return;
+    }
+
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
     setSelectedAgent(persistedAgent || nextAgent);
+    initializedAgentForChatRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
@@ -1376,14 +1387,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (!pendingContextSwitch || isChatMessageSendBlocked) {
       return;
     }
-    if (pendingContextSwitch.files && pendingContextSwitch.files.length > 0) {
+    // Dismiss the card immediately before any async work so the UI feels instant.
+    const captured = pendingContextSwitch;
+    setPendingContextSwitch(null);
+
+    if (captured.files && captured.files.length > 0) {
       if (onStartUploadStream) {
         onStartUploadStream();
       }
       try {
         await uploadFiles(
-          pendingContextSwitch.files,
-          pendingContextSwitch.originalMessage || undefined,
+          captured.files,
+          captured.originalMessage || undefined,
           {
             contextSwitchConfirmed: true,
             resetContext: true,
@@ -1398,21 +1413,26 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         clearUploadStreaming?.();
       }
     } else {
-      const content = pendingContextSwitch.originalMessage.trim();
+      const content = captured.originalMessage.trim();
       if (!content) {
-        setPendingContextSwitch(null);
         return;
       }
-      if (!onSendMessage) {
-        return;
+      // Use startTextStreamOnly so we don't add a duplicate user bubble —
+      // the original message is already in the chat from the initial send.
+      if (startTextStreamOnly) {
+        startTextStreamOnly(content, undefined, {
+          askMode: isAskModeSelected,
+          contextSwitchConfirmed: true,
+          resetContext: true,
+        });
+      } else if (onSendMessage) {
+        await onSendMessage(content, selectedModel, {
+          askMode: isAskModeSelected,
+          contextSwitchConfirmed: true,
+          resetContext: true,
+        });
       }
-      await onSendMessage(content, selectedModel, {
-        askMode: isAskModeSelected,
-        contextSwitchConfirmed: true,
-        resetContext: true,
-      });
     }
-    setPendingContextSwitch(null);
     resetInputText();
     if (chatSessionId) {
       setChatInputDraft(chatSessionId, "");
@@ -1420,6 +1440,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [
     pendingContextSwitch,
     onSendMessage,
+    startTextStreamOnly,
     isChatMessageSendBlocked,
     onStartUploadStream,
     uploadFiles,
@@ -1433,12 +1454,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   ]);
 
   const handleDeclineContextSwitch = useCallback(() => {
-    setPendingContextSwitch(null);
-  }, []);
+    // Keep card visible but hide Yes/No buttons, and kill the thinking loader.
+    setPendingContextSwitch((cs) => (cs ? { ...cs, declined: true } : null));
+    clearUploadStreaming?.();
+  }, [clearUploadStreaming]);
 
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
+
+    // Clear any pending context switch card when the user starts a new send.
+    if (pendingContextSwitch) setPendingContextSwitch(null);
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
@@ -2119,6 +2145,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       );
       const hasMetadataForms =
         visibleMessageForms.length > 0 && !message.isStreaming;
+      const hasTextParts = message.parts.some(
+        (part) => part.type === "text" && part.value.trim().length > 0,
+      );
+      const shouldShowAskCanvasFallbackText =
+        !hasTextParts &&
+        !(message.content && message.content.trim().length > 0) &&
+        message.canvasData?.kind === "ask";
 
       const messageContent = (
         <div
@@ -2139,6 +2172,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 <MarkdownRenderer content={message.content} />
               </div>
             )}
+          {shouldShowAskCanvasFallbackText && (
+            <div className="app-chat__message-content">
+              <MarkdownRenderer content="I added a detailed markdown response in Canvas. You can open it from the card below." />
+            </div>
+          )}
           {/* Render parts in stream order (text first, metadata below) */}
           {message.parts.map((part, index) => {
             const key =
@@ -2563,6 +2601,51 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 </div>
               ),
             )}
+            {/* Context-switch warning card — shown as part of the conversation above the input */}
+            {pendingContextSwitch && (
+              <div
+                style={{
+                  margin: "8px 12px 0 12px",
+                  padding: "12px",
+                  border: "1px solid var(--color-border-default)",
+                  borderRadius: 10,
+                  background: "var(--color-background-subtle, #f8fafb)",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--color-text-primary)",
+                    marginBottom: pendingContextSwitch.declined ? 0 : 12,
+                    whiteSpace: "pre-wrap",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {pendingContextSwitch.warningMessage}
+                  {pendingContextSwitch.reason
+                    ? `\n\nReason: ${pendingContextSwitch.reason}`
+                    : ""}
+                </div>
+                {!pendingContextSwitch.declined && (
+                  <div className="button-group" style={{ margin: 0 }}>
+                    <button
+                      type="button"
+                      className="button-group__option active"
+                      onClick={handleProceedContextSwitch}
+                    >
+                      <div className="button-group__title">Yes, proceed</div>
+                    </button>
+                    <button
+                      type="button"
+                      className="button-group__option"
+                      onClick={handleDeclineContextSwitch}
+                    >
+                      <div className="button-group__title">No, stay here</div>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div
@@ -2644,48 +2727,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   </button>
                 </div>
               ))}
-            </div>
-          )}
-          {pendingContextSwitch && (
-            <div
-              style={{
-                margin: "8px 12px 0 12px",
-                padding: "12px",
-                border: "1px solid var(--color-border-default)",
-                borderRadius: 10,
-                background: "var(--color-background-subtle, #f8fafb)",
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "var(--color-text-primary)",
-                  marginBottom: 12,
-                  whiteSpace: "pre-wrap",
-                  lineHeight: 1.4,
-                }}
-              >
-                {pendingContextSwitch.warningMessage}
-                {pendingContextSwitch.reason
-                  ? `\n\nReason: ${pendingContextSwitch.reason}`
-                  : ""}
-              </div>
-              <div className="button-group" style={{ margin: 0 }}>
-                <button
-                  type="button"
-                  className="button-group__option active"
-                  onClick={handleProceedContextSwitch}
-                >
-                  <div className="button-group__title">Yes, proceed</div>
-                </button>
-                <button
-                  type="button"
-                  className="button-group__option"
-                  onClick={handleDeclineContextSwitch}
-                >
-                  <div className="button-group__title">No, stay here</div>
-                </button>
-              </div>
             </div>
           )}
           <textarea

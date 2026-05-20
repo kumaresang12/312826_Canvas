@@ -29,7 +29,6 @@ from app.guardrails import (
     get_prompt_rails,
     last_classifier_results,
 )
-
 logger = logging.getLogger(__name__)
 _audit_logger = logging.getLogger("guardrails.audit")
 
@@ -43,7 +42,6 @@ _ZERO_WIDTH_RE = re.compile(
     r"[\u200b\u200c\u200d\u200e\u200f\ufeff\u2060\u00ad\u034f\u115f\u1160"
     r"\u17b4\u17b5\u3164\uffa0]"
 )
-
 
 # Default user-facing rejection message. Per-rule overrides can be added later
 # by mapping rule names → strings; not done here to keep the layer config-first.
@@ -716,6 +714,7 @@ async def check_user_prompt(
         "uploaded_documents": ", ".join(uploaded_documents or []) or "(none)",
         "conversation_history": conversation_history or "(empty)",
     }
+
     decision = await _run(
         user_input=message,
         flows=_PROMPT_RAIL_FLOWS,
@@ -753,8 +752,13 @@ async def check_user_prompt(
         )
 
     # Context-switch rule: require user confirmation before proceeding.
-    # A fresh chat (no history) cannot be a context switch — skip entirely.
-    if decision.rule_violated == "prompt_context_switch" and not conversation_history:
+    # A fresh chat (no history) cannot be a context switch UNLESS a workflow
+    # context (project description) is set — in that case the project context
+    # serves as the baseline and the user can still switch away from it.
+    has_workflow_context = bool((workflow_context or "").strip()) and (
+        workflow_context.strip() != "(no project context)"
+    )
+    if decision.rule_violated == "prompt_context_switch" and not conversation_history and not has_workflow_context:
         decision = RailDecision(
             allowed=True, rule_violated=None, message="",
             latency_ms=decision.latency_ms, block=False,

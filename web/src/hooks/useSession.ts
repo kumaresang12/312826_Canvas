@@ -37,6 +37,7 @@ import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
   extractMarkdownTitle,
+  normalizeCanvasTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -1867,8 +1868,7 @@ export const useSession = (
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
-              const title =
-                parsed.title || extractMarkdownTitle(md) || "Details";
+              const title = normalizeCanvasTitle(parsed.title, md);
               const streamingId = streamingMessageIdRef.current;
               if (streamingId) {
                 setSession((prev) => {

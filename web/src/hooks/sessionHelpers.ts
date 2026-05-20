@@ -65,17 +65,51 @@ function isAssistantHistoryTypeExcludedFromMcpHeuristic(
 /** Extract the first # heading from markdown, falling back to the first non-empty line. */
 export function extractMarkdownTitle(md: string): string {
   if (!md) return "";
+  const normalizeTitleLine = (line: string): string => {
+    let text = line.trim();
+    if (!text) return "";
+
+    // Ignore lines that are purely markdown/image tags.
+    if (/^!?\[[^\]]*\]\([^)]*\)\s*$/i.test(text)) return "";
+    if (/^<img\b[^>]*>\s*$/i.test(text)) return "";
+
+    // Strip markdown images/links and basic inline HTML tags.
+    text = text
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/<[^>]+>/g, "")
+      .trim();
+
+    return text;
+  };
+
   for (const line of md.split("\n")) {
     const stripped = line.trim();
     if (stripped.startsWith("#")) {
-      return stripped.replace(/^#+\s*/, "").trim();
+      const title = normalizeTitleLine(stripped.replace(/^#+\s*/, "").trim());
+      if (title) return title.slice(0, 80);
     }
   }
   for (const line of md.split("\n")) {
-    const stripped = line.trim();
-    if (stripped) return stripped.slice(0, 80);
+    const title = normalizeTitleLine(line);
+    if (title) return title.slice(0, 80);
   }
   return "";
+}
+
+/** Prefer a readable title from metadata/markdown and reject raw html/image-like titles. */
+export function normalizeCanvasTitle(rawTitle: string | undefined, md: string): string {
+  const candidate = (rawTitle ?? "").trim();
+  const looksLikeImageOrHtml =
+    /^!?\[[^\]]*\]\([^)]*\)\s*$/i.test(candidate) ||
+    /^<img\b[^>]*>\s*$/i.test(candidate) ||
+    /^<[^>]+>/.test(candidate);
+
+  if (candidate && !looksLikeImageOrHtml) {
+    return candidate.slice(0, 80);
+  }
+
+  return extractMarkdownTitle(md) || "Details";
 }
 
 // -----------------------------------------------------------------------------
@@ -308,7 +342,7 @@ export function historyApiMessageToChatMessages(
       };
       if (parsed.uiKind === "mdRenderer") {
         const md = parsed.data?.markdown ?? "";
-        const title = parsed.title || extractMarkdownTitle(md) || "Details";
+        const title = normalizeCanvasTitle(parsed.title, md);
         const sourceEntry = {
           subject: "Source",
           content: "LLM",
