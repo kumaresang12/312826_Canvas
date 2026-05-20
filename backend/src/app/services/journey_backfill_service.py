@@ -207,6 +207,7 @@ async def backfill_completed_steps_for_journey(
     user_id: str,
     access_token: str | None,
     viz_service: VisualizationService,
+    ih_access_token: str | None = None,
 ) -> dict[str, Any]:
     """Backfill missing visualizations for IH-completed steps in a journey."""
     workflow_id, flow_json = get_workflowid_for_journey(
@@ -215,7 +216,8 @@ async def backfill_completed_steps_for_journey(
         user_id=user_id,
     )
 
-    ih_access_token = await _exchange_ih_token(access_token)
+    if ih_access_token is None:
+        ih_access_token = await _exchange_ih_token(access_token)
     if not ih_access_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
