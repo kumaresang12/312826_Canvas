@@ -169,7 +169,25 @@ KEYCLOAK_URL=http://localhost:8080
 
 # Docs/OpenAPI protection
 VALID_API_KEYS=local-docs-key
+
+# Journey backfill worker (disabled by default)
+JOURNEY_BACKFILL_WORKER_ENABLED=false
+JOURNEY_BACKFILL_INTERVAL_MINUTES=30
 ```
+
+## Journey Backfill Worker
+
+The periodic journey visualization backfill worker is feature-flagged.
+
+```bash
+JOURNEY_BACKFILL_WORKER_ENABLED=true
+JOURNEY_BACKFILL_INTERVAL_MINUTES=30
+```
+
+Quick checks after enabling:
+- startup logs show worker enabled
+- tick logs show `tick_start` and `tick_end`
+- `tick_end` includes `duration_ms`, `backfilled_total`, and `errors`
 
 ## API Endpoints
 

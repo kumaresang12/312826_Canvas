@@ -153,7 +153,14 @@ def _resolve_interval_seconds() -> int:
 async def _get_ih_access_token(source_token: str | None) -> str | None:
     if not source_token:
         return None
-    return await exchange_token_for_access(source_token, audience=settings.ih_audience)
+    exchanged = await exchange_token_for_access(source_token, audience=settings.ih_audience)
+    if exchanged:
+        return exchanged
+
+    # Some environments may not allow token-exchange for service accounts.
+    # Fallback to source token so backfill can continue when IH accepts it.
+    logger.warning("journey_backfill_worker.ih_token_exchange_failed_using_source_token")
+    return source_token
 
 
 def _get_active_journey_targets() -> list[tuple[str, str, str]]:

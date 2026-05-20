@@ -7,7 +7,7 @@ import httpx
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
@@ -27,7 +27,11 @@ from app.models.journey import (
 from app.core.config import settings
 
 from app.api.exceptions import NotFoundError, DatabaseError
-from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
+from app.core.security import (
+    extract_tenant_and_user,
+    extract_tenant_and_user_from_cookie_or_bearer,
+    extract_tenant_user_and_info,
+)
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
@@ -52,16 +56,63 @@ from app.services.chat_service import stream_and_log_chat_completion, update_jou
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
-from app.utils.keycloak import exchange_token_for_access
+from app.utils.keycloak import exchange_token_for_access, get_client_credentials_access_token
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.journey_backfill_service import backfill_completed_steps_for_journey
 from app.services.visualization_service import VisualizationService
+from app.db.models import Journey, JourneyChatSession
 from app.db.engine import engine
-from sqlmodel import Session
+from sqlmodel import Session, select
+from sqlalchemy import desc
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
+cookie_or_bearer_security = HTTPBearer(auto_error=False)
 router = APIRouter()
+
+
+def _resolve_backfill_target_context(journey_id: str) -> tuple[str, str]:
+    """Resolve (tenant_id, user_id) for a journey using latest journey-chat linkage."""
+    try:
+        journey_uuid = UUID(journey_id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid journey_id format. Must be a valid UUID.",
+        ) from exc
+
+    with Session(engine) as session:
+        journey = session.exec(
+            select(Journey).where(Journey.journey_id == journey_uuid)
+        ).first()
+        if not journey or not getattr(journey, "tenant_id", None):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Journey {journey_id} not found",
+            )
+
+        tenant_id = str(journey.tenant_id)
+        link = session.exec(
+            select(JourneyChatSession)
+            .where(
+                JourneyChatSession.journey_id == journey_uuid,
+                JourneyChatSession.tenant_id == tenant_id,
+            )
+            .order_by(
+                desc(JourneyChatSession.last_activity_at),
+                desc(JourneyChatSession.created_at),
+                desc(JourneyChatSession.id),
+            )
+        ).first()
+
+        user_id = str(getattr(link, "user_id", "") or "").strip() if link else ""
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No journey user linkage found for {journey_id}",
+            )
+
+        return tenant_id, user_id
 
 
 def _require_tenant_and_user(
@@ -676,14 +727,15 @@ async def api_get_journey_template(
 @router.get("/{journey_id}", response_model=dict)
 async def api_get_journey(
     journey_id: UUID,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(cookie_or_bearer_security),
 ):
     """Get Journey metadata by ID.
     
     Returns the Journey entity.
     """
     try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
         
         journey = get_journey_for_user(
             journey_id=str(journey_id),
@@ -692,6 +744,9 @@ async def api_get_journey(
         )
         
         return journey
+
+    except HTTPException:
+        raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
@@ -1726,11 +1781,38 @@ async def stream_execute_steps(
 @router.get("/{journey_id}/ih-status", response_model=IHJourneyStatusResponse)
 async def api_get_ih_journey_status(
     journey_id: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(cookie_or_bearer_security),
 ) -> IHJourneyStatusResponse:
     """Proxy the IH journey execution status for a Canvas journey."""
     try:
-        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+        try:
+            UUID(journey_id)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid journey_id format. Must be a valid UUID.",
+            ) from exc
+
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+
+        access_token = (
+            credentials.credentials
+            if credentials and credentials.credentials
+            else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+        )
+        if not access_token:
+            # Best effort fallback when auth session is not preloaded on request state.
+            from app.services.bff_auth import load_session  # noqa: PLC0415
+
+            session = await load_session(request)
+            access_token = getattr(session, "access_token", None) if session else None
+
+        if not access_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required: missing session cookie or bearer token",
+            )
 
         workflow_id, _flow_json = get_workflowid_for_journey(
             journey_id=journey_id,
@@ -1739,8 +1821,13 @@ async def api_get_ih_journey_status(
         )
 
         ih_access_token = await exchange_token_for_access(
-            credentials.credentials, audience=settings.ih_audience
+            access_token, audience=settings.ih_audience
         )
+        if not ih_access_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Failed to exchange token for Integration Hub access",
+            )
 
         data = await get_ih_journey_status(
             workflow_id=workflow_id,
@@ -1748,7 +1835,9 @@ async def api_get_ih_journey_status(
             tenant_id=settings.ih_tenant_id,
         )
 
-        return IHJourneyStatusResponse(**data)
+        return IHJourneyStatusResponse(
+            **data,
+        )
 
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
@@ -1767,7 +1856,6 @@ async def api_get_ih_journey_status(
 @router.post("/{journey_id}/backfill-completed-steps", response_model=BackfillCompletedStepsResponse)
 async def api_backfill_completed_steps(
     journey_id: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> BackfillCompletedStepsResponse:
     """Fetch outputs for IH-completed steps that are missing from our visualizations table.
 
@@ -1776,13 +1864,31 @@ async def api_backfill_completed_steps(
     Returns which steps were backfilled and which still need to be executed.
     """
     try:
-        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+        tenant_id, user_id = _resolve_backfill_target_context(journey_id)
+        source_access_token = await get_client_credentials_access_token()
+        if not source_access_token:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Failed to obtain service access token for backfill",
+            )
+
+        ih_access_token = await exchange_token_for_access(
+            source_access_token,
+            audience=settings.ih_audience,
+        )
+        if not ih_access_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Failed to exchange token for Integration Hub access",
+            )
+
         with Session(engine) as db_session:
             result = await backfill_completed_steps_for_journey(
                 journey_id=journey_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                access_token=credentials.credentials,
+                access_token=source_access_token,
+                ih_access_token=ih_access_token,
                 viz_service=VisualizationService(db_session),
             )
 

@@ -194,6 +194,16 @@ async def exchange_token_for_access(
     token_url = f"{settings.keycloak_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
     client_id = settings.keycloak_client_id
     client_secret = settings.keycloak_client_secret
+    if not client_id or not client_secret:
+        logger.error(
+            "Token exchange failed: missing keycloak_client_id/client_secret (audience=%s)",
+            audience,
+        )
+        return None
+    if not access_token or not str(access_token).strip():
+        logger.error("Token exchange failed: missing subject access token (audience=%s)", audience)
+        return None
+
     data = {
         "client_id": client_id,
         "client_secret": client_secret,
@@ -210,14 +220,57 @@ async def exchange_token_for_access(
             resp = await client.post(token_url, data=data, headers=headers)
             resp.raise_for_status()
             resp_json = resp.json()
-            return resp_json.get("access_token")
+            exchanged_token = resp_json.get("access_token")
+            if not exchanged_token:
+                logger.error(
+                    "Token exchange failed: 200 response missing access_token (audience=%s, keys=%s)",
+                    audience,
+                    list(resp_json.keys()) if isinstance(resp_json, dict) else type(resp_json).__name__,
+                )
+                return None
+            return exchanged_token
+    except httpx.HTTPStatusError as e:
+        status_code = None
+        if e.response is not None:
+            status_code = e.response.status_code
+        logger.error(
+            "Token exchange failed: status=%s audience=%s client_id=%s",
+            status_code,
+            audience,
+            client_id,
+        )
+        return None
+    except httpx.TimeoutException:
+        logger.error(
+            "Token exchange timed out: audience=%s client_id=%s url=%s",
+            audience,
+            client_id,
+            token_url,
+        )
+        return None
+    except httpx.HTTPError as e:
+        logger.error(
+            "Token exchange HTTP error: audience=%s client_id=%s error=%s",
+            audience,
+            client_id,
+            e,
+        )
+        return None
     except Exception as e:
-        logger.error(f"Token exchange failed: {e}")
+        logger.error(
+            "Token exchange unexpected error: audience=%s client_id=%s error=%s",
+            audience,
+            client_id,
+            e,
+        )
         return None
 
 
-async def get_client_credentials_access_token() -> str | None:
+async def get_client_credentials_access_token(audience: str | None = None) -> str | None:
     """Get an access token using backend client credentials.
+
+    Args:
+        audience: Optional audience to request. Defaults to canvas-backend client ID.
 
     Returns the access token, or None when token endpoint/auth fails.
     """
@@ -234,6 +287,12 @@ async def get_client_credentials_access_token() -> str | None:
         "client_id": client_id,
         "client_secret": client_secret,
     }
+    
+    # If no audience specified, use canvas-backend (the service's own client ID)
+    if audience is None:
+        audience = client_id
+    data["audience"] = audience
+
     headers = {"content-type": "application/x-www-form-urlencoded"}
 
     try:
@@ -241,7 +300,41 @@ async def get_client_credentials_access_token() -> str | None:
             resp = await client.post(token_url, data=data, headers=headers)
             resp.raise_for_status()
             resp_json = resp.json()
-            return resp_json.get("access_token")
+            source_token = resp_json.get("access_token")
+            if not source_token:
+                logger.error(
+                    "Client credentials token fetch failed: 200 response missing access_token (keys=%s)",
+                    list(resp_json.keys()) if isinstance(resp_json, dict) else type(resp_json).__name__,
+                )
+                return None
+            return source_token
+    except httpx.HTTPStatusError as e:
+        status_code = None
+        if e.response is not None:
+            status_code = e.response.status_code
+        logger.error(
+            "Client credentials token fetch failed: status=%s client_id=%s audience=%s",
+            status_code,
+            client_id,
+            audience,
+        )
+        return None
+    except httpx.TimeoutException:
+        logger.error(
+            "Client credentials token fetch timed out: client_id=%s audience=%s url=%s",
+            client_id,
+            audience,
+            token_url,
+        )
+        return None
+    except httpx.HTTPError as e:
+        logger.error(
+            "Client credentials token fetch HTTP error: client_id=%s audience=%s error=%s",
+            client_id,
+            audience,
+            e,
+        )
+        return None
     except Exception as e:
-        logger.error(f"Client credentials token fetch failed: {e}")
+        logger.exception("Client credentials token fetch unexpected error: %s", e)
         return None
