@@ -103,49 +103,62 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
   const liveDurationMs = useMemo(() => {
     if (!journeyId) return null;
 
+    const serverElapsed =
+      typeof journeyTiming?.time_elapsed === "number" &&
+      Number.isFinite(journeyTiming.time_elapsed) &&
+      journeyTiming.time_elapsed >= 0
+        ? journeyTiming.time_elapsed
+        : null;
+
     if (startTimeMs === null) {
-      if (
-        typeof journeyTiming?.time_elapsed === "number" &&
-        Number.isFinite(journeyTiming.time_elapsed) &&
-        journeyTiming.time_elapsed >= 0
-      ) {
-        return journeyTiming.time_elapsed;
+      if (serverElapsed !== null) {
+        return serverElapsed;
       }
       // Fallback: compute from mount time so the timer is never stuck at 0 while running
       return Math.max(0, now - mountTimeRef.current);
     }
 
-    if (
-      isCompleted &&
-      typeof journeyTiming?.time_elapsed === "number" &&
-      Number.isFinite(journeyTiming.time_elapsed) &&
-      journeyTiming.time_elapsed >= 0
-    ) {
-      return journeyTiming.time_elapsed;
+    const end = endTimeMs ?? now;
+    const computed = Math.max(0, end - startTimeMs);
+
+    // On completion, prefer whichever value is larger so we never display 0
+    // when the server reports time_elapsed = 0 or stale data.
+    if (isCompleted && serverElapsed !== null) {
+      return Math.max(serverElapsed, computed);
     }
 
-    const end = endTimeMs ?? now;
-    return Math.max(0, end - startTimeMs);
+    return computed;
   }, [endTimeMs, isCompleted, journeyId, journeyTiming?.time_elapsed, now, startTimeMs]);
 
-  // Freeze the duration when execution completes and we have a valid value.
-  // Update frozenDuration if timing data arrives later (e.g. re-fetch on completion).
+  // Track the last running duration so we can freeze it the moment isCompleted flips,
+  // even if the server hasn't yet sent a final time_elapsed.
+  const lastRunningDurationRef = useRef<number>(0);
   useEffect(() => {
-    if (isCompleted && liveDurationMs !== null && liveDurationMs > 0) {
-      setFrozenDuration((prev) => {
-        // Always prefer a server-provided value (larger or updated)
-        if (prev === null || liveDurationMs > prev) {
-          return liveDurationMs;
-        }
-        return prev;
-      });
+    if (!isCompleted && liveDurationMs !== null && liveDurationMs > 0) {
+      lastRunningDurationRef.current = liveDurationMs;
+    }
+  }, [isCompleted, liveDurationMs]);
+
+  // Freeze the duration when execution completes. Seed with the last known running
+  // value, then allow updates only if a later (larger) value arrives from the server.
+  useEffect(() => {
+    if (!isCompleted) {
+      return;
+    }
+    const candidate = Math.max(
+      liveDurationMs ?? 0,
+      lastRunningDurationRef.current,
+    );
+    if (candidate > 0) {
+      setFrozenDuration((prev) => (prev === null || candidate > prev ? candidate : prev));
     }
   }, [isCompleted, liveDurationMs]);
 
   // The final displayed duration: use frozen value once completed, otherwise live value
-  const durationMs = isCompleted && frozenDuration !== null && frozenDuration > 0
-    ? frozenDuration
-    : liveDurationMs;
+  const durationMs =
+    isCompleted && frozenDuration !== null && frozenDuration > 0
+      ? frozenDuration
+      : liveDurationMs;
 
   if (!journeyId || durationMs === null || (durationMs === 0 && !journeyTiming)) {
     return null;
