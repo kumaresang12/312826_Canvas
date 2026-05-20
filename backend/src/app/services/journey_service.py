@@ -1500,7 +1500,18 @@ def update_journey_status(
                     message=f"Journey {journey_id} not found",
                     resource="journey",
                 )
+            now = datetime.now(timezone.utc)
             journey.status = new_status
+            journey.updated_at = now
+            if new_status == JourneyStatus.EXECUTION_STARTED:
+                if journey.execution_started_at is None:
+                    journey.execution_started_at = now
+                # New run started; clear any stale terminal timestamp.
+                journey.execution_ended_at = None
+            elif new_status in {JourneyStatus.EXECUTION_COMPLETED, JourneyStatus.EXECUTION_FAILED}:
+                if journey.execution_started_at is None:
+                    journey.execution_started_at = now
+                journey.execution_ended_at = now
             session.add(journey)
             session.commit()
             session.refresh(journey)

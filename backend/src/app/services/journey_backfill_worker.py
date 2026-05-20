@@ -205,7 +205,11 @@ async def _run_single_tick() -> None:
     )
 
     if not targets:
-        logger.info("journey_backfill_worker.tick_end active_journeys=0 backfilled_total=0 errors=0")
+        duration_ms = int((datetime.now(timezone.utc) - started_at).total_seconds() * 1000)
+        logger.info(
+            "journey_backfill_worker.tick_end active_journeys=0 backfilled_total=0 errors=0 duration_ms=%d",
+            duration_ms,
+        )
         return
 
     # Obtain source access token via backend client_credentials once per tick,
@@ -213,10 +217,12 @@ async def _run_single_tick() -> None:
     source_token = await get_client_credentials_access_token()
     if not source_token:
         logger.warning("journey_backfill_worker.no_access_token could not get client_credentials token")
+        duration_ms = int((datetime.now(timezone.utc) - started_at).total_seconds() * 1000)
         logger.info(
-            "journey_backfill_worker.tick_end active_journeys=%d backfilled_total=0 errors=%d",
+            "journey_backfill_worker.tick_end active_journeys=%d backfilled_total=0 errors=%d duration_ms=%d",
             len(targets),
             len(targets),
+            duration_ms,
         )
         return
 
@@ -337,11 +343,13 @@ async def _run_single_tick() -> None:
                 user_id,
             )
 
+    duration_ms = int((datetime.now(timezone.utc) - started_at).total_seconds() * 1000)
     logger.info(
-        "journey_backfill_worker.tick_end active_journeys=%d backfilled_total=%d errors=%d",
+        "journey_backfill_worker.tick_end active_journeys=%d backfilled_total=%d errors=%d duration_ms=%d",
         len(targets),
         total_backfilled,
         errors,
+        duration_ms,
     )
 
 

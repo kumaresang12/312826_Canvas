@@ -755,6 +755,18 @@ def update_journey_execution_status(
             now = datetime.now(timezone.utc)
             journey.status = status
             journey.updated_at = now
+            if status == JOURNEY_STATUS_EXECUTION_STARTED:
+                if journey.execution_started_at is None:
+                    journey.execution_started_at = now
+                # New run started; clear any stale terminal timestamp.
+                journey.execution_ended_at = None
+            elif status in {
+                JOURNEY_STATUS_EXECUTION_COMPLETED,
+                JOURNEY_STATUS_EXECUTION_FAILED,
+            }:
+                if journey.execution_started_at is None:
+                    journey.execution_started_at = now
+                journey.execution_ended_at = now
             session.add(journey)
 
             link_stmt = (
