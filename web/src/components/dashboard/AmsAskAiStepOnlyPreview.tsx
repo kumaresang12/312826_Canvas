@@ -31,6 +31,27 @@ interface AmsIncidentJourneyStep {
   status: string;
 }
 
+const getStepSelectionKey = (step: AmsIncidentJourneyStep): string =>
+  step.stepId || step.id;
+
+const getVisualizationRequestIds = (step: AmsIncidentJourneyStep): string[] => {
+  const primary = step.id.trim();
+  const secondary = step.stepId.trim();
+  return Array.from(new Set([primary, secondary])).filter(
+    (value) => value.length > 0,
+  );
+};
+
+const isVisualizationNotFoundMessage = (message: string): boolean => {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("visualizations not found") ||
+    normalized.includes("not found for the given step_id") ||
+    normalized.includes("no markdown visualization") ||
+    normalized.includes("http error 404")
+  );
+};
+
 const normalizeStepStatus = (value: unknown): string =>
   typeof value === "string" ? value.trim().toLowerCase() : "";
 
@@ -39,6 +60,7 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
 
   if (
     normalized === "completed" ||
+    normalized === "execution_completed" ||
     normalized === "resolved" ||
     normalized === "success" ||
     normalized === "done"
@@ -56,7 +78,11 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
     return "in_progress";
   }
 
-  if (normalized === "failed" || normalized === "error") {
+  if (
+    normalized === "failed" ||
+    normalized === "error" ||
+    normalized === "execution_failed"
+  ) {
     return "error";
   }
 
@@ -125,10 +151,25 @@ const getVisualizationContent = (
   return "";
 };
 
+function formatDateTime(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value || "-";
+  }
+
+  return parsed.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 export function AmsAskAiStepOnlyPreview({
-  incident: _incident,
-  stepStatuses: initialStepStatuses,
-  journeyId,
+  incident,
+  stepStatuses,
 }: AmsAskAiStepOnlyPreviewProps) {
   const [stepStatuses, setStepStatuses] = useState(initialStepStatuses);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
@@ -140,7 +181,8 @@ export function AmsAskAiStepOnlyPreview({
   );
   const [hasNoVisualization, setHasNoVisualization] = useState(false);
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
-  const { checkAndUpdateStatus } = useJourneyStatusSync(journeyId);
+  const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
+  const selectedStepIdRef = useRef<string | null>(null);
   const visualizationCacheRef = useRef<
     Map<
       string,
@@ -157,13 +199,16 @@ export function AmsAskAiStepOnlyPreview({
 
     return [...source]
       .map((step) => ({
-        id: String(step.step_uuid ?? "").trim(),
+        id: String(step.step_uuid ?? step.step_id ?? "").trim(),
         title: String(step.step_name ?? "").trim(),
         stepId: String(step.step_id ?? "").trim(),
         stepIndex: Number(step.step_index ?? 0),
         status: String(step.status ?? "").trim(),
       }))
-      .filter((step) => step.id.length > 0 && step.title.length > 0)
+      .filter(
+        (step) =>
+          getStepSelectionKey(step).length > 0 && step.title.length > 0,
+      )
       .sort((left, right) => left.stepIndex - right.stepIndex);
   }, [stepStatuses]);
 
@@ -180,25 +225,39 @@ export function AmsAskAiStepOnlyPreview({
   const selectedStep = useMemo(() => {
     if (!selectedStepId) return defaultSelectableStep;
     return (
-      orderedSteps.find((step) => step.id === selectedStepId) ??
+      orderedSteps.find(
+        (step) => getStepSelectionKey(step) === selectedStepId,
+      ) ??
       defaultSelectableStep
     );
   }, [orderedSteps, selectedStepId, defaultSelectableStep]);
+
+  useEffect(() => {
+    getAllVisualizationsByStepIdRef.current = getAllVisualizationsByStepId;
+  }, [getAllVisualizationsByStepId]);
+
+  useEffect(() => {
+    selectedStepIdRef.current =
+      selectedStep != null ? getStepSelectionKey(selectedStep) : null;
+  }, [selectedStep]);
 
   // Sync selectedStepId when the steps list changes
   useEffect(() => {
     if (!selectedStep && selectedStepId !== null) {
       setSelectedStepId(null);
     } else if (selectedStep && !selectedStepId) {
-      setSelectedStepId(selectedStep.id);
+      setSelectedStepId(getStepSelectionKey(selectedStep));
     }
   }, [selectedStep, selectedStepId]);
 
   // Fetch visualization only for selectable (completed/error) steps
   useEffect(() => {
-    const canFetch = selectedStep && isStepSelectable(selectedStep.status);
+    const selectedId =
+      selectedStep != null ? getStepSelectionKey(selectedStep) : null;
+    const selectedStatus = selectedStep?.status ?? "";
+    const canFetch = Boolean(selectedId && isStepSelectable(selectedStatus));
 
-    if (!canFetch) {
+    if (!canFetch || !selectedId) {
       setSelectedVisualization(null);
       setHasNoVisualization(false);
       setVisualizationError(null);
@@ -206,8 +265,18 @@ export function AmsAskAiStepOnlyPreview({
       return;
     }
 
-    const stepId = selectedStep.id;
-    const cached = visualizationCacheRef.current.get(stepId);
+    const cacheKey = selectedId;
+    const requestIds =
+      selectedStep != null ? getVisualizationRequestIds(selectedStep) : [];
+    if (requestIds.length === 0) {
+      setSelectedVisualization(null);
+      setHasNoVisualization(true);
+      setVisualizationError(null);
+      setIsVisualizationLoading(false);
+      return;
+    }
+
+    const cached = visualizationCacheRef.current.get(cacheKey);
     if (cached) {
       setSelectedVisualization(cached.visualization);
       setHasNoVisualization(cached.hasNoVisualization);
@@ -216,12 +285,13 @@ export function AmsAskAiStepOnlyPreview({
       return;
     }
 
-    if (visualizationInFlightRef.current.has(stepId)) {
+    if (visualizationInFlightRef.current.has(cacheKey)) {
+      setIsVisualizationLoading(true);
       return;
     }
 
     let cancelled = false;
-    visualizationInFlightRef.current.add(stepId);
+    visualizationInFlightRef.current.add(cacheKey);
 
     const loadVisualization = async () => {
       try {
@@ -230,37 +300,81 @@ export function AmsAskAiStepOnlyPreview({
         setHasNoVisualization(false);
         setSelectedVisualization(null);
 
-        const response = await getAllVisualizationsByStepId(stepId);
-        if (cancelled) return;
+        let resolved: VisualizationApiResponse | null = null;
+        let lastFetchError: Error | null = null;
 
-        const vizList = response.visualizations ?? [];
+        for (const requestId of requestIds) {
+          try {
+            const response =
+              await getAllVisualizationsByStepIdRef.current(requestId);
+            if (cancelled && selectedStepIdRef.current !== cacheKey) {
+              return;
+            }
 
-        // Priority: amsticketdetails > markdown > source-code > app-url / html
-        const mcpUiViz =
-          vizList.find(
-            (v) =>
-              normalizeVisualizationType(v.visualization_type) === "amsticketdetails",
-          ) ?? null;
-        const mdViz =
-          vizList.find(
-            (v) =>
-              normalizeVisualizationType(v.visualization_type) === "markdown",
-          ) ?? null;
-        const scViz =
-          vizList.find(
-            (v) =>
-              normalizeVisualizationType(v.visualization_type) ===
-              "source-code",
-          ) ?? null;
-        const otherViz =
-          vizList.find((v) => {
-            const t = normalizeVisualizationType(v.visualization_type);
-            return t === "app-url" || t === "html";
-          }) ?? null;
+            const vizList = response.visualizations ?? [];
 
-        const resolved = mcpUiViz ?? mdViz ?? scViz ?? otherViz ?? null;
+            const mcpUiViz =
+              vizList.find(
+                (v) =>
+                  normalizeVisualizationType(v.visualization_type) ===
+                  "amsticketdetails",
+              ) ?? null;
+
+            const mdViz =
+              vizList.find(
+                (v) => normalizeVisualizationType(v.visualization_type) === "markdown",
+              ) ?? null;
+            const scViz =
+              vizList.find(
+                (v) => normalizeVisualizationType(v.visualization_type) === "source-code",
+              ) ?? null;
+            const otherViz =
+              vizList.find((v) => {
+                const t = normalizeVisualizationType(v.visualization_type);
+                return t === "app-url" || t === "html";
+              }) ?? null;
+
+            const fallbackViz = vizList.length > 0 ? vizList[0] : null;
+            const candidate =
+              mcpUiViz ?? mdViz ?? scViz ?? otherViz ?? fallbackViz;
+            if (!candidate) {
+              continue;
+            }
+
+            const isMcpUi =
+              normalizeVisualizationType(candidate.visualization_type) ===
+              "amsticketdetails";
+            const content = isMcpUi
+              ? "__mcp-ui__"
+              : getVisualizationContent(candidate);
+            if (!content || content.trim().length === 0) {
+              continue;
+            }
+
+            resolved = candidate;
+            break;
+          } catch (error) {
+            if (cancelled && selectedStepIdRef.current !== cacheKey) {
+              return;
+            }
+            const message =
+              error instanceof Error ? error.message : "Failed to load visualization";
+            if (isVisualizationNotFoundMessage(message)) {
+              continue;
+            }
+            lastFetchError =
+              error instanceof Error
+                ? error
+                : new Error("Failed to load visualization");
+            break;
+          }
+        }
+
         if (!resolved) {
-          visualizationCacheRef.current.set(stepId, {
+          if (lastFetchError) {
+            throw lastFetchError;
+          }
+          visualizationCacheRef.current.set(cacheKey, {
             visualization: null,
             hasNoVisualization: true,
           });
@@ -268,36 +382,19 @@ export function AmsAskAiStepOnlyPreview({
           return;
         }
 
-        // amsticketdetails rows have structured data, not a string content field
-        const isMcpUi =
-          normalizeVisualizationType(resolved.visualization_type) === "amsticketdetails";
-        const content = isMcpUi ? "__mcp-ui__" : getVisualizationContent(resolved);
-        if (!content || content.trim().length === 0) {
-          visualizationCacheRef.current.set(stepId, {
-            visualization: null,
-            hasNoVisualization: true,
-          });
-          setHasNoVisualization(true);
-          return;
-        }
-
-        visualizationCacheRef.current.set(stepId, {
+        visualizationCacheRef.current.set(cacheKey, {
           visualization: resolved,
           hasNoVisualization: false,
         });
         setSelectedVisualization(resolved);
       } catch (error) {
-        if (cancelled) return;
+        if (cancelled && selectedStepIdRef.current !== cacheKey) {
+          return;
+        }
         const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to load visualization";
-        if (
-          message.toLowerCase().includes("visualizations not found") ||
-          message.toLowerCase().includes("not found for the given step_id") ||
-          message.toLowerCase().includes("no markdown visualization")
-        ) {
-          visualizationCacheRef.current.set(stepId, {
+          error instanceof Error ? error.message : "Failed to load visualization";
+        if (isVisualizationNotFoundMessage(message)) {
+          visualizationCacheRef.current.set(cacheKey, {
             visualization: null,
             hasNoVisualization: true,
           });
@@ -307,8 +404,10 @@ export function AmsAskAiStepOnlyPreview({
           setVisualizationError(message);
         }
       } finally {
-        visualizationInFlightRef.current.delete(stepId);
-        if (!cancelled) setIsVisualizationLoading(false);
+        visualizationInFlightRef.current.delete(cacheKey);
+        if (!cancelled || selectedStepIdRef.current === cacheKey) {
+          setIsVisualizationLoading(false);
+        }
       }
     };
 
@@ -316,37 +415,14 @@ export function AmsAskAiStepOnlyPreview({
     return () => {
       cancelled = true;
     };
-  }, [selectedStep, getAllVisualizationsByStepId]);
-
-  useEffect(() => {
-    setStepStatuses(initialStepStatuses);
-  }, [initialStepStatuses]);
-
-  // Auto-check journey status on mount when journeyId is available
-  useEffect(() => {
-    if (!journeyId || !stepStatuses) return;
-
-    // Check if journey is still in progress
-    const hasInProgressSteps = stepStatuses.some(
-      (s) => s.status === "in_progress" || s.status === "not_started"
-    );
-    if (!hasInProgressSteps) return;
-
-    const checkStatus = async () => {
-      const result = await checkAndUpdateStatus(stepStatuses);
-      if (result.error) {
-        console.warn("Status check error:", result.error);
-      }
-    };
-
-    void checkStatus();
-  }, [journeyId, stepStatuses, checkAndUpdateStatus]);
+  }, [selectedStep?.id, selectedStep?.stepId, selectedStep?.status]);
 
   const visualizationContent = useMemo(
     () => getVisualizationContent(selectedVisualization),
     [selectedVisualization],
   );
 
+  const incidentOpenedOn = formatDateTime(incident.last_updated);
   const selectedStepStatus = selectedStep
     ? toPreviewStepStatus(selectedStep.status)
     : "default";
@@ -379,41 +455,34 @@ export function AmsAskAiStepOnlyPreview({
   };
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden">
-      <aside className="w-[280px] shrink-0 border-r border-border-light px-2 py-8">
-        <ul>
+    <div className="flex h-full min-h-0 overflow-hidden rounded-xl border border-border-light bg-bg-white">
+      <aside className="w-[280px] shrink-0 border-r border-border-light px-6 py-8">
+        <ul className="space-y-3">
           {orderedSteps.map((step) => {
-            const isActive = selectedStep?.id === step.id;
+            const selectionKey = getStepSelectionKey(step);
+            const isActive =
+              (selectedStep != null
+                ? getStepSelectionKey(selectedStep)
+                : null) === selectionKey;
             const selectable = isStepSelectable(step.status);
             const dotColor = getStepDotColor(step.status);
             return (
               <li key={step.id}>
                 <button
                   type="button"
-                  onClick={() => handleStepClick(step)}
-                  className={`flex w-full items-center gap-4 rounded-md px-0 py-2 text-left transition-colors
-                    ${selectable ? "hover:text-text-primary" : ""}
+                  onClick={() => setSelectedStepId(selectionKey)}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-bg-muted
+                    ${isActive ? "bg-bg-muted" : ""}
                     ${!selectable ? "opacity-60" : ""}
                   `}
                 >
                   <span
-                    className={`flex shrink-0 items-center justify-center rounded-full ${
-                      isActive ? "h-4 w-4 bg-[#10b981]/20" : "h-4 w-4"
-                    }`}
+                    className="h-2.5 w-2.5 shrink-0 rounded-full border"
+                    style={{ backgroundColor: dotColor, borderColor: dotColor }}
                     aria-hidden
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full border"
-                      style={{
-                        backgroundColor: isActive ? dotColor : "transparent",
-                        borderColor: isActive
-                          ? dotColor
-                          : "var(--color-border-default)",
-                      }}
-                    />
-                  </span>
+                  />
                   <span
-                    className={`text-[14px] leading-6 ${
+                    className={`text-sm ${
                       isActive
                         ? "font-medium text-text-primary"
                         : "font-normal text-text-secondary"
@@ -457,8 +526,7 @@ export function AmsAskAiStepOnlyPreview({
                   Step in progress
                 </h3>
                 <p className="text-center text-sm text-text-secondary">
-                  This step is currently executing. Visualization will be
-                  available once it completes.
+                  This step is currently executing. Visualization will be available once it completes.
                 </p>
               </>
             ) : (
@@ -480,26 +548,18 @@ export function AmsAskAiStepOnlyPreview({
                   Step not started
                 </h3>
                 <p className="text-center text-sm text-text-secondary">
-                  This step hasn&apos;t started yet. Visualization will be
-                  available once the step is executed.
+                  This step hasn&apos;t started yet. Visualization will be available once the step is executed.
                 </p>
               </>
             )}
           </div>
         ) : isVisualizationLoading ? (
           <div className="flex h-full items-center justify-center">
-            <p className="text-center text-text-secondary">
-              Loading visualization…
-            </p>
+            <p className="text-center text-text-secondary">Loading visualization…</p>
           </div>
         ) : visualizationError ? (
-          <div
-            className="flex h-full flex-col items-center justify-center rounded-xl border-2 p-8"
-            style={{
-              borderColor: "var(--color-danger)",
-              backgroundColor:
-                "color-mix(in slab, var(--color-danger) 5%, transparent)",
-            }}
+          <div className="flex h-full flex-col items-center justify-center rounded-xl border-2 p-8"
+            style={{ borderColor: "var(--color-danger)", backgroundColor: "color-mix(in slab, var(--color-danger) 5%, transparent)" }}
           >
             <svg
               className="mb-4 h-12 w-12"
@@ -515,18 +575,11 @@ export function AmsAskAiStepOnlyPreview({
                 d="M12 8v4m0 4v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            <h3
-              className="mb-2 text-lg font-semibold"
-              style={{ color: "var(--color-danger)" }}
-            >
+            <h3 className="mb-2 text-lg font-semibold" style={{ color: "var(--color-danger)" }}>
               Unable to load visualization
             </h3>
-            <p className="mb-4 text-center text-sm text-text-secondary">
-              {visualizationError}
-            </p>
-            <p className="text-xs text-text-tertiary">
-              Please try selecting another step or refresh the page.
-            </p>
+            <p className="mb-4 text-center text-sm text-text-secondary">{visualizationError}</p>
+            <p className="text-xs text-text-tertiary">Please try selecting another step or refresh the page.</p>
           </div>
         ) : hasNoVisualization ? (
           <div className="flex h-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-border-light bg-bg-muted p-8">
@@ -543,12 +596,8 @@ export function AmsAskAiStepOnlyPreview({
                 d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
               />
             </svg>
-            <h3 className="mb-2 text-lg font-semibold text-text-secondary">
-              No visualization available
-            </h3>
-            <p className="text-center text-sm text-text-secondary">
-              This step does not have a visualization yet.
-            </p>
+            <h3 className="mb-2 text-lg font-semibold text-text-secondary">No visualization available</h3>
+            <p className="text-center text-sm text-text-secondary">This step does not have a visualization yet.</p>
           </div>
         ) : selectedVisualization &&
           normalizeVisualizationType(
@@ -565,10 +614,8 @@ export function AmsAskAiStepOnlyPreview({
         ) : visualizationContent.trim().length > 0 ? (
           <>
             {/* Incident context header */}
-            {/* <section className="mb-6 rounded-xl border border-border-light bg-bg-white px-6 py-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                Status
-              </p>
+            <section className="mb-6 rounded-xl border border-border-light bg-bg-white px-6 py-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-text-tertiary">Status</p>
               <p className="mt-3 text-base leading-normal text-text-primary">
                 {incident.id}
                 <span className="mx-3">·</span>
@@ -580,15 +627,20 @@ export function AmsAskAiStepOnlyPreview({
                 <span className="mx-3">·</span>
                 Opened {incidentOpenedOn}
               </p>
-            </section> */}
-
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
+            </section>
 
             {/* Visualization output rendered with ReactMarkdown – same as FullScreenMarkdownPreview */}
-            <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
-              <div className="mb-3 flex items-center justify-between"></div>
+            <section className="rounded-xl border border-border-light bg-bg-white px-6 py-5">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-text-tertiary">
+                  Visualization Output
+                </p>
+                {selectedStep && (
+                  <span className="rounded-full bg-bg-muted px-2.5 py-0.5 text-[11px] font-medium text-text-secondary">
+                    {selectedStep.title}
+                  </span>
+                )}
+              </div>
               <div className="markdown-body min-w-0 overflow-auto text-sm">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
