@@ -500,6 +500,7 @@ export function AmsAskAiStepOnlyPreview({
                   onClick={() => {
                     void handleStepClick(step);
                   }}
+                  onClick={() => setSelectedStepId(selectionKey)}
                   className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-bg-muted
                     ${isActive ? "bg-bg-muted" : ""}
                     ${!selectable ? "opacity-60" : ""}
