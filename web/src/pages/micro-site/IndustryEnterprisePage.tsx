@@ -2,6 +2,9 @@ import React from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import JourneyCTA from "./components/JourneyCTA";
+import ReinventionModelSection from "./components/ReinventionModelSection";
+import DomainCardsSection from "./components/DomainCardsSection";
+import bgSection_5 from "./assert/BG_Section_5.svg";
 import "./microSite.css";
 
 const IndustryEnterprisePage: React.FC = () => {
@@ -68,6 +71,18 @@ const IndustryEnterprisePage: React.FC = () => {
         </div>
       </section>
 
+      <section
+        className="microsite-model-section"
+        style={{
+          backgroundImage: `url(${bgSection_5})`,
+          backgroundSize: "cover",
+          backgroundRepeat: "no-repeat",
+        }}
+      >
+        <ReinventionModelSection />
+      </section>
+
+      <DomainCardsSection />
       <JourneyCTA />
       <Footer />
     </div>

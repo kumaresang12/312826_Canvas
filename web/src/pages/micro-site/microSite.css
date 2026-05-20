@@ -661,6 +661,37 @@
     color: #74777A;
 }
 
+.microsite-capabilities-difference-block.is-left {
+    margin: 4.5rem 0 0;
+    text-align: left;
+}
+
+.microsite-capabilities-difference-block.is-left .microsite-capabilities-difference-title {
+    margin: 0.9rem 0 1.4rem;
+}
+
+.microsite-capabilities-difference-block.is-left .microsite-capabilities-difference-description {
+    margin: 0;
+}
+
+.microsite-capabilities-difference-block.is-center {
+    margin: 4.5rem auto 0;
+    text-align: center;
+}
+
+.microsite-capabilities-difference-block.is-right {
+    margin: 4.5rem 0 0 auto;
+    text-align: right;
+}
+
+.microsite-capabilities-difference-block.is-right .microsite-capabilities-difference-title {
+    margin: 0.9rem 0 1.4rem auto;
+}
+
+.microsite-capabilities-difference-block.is-right .microsite-capabilities-difference-description {
+    margin: 0 0 0 auto;
+}
+
 .microsite-capabilities-explore-block {
     margin: 5rem auto 0;
     max-width: 915px;
@@ -699,6 +730,37 @@
     font-size: 15px;
     line-height: 1.45;
     color: #74777A;
+}
+
+.microsite-capabilities-explore-block.is-left {
+    margin: 5rem 0 0;
+    text-align: left;
+}
+
+.microsite-capabilities-explore-block.is-left .microsite-capabilities-explore-title {
+    margin: 0.9rem 0 1.4rem;
+}
+
+.microsite-capabilities-explore-block.is-left .microsite-capabilities-explore-description {
+    margin: 0;
+}
+
+.microsite-capabilities-explore-block.is-center {
+    margin: 5rem auto 0;
+    text-align: center;
+}
+
+.microsite-capabilities-explore-block.is-right {
+    margin: 5rem 0 0 auto;
+    text-align: right;
+}
+
+.microsite-capabilities-explore-block.is-right .microsite-capabilities-explore-title {
+    margin: 0.9rem 0 1.4rem auto;
+}
+
+.microsite-capabilities-explore-block.is-right .microsite-capabilities-explore-description {
+    margin: 0 0 0 auto;
 }
 
 /* Domain Cards Section */

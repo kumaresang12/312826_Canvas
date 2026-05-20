@@ -2,6 +2,9 @@ import React from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import JourneyCTA from "./components/JourneyCTA";
+import ReinventionModelSection from "./components/ReinventionModelSection";
+import DomainCardsSection from "./components/DomainCardsSection";
+import IntroBlock from "./components/IntroBlock";
 import bannerImage from "./assert/Banner.png";
 import bgSection1 from "./assert/BG_Section1_2.png";
 import downArrowImage from "./assert/down_arrow.png";
@@ -18,10 +21,6 @@ import agentIcon from "./assert/agent_icon.svg";
 import videoPlayerImage from "./assert/video_player.png";
 import section3Person from "./assert/Section_3_person.png";
 import homePage2Image from "./assert/home_page_2.png";
-import cpuChipIcon from "./assert/cpu-chip-01.svg";
-import cyberIcon from "./assert/cyber.svg";
-import coinsIcon from "./assert/coins-03.svg";
-import globeIcon from "./assert/globe.svg";
 import "./microSite.css";
 import useCapabilities from "./useCapabilities";
 
@@ -290,39 +289,7 @@ const MicroSitePage: React.FC = () => {
           backgroundRepeat: "no-repeat",
         }}
       >
-        <div className="container mx-auto px-6">
-          <p className="microsite-model-kicker">THE REINVENTION.AI MODEL</p>
-          <h2 className="microsite-model-title">
-            Human + AI collaboration turn
-            <br />
-            reinvention into a continuous capability
-          </h2>
-          <div className="microsite-model-card-wrap">
-            <div className="microsite-model-card">
-              <h3 className="microsite-model-word">
-                <span className="microsite-model-word-prefix">Co-</span>
-                <span className="microsite-model-word-gradient">Execute</span>
-              </h3>
-
-              <div className="microsite-model-curves" aria-hidden="true">
-                <span className="microsite-model-curve microsite-model-curve-gold"></span>
-                <span className="microsite-model-curve microsite-model-curve-teal"></span>
-              </div>
-
-              <p className="microsite-model-description">
-                AI agents orchestrate delivery across systems, tools and teams
-                while humans govern decisions.
-              </p>
-            </div>
-
-            <div className="microsite-model-dots" aria-hidden="true">
-              <span></span>
-              <span></span>
-              <span className="is-active"></span>
-              <span></span>
-            </div>
-          </div>
-        </div>
+        <ReinventionModelSection />
       </section>
 
       {/* Section 5 - Next heading block */}
@@ -358,20 +325,20 @@ const MicroSitePage: React.FC = () => {
           />
         </div>
         <div className="pl-12 pr-4 mt-24">
-          <div className="container mx-auto px-6 microsite-capabilities-content">
-            <p className="microsite-capabilities-kicker">
-              5 CORE PLATFORM CAPABILITIES
-            </p>
-            <h2 className="microsite-capabilities-title">
-              Bringing End-to-End AI-Led
-              <br />
-              Reinvention to the Enterprise
-            </h2>
-            <p className="microsite-capabilities-description">
-              Five core capabilities working seamlessly together to help
-              enterprises think smarter, act autonomously, and evolve
-              continuously.
-            </p>
+          <div className="container mx-auto px-6">
+            <IntroBlock
+              variant="capabilities"
+              kicker="5 CORE PLATFORM CAPABILITIES"
+              title={
+                <>
+                  Bringing End-to-End AI-Led
+                  <br />
+                  Reinvention to the Enterprise
+                </>
+              }
+              description="Five core capabilities working seamlessly together to help enterprises think smarter, act autonomously, and evolve continuously."
+              align="left"
+            />
 
             <div className="microsite-capabilities-scroll-wrap">
               <button
@@ -454,19 +421,13 @@ const MicroSitePage: React.FC = () => {
           </div>
         </div>
         <div className="microsite-capabilities-difference-block">
-          <p className="microsite-capabilities-difference-kicker">
-            WHY REINVENTION.AI IS DIFFERENT
-          </p>
-          <h2 className="microsite-capabilities-difference-title">
-            When Humans and AI Lead Together, Enterprises Move Differently
-          </h2>
-          <p className="microsite-capabilities-difference-description">
-            Reinvention.AI brings humans and AI together in a new operating
-            model - where AI agents continuously sense, reason, execute, and
-            improve across the enterprise. The result is not just faster work.
-            It is a fundamentally different way to lead, operate, and deliver
-            value.
-          </p>
+          <IntroBlock
+            variant="difference"
+            kicker="WHY REINVENTION.AI IS DIFFERENT"
+            title="When Humans and AI Lead Together, Enterprises Move Differently"
+            description="Reinvention.AI brings humans and AI together in a new operating model - where AI agents continuously sense, reason, execute, and improve across the enterprise. The result is not just faster work. It is a fundamentally different way to lead, operate, and deliver value."
+            align="center"
+          />
           <div className="microsite-home2-card-wrap">
             <div className="microsite-home2-card">
               <div className="microsite-home2-image-wrap">
@@ -496,136 +457,17 @@ const MicroSitePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="microsite-capabilities-explore-block">
-            <p className="microsite-capabilities-explore-kicker">
-              EXPLORE THE WORLD OF REINVENTION.AI
-            </p>
-            <h2 className="microsite-capabilities-explore-title">
-              One platform. Many futures.
-            </h2>
-            <p className="microsite-capabilities-explore-description">
-              Reinvention.AI becomes the connective tissue across the
-              enterprise - adapting to the domain, grounding in context and
-              delivering outcomes at speed.
-            </p>
-          </div>
+          <IntroBlock
+            kicker="EXPLORE THE WORLD OF REINVENTION.AI"
+            title="One platform. Many futures."
+            description="Reinvention.AI becomes the connective tissue across the enterprise - adapting to the domain, grounding in context and delivering outcomes at speed."
+            align="center"
+          />
         </div>
       </section>
 
       {/* Section 7 - Domain Cards */}
-      <section className="microsite-domains-section">
-        <div className="container mx-auto px-6">
-          <div className="microsite-domains-grid">
-            <div className="microsite-domain-card">
-              <div className="microsite-domain-card-inner">
-                <div className="microsite-domain-icon" aria-hidden="true">
-                  <img src={cpuChipIcon} alt="" loading="lazy" />
-                </div>
-                <h3 className="microsite-domain-title">Digital Core</h3>
-                <p className="microsite-domain-description">
-                  AI-native ERP, cloud, data and platform transformation.
-                </p>
-                <a href="#" className="microsite-domain-explore">
-                  <span>Explore</span>
-                  <svg
-                    className="microsite-domain-explore-arrow"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                    <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-              </div>
-            </div>
-
-            <div className="microsite-domain-card">
-              <div className="microsite-domain-card-inner">
-                <div className="microsite-domain-icon" aria-hidden="true">
-                  <img src={cyberIcon} alt="" loading="lazy" />
-                </div>
-                <h3 className="microsite-domain-title">Cybersecurity</h3>
-                <p className="microsite-domain-description">
-                  Zero-trust governance and non-human identity for agentic AI.
-                </p>
-                <a href="#" className="microsite-domain-explore">
-                  <span>Explore</span>
-                  <svg
-                    className="microsite-domain-explore-arrow"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                    <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-              </div>
-            </div>
-
-            <div className="microsite-domain-card">
-              <div className="microsite-domain-card-inner">
-                <div className="microsite-domain-icon" aria-hidden="true">
-                  <img src={coinsIcon} alt="" loading="lazy" />
-                </div>
-                <h3 className="microsite-domain-title">Finance</h3>
-                <p className="microsite-domain-description">
-                  Autonomous finance operations & real-time decision intelligence.
-                </p>
-                <a href="#" className="microsite-domain-explore">
-                  <span>Explore</span>
-                  <svg
-                    className="microsite-domain-explore-arrow"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                    <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-              </div>
-            </div>
-
-            <div className="microsite-domain-card">
-              <div className="microsite-domain-card-inner">
-                <div className="microsite-domain-icon" aria-hidden="true">
-                  <img src={globeIcon} alt="" loading="lazy" />
-                </div>
-                <h3 className="microsite-domain-title">Industry & Enterprise</h3>
-                <p className="microsite-domain-description">
-                  Domain-specific agents, ontologies, enterprise workflows.
-                </p>
-                <a href="#" className="microsite-domain-explore">
-                  <span>Explore</span>
-                  <svg
-                    className="microsite-domain-explore-arrow"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                    <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <DomainCardsSection />
 
       {/* Section 8 - Journey CTA */}
       <JourneyCTA />
