@@ -650,9 +650,9 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     industry: api.industry?.[0] ?? "Healthcare",
     projectStartDate: api.project_start_date,
     projectEndDate: api.project_end_date,
-    githubRepoLink: api.github_repo_link ?? apiAny.githubRepoLink ?? "",
-    branchName: api.branch_name ?? apiAny.branchName ?? "",
-    patToken: api.pat_token ?? apiAny.patToken ?? "",
+    githubRepoLink: api.external_config?.itsm?.github_url ?? "",
+    branchName: api.external_config?.itsm?.github_branch ?? "",
+    patToken: api.external_config?.itsm?.github_token ?? "",
   };
 }
 

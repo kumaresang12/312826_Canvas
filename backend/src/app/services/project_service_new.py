@@ -452,22 +452,15 @@ def create_project(
                         session.add(journey)
 
             if is_itsm and request.itsm_config is not None:
-                import json as _json
-                ctx = ProjectContext(
-                    project_id=project_id,
-                    context_title="ITSM GitHub Config",
-                    context_description=_json.dumps(
-                        {
-                            "github_url": request.itsm_config.github_url,
-                            "github_branch": request.itsm_config.github_branch,
-                            "github_token": request.itsm_config.github_token,
-                        },
-                        ensure_ascii=False,
-                    ),
-                    status="itsm",
-                    attachments=[],
-                )
-                session.add(ctx)
+                project.external_config = {
+                    **(project.external_config or {}),
+                    "itsm": {
+                        "github_url": request.itsm_config.github_url,
+                        "github_branch": request.itsm_config.github_branch,
+                        "github_token": request.itsm_config.github_token,
+                    },
+                }
+                session.add(project)
 
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
@@ -550,35 +543,14 @@ def update_project(
                 )
 
             if "itsm_config" in provided and request.itsm_config is not None:
-                import json as _json
-                existing_ctx = session.exec(
-                    select(ProjectContext)
-                    .where(ProjectContext.project_id == project_id)
-                    .where(func.lower(ProjectContext.status) == "itsm")
-                    .order_by(ProjectContext.updated_at.desc())
-                ).first()
-                payload = _json.dumps(
-                    {
+                project.external_config = {
+                    **(project.external_config or {}),
+                    "itsm": {
                         "github_url": request.itsm_config.github_url,
                         "github_branch": request.itsm_config.github_branch,
                         "github_token": request.itsm_config.github_token,
                     },
-                    ensure_ascii=False,
-                )
-                if existing_ctx is None:
-                    session.add(
-                        ProjectContext(
-                            project_id=project_id,
-                            context_title="ITSM GitHub Config",
-                            context_description=payload,
-                            status="itsm",
-                            attachments=[],
-                        )
-                    )
-                else:
-                    existing_ctx.context_description = payload
-                    existing_ctx.updated_at = datetime.now(timezone.utc)
-                    session.add(existing_ctx)
+                }
 
             project.updated_at = datetime.now(timezone.utc)
 
@@ -718,41 +690,27 @@ def get_project_context_for_ih(
 
 
 ITSM_PROJECT_NAME = "ITSM Remediation"
-ITSM_CONTEXT_STATUS = "itsm"
 
 
 def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
-    """Return {github_url, github_branch, github_token} from the project's
-    status='itsm' ProjectContext row, or None if absent/unparseable.
+    """Return {github_url, github_branch, github_token} from
+    Project.external_config['itsm'], or None when absent.
     """
-    import json as _json
-
     try:
         with Session(engine) as session:
-            stmt = (
-                select(ProjectContext)
-                .where(ProjectContext.project_id == project_id)
-                .where(func.lower(ProjectContext.status) == ITSM_CONTEXT_STATUS)
-                .order_by(ProjectContext.updated_at.desc())
-            )
-            ctx = session.exec(stmt).first()
-            if ctx is None:
+            project = session.get(Project, project_id)
+            if project is None:
                 return None
 
-            raw = ctx.context_description or ""
-            try:
-                parsed = _json.loads(raw) if raw else {}
-            except _json.JSONDecodeError:
-                logger.warning("ITSM ProjectContext %s description is not JSON; ignoring", ctx.context_id)
-                return None
-
-            if not isinstance(parsed, dict):
+            ext = project.external_config or {}
+            itsm = ext.get("itsm") if isinstance(ext, dict) else None
+            if not isinstance(itsm, dict):
                 return None
 
             return {
-                "github_url": parsed.get("github_url") or parsed.get("repo_url") or "",
-                "github_branch": parsed.get("github_branch") or parsed.get("branch") or "",
-                "github_token": parsed.get("github_token") or parsed.get("token") or "",
+                "github_url": itsm.get("github_url") or itsm.get("repo_url") or "",
+                "github_branch": itsm.get("github_branch") or itsm.get("branch") or "",
+                "github_token": itsm.get("github_token") or itsm.get("token") or "",
             }
     except Exception as e:
         logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)

@@ -2790,9 +2790,13 @@ export interface GetProjectResponse {
   created_at?: string | null;
   updated_at?: string | null;
   deleted_at?: string | null;
-  github_repo_link?: string | null;
-  branch_name?: string | null;
-  pat_token?: string | null;
+  external_config?: {
+    itsm?: {
+      github_url?: string | null;
+      github_branch?: string | null;
+      github_token?: string | null;
+    } | null;
+  } | null;
 }
 
 /**
