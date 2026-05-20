@@ -1373,7 +1373,7 @@ export const AmsIncidentDashboard: React.FC = () => {
             </section>
           </>
         ) : (
-          <section className="min-h-[420px] rounded-xl border border-border-light bg-bg-white">
+          <section className="min-h-[420px]">
             {selectedIncident ? (
               <div className="h-full min-h-[420px]">
                 <AmsAskAiStepOnlyPreview

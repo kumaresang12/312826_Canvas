@@ -245,9 +245,16 @@ export function AmsAskAiStepOnlyPreview({
 
         // Priority: markdown > source-code > app-url / html (mirrors FullScreenMarkdownPreview)
         const mdViz =
-          vizList.find((v) => normalizeVisualizationType(v.visualization_type) === "markdown") ?? null;
+          vizList.find(
+            (v) =>
+              normalizeVisualizationType(v.visualization_type) === "markdown",
+          ) ?? null;
         const scViz =
-          vizList.find((v) => normalizeVisualizationType(v.visualization_type) === "source-code") ?? null;
+          vizList.find(
+            (v) =>
+              normalizeVisualizationType(v.visualization_type) ===
+              "source-code",
+          ) ?? null;
         const otherViz =
           vizList.find((v) => {
             const t = normalizeVisualizationType(v.visualization_type);
@@ -282,7 +289,9 @@ export function AmsAskAiStepOnlyPreview({
       } catch (error) {
         if (cancelled) return;
         const message =
-          error instanceof Error ? error.message : "Failed to load visualization";
+          error instanceof Error
+            ? error.message
+            : "Failed to load visualization";
         if (
           message.toLowerCase().includes("visualizations not found") ||
           message.toLowerCase().includes("not found for the given step_id") ||
@@ -320,9 +329,9 @@ export function AmsAskAiStepOnlyPreview({
     : "default";
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden rounded-xl border border-border-light bg-bg-white">
-      <aside className="w-[280px] shrink-0 border-r border-border-light px-6 py-8">
-        <ul className="space-y-3">
+    <div className="flex h-full min-h-0 overflow-hidden">
+      <aside className="w-[280px] shrink-0 border-r border-border-light px-2 py-8">
+        <ul>
           {orderedSteps.map((step) => {
             const isActive = selectedStep?.id === step.id;
             const selectable = isStepSelectable(step.status);
@@ -332,18 +341,29 @@ export function AmsAskAiStepOnlyPreview({
                 <button
                   type="button"
                   onClick={() => setSelectedStepId(step.id)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-bg-muted
-                    ${isActive ? "bg-bg-muted" : ""}
+                  className={`flex w-full items-center gap-4 rounded-md px-0 py-2 text-left transition-colors
+                    ${selectable ? "hover:text-text-primary" : ""}
                     ${!selectable ? "opacity-60" : ""}
                   `}
                 >
                   <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full border"
-                    style={{ backgroundColor: dotColor, borderColor: dotColor }}
+                    className={`flex shrink-0 items-center justify-center rounded-full ${
+                      isActive ? "h-4 w-4 bg-[#10b981]/20" : "h-4 w-4"
+                    }`}
                     aria-hidden
-                  />
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full border"
+                      style={{
+                        backgroundColor: isActive ? dotColor : "transparent",
+                        borderColor: isActive
+                          ? dotColor
+                          : "var(--color-border-default)",
+                      }}
+                    />
+                  </span>
                   <span
-                    className={`text-sm ${
+                    className={`text-[14px] leading-6 ${
                       isActive
                         ? "font-medium text-text-primary"
                         : "font-normal text-text-secondary"
@@ -387,7 +407,8 @@ export function AmsAskAiStepOnlyPreview({
                   Step in progress
                 </h3>
                 <p className="text-center text-sm text-text-secondary">
-                  This step is currently executing. Visualization will be available once it completes.
+                  This step is currently executing. Visualization will be
+                  available once it completes.
                 </p>
               </>
             ) : (
@@ -409,18 +430,26 @@ export function AmsAskAiStepOnlyPreview({
                   Step not started
                 </h3>
                 <p className="text-center text-sm text-text-secondary">
-                  This step hasn&apos;t started yet. Visualization will be available once the step is executed.
+                  This step hasn&apos;t started yet. Visualization will be
+                  available once the step is executed.
                 </p>
               </>
             )}
           </div>
         ) : isVisualizationLoading ? (
           <div className="flex h-full items-center justify-center">
-            <p className="text-center text-text-secondary">Loading visualization…</p>
+            <p className="text-center text-text-secondary">
+              Loading visualization…
+            </p>
           </div>
         ) : visualizationError ? (
-          <div className="flex h-full flex-col items-center justify-center rounded-xl border-2 p-8"
-            style={{ borderColor: "var(--color-danger)", backgroundColor: "color-mix(in slab, var(--color-danger) 5%, transparent)" }}
+          <div
+            className="flex h-full flex-col items-center justify-center rounded-xl border-2 p-8"
+            style={{
+              borderColor: "var(--color-danger)",
+              backgroundColor:
+                "color-mix(in slab, var(--color-danger) 5%, transparent)",
+            }}
           >
             <svg
               className="mb-4 h-12 w-12"
@@ -436,11 +465,18 @@ export function AmsAskAiStepOnlyPreview({
                 d="M12 8v4m0 4v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            <h3 className="mb-2 text-lg font-semibold" style={{ color: "var(--color-danger)" }}>
+            <h3
+              className="mb-2 text-lg font-semibold"
+              style={{ color: "var(--color-danger)" }}
+            >
               Unable to load visualization
             </h3>
-            <p className="mb-4 text-center text-sm text-text-secondary">{visualizationError}</p>
-            <p className="text-xs text-text-tertiary">Please try selecting another step or refresh the page.</p>
+            <p className="mb-4 text-center text-sm text-text-secondary">
+              {visualizationError}
+            </p>
+            <p className="text-xs text-text-tertiary">
+              Please try selecting another step or refresh the page.
+            </p>
           </div>
         ) : hasNoVisualization ? (
           <div className="flex h-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-border-light bg-bg-muted p-8">
@@ -457,14 +493,20 @@ export function AmsAskAiStepOnlyPreview({
                 d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
               />
             </svg>
-            <h3 className="mb-2 text-lg font-semibold text-text-secondary">No visualization available</h3>
-            <p className="text-center text-sm text-text-secondary">This step does not have a visualization yet.</p>
+            <h3 className="mb-2 text-lg font-semibold text-text-secondary">
+              No visualization available
+            </h3>
+            <p className="text-center text-sm text-text-secondary">
+              This step does not have a visualization yet.
+            </p>
           </div>
         ) : visualizationContent.trim().length > 0 ? (
           <>
             {/* Incident context header */}
-            <section className="mb-6 rounded-xl border border-border-light bg-bg-white px-6 py-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-text-tertiary">Status</p>
+            {/* <section className="mb-6 rounded-xl border border-border-light bg-bg-white px-6 py-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-text-tertiary">
+                Status
+              </p>
               <p className="mt-3 text-base leading-normal text-text-primary">
                 {incident.id}
                 <span className="mx-3">·</span>
@@ -476,20 +518,15 @@ export function AmsAskAiStepOnlyPreview({
                 <span className="mx-3">·</span>
                 Opened {incidentOpenedOn}
               </p>
-            </section>
+            </section> */}
+
+            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
+              {selectedStep && selectedStep.title}
+            </p>
 
             {/* Visualization output rendered with ReactMarkdown – same as FullScreenMarkdownPreview */}
-            <section className="rounded-xl border border-border-light bg-bg-white px-6 py-5">
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-text-tertiary">
-                  Visualization Output
-                </p>
-                {selectedStep && (
-                  <span className="rounded-full bg-bg-muted px-2.5 py-0.5 text-[11px] font-medium text-text-secondary">
-                    {selectedStep.title}
-                  </span>
-                )}
-              </div>
+            <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
+              <div className="mb-3 flex items-center justify-between"></div>
               <div className="markdown-body min-w-0 overflow-auto text-sm">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
