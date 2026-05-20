@@ -3979,6 +3979,7 @@ export interface SaveVisualizationRequest {
   journey_id?: string | null;
   message_id?: string | null;
   doc_state?: string | null;
+  final_submit?: boolean;
 }
 
 export interface SaveVisualizationResponse {
@@ -3994,6 +3995,17 @@ export function useSaveVisualization() {
 
   return useCallback(
     async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
+      const requestBody: Record<string, unknown> = {
+        content: payload.content,
+        version: payload.version,
+        journey_id: payload.journey_id ?? null,
+        message_id: payload.message_id ?? null,
+        doc_state: payload.doc_state ?? null,
+      };
+
+      if (payload.final_submit === true) {
+        requestBody.final_submit = true;
+      }
 
       const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
         method: 'PUT',
@@ -4001,13 +4013,7 @@ export function useSaveVisualization() {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          content: payload.content,
-          version: payload.version,
-          journey_id: payload.journey_id ?? null,
-          message_id: payload.message_id ?? null,
-          doc_state: payload.doc_state ?? null,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
