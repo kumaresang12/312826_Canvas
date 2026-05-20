@@ -429,6 +429,7 @@ def list_favorites(
                     ChatSession.tenant_id == tenant_id,
                     ChatSession.user_id == user_id,
                     col(ChatSession.chat_id).in_(chat_session_ids),
+                    ChatSession.is_deleted == False,
                 )
                 chat_rows = session.exec(chat_stmt).all()
                 chat_to_project = {
@@ -448,6 +449,7 @@ def list_favorites(
                 project_stmt = select(Project).where(
                     Project.tenant_id == tenant_id,
                     col(Project.project_id).in_(project_ids),
+                    Project.is_deleted == False,
                 )
                 project_rows = session.exec(project_stmt).all()
                 project_metadata = {
@@ -457,6 +459,14 @@ def list_favorites(
 
             responses: list[FavoriteResponse] = []
             for row in rows:
+                # Skip favorites whose referenced entity has been soft-deleted
+                if row.entity_type == "project" and row.project_id is not None and row.project_id not in project_metadata:
+                    continue
+                if row.entity_type == "chat_session":
+                    _eff_id = row.chat_session_id if row.chat_session_id is not None else row.project_id
+                    if _eff_id is not None and _eff_id not in chat_metadata:
+                        continue
+
                 effective_chat_session_id = (
                     row.chat_session_id
                     if row.entity_type == "chat_session" and row.chat_session_id is not None
