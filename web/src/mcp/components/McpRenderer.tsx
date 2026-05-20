@@ -219,9 +219,6 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   if (isInputForm || isButtonOnly) {
     return (
       <div className="mcp-form">
-        {isButtonOnly && typeof parsed.title === 'string' && parsed.title && (
-          <p className="mcp-form__message">{parsed.title}</p>
-        )}
         <McpForm
           config={{ fields: parsed.fields }}
           onFormDataChange={handleFormDataChange}

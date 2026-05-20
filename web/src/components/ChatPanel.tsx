@@ -1436,20 +1436,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setPendingContextSwitch(null);
   }, []);
 
-  // Sync dropdown when the backend detects a different mode via journey_source events
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ mode: string; chatSessionId?: string }>).detail;
-      if (detail?.chatSessionId != null && chatSessionId != null && detail.chatSessionId !== chatSessionId) return;
-      const incoming = detail?.mode; // "Ask" or "Agent"
-      if (incoming === "Ask" || incoming === "Agent") {
-        setSelectedAgent(incoming);
-      }
-    };
-    window.addEventListener("chat-mode-detected", handler);
-    return () => window.removeEventListener("chat-mode-detected", handler);
-  }, [chatSessionId]);
-
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
