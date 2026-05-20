@@ -306,6 +306,20 @@ class Settings(BaseSettings):
         default=6000,
         description="Max characters of extracted document text passed to rails.",
     )
+    guardrails_max_prompt_chars: int = Field(
+        default=32000,
+        description=(
+            "Tier 1 hard limit on chat-prompt character length. Inputs exceeding "
+            "this are blocked before any LLM call."
+        ),
+    )
+    guardrails_disengagement_threshold: int = Field(
+        default=3,
+        description=(
+            "Number of consecutive policy violations in a single chat session "
+            "before the assistant disengages from that line of conversation."
+        ),
+    )
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")

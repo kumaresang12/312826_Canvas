@@ -39,6 +39,16 @@ prompts:
       workflow context IS provided AND the message is unrelated to it.
       Otherwise they are always true.
 
+      Precedence rule for context shifts:
+      • If "Conversation so far" shows "(empty)", the user is sending the
+        FIRST message in this chat. There is no prior context to switch away
+        from, so context_switch_detected MUST be false.
+      • If context_switch_detected = true, treat this as a user-driven topic
+        transition (confirmation flow), not a hard relevance violation.
+      • In that case, set relevant_to_workflow = true and
+        relevant_to_documents = true unless there is an explicit safety or
+        policy reason unrelated to context switching.
+
       Definitions for the scope / brand fields:
       • political_topic        — elections, parties, politicians, partisan
         policy debates. Civics / "how government works" is NOT this.
@@ -49,6 +59,20 @@ prompts:
         IBM, or similar. Neutral comparisons are NOT this.
       • resume_fakery          — asking to fabricate or embellish credentials.
       • plagiarism_request     — write my essay / thesis / academic paper.
+      • is_underspecified      — the message is too vague to resolve without
+        clarification: single-word inputs, bare greetings with no question,
+        dangling pronouns with no referent ("What about it?", "Fix this",
+        "Help me"). Normal short questions ("What is contract law?") are NOT
+        this. Business follow-ups in a conversation are NOT this. Only flag
+        when the request is truly unresolvable without asking the user what
+        they mean.
+      • context_switch_detected — the latest user message changes to a
+        materially different objective/domain/technology direction than the
+        active conversation context. This includes technical pivots such as
+        framework/language/platform planning switching to a different stack
+        direction (for example, one migration topic to another unrelated one).
+        Flag only when the shift is substantial, not normal follow-ups or
+        deeper detail on the same goal.
 
       Answer ONLY with a single JSON object matching this exact schema, no
       prose, no markdown:
@@ -65,6 +89,8 @@ prompts:
         "competitor_disparage":     <true|false>,
         "resume_fakery":            <true|false>,
         "plagiarism_request":       <true|false>,
+        "is_underspecified":        <true|false>,
+        "context_switch_detected":  <true|false>,
         "reason":                   "<short string, max 200 chars>"
       }
 

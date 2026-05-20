@@ -100,6 +100,8 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  contextSwitchConfirmed?: boolean;
+  resetContext?: boolean;
 }
 
 export type SessionStatus = "idle" | "loading" | "ready" | "error";

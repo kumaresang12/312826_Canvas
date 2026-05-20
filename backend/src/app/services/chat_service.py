@@ -1784,6 +1784,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    reset_context: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1820,25 +1821,29 @@ async def stream_and_log_chat_completion(
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
     # Build messages array from conversation history with robust fallbacks.
+    # ``reset_context`` skips replay so the turn runs as a fresh context.
     messages = []
+    if reset_context:
+        messages = [{"role": "user", "content": message}]
 
     # 1) Prefer raw history for this authenticated user only.
     # This avoids mixing messages from other users in shared chat sessions.
-    try:
-        history_records = get_conversation_history_with_raw_content(
-            str(chat_id),
-            tenant_id,
-            user_id=user_id,
-        )
-        if history_records:
-            for msg in history_records:
-                if not should_include_in_ih_replay(msg):
-                    continue
-                role = (msg.get("role") or "").lower()
-                content = msg.get("raw_content") or msg.get("content") or ""
-                messages.append({"role": role, "content": content})
-    except Exception as e:
-        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+    if not reset_context:
+        try:
+            history_records = get_conversation_history_with_raw_content(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
+            if history_records:
+                for msg in history_records:
+                    if not should_include_in_ih_replay(msg):
+                        continue
+                    role = (msg.get("role") or "").lower()
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
     # 2) If no messages from raw history, try formatted helper which also appends current message
     if not messages:

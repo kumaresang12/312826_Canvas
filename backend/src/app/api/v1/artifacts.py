@@ -29,7 +29,7 @@ from app.utils.file_validation import (
 )
 from app.utils.minio_client import build_object_path
 from app.guardrails.extractors import extract_text
-from app.guardrails.runner import check_document
+from app.guardrails.runner import check_document, check_user_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,7 @@ def _format_rule_category(rule: str | None) -> str:
         "prompt_role_change": "Policy - Role Change",
         "prompt_relevant_to_workflow": "Relevance - Not Workflow Related",
         "prompt_relevant_to_documents": "Relevance - Not Document Related",
+        "prompt_context_switch": "Context Switch - Confirmation Required",
         "prompt_pii_detected": "Privacy - PII Detected",
         "doc_sensitive_data": "Document - Sensitive Data",
         "doc_personal_records": "Document - Personal Records",
@@ -111,6 +112,14 @@ async def upload_document(
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
     message: str | None = Query(None, description="Optional message to send with the upload"),
     ask_mode: bool = Query(False, description="Whether ask mode is enabled for this request"),
+    context_switch_confirmed: bool = Query(
+        False,
+        description="Whether user confirmed proceeding after a context-switch warning",
+    ),
+    reset_context: bool = Query(
+        False,
+        description="Whether to ignore previous chat context for this turn",
+    ),
     model: str | None = Query(None, description="Optional model name to use for processing"),
     files: list[UploadFile] = File(..., description="One or more document files to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -164,6 +173,7 @@ async def upload_document(
             context_parts.append(f"project_id={project_id}")
 
         # Get last 3 user messages to understand the conversation topic
+        conversation_history_text = ""
         try:
             conv_history = get_conversation_history(str(chat_id), tenant_id, user_id)
             recent_user_messages = [
@@ -172,8 +182,9 @@ async def upload_document(
                 if msg.get("role") == "user" and msg.get("content")
             ][-3:]  # Keep only last 3 user messages
 
-            if recent_user_messages:
+            if recent_user_messages and not reset_context:
                 context_parts.append(f"Recent conversation: {' | '.join(recent_user_messages)}")
+                conversation_history_text = "\n".join(recent_user_messages)
         except Exception as e:
             logger.warning("Failed to fetch conversation history for guardrails context: %s", e)
 
@@ -207,7 +218,22 @@ async def upload_document(
                     text=extracted.text,
                     declared_type=validation_content_type,
                     workflow_context=workflow_context,
+                    chat_id=str(chat_id),
+                    context_switch_confirmed=context_switch_confirmed,
                 )
+                if doc_decision.requires_confirmation and not context_switch_confirmed:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail={
+                            "code": "context_switch_confirmation_required",
+                            "rule": doc_decision.rule_violated,
+                            "reason": (doc_decision.reason or "").strip(),
+                            "message": doc_decision.confirmation_message
+                            or "This looks like a context switch. Proceed?",
+                            "filename": filename,
+                            "original_message": (message or "").strip(),
+                        },
+                    )
                 if doc_decision.block:
                     category = _format_rule_category(doc_decision.rule_violated)
                     reason = (doc_decision.reason or "").strip()
@@ -253,6 +279,79 @@ async def upload_document(
             prepared_files.append((file_bytes, filename, content_type))
             filenames.append(filename)
 
+        # Apply prompt guardrails to the optional message attached to upload.
+        # This keeps upload-with-text behavior consistent across Ask and Agent modes.
+        prompt_text = (message or "").strip()
+        if prompt_text:
+            historical_docs = ArtifactService.get_documents_for_chat(chat_id)
+            uploaded_document_names: list[str] = []
+            for doc in historical_docs:
+                for doc_name in doc.get("filenames") or []:
+                    if doc_name and doc_name not in uploaded_document_names:
+                        uploaded_document_names.append(doc_name)
+            for current_name in filenames:
+                if current_name and current_name not in uploaded_document_names:
+                    uploaded_document_names.append(current_name)
+
+            prompt_decision = await check_user_prompt(
+                message=prompt_text,
+                workflow_context=workflow_context,
+                uploaded_documents=uploaded_document_names,
+                conversation_history=conversation_history_text,
+                chat_id=str(chat_id),
+                context_switch_confirmed=context_switch_confirmed,
+            )
+            if prompt_decision.requires_confirmation and not context_switch_confirmed:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "context_switch_confirmation_required",
+                        "rule": prompt_decision.rule_violated,
+                        "reason": (prompt_decision.reason or "").strip(),
+                        "message": prompt_decision.confirmation_message
+                        or "This looks like a context switch. Proceed?",
+                        "original_message": prompt_text,
+                    },
+                )
+            if prompt_decision.block:
+                category = _format_rule_category(prompt_decision.rule_violated)
+                reason = (prompt_decision.reason or "").strip()
+                rule = (prompt_decision.rule_violated or "").strip()
+                if reason and rule:
+                    composed_message = (
+                        f"{prompt_decision.message}\n\n"
+                        f"Blocked Category: {category}\n"
+                        f"Failed Rule: {rule}\n"
+                        f"Reason: {reason}"
+                    )
+                elif reason:
+                    composed_message = (
+                        f"{prompt_decision.message}\n\n"
+                        f"Blocked Category: {category}\n"
+                        f"Reason: {reason}"
+                    )
+                elif rule:
+                    composed_message = (
+                        f"{prompt_decision.message}\n\n"
+                        f"Blocked Category: {category}\n"
+                        f"Failed Rule: {rule}"
+                    )
+                else:
+                    composed_message = (
+                        f"{prompt_decision.message}\n\nBlocked Category: {category}"
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "policy_reject",
+                        "rule": prompt_decision.rule_violated,
+                        "category": category,
+                        "reason": reason,
+                        "message": composed_message,
+                        "filename": filenames[0] if filenames else "uploaded file",
+                    },
+                )
+
         # Log a single user message describing the uploaded document(s).
         # Use the first file's path as the representative document_path for
         # backwards compatibility with single-file consumers; full filename
@@ -283,7 +382,6 @@ async def upload_document(
         )
 
         # Persist the optional prompt as an explicit user chat message row.
-        prompt_text = (message or "").strip()
         if prompt_text:
             log_conversation_message(
                 chat_id=chat_id,
@@ -309,6 +407,7 @@ async def upload_document(
                 chat_id=str(chat_id),
                 message=message or "",
                 ask_mode=ask_mode,
+                reset_context=bool(context_switch_confirmed and reset_context),
                 model=model,
             ),
             media_type="text/event-stream",

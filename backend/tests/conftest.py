@@ -41,6 +41,8 @@ def _install_fake_config() -> None:
         guardrails_prompt_config_path = "src/app/guardrails/prompt"
         guardrails_doc_config_path = "src/app/guardrails/doc"
         guardrails_max_doc_chars = 6000
+        guardrails_max_prompt_chars = 32000
+        guardrails_disengagement_threshold = 3
         # BFF's LiteLLM proxy — also used by guardrails so no separate creds
         llm_proxy_url = "https://litellm.example.invalid"
         llm_proxy_api_key = "test-key"

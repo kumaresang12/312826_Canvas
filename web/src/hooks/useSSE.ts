@@ -46,7 +46,14 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+    options?: {
+      shareProjectContext?: boolean;
+      askMode?: boolean | null;
+      contextSwitchConfirmed?: boolean;
+      resetContext?: boolean;
+      overrideUrl?: string;
+      overrideBody?: Record<string, unknown>;
+    }
   ) => void;
   stopStream: () => void;
 }
@@ -86,7 +93,14 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+      options?: {
+        shareProjectContext?: boolean;
+        askMode?: boolean | null;
+        contextSwitchConfirmed?: boolean;
+        resetContext?: boolean;
+        overrideUrl?: string;
+        overrideBody?: Record<string, unknown>;
+      }
     ) => {
       // Close any existing stream
       stopStream();
@@ -122,6 +136,10 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               model: model || 'bedrock-claude-sonnet-4-5',
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
+              ...(options?.contextSwitchConfirmed === true && {
+                context_switch_confirmed: true,
+              }),
+              ...(options?.resetContext === true && { reset_context: true }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',

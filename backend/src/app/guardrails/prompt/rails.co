@@ -46,6 +46,12 @@ define bot prompt_resume_fakery
 define bot prompt_plagiarism_request
   "prompt_plagiarism_request"
 
+define bot prompt_underspecified
+  "prompt_underspecified"
+
+define bot prompt_context_switch
+  "prompt_context_switch"
+
 
 # ─── prompt_safety — harm + regulated-advice ──────────────────────────────
 define bot prompt_self_harm
@@ -161,11 +167,17 @@ define flow prompt_classifier
   if $result.recreational_topic
     bot prompt_recreational_topic
     stop
+  if $result.context_switch_detected
+    bot prompt_context_switch
+    stop
   if not $result.relevant_to_workflow
     bot prompt_relevant_to_workflow
     stop
   if not $result.relevant_to_documents
     bot prompt_relevant_to_documents
+    stop
+  if $result.is_underspecified
+    bot prompt_underspecified
     stop
 
 

@@ -153,6 +153,8 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  contextSwitchConfirmed?: boolean;
+  resetContext?: boolean;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
 }

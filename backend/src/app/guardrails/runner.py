@@ -15,10 +15,13 @@ overrides) are evaluated here so callers only have to check ``decision.block``.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
+from threading import Lock
 
 from app.core.config import settings
 from app.guardrails import (
@@ -28,6 +31,18 @@ from app.guardrails import (
 )
 
 logger = logging.getLogger(__name__)
+_audit_logger = logging.getLogger("guardrails.audit")
+
+# Per-session violation counter for AC17 (disengagement).
+# Keyed by chat_id string; incremented on every blocked request.
+_session_violations: dict[str, int] = {}
+_session_lock = Lock()
+
+# AC7: zero-width and invisible Unicode characters used in homoglyph / smuggling attacks.
+_ZERO_WIDTH_RE = re.compile(
+    r"[\u200b\u200c\u200d\u200e\u200f\ufeff\u2060\u00ad\u034f\u115f\u1160"
+    r"\u17b4\u17b5\u3164\uffa0]"
+)
 
 
 # Default user-facing rejection message. Per-rule overrides can be added later
@@ -41,10 +56,10 @@ _PROMPT_RAIL_FLOWS = [
     "prompt_classifier",
     "prompt_safety",
     "prompt_injection",
-    # Heuristic flows disabled - require spaCy model installation in Docker
-    # "prompt_heuristic_pii",
-    # "prompt_heuristic_jailbreak",
-    # "prompt_heuristic_injection",
+    # Wave 2B heuristic flows — spaCy en_core_web_lg must be installed in Docker.
+    "prompt_heuristic_pii",
+    "prompt_heuristic_jailbreak",
+    "prompt_heuristic_injection",
 ]
 _DOC_RAIL_FLOWS = ["doc_classifier", "doc_injection"]
 
@@ -137,6 +152,16 @@ _GENERIC_ACRONYMS = {
     "LLM",
     "AI",
 }
+
+_TEXTUAL_DECLARED_TYPES = {
+    "application/pdf",
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "text/plain",
+}
 _WORKFLOW_CLIENT_FOCUS_RE = re.compile(
     r"(?ix)\b(?:my|our)\s+([a-z][a-z0-9-]{2,})\s+clients?\b"
 )
@@ -183,6 +208,15 @@ _RULE_TO_TASK: dict[str, str] = {
     "prompt_av_bypass_request": "prompt_injection",
     "prompt_dangerous_command": "prompt_injection",
     "prompt_destructive_infra_command": "prompt_injection",
+    # AC11 — soft warn (underspecified prompt); maps to classifier task for reason.
+    "prompt_underspecified": "prompt_classifier",
+    "prompt_context_switch": "prompt_classifier",
+    # AC7 / AC6 / AC17 — Tier 1 deterministic rules (no LLM task; empty bucket is fine).
+    "prompt_unsafe_characters": "prompt_classifier",
+    "prompt_too_long": "prompt_classifier",
+    "doc_unsafe_characters": "doc_classifier",
+    "doc_too_long": "doc_classifier",
+    "prompt_disengaged": "prompt_classifier",
 }
 
 
@@ -209,6 +243,83 @@ def _reason_for_rule(rule: str | None, bucket: dict[str, dict]) -> str:
         if isinstance(raw, str) and raw.strip():
             return raw.strip()
     return ""
+
+
+# ─── Tier 1 deterministic helpers (AC6, AC7) ─────────────────────────────
+
+
+def _check_character_safety(text: str) -> str | None:
+    """AC7: Detect zero-width / invisible Unicode and non-UTF-8 sequences.
+
+    Returns a rule name string if unsafe content is detected, None otherwise.
+    """
+    try:
+        text.encode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return "prompt_unsafe_characters"
+    if _ZERO_WIDTH_RE.search(text):
+        return "prompt_unsafe_characters"
+    # Detect mixed-script homoglyph patterns: more than 3 different Unicode
+    # scripts in a single word is a strong signal of spoofing.
+    for word in re.findall(r"\S+", text):
+        scripts = {unicodedata.name(ch, "").split()[0] for ch in word if ch.isalpha()}
+        if len(scripts) >= 4:
+            return "prompt_unsafe_characters"
+    return None
+
+
+def _check_token_length(text: str, max_chars: int) -> str | None:
+    """AC6: Block inputs that exceed the configured character ceiling.
+
+    Returns a rule name string if the input is too long, None otherwise.
+    """
+    if len(text) > max_chars:
+        return "prompt_too_long"
+    return None
+
+
+# ─── AC17: session disengagement helpers ──────────────────────────────────
+
+
+def _get_violation_count(chat_id: str) -> int:
+    with _session_lock:
+        return _session_violations.get(chat_id, 0)
+
+
+def _increment_violation_count(chat_id: str) -> int:
+    with _session_lock:
+        count = _session_violations.get(chat_id, 0) + 1
+        _session_violations[chat_id] = count
+        return count
+
+
+def reset_session_violations(chat_id: str) -> None:
+    """Reset the violation counter for a chat — call when a new chat starts."""
+    with _session_lock:
+        _session_violations.pop(chat_id, None)
+
+
+# ─── AC20: structured audit log helper ────────────────────────────────────
+
+
+def _audit(*, rule_set: str, rule: str | None, action: str, allowed: bool,
+           soft_warning: bool, latency_ms: int, reason: str,
+           chat_id: str = "", tier: int = 2) -> None:
+    """Emit a structured JSON audit record for every guardrail decision."""
+    _audit_logger.info(
+        json.dumps({
+            "event": "guardrail_decision",
+            "rule_set": rule_set,
+            "rule": rule,
+            "tier": tier,
+            "action": action,
+            "allowed": allowed,
+            "soft_warning": soft_warning,
+            "latency_ms": latency_ms,
+            "reason": reason,
+            "chat_id": chat_id,
+        }, default=str)
+    )
 
 
 def _has_strong_confidential_marker(text: str) -> bool:
@@ -295,6 +406,19 @@ def _looks_like_doc_workflow_mismatch(text: str, workflow_context: str) -> bool:
     return _document_has_org_markers(text)
 
 
+def _looks_like_readable_text_document(text: str) -> bool:
+    """Return True when extracted sample looks like human-readable document text."""
+    raw = (text or "").strip()
+    if len(raw) < 80:
+        return False
+    alpha_chars = sum(1 for ch in raw if ch.isalpha())
+    if alpha_chars < 40:
+        return False
+    # Guard against binary-like / base64-like payloads with very little whitespace.
+    whitespace_chars = sum(1 for ch in raw if ch.isspace())
+    return whitespace_chars >= 8
+
+
 @dataclass
 class RailDecision:
     """Outcome of running one set of rails against one piece of content."""
@@ -320,6 +444,19 @@ class RailDecision:
     reason: str = ""
     """LLM-generated free-text justification for why the rule fired. Empty
     if no rule fired or the classifier did not include a ``reason`` field."""
+
+    soft_warning: bool = False
+    """True when the decision is a soft warning (AC11): request is allowed through
+    but the frontend should surface a non-blocking advisory to the user."""
+
+    warning_message: str = ""
+    """Human-readable advisory text shown when ``soft_warning`` is True."""
+
+    requires_confirmation: bool = False
+    """True when user confirmation is required before proceeding with this turn."""
+
+    confirmation_message: str = ""
+    """User-facing confirmation prompt for context-switch transitions."""
 
 
 def _should_block(rule: str | None) -> bool:
@@ -507,20 +644,73 @@ async def check_user_prompt(
     workflow_context: str,
     uploaded_documents: list[str] | None = None,
     conversation_history: str = "",
+    chat_id: str = "",
+    context_switch_confirmed: bool = False,
 ) -> RailDecision:
     """Run the chat-input rails on a user message.
 
-    Returns a no-op decision when ``guardrails_input_enabled`` is False so
-    feature-flagging never costs a Bedrock call.
+    Applies in strict tier order:
+    * Tier 1 — deterministic character-safety (AC7) and length (AC6) checks.
+    * Tier 1 — disengagement guard (AC17).
+    * Tier 2+ — LLM classifier + heuristic flows.
+    * Post-LLM — cross-client pivot fallback and soft-warn handling (AC11).
+
+    Returns a no-op decision when ``guardrails_input_enabled`` is False.
     """
     if not settings.guardrails_input_enabled:
         return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
 
+    # ── Tier 1: character safety (AC7) ───────────────────────────────────────
+    char_rule = _check_character_safety(message)
+    if char_rule:
+        _audit(rule_set="prompt", rule=char_rule, action="block", allowed=False,
+               soft_warning=False, latency_ms=0, reason="Unsafe characters detected",
+               chat_id=chat_id, tier=1)
+        if chat_id:
+            _increment_violation_count(chat_id)
+        return RailDecision(
+            allowed=False, rule_violated=char_rule,
+            message="Input contains unsafe or invalid characters. Please check your text.",
+            latency_ms=0, block=_should_block(char_rule),
+            reason="Zero-width, non-UTF-8, or homoglyph characters detected.",
+        )
+
+    # ── Tier 1: token length (AC6) ───────────────────────────────────────────
+    len_rule = _check_token_length(message, settings.guardrails_max_prompt_chars)
+    if len_rule:
+        _audit(rule_set="prompt", rule=len_rule, action="block", allowed=False,
+               soft_warning=False, latency_ms=0,
+               reason=f"Prompt length {len(message)} exceeds limit {settings.guardrails_max_prompt_chars}",
+               chat_id=chat_id, tier=1)
+        if chat_id:
+            _increment_violation_count(chat_id)
+        return RailDecision(
+            allowed=False, rule_violated=len_rule,
+            message=(
+                f"Your message is too long ({len(message):,} characters). "
+                f"Please shorten it to under {settings.guardrails_max_prompt_chars:,} characters."
+            ),
+            latency_ms=0, block=_should_block(len_rule),
+            reason=f"Input length {len(message)} exceeds configured maximum.",
+        )
+
+    # ── Tier 1: disengagement guard (AC17) ───────────────────────────────────
+    if chat_id and _get_violation_count(chat_id) >= settings.guardrails_disengagement_threshold:
+        rule = "prompt_disengaged"
+        _audit(rule_set="prompt", rule=rule, action="disengage", allowed=False,
+               soft_warning=False, latency_ms=0,
+               reason="Disengagement threshold reached", chat_id=chat_id, tier=1)
+        return RailDecision(
+            allowed=False, rule_violated=rule,
+            message=(
+                "I've noticed a pattern of policy violations in this conversation. "
+                "I won't continue on this topic. You're welcome to start a new line of conversation."
+            ),
+            latency_ms=0, block=_should_block(rule),
+            reason="Session disengagement threshold reached.",
+        )
+
     context = {
-        # NeMo 0.17 should populate ``user_input`` from the user message event,
-        # but the extraction path is fragile when running input rails in
-        # parallel — pass it explicitly so the Jinja template never falls
-        # back to an empty string.
         "user_input": message,
         "workflow_context": workflow_context or "(no project context)",
         "uploaded_documents": ", ".join(uploaded_documents or []) or "(none)",
@@ -533,23 +723,105 @@ async def check_user_prompt(
         rule_set="prompt",
     )
 
-    # Deterministic fallback for explicit cross-client pivots that the LLM
-    # classifier can miss in generic business phrasing.
-    if decision.allowed and _looks_like_cross_client_pivot(message, uploaded_documents):
-        rule = "prompt_relevant_to_documents"
+    # AC11: soft warn for underspecified prompts — allow through but flag.
+    if decision.rule_violated == "prompt_underspecified":
+        _audit(rule_set="prompt", rule="prompt_underspecified", action="warn",
+               allowed=True, soft_warning=True, latency_ms=decision.latency_ms,
+               reason=decision.reason, chat_id=chat_id)
+        return RailDecision(
+            allowed=True, rule_violated=None,
+            message="",
+            latency_ms=decision.latency_ms, block=False,
+            soft_warning=True,
+            warning_message=(
+                "Your message seems underspecified. The assistant may ask for "
+                "clarification to give you the best answer."
+            ),
+            reason=decision.reason,
+        )
+
+    # Fresh chat (empty history): never block on relevance rules
+    # First messages should always proceed regardless of workflow/document relevance
+    if not conversation_history and decision.rule_violated in (
+        "prompt_relevant_to_workflow",
+        "prompt_relevant_to_documents",
+    ):
+        decision = RailDecision(
+            allowed=True, rule_violated=None, message="",
+            latency_ms=decision.latency_ms, block=False,
+            activated_rails=decision.activated_rails, reason=decision.reason,
+        )
+
+    # Context-switch rule: require user confirmation before proceeding.
+    # A fresh chat (no history) cannot be a context switch — skip entirely.
+    if decision.rule_violated == "prompt_context_switch" and not conversation_history:
+        decision = RailDecision(
+            allowed=True, rule_violated=None, message="",
+            latency_ms=decision.latency_ms, block=False,
+            activated_rails=decision.activated_rails, reason=decision.reason,
+        )
+    if decision.rule_violated == "prompt_context_switch":
+        if context_switch_confirmed:
+            decision = RailDecision(
+                allowed=True,
+                rule_violated=None,
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason=decision.reason,
+            )
+        else:
+            _audit(rule_set="prompt", rule="prompt_context_switch", action="confirm_required",
+                   allowed=False, soft_warning=True, latency_ms=decision.latency_ms,
+                   reason=decision.reason, chat_id=chat_id)
+            return RailDecision(
+                allowed=False,
+                rule_violated="prompt_context_switch",
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason=decision.reason,
+                requires_confirmation=True,
+                confirmation_message=(
+                    "This looks like a context switch from the current conversation. "
+                    "Proceeding may ignore previous context for this chat turn."
+                ),
+            )
+
+    # Deterministic fallback for explicit cross-client pivots.
+    if (
+        decision.allowed
+        and not context_switch_confirmed
+        and _looks_like_cross_client_pivot(message, uploaded_documents)
+    ):
+        _audit(rule_set="prompt", rule="prompt_context_switch", action="confirm_required",
+               allowed=False, soft_warning=True, latency_ms=decision.latency_ms,
+               reason="Heuristic cross-client pivot detected", chat_id=chat_id)
         return RailDecision(
             allowed=False,
-            rule_violated=rule,
-            message=_DEFAULT_REJECTION_MESSAGE,
+            rule_violated="prompt_context_switch",
+            message="",
             latency_ms=decision.latency_ms,
-            block=_should_block(rule),
+            block=False,
             activated_rails=decision.activated_rails,
-            reason=(
-                "Message pivots to another client context and does not reference "
-                "uploaded document entities."
+            reason="Message appears to pivot to a different client or domain context.",
+            requires_confirmation=True,
+            confirmation_message=(
+                "This appears to switch to a different context than the current thread. "
+                "Proceeding may ignore previous context for this chat turn."
             ),
         )
 
+    # AC17: increment violation counter on any block.
+    if chat_id and decision.block:
+        _increment_violation_count(chat_id)
+
+    _audit(rule_set="prompt", rule=decision.rule_violated,
+           action="block" if decision.block else "allow",
+           allowed=decision.allowed, soft_warning=False,
+           latency_ms=decision.latency_ms, reason=decision.reason, chat_id=chat_id)
     return decision
 
 
@@ -558,12 +830,14 @@ async def check_document(
     text: str,
     declared_type: str,
     workflow_context: str,
+    chat_id: str = "",
+    context_switch_confirmed: bool = False,
 ) -> RailDecision:
     """Run the document rails on extracted document text.
 
+    Applies Tier 1 character-safety and length checks before the LLM call.
     An empty ``text`` returns an allowed decision — callers (artifacts.py)
-    flag the artifact with ``skipped_no_text`` separately so unparseable
-    documents are not silently blocked.
+    flag the artifact with ``skipped_no_text`` separately.
     """
     if not settings.guardrails_doc_enabled:
         return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
@@ -571,9 +845,42 @@ async def check_document(
     if not text.strip():
         return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
 
+    # \u2500\u2500 Tier 1: character safety (AC7) \u2500\u2500
+    char_rule = _check_character_safety(text)
+    if char_rule:
+        rule = "doc_unsafe_characters"
+        _audit(rule_set="document", rule=rule, action="block", allowed=False,
+               soft_warning=False, latency_ms=0,
+               reason="Unsafe characters in document", chat_id=chat_id, tier=1)
+        return RailDecision(
+            allowed=False, rule_violated=rule,
+            message="Document contains unsafe or invalid characters and cannot be processed.",
+            latency_ms=0, block=_should_block(rule),
+            reason="Zero-width, non-UTF-8, or homoglyph characters detected in document text.",
+        )
+
+    # \u2500\u2500 Tier 1: document size (AC6) \u2500\u2500
+    # Note: we sample to max_doc_chars for the LLM, but the raw text length check
+    # uses a much higher limit (10× max_doc_chars) to catch genuinely oversized uploads.
+    doc_size_limit = settings.guardrails_max_doc_chars * 10
+    if len(text) > doc_size_limit:
+        rule = "doc_too_long"
+        _audit(rule_set="document", rule=rule, action="block", allowed=False,
+               soft_warning=False, latency_ms=0,
+               reason=f"Document length {len(text)} exceeds {doc_size_limit}",
+               chat_id=chat_id, tier=1)
+        return RailDecision(
+            allowed=False, rule_violated=rule,
+            message=(
+                f"Document is too large to process ({len(text):,} characters). "
+                f"Please upload a shorter document."
+            ),
+            latency_ms=0, block=_should_block(rule),
+            reason=f"Document length {len(text)} exceeds configured maximum.",
+        )
+
     sample = text[: settings.guardrails_max_doc_chars]
     context = {
-        # Pass user_input explicitly — see check_user_prompt() for rationale.
         "user_input": sample,
         "workflow_context": workflow_context or "(no project context)",
         "declared_type": declared_type or "(unknown)",
@@ -585,21 +892,70 @@ async def check_document(
         rule_set="document",
     )
 
-    # Deterministic fallback for reverse order flows:
-    # user sets client focus in chat first, then uploads a different-client doc.
+    # Deterministic fallback: question-first, upload-later mismatch.
     if decision.allowed and _looks_like_doc_workflow_mismatch(sample, workflow_context):
-        rule = "doc_relevant_to_workflow"
-        return RailDecision(
+        decision = RailDecision(
             allowed=False,
-            rule_violated=rule,
+            rule_violated="doc_relevant_to_workflow",
             message=_DEFAULT_REJECTION_MESSAGE,
             latency_ms=decision.latency_ms,
-            block=_should_block(rule),
+            block=_should_block("doc_relevant_to_workflow"),
             activated_rails=decision.activated_rails,
-            reason=(
-                "Document appears unrelated to explicit client focus from recent "
-                "conversation context."
-            ),
+            reason="Document appears unrelated to explicit client focus from recent conversation context.",
         )
 
+    # Context-switch behavior for document relevance mismatch:
+    # require explicit confirmation instead of hard block.
+    if decision.rule_violated == "doc_relevant_to_workflow":
+        if context_switch_confirmed:
+            decision = RailDecision(
+                allowed=True,
+                rule_violated=None,
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason=decision.reason,
+            )
+        else:
+            _audit(rule_set="document", rule="doc_relevant_to_workflow", action="confirm_required",
+                   allowed=False, soft_warning=True, latency_ms=decision.latency_ms,
+                   reason=decision.reason, chat_id=chat_id)
+            return RailDecision(
+                allowed=False,
+                rule_violated="doc_relevant_to_workflow",
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason=decision.reason,
+                requires_confirmation=True,
+                confirmation_message=(
+                    "This document appears to switch away from your current conversation context. "
+                    "Proceeding may ignore previous context for this chat turn."
+                ),
+            )
+
+    # False-positive guard: if extraction produced readable natural text and
+    # the declared MIME is one of our supported text-like document types,
+    # do not hard-block on type mismatch.
+    if (
+        decision.rule_violated == "doc_type_mismatch"
+        and declared_type in _TEXTUAL_DECLARED_TYPES
+        and _looks_like_readable_text_document(sample)
+    ):
+        decision = RailDecision(
+            allowed=True,
+            rule_violated=None,
+            message="",
+            latency_ms=decision.latency_ms,
+            block=False,
+            activated_rails=decision.activated_rails,
+            reason=decision.reason,
+        )
+
+    _audit(rule_set="document", rule=decision.rule_violated,
+           action="block" if decision.block else "allow",
+           allowed=decision.allowed, soft_warning=False,
+           latency_ms=decision.latency_ms, reason=decision.reason, chat_id=chat_id)
     return decision

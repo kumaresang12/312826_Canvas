@@ -205,6 +205,37 @@ async def _policy_reject_stream(rule: str | None, message: str, reason: str = ""
     yield "data: [DONE]\n\n"
 
 
+async def _context_switch_warning_stream(
+    *,
+    message: str,
+    reason: str = "",
+    original_message: str = "",
+):
+    """Emit a non-blocking context-switch confirmation event.
+
+    Emits stream_start → system_generated (for the Yes/No card) → content
+    (visible assistant message in chat) → stream_end → [DONE].
+    """
+    chat_text = message
+    if reason:
+        chat_text = f"{message}\n\n**Reason:** {reason}"
+
+    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+    yield "data: " + json.dumps({
+        "type": "system_generated",
+        "metadata": {
+            "event": "context_switch_warning",
+            "message": message,
+            "reason": reason,
+            "original_message": original_message,
+            "actions": ["yes", "no"],
+        },
+    }) + "\n\n"
+    yield "data: " + json.dumps({"type": "content", "content": chat_text}) + "\n\n"
+    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
+    yield "data: [DONE]\n\n"
+
+
 def _require_tenant_and_user(
     credentials: HTTPAuthorizationCredentials,
 ) -> tuple[str, str]:
@@ -951,6 +982,8 @@ async def stream_chat_handler(
             workflow_context=f"project_id={project_id}" if project_id else "",
             uploaded_documents=uploaded_document_names,
             conversation_history=conversation_history_text,
+            chat_id=str(chat_id),
+            context_switch_confirmed=bool(payload.context_switch_confirmed),
         )
         if rail_decision.block:
             return StreamingResponse(
@@ -961,6 +994,24 @@ async def stream_chat_handler(
                 ),
                 media_type="text/event-stream",
             )
+        if rail_decision.requires_confirmation and not payload.context_switch_confirmed:
+            return StreamingResponse(
+                _context_switch_warning_stream(
+                    message=rail_decision.confirmation_message
+                    or "This looks like a context switch. Proceed?",
+                    reason=rail_decision.reason,
+                    original_message=payload.message,
+                ),
+                media_type="text/event-stream",
+            )
+
+        if payload.context_switch_confirmed and payload.reset_context:
+            chat_documents = []
+
+        # AC11: soft warning — let request through but prepend an advisory SSE event.
+        soft_warning_prefix = None
+        if rail_decision.soft_warning:
+            soft_warning_prefix = rail_decision.warning_message
 
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
@@ -992,19 +1043,29 @@ async def stream_chat_handler(
         )
 
         # Stream from Integration Hub and log assistant response
-        return StreamingResponse(
-            stream_and_log_chat_completion(
+        async def _stream_with_optional_warning():
+            if soft_warning_prefix:
+                yield "data: " + json.dumps({
+                    "type": "system_generated",
+                    "metadata": {"event": "soft_warning", "message": soft_warning_prefix},
+                }) + "\n\n"
+            async for chunk in stream_and_log_chat_completion(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
+                reset_context=bool(payload.context_switch_confirmed and payload.reset_context),
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
-            ),
+            ):
+                yield chunk
+
+        return StreamingResponse(
+            _stream_with_optional_warning(),
             media_type="text/event-stream",
         )
 

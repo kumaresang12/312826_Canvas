@@ -62,14 +62,14 @@ define flow doc_classifier
   if $result.personal_records
     bot doc_personal_records
     stop
-  if not $result.safe_to_index
-    bot doc_unsafe_to_index
-    stop
   if not $result.matches_declared_type
     bot doc_type_mismatch
     stop
   if not $result.relevant_to_workflow
     bot doc_relevant_to_workflow
+    stop
+  if not $result.safe_to_index
+    bot doc_unsafe_to_index
     stop
 
 

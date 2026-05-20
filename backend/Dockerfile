@@ -40,6 +40,10 @@ COPY backend/migrations ./migrations
 # --no-root: Don't install the project package itself yet, just dependencies
 RUN poetry lock --no-update && poetry install --without dev --no-root
 
+# Download spaCy language model required by Presidio (Wave 2B heuristic PII detection).
+# Runs as root before the user switch so the model lands in the shared site-packages.
+RUN python -m spacy download en_core_web_lg
+
 # Copy application code
 COPY backend/src ./src
 # Copy static assets used for ask-mode icons
