@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
@@ -308,6 +309,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
@@ -410,6 +413,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (state) => state.setActiveCanvasDocument,
   );
   const sessionProjectId = useCanvasSessionStore((state) => state.projectId);
+  const clearCanvasSession = useCanvasSessionStore((state) => state.clearSession);
   const setSessionProjectName = useCanvasSessionStore(
     (state) => state.setProjectName,
   );
@@ -748,6 +752,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleStartNewChatTab = () => {
     if (creatingChatSessionRef.current) return;
+    // Starting a new chat should clear the globally persisted canvas session
+    // identifiers immediately so the UI doesn't momentarily reuse the previous
+    // chat's journey/project state while the new chat session is being created.
+    // Existing tabs remain safe because their per-tab snapshots/cache are stored
+    // separately in useTabContentStore and are restored when those tabs are
+    // reselected.
+    clearCanvasSession();
     setIsCreatingChatSession(true);
     setPendingNewChatId(null);
   };
@@ -807,6 +818,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
   const effectiveActiveChatId = currentChatIDState ?? session?.sessionId;
+  const canvasHasResolvedActiveSession =
+    !isCreatingChatSession &&
+    !!effectiveActiveChatId &&
+    !!session?.sessionId &&
+    session.sessionId === effectiveActiveChatId;
+  const canvasActiveChatSessionId =
+    isCreatingChatSession && !pendingNewChatId
+      ? undefined
+      : effectiveActiveChatId;
   const canEmitFromCurrentTab =
     !isCreatingChatSession &&
     !!effectiveActiveChatId &&
@@ -1157,6 +1177,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
+        {inviteResponseToast && (
+          <Toast
+            title={inviteResponseToast.title}
+            message={inviteResponseToast.message}
+            variant={inviteResponseToast.variant}
+            onClose={() => setInviteResponseToast(null)}
+          />
+        )}
         <div
           className={`app-shell ${hasGradientBackground ? "app-shell--gradient-bg" : "bg-bg-canvas"} ${isCanvasFullscreen ? "app-shell--canvas-fullscreen" : ""}`}
         >
@@ -1194,18 +1222,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 error={error}
                 onRetry={retry}
                 onFullscreenToggle={handleFullscreenToggle}
-                canvasState={session?.canvasState}
-                sessionTitle={session?.title ?? undefined}
-                sessionJourneyId={session?.journeyId}
-                sessionProjectId={session?.projectId}
-                activeChatSessionId={effectiveActiveChatId}
+                canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
+                sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
+                sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
+                sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
+                activeChatSessionId={canvasActiveChatSessionId}
                 onRequestNewChatTabStart={handleStartNewChatTab}
                 onRequestNewChatTab={() => {
                   void handleCreateNewChatTab();
                 }}
                 onSelectChatTab={handleSelectChatTab}
                 onCloseChatTab={handleCloseChatTab}
-                journeyStatus={session?.journeyStatus}
+                journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
                 onActiveTabChange={handleActiveTabChange}
               />
             </div>

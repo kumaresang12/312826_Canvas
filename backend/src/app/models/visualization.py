@@ -32,6 +32,8 @@ class CollaboratorInfo(BaseModel):
 class VisualizationEditPermissionResponse(BaseModel):
     step_id: UUID
     can_edit: bool
+    edit_mode: str
+    can_manage: bool
     reason: Optional[str] = None
     collaborators: Optional[List[CollaboratorInfo]] = None
 

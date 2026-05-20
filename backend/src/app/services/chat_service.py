@@ -25,6 +25,7 @@ from app.helpers.conversation_helpers import (
     prune_latest_project_context_replay,
     log_conversation_message,
     reorder_user_document_then_chat_message,
+    get_latest_non_null_mode_for_chat,
     should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
@@ -39,6 +40,7 @@ from app.helpers.journey_helpers import (
     patch_draft_top_level_fields,
 )
 from app.helpers.response_formatter import (
+    build_mode_change_confirmation_payload,
     extract_standalone_json_fences,
     generate_journey_summary_fields,
     generate_journey_summary_fields_from_payload,
@@ -1042,203 +1044,6 @@ def _get_inviter_chat_title_for_journey(
     title = session.exec(statement).first()
     return title if title else ""
 
-
-def create_collab_chat_session(
-    tenant_id: str,
-    user_id: str,
-    project_id: str | UUID,
-    journey_id: str | UUID,
-    step_id: str | UUID,
-    invited_user_id: str | None = None,
-) -> dict:
-    """Create a collab-chat session and persist collaboration link in journey_collaborators.
-    
-    Args:
-        tenant_id: Tenant identifier
-        user_id: User ID from auth header (will be set as invited_by)
-        project_id: Project UUID
-        journey_id: Journey UUID
-        step_id: Step UUID
-        invited_user_id: Optional user to invite as collaborator. If provided, this user becomes
-                        the chat owner and is added to journey_collaborators with invited_by set
-                        to the authenticated user_id. If not provided, defaults to user_id.
-    
-    Returns:
-        Dictionary with collab_id, user_id, project_id, chat_id, journey_id, step_id
-    """
-    if not tenant_exists(tenant_id):
-        create_tenant(tenant_id=tenant_id, name=tenant_id)
-
-    try:
-        with Session(engine) as session:
-            resolved_project_id = project_id if isinstance(project_id, UUID) else UUID(str(project_id))
-            resolved_journey_id = journey_id if isinstance(journey_id, UUID) else UUID(str(journey_id))
-            resolved_step_id = step_id if isinstance(step_id, UUID) else UUID(str(step_id))
-
-            journey = session.exec(
-                select(Journey).where(
-                    Journey.journey_id == resolved_journey_id,
-                    Journey.tenant_id == tenant_id,
-                )
-            ).first()
-            if not journey:
-                raise ValidationError(
-                    message="journey_id was not found for the tenant",
-                    details={"journey_id": str(resolved_journey_id)},
-                )
-
-            if journey.project_id != resolved_project_id:
-                raise ValidationError(
-                    message="journey_id does not belong to the provided project_id",
-                    details={
-                        "project_id": str(resolved_project_id),
-                        "journey_id": str(resolved_journey_id),
-                    },
-                )
-
-            # Use invited_user_id if provided, otherwise fall back to user_id
-            collaborator_user_id = invited_user_id if invited_user_id else user_id
-            # The authenticated user (from header) is the inviter, or None if no explicit invite
-            inviter_user_id = user_id if invited_user_id else None
-
-            # Get the inviter's chat title if inviter_user_id is provided
-            chat_title = ""
-            if inviter_user_id:
-                chat_title = _get_inviter_chat_title_for_journey(
-                    session,
-                    tenant_id=tenant_id,
-                    inviter_user_id=inviter_user_id,
-                    journey_id=resolved_journey_id,
-                )
-
-            chat_session = ChatSession(
-                tenant_id=tenant_id,
-                user_id=collaborator_user_id,
-                title=chat_title,
-                status="Active",
-                type="collab-chat",
-                project_id=resolved_project_id,
-                created_at=datetime.now(timezone.utc),
-                last_activity_at=datetime.now(timezone.utc),
-            )
-            session.add(chat_session)
-            session.flush()
-
-            now = datetime.now(timezone.utc)
-            session.add(
-                JourneyChatSession(
-                    journey_id=resolved_journey_id,
-                    project_id=resolved_project_id,
-                    tenant_id=tenant_id,
-                    user_id=collaborator_user_id,
-                    chat_id=chat_session.chat_id,
-                    status="LINKED",
-                    created_at=now,
-                    last_activity_at=now,
-                )
-            )
-
-            journey_collaborator = JourneyCollaborator(
-                journey_id=resolved_journey_id,
-                user_id=collaborator_user_id,
-                step_id=resolved_step_id,
-                project_id=resolved_project_id,
-                collab_role="editor",
-                collab_status="accepted",
-                invited_by=inviter_user_id,
-                invited_at=now,
-            )
-            session.add(journey_collaborator)
-            session.commit()
-            session.refresh(journey_collaborator)
-
-            if invited_user_id and invited_user_id != user_id:
-                # Resolve names for notification (caller responsibility)
-                inviter_name = ""
-                project_name = ""
-                journey_name = ""
-                step_name = ""
-                
-                try:
-                    from app.db.models import User, Project, Journey, JourneyDraft
-                    
-                    # Get inviter name
-                    inviter_user = session.exec(
-                        select(User).where((User.user_id == user_id) & (User.tenant_id == tenant_id))
-                    ).first()
-                    if inviter_user:
-                        inviter_name = inviter_user.name or inviter_user.display_name or inviter_user.email or ""
-                    
-                    # Get project name
-                    project = session.exec(
-                        select(Project).where((Project.project_id == resolved_project_id) & (Project.tenant_id == tenant_id))
-                    ).first()
-                    if project:
-                        project_name = project.project_name or ""
-                    
-                    # Get journey and step names
-                    draft = session.exec(
-                        select(JourneyDraft)
-                        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
-                        .where(
-                            Journey.journey_id == resolved_journey_id,
-                            Journey.tenant_id == tenant_id,
-                        )
-                        .order_by(desc(JourneyDraft.updated_at))
-                    ).first()
-                    
-                    if draft:
-                        flow_json = draft.flow_json
-                        if isinstance(flow_json, dict):
-                            journey_name = flow_json.get("title") or flow_json.get("name") or ""
-                            
-                            for step in (flow_json.get("steps") or []):
-                                if isinstance(step, dict) and step.get("id") == str(resolved_step_id):
-                                    step_name = step.get("name") or step.get("title") or ""
-                                    break
-                except Exception as e:
-                    logger.warning(f"Failed to resolve names for collaboration invite notification: {e}")
-                
-                # Send notification with resolved names (empty strings if not found)
-                fire_collaboration_invited(
-                    tenant_id=tenant_id,
-                    project_id=str(resolved_project_id),
-                    project_name=project_name,
-                    journey_id=str(resolved_journey_id),
-                    journey_name=journey_name,
-                    step_id=str(resolved_step_id),
-                    step_name=step_name,
-                    collab_id=str(journey_collaborator.id),
-                    invited_user_id=invited_user_id,
-                    inviter_user_id=user_id,
-                    inviter_name=inviter_name,
-                )
-
-            return {
-                "collab_id": str(journey_collaborator.id),
-                "user_id": journey_collaborator.user_id,
-                "project_id": journey_collaborator.project_id,
-                "chat_id": chat_session.chat_id,
-                "journey_id": journey_collaborator.journey_id,
-                "step_id": journey_collaborator.step_id,
-            }
-
-    except AppException:
-        raise
-
-    except Exception as e:
-        logger.error(
-            "Error creating collab chat_session for tenant %s and user %s: %s",
-            tenant_id,
-            user_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to create collab chat_session", details=str(e)
-        ) from e
-
-
 def update_chat_session(
     chat_id: str,
     project_id: str | None = None,
@@ -1400,6 +1205,69 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         )
         raise DatabaseError(
             message="Failed to retrieve chat_session", details=str(e)
+        ) from e
+
+
+def get_chat_collaboration_details(chat_id: str, tenant_id: str, user_id: str) -> list[dict]:
+    """Return collaboration rows for a collab-chat session scoped to the requester.
+
+    The journey scope is resolved from JourneyChatSession links for the given chat.
+    Only JourneyCollaborator rows matching both the requester user_id and linked
+    journey_id values are returned.
+    """
+    try:
+        chat_uuid = UUID(chat_id)
+    except Exception:
+        return []
+
+    try:
+        with Session(engine) as session:
+            chat_session = session.exec(
+                select(ChatSession)
+                .where(ChatSession.chat_id == chat_uuid)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == False)
+            ).first()
+            if chat_session is None or str(getattr(chat_session, "type", "") or "") != "collab-chat":
+                return []
+
+            journey_ids = session.exec(
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_uuid)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+                .where(JourneyChatSession.user_id == user_id)
+            ).all()
+            unique_journey_ids = [journey_id for journey_id in dict.fromkeys(journey_ids) if journey_id is not None]
+            if not unique_journey_ids:
+                return []
+
+            rows = session.exec(
+                select(JourneyCollaborator)
+                .where(JourneyCollaborator.user_id == user_id)
+                .where(JourneyCollaborator.journey_id.in_(unique_journey_ids))  # type: ignore[attr-defined]
+            ).all()
+
+            return [
+                {
+                    "collab_id": row.id,
+                    "step_id": row.step_id,
+                    "collab_status": row.collab_status,
+                    "collab_role": row.collab_role,
+                }
+                for row in rows
+            ]
+    except Exception as e:
+        logger.error(
+            "Error retrieving chat collaboration details for chat %s tenant %s user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat collaboration details", details=str(e)
         ) from e
 
 
@@ -1587,6 +1455,66 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
         "strategy": workflow_data.get("strategy"),
         "model": workflow_data.get("model"),
     }
+
+
+def _extract_flow_name_from_chain_events(pending_chain_events: list | None) -> str | None:
+    """Extract flow_name from journey_source events in pending_chain_events.
+    
+    Looks for events with structure:
+    {\"details\": {\"flow_name\": \"journey_builder\", ...}}
+    
+    Returns the flow_name value or None if not found.
+    """
+    if not isinstance(pending_chain_events, list):
+        return None
+
+    for event in pending_chain_events:
+        if not isinstance(event, dict):
+            continue
+
+        # Common raw IH event shape: {"flow_name": "journey_builder", ...}
+        top_level_flow_name = event.get("flow_name")
+        if isinstance(top_level_flow_name, str) and top_level_flow_name.strip():
+            return top_level_flow_name.strip()
+
+        # Common wrapped shape: {"details": {"flow_name": "journey_builder"}}
+        details = event.get("details")
+        if isinstance(details, dict):
+            details_flow_name = details.get("flow_name")
+            if isinstance(details_flow_name, str) and details_flow_name.strip():
+                return details_flow_name.strip()
+
+        # System-generated metadata shape:
+        # {"metadata": {"details": {"flow_name": "journey_builder"}}}
+        metadata = event.get("metadata")
+        if isinstance(metadata, dict):
+            metadata_flow_name = metadata.get("flow_name")
+            if isinstance(metadata_flow_name, str) and metadata_flow_name.strip():
+                return metadata_flow_name.strip()
+
+            metadata_details = metadata.get("details")
+            if isinstance(metadata_details, dict):
+                metadata_details_flow_name = metadata_details.get("flow_name")
+                if isinstance(metadata_details_flow_name, str) and metadata_details_flow_name.strip():
+                    return metadata_details_flow_name.strip()
+
+    return None
+
+
+def _resolve_detected_mode(flow_name: str | None) -> str | None:
+    """Map IH flow_name to canonical mode label when available."""
+    flow_name_lc = str(flow_name or "").strip().lower()
+    if not flow_name_lc:
+        return None
+    return "ask" if flow_name_lc in ("ask", "ask_mode") else "agent"
+
+
+def _resolve_effective_ask_mode(flow_name: str | None, requested_ask_mode: bool) -> bool:
+    """Choose ask-mode behavior using IH-detected mode first, then request fallback."""
+    detected_mode = _resolve_detected_mode(flow_name)
+    if detected_mode is not None:
+        return detected_mode == "ask"
+    return bool(requested_ask_mode)
 
 
 def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID | None, tenant_id: str | None = None) -> UUID:
@@ -1966,8 +1894,8 @@ async def stream_and_log_chat_completion(
     if documents:
         payload["documents"] = documents
 
-    if ask_mode:
-        payload["ask_mode"] = True
+    # if ask_mode:
+    #     payload["ask_mode"] = True
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -2222,120 +2150,178 @@ async def stream_and_log_chat_completion(
                                                 dedupe_adjacent=True,
                                             )
 
-                                            formatted_chat_response = ""
-                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
-                                                chat_response_for_formatting
-                                            )
-                                            if ask_mode:
-                                                # Stream chat tokens to UI as they arrive; canvas emitted at end
-                                                async for kind, value in generate_ask_mode_output(
-                                                    message, chat_response_for_formatting, model=model_for_payload
-                                                ):
-                                                    if kind == "chat":
-                                                        formatted_chat_response += value
-                                                        yield (
-                                                            "data: "
-                                                            + json.dumps({"type": "content", "content": value})
-                                                            + "\n\n"
-                                                        )
-                                                    elif kind == "status":
-                                                        yield (
-                                                            "data: "
-                                                            + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
-                                                            + "\n\n"
-                                                        )
-                                                    elif kind == "canvas":
-                                                        canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
-                                                        if canvas_sse:
-                                                            yield canvas_sse
-                                            else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                                                    formatted_chat_response += chunk
-                                                    yield (
-                                                        "data: "
-                                                        + json.dumps({"type": "content", "content": chunk})
-                                                        + "\n\n"
-                                                    )
-                                            if _mcp_src:
-                                                (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
-                                                    transform_json_to_mcp_ui(_mcp_src),
-                                                    generate_journey_summary_fields(_mcp_src),
-                                                )
-                                                if _journey_desc:
-                                                    _stream_state["journey_description"] = _journey_desc
-                                                if _journey_title:
-                                                    _stream_state["journey_title"] = _journey_title
-                                                if _mcp_emit and _mcp_ui:
-                                                    _stream_state["mcp_ui_content"] = _mcp_ui
-                                                    yield (
-                                                        "data: "
-                                                        + json.dumps(
-                                                            {"type": "mcp-ui", "content": _mcp_ui}
-                                                        )
-                                                        + "\n\n"
-                                                    )
+                                            # Extract flow_name BEFORE yielding content
+                                            flow_name = _extract_flow_name_from_chain_events(_stream_state.get("pending_chain_events"))
 
-                                            if _stream_state.get("prioritize_formatted_response"):
-                                                queued_events = _drain_post_format_events(_stream_state)
-                                                for _ev in queued_events:
+                                            # Normalize to canonical mode labels and resolve formatter behavior.
+                                            _current_mode = _resolve_detected_mode(flow_name)
+                                            _effective_ask_mode = _resolve_effective_ask_mode(flow_name, ask_mode)
+
+                                            # Emit mode_detected so the frontend dropdown syncs immediately
+                                            if _current_mode:
+                                                yield "data: " + json.dumps({"type": "system_generated", "metadata": {"event": "mode_detected", "mode": _current_mode}}) + "\n\n"
+
+                                            # Mode-change check BEFORE streaming content
+                                            _inner_mode_changed = False
+                                            if _current_mode:
+                                                try:
+                                                    _last_mode_inner = get_latest_non_null_mode_for_chat(
+                                                        str(chat_id),
+                                                        tenant_id,
+                                                        user_id,
+                                                    )
+                                                    if _last_mode_inner and _last_mode_inner != _current_mode:
+                                                        _confirmation_payload = build_mode_change_confirmation_payload(_last_mode_inner, _current_mode)
+                                                        if _confirmation_payload:
+                                                            _inner_mode_changed = True
+                                                            _stream_state["mcp_ui_content"] = _confirmation_payload
+                                                            yield "data: " + json.dumps({"type": "mcp-ui", "content": _confirmation_payload}) + "\n\n"
+                                                except Exception:
+                                                    logger.exception("Failed mode-change pre-check in inner path")
+
+                                            if not _inner_mode_changed:
+                                                formatted_chat_response = ""
+                                                _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                                    chat_response_for_formatting
+                                                )
+                                                if _effective_ask_mode:
+                                                    # Stream chat tokens to UI as they arrive; canvas emitted at end
+                                                    async for kind, value in generate_ask_mode_output(
+                                                        message,
+                                                    chat_response_for_formatting,
+                                                    model=model_for_payload,
+                                                    ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
+                                                    ):
+                                                        if kind == "chat":
+                                                            formatted_chat_response += value
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "content", "content": value})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "link":
+                                                            formatted_chat_response += f"\n\n{value}"
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "link", "content": value})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "status":
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "canvas":
+                                                            canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                                            if canvas_sse:
+                                                                yield canvas_sse
+                                                else:
+                                                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                        formatted_chat_response += chunk
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "content", "content": chunk})
+                                                            + "\n\n"
+                                                        )
+                                                if _mcp_src:
+                                                    (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
+                                                        transform_json_to_mcp_ui(_mcp_src),
+                                                        generate_journey_summary_fields(_mcp_src),
+                                                    )
+                                                    if _journey_desc:
+                                                        _stream_state["journey_description"] = _journey_desc
+                                                    if _journey_title:
+                                                        _stream_state["journey_title"] = _journey_title
+                                                    if _mcp_emit and _mcp_ui:
+                                                        _stream_state["mcp_ui_content"] = _mcp_ui
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
+                                                            + "\n\n"
+                                                        )
+
+                                                if _stream_state.get("prioritize_formatted_response"):
+                                                    queued_events = _drain_post_format_events(_stream_state)
+                                                    for _ev in queued_events:
+                                                        _record_summary_trigger_for_sse_event(
+                                                            _ev,
+                                                            _stream_state,
+                                                        )
+                                                        yield _ev
+
+                                                _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+
+                                                journey_id, journey_message_id = await handleIHResponse(
+                                                    chatResponse=chat_response_for_persist,
+                                                    journeyJson=_stream_state.get("journeyJson", ""),
+                                                    raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                                                    journey_run_content=_stream_state.get("journey_run_content", ""),
+                                                    chat_id=chat_id,
+                                                    project_id=project_id,
+                                                    tenant_id=tenant_id,
+                                                    user_id=user_id,
+                                                    model_used=_stream_state.get("model_used"),
+                                                    journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                    journey_persisted=_stream_state.get("journey_persisted", False),
+                                                    minio_bucket_name=minio_bucket_name,
+                                                    document_path=document_path,
+                                                    workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                                                    formattedChatResponse=formatted_chat_response,
+                                                    rawChatResponse=chat_response_for_persist,
+                                                    draft_update_context=_stream_context.get("draft_update_context"),
+                                                    mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                                                    time_taken_ms=_elapsed_ms,
+                                                    pending_chain_events=_stream_state.get("pending_chain_events"),
+                                                    ask_mode=_effective_ask_mode,
+                                                    journey_description=_stream_state.get("journey_description"),
+                                                    journey_title=_stream_state.get("journey_title"),
+                                                    ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                                                    flow_name=flow_name,
+                                                )
+
+                                                if journey_id:
+                                                    system_event = {
+                                                        "type": "system_generated",
+                                                        "metadata": {
+                                                            "event": "journey_created",
+                                                            "journey_id": str(journey_id),
+                                                            "message": "Journey created successfully and event sent to browser",
+                                                        },
+                                                    }
+                                                    if journey_message_id:
+                                                        try:
+                                                            update_conversation_system_event(journey_message_id, system_event)
+                                                        except Exception:
+                                                            logger.exception("Failed to update conversation system event")
                                                     _record_summary_trigger_for_sse_event(
-                                                        _ev,
+                                                        "data: " + json.dumps(system_event) + "\n\n",
                                                         _stream_state,
                                                     )
-                                                    yield _ev
-
-                                            _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
-
-                                            journey_id, journey_message_id = await handleIHResponse(
-                                                chatResponse=chat_response_for_persist,
-                                                journeyJson=_stream_state.get("journeyJson", ""),
-                                                raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
-                                                journey_run_content=_stream_state.get("journey_run_content", ""),
-                                                chat_id=chat_id,
-                                                project_id=project_id,
-                                                tenant_id=tenant_id,
-                                                user_id=user_id,
-                                                model_used=_stream_state.get("model_used"),
-                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
-                                                journey_persisted=_stream_state.get("journey_persisted", False),
-                                                minio_bucket_name=minio_bucket_name,
-                                                document_path=document_path,
-                                                workflow_event=_stream_state.get("workflow_step_generation_complete"),
-                                                formattedChatResponse=formatted_chat_response,
-                                                rawChatResponse=chat_response_for_persist,
-                                                draft_update_context=_stream_context.get(
-                                                    "draft_update_context"
-                                                ),
-                                                mcp_ui_content=_stream_state.get("mcp_ui_content"),
-                                                time_taken_ms=_elapsed_ms,
-                                                pending_chain_events=_stream_state.get("pending_chain_events"),
-                                                ask_mode=ask_mode,
-                                                journey_description=_stream_state.get("journey_description"),
-                                                journey_title=_stream_state.get("journey_title"),
-                                                ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                                            )
-
-                                            if journey_id:
-                                                system_event = {
-                                                    "type": "system_generated",
-                                                    "metadata": {
-                                                        "event": "journey_created",
-                                                        "journey_id": str(journey_id),
-                                                        "message": "Journey created successfully and event sent to browser",
-                                                    },
-                                                }
-                                                # Update the journey message with system_event data
-                                                if journey_message_id:
-                                                    try:
-                                                        update_conversation_system_event(journey_message_id, system_event)
-                                                    except Exception:
-                                                        logger.exception("Failed to update conversation system event")
-
-                                                _record_summary_trigger_for_sse_event(
-                                                    "data: " + json.dumps(system_event) + "\n\n",
-                                                    _stream_state,
+                                                    yield "data: " + json.dumps(system_event) + "\n\n"
+                                            else:
+                                                # Mode changed: persist confirmation MCP UI with detected mode; do not stream content
+                                                _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                                                await handleIHResponse(
+                                                    chatResponse="",
+                                                    journeyJson="",
+                                                    raw_journeyJson="",
+                                                    journey_run_content="",
+                                                    chat_id=chat_id,
+                                                    project_id=project_id,
+                                                    tenant_id=tenant_id,
+                                                    user_id=user_id,
+                                                    model_used=_stream_state.get("model_used"),
+                                                    journey_created_event_received=False,
+                                                    journey_persisted=True,
+                                                    minio_bucket_name=minio_bucket_name,
+                                                    document_path=document_path,
+                                                    mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                                                    time_taken_ms=_elapsed_ms,
+                                                    pending_chain_events=None,
+                                                    ask_mode=_effective_ask_mode,
+                                                    flow_name=flow_name,
                                                 )
-                                                yield "data: " + json.dumps(system_event) + "\n\n"
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -2410,97 +2396,163 @@ async def stream_and_log_chat_completion(
                         dedupe_adjacent=True,
                     )
 
-                    formatted_chat_response = ""
-                    _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
-                        chat_response_for_formatting
+                    # --- Extract flow_name BEFORE yielding content ---
+                    flow_name = _extract_flow_name_from_chain_events(
+                        _stream_state.get("pending_chain_events")
                     )
-                    if ask_mode:
-                        # Stream chat tokens to UI as they arrive; canvas emitted at end
-                        async for kind, value in generate_ask_mode_output(
-                            message, chat_response_for_formatting
-                        ):
-                            if kind == "chat":
-                                formatted_chat_response += value
-                                yield (
-                                    "data: "
-                                    + json.dumps({"type": "content", "content": value})
-                                    + "\n\n"
-                                )
-                            elif kind == "status":
-                                yield (
-                                    "data: "
-                                    + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
-                                    + "\n\n"
-                                )
-                            elif kind == "canvas":
-                                canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
-                                if canvas_sse:
-                                    yield canvas_sse
-                    else:
-                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                            formatted_chat_response += chunk
-                            yield (
-                                "data: "
-                                + json.dumps({"type": "content", "content": chunk})
-                                + "\n\n"
+
+                    # Normalize to canonical mode labels and resolve formatter behavior.
+                    _current_mode = _resolve_detected_mode(flow_name)
+                    _effective_ask_mode = _resolve_effective_ask_mode(flow_name, ask_mode)
+
+                    # Emit mode_detected so the frontend dropdown syncs immediately
+                    if _current_mode:
+                        yield "data: " + json.dumps({"type": "system_generated", "metadata": {"event": "mode_detected", "mode": _current_mode}}) + "\n\n"
+
+                    # --- Mode-change check BEFORE streaming content ---
+                    _finally_mode_changed = False
+                    if _current_mode:
+                        try:
+                            _last_mode_finally = get_latest_non_null_mode_for_chat(
+                                str(chat_id),
+                                tenant_id,
+                                user_id,
                             )
-                    if _mcp_src and not _stream_state.get("ask_mode_context_data"):
-                        (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
-                            transform_json_to_mcp_ui(_mcp_src),
-                            generate_journey_summary_fields(_mcp_src),
+                            if _last_mode_finally and _last_mode_finally != _current_mode:
+                                _confirmation_payload = build_mode_change_confirmation_payload(_last_mode_finally, _current_mode)
+                                if _confirmation_payload:
+                                    _finally_mode_changed = True
+                                    _stream_state["mcp_ui_content"] = _confirmation_payload
+                                    yield "data: " + json.dumps({"type": "mcp-ui", "content": _confirmation_payload}) + "\n\n"
+                        except Exception:
+                            logger.exception("Failed mode-change pre-check in finally path")
+
+                    if not _finally_mode_changed:
+                        # No mode change — stream content and persist normally
+                        formatted_chat_response = ""
+                        _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                            chat_response_for_formatting
                         )
-                        if _journey_desc:
-                            _stream_state["journey_description"] = _journey_desc
-                        if _journey_title:
-                            _stream_state["journey_title"] = _journey_title
-                        if _mcp_emit and _mcp_ui:
-                            _stream_state["mcp_ui_content"] = _mcp_ui
-                            yield (
-                                "data: "
-                                + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
-                                + "\n\n"
+                        if _effective_ask_mode:
+                            # Stream chat tokens to UI as they arrive; canvas emitted at end
+                            async for kind, value in generate_ask_mode_output(
+                                message,
+                            chat_response_for_formatting,
+                            ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
+                            ):
+                                if kind == "chat":
+                                    formatted_chat_response += value
+                                    yield (
+                                        "data: "
+                                        + json.dumps({"type": "content", "content": value})
+                                        + "\n\n"
+                                    )
+                                elif kind == "link":
+                                    formatted_chat_response += f"\n\n{value}"
+                                    yield (
+                                        "data: "
+                                        + json.dumps({"type": "link", "content": value})
+                                        + "\n\n"
+                                    )
+                                elif kind == "status":
+                                    yield (
+                                        "data: "
+                                        + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                        + "\n\n"
+                                    )
+                                elif kind == "canvas":
+                                    canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                    if canvas_sse:
+                                        yield canvas_sse
+                        else:
+                            async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                formatted_chat_response += chunk
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "content", "content": chunk})
+                                    + "\n\n"
+                                )
+                        if _mcp_src and not _stream_state.get("ask_mode_context_data"):
+                            (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
+                                transform_json_to_mcp_ui(_mcp_src),
+                                generate_journey_summary_fields(_mcp_src),
                             )
+                            if _journey_desc:
+                                _stream_state["journey_description"] = _journey_desc
+                            if _journey_title:
+                                _stream_state["journey_title"] = _journey_title
+                            if _mcp_emit and _mcp_ui:
+                                _stream_state["mcp_ui_content"] = _mcp_ui
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
+                                    + "\n\n"
+                                )
 
-                    if _stream_state.get("prioritize_formatted_response"):
-                        queued_events = _drain_post_format_events(_stream_state)
-                        for _ev in queued_events:
-                            _record_summary_trigger_for_sse_event(
-                                _ev,
-                                _stream_state,
-                            )
-                            yield _ev
+                        if _stream_state.get("prioritize_formatted_response"):
+                            queued_events = _drain_post_format_events(_stream_state)
+                            for _ev in queued_events:
+                                _record_summary_trigger_for_sse_event(
+                                    _ev,
+                                    _stream_state,
+                                )
+                                yield _ev
 
-                    _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                        _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
-                    journey_id, journey_message_id = await handleIHResponse(
-                        chatResponse=chat_response_for_persist,
-                        journeyJson=_stream_state.get("journeyJson", ""),
-                        raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
-                        journey_run_content=_stream_state.get("journey_run_content", ""),
-                        chat_id=chat_id,
-                        project_id=project_id,
-                        tenant_id=tenant_id,
-                        user_id=user_id,
-                        model_used=_stream_state.get("model_used"),
-                        journey_created_event_received=_stream_state.get("journey_created_event_received", False),
-                        journey_persisted=_stream_state.get("journey_persisted", False),
-                        minio_bucket_name=minio_bucket_name,
-                        document_path=document_path,
-                        workflow_event=_stream_state.get("workflow_step_generation_complete"),
-                        formattedChatResponse=formatted_chat_response,
-                        rawChatResponse=chat_response_for_persist,
-                        draft_update_context=_stream_context.get("draft_update_context"),
-                        mcp_ui_content=_stream_state.get("mcp_ui_content"),
-                        time_taken_ms=_elapsed_ms,
-                        pending_chain_events=_stream_state.get("pending_chain_events"),
-                        ask_mode=ask_mode,
-                        journey_description=_stream_state.get("journey_description"),
-                        journey_title=_stream_state.get("journey_title"),
-                        ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                    )
+                        journey_id, journey_message_id = await handleIHResponse(
+                            chatResponse=chat_response_for_persist,
+                            journeyJson=_stream_state.get("journeyJson", ""),
+                            raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                            journey_run_content=_stream_state.get("journey_run_content", ""),
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            model_used=_stream_state.get("model_used"),
+                            journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                            journey_persisted=_stream_state.get("journey_persisted", False),
+                            minio_bucket_name=minio_bucket_name,
+                            document_path=document_path,
+                            workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                            formattedChatResponse=formatted_chat_response,
+                            rawChatResponse=chat_response_for_persist,
+                            draft_update_context=_stream_context.get("draft_update_context"),
+                            mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                            time_taken_ms=_elapsed_ms,
+                            pending_chain_events=_stream_state.get("pending_chain_events"),
+                            ask_mode=_effective_ask_mode,
+                            journey_description=_stream_state.get("journey_description"),
+                            journey_title=_stream_state.get("journey_title"),
+                            ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                            flow_name=flow_name,
+                        )
+                    else:
+                        # Mode changed: persist confirmation MCP UI with detected mode; do not stream content
+                        _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                        await handleIHResponse(
+                            chatResponse="",
+                            journeyJson="",
+                            raw_journeyJson="",
+                            journey_run_content="",
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            model_used=_stream_state.get("model_used"),
+                            journey_created_event_received=False,
+                            journey_persisted=True,
+                            minio_bucket_name=minio_bucket_name,
+                            document_path=document_path,
+                            mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                            time_taken_ms=_elapsed_ms,
+                            pending_chain_events=None,
+                            ask_mode=_effective_ask_mode,
+                            flow_name=flow_name,
+                        )
 
                     # If a journey was created, emit a system event to the client
-                    if journey_id:
+                    if not _finally_mode_changed and journey_id:
                         system_event = {
                             "type": "system_generated",
                             "metadata": {
@@ -2529,9 +2581,10 @@ async def stream_and_log_chat_completion(
 
                 except Exception:
                     logger.exception("Error processing IH response after stream end")
+
                 finally:
                     _stream_state["ih_handled"] = True
-
+            
         except Exception:
             logger.debug("Failed to run post-stream IH processing")
 
@@ -2801,6 +2854,7 @@ async def handleIHResponse(
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
+    flow_name: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2822,8 +2876,11 @@ async def handleIHResponse(
         ask_mode: Whether Ask mode is enabled for this stream request
 
     Returns:
-        Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
+        Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise.
     """
+    # Normalize flow_name to "ask" or "agent" for DB storage
+    _db_mode: str | None = "ask" if (flow_name or "").lower().strip() in ("ask", "ask_mode") else ("agent" if flow_name else None)
+
     journey_id = None
     journey_message_id = None
 
@@ -2845,6 +2902,7 @@ async def handleIHResponse(
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
                 ask_mode=ask_mode,
+                mode=_db_mode,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -2932,6 +2990,7 @@ async def handleIHResponse(
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
                     ask_mode=ask_mode,
+                    mode=_db_mode,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -2991,6 +3050,7 @@ async def handleIHResponse(
                     token_count=token_count,
                     minio_bucket_name=minio_bucket_name,
                     document_path=document_path,
+                    mode=_db_mode,
                 )
 
                 # attach workflow event to journey message if available
@@ -3099,6 +3159,7 @@ async def handleIHResponse(
                             token_count=token_count,
                             minio_bucket_name=minio_bucket_name,
                             document_path=document_path,
+                            mode=_db_mode,
                         )
                     except Exception:
                         logger.exception(

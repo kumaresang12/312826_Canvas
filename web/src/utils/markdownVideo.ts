@@ -10,7 +10,7 @@ export type MarkdownNode = {
   children?: MarkdownNode[];
 };
 
-const getTextContent = (nodes: MarkdownNode[] | undefined): string => {
+export const getTextContent = (nodes: MarkdownNode[] | undefined): string => {
   if (!nodes || nodes.length === 0) return "";
 
   return nodes
@@ -19,6 +19,12 @@ const getTextContent = (nodes: MarkdownNode[] | undefined): string => {
       return getTextContent(child.children);
     })
     .join("");
+};
+
+export const getNodeTextContent = (node: MarkdownNode | undefined): string => {
+  if (!node) return "";
+  if (typeof node.value === "string") return node.value;
+  return getTextContent(node.children);
 };
 
 const getMeaningfulChildren = (

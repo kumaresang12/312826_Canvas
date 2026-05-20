@@ -31,8 +31,8 @@ const styles = {
     display: 'flex',
     flexDirection: 'column' as const,
     height: '100%',
-    background: '#1e1e1e',
-    borderRadius: '6px',
+    background: 'var(--color-bg-card)',
+    borderRadius: 'var(--radius-md)',
     overflow: 'hidden',
   },
   toolbar: {
@@ -40,8 +40,8 @@ const styles = {
     alignItems: 'center',
     gap: '8px',
     padding: '6px 12px',
-    background: '#252526',
-    borderBottom: '1px solid #3e3e42',
+    background: 'var(--color-bg-muted)',
+    borderBottom: '1px solid var(--color-border-default)',
     minHeight: '36px',
   },
   statusDot: (status: CollabConnectionStatus) => ({
@@ -51,16 +51,16 @@ const styles = {
     flexShrink: 0,
     background:
       status === 'connected'
-        ? '#22c55e'
+        ? 'var(--color-success)'
         : status === 'connecting' || status === 'reconnecting'
-          ? '#f59e0b'
+          ? 'var(--color-warning)'
           : status === 'disconnected'
-            ? '#9ca3af'
-            : '#ef4444',
+            ? 'var(--color-text-tertiary)'
+            : 'var(--color-danger)',
   }),
   statusLabel: {
     fontSize: '11px',
-    color: '#9ca3af',
+    color: 'var(--color-text-secondary)',
     userSelect: 'none' as const,
   },
   presenceOverlay: {
@@ -77,24 +77,24 @@ const styles = {
   spacer: { flex: 1 },
   saveButton: (saveStatus: CollabSaveStatus) => ({
     padding: '3px 10px',
-    borderRadius: '4px',
+    borderRadius: 'var(--radius-sm)',
     border: 'none',
     cursor: saveStatus === 'saving' ? 'not-allowed' : 'pointer',
     fontSize: '12px',
     fontWeight: 600,
     background:
       saveStatus === 'saved'
-        ? '#22c55e'
+        ? 'var(--color-success)'
         : saveStatus === 'error'
-          ? '#ef4444'
-          : '#3b82f6',
-    color: '#fff',
+          ? 'var(--color-danger)'
+          : 'var(--color-primary)',
+    color: 'var(--color-text-inverse)',
     opacity: saveStatus === 'saving' ? 0.7 : 1,
     transition: 'background 0.2s',
   }),
   discardButton: {
     padding: '3px 10px',
-    borderRadius: '4px',
+    borderRadius: 'var(--radius-sm)',
     border: '1px solid var(--color-border-default)',
     cursor: 'pointer',
     fontSize: '12px',
@@ -146,7 +146,7 @@ export interface CollaborativeMonacoEditorProps {
   onSaved?: (content: string) => void;
   className?: string;
   style?: React.CSSProperties;
-  /** Enable WebSocket/Yjs realtime sync only when collaborators are present */
+  /** Enable WebSocket/Yjs realtime sync only when the API says edit_mode is collab. */
   enableRealtime?: boolean;
 }
 

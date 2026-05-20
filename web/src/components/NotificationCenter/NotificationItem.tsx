@@ -9,6 +9,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
 
+import { handleNotificationInviteResponse } from './inviteResponse';
 import { NotificationIcon } from './notificationIcons';
 
 /** Max description length for 2-line clamp at 14px in notification panel (~48 chars/line). */
@@ -39,6 +40,9 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const markInviteResponded = useNotificationStore((s) => s.markInviteResponded);
+  const respondedInviteIds = useNotificationStore((s) => s.respondedInviteIds);
   // Hide/Delete: commented per design (menu shows only Mark as read/unread). Uncomment when needed.
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
@@ -73,7 +77,8 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     keyDetailValue('Collab ID');
   const hasCollabInviteAction =
     notification.type === 'collaboration_invited' &&
-    Boolean(collabInviteStepId && collabInviteCollabId);
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !respondedInviteIds.has(notification.id);
 
   const handleClick = () => {
     if (onSelect) {
@@ -178,14 +183,19 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
 
     try {
       setIsSubmittingInviteResponse(true);
-      await respondToCollabInvite(collabInviteStepId, collabInviteCollabId, _action);
-
-      if (isUnread) {
-        markAsRead(notification.id);
-      }
-      setMenuOpen(false);
-    } catch (error) {
-      console.error('Failed to respond to collaboration invite:', error);
+      await handleNotificationInviteResponse({
+        action: _action,
+        hasCollabInviteAction,
+        collabInviteStepId,
+        collabInviteCollabId,
+        notificationId: notification.id,
+        isUnread,
+        respondToCollabInvite,
+        setInviteResponseToast,
+        markInviteResponded,
+        markAsRead,
+        onSuccess: () => setMenuOpen(false),
+      });
     } finally {
       setIsSubmittingInviteResponse(false);
     }

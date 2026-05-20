@@ -15,9 +15,36 @@ const VIDEO_FILE_EXTENSIONS = [
   ".wmv",
 ];
 
+// Matches common YouTube URL variants with or without protocol/www.
+const YOUTUBE_URL_REGEX =
+  /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i;
+
+const normalizeUrl = (url: string): string => {
+  if (/^https?:\/\//i.test(url)) return url;
+  if (/^www\./i.test(url)) return `https://${url}`;
+  return url;
+};
+
+export const extractYouTubeUrl = (text: string): string | null => {
+  const match = text.match(YOUTUBE_URL_REGEX);
+  if (!match || !match[0]) return null;
+
+  const candidate = normalizeUrl(match[0]);
+  return /^https?:\/\//i.test(candidate) ? candidate : null;
+};
+
 export const toYouTubeEmbedUrl = (url: string): string | null => {
+  const regexUrl = extractYouTubeUrl(url);
+  if (regexUrl) {
+    const match = regexUrl.match(YOUTUBE_URL_REGEX);
+    const videoId = match?.[1] ?? null;
+    if (videoId) {
+      return `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`;
+    }
+  }
+
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(normalizeUrl(url));
     let videoId: string | null = null;
 
     if (parsed.hostname.includes("youtu.be")) {

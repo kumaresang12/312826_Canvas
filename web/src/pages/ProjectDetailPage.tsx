@@ -578,6 +578,15 @@ function apiProjectToDisplay(api: GetProjectResponse) {
   };
 }
 
+function teamMembersToProjectDisplay(members: TeamMember[]) {
+  return members.map((member) => ({
+    id: member.id ?? '',
+    initials: getInitials(member.first_name ?? '', member.last_name ?? ''),
+    name: [member.first_name, member.last_name].filter(Boolean).join(' ') || member.name || 'Unknown',
+    email: member.email ?? '',
+  }));
+}
+
 function cloneTeamMembers(members: TeamMember[]): TeamMember[] {
   return members.map((member) => ({ ...member }));
 }
@@ -782,9 +791,17 @@ export default function ProjectDetailPage() {
     setContextFormErrors({});
   }, []);
 
-  /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
-  const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
-    setProject(apiProjectToDisplay(api));
+  /**
+   * Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload.
+   * Optional team override keeps recent member edits visible if GET is briefly stale.
+   */
+  const applyProjectApiToDetailState = useCallback((api: GetProjectResponse, teamOverride?: TeamMember[]) => {
+    const resolvedTeamMembers = teamOverride ?? apiTeamMembersToTeamMemberFormat(api.team_members);
+    const nextProject = apiProjectToDisplay(api);
+    if (teamOverride) {
+      nextProject.teamMembers = teamMembersToProjectDisplay(resolvedTeamMembers);
+    }
+    setProject(nextProject);
     const pid = api?.project_id ?? "";
     const incoming: {
       user_id: string;
@@ -822,7 +839,7 @@ export default function ProjectDetailPage() {
     setChatSessions(api.chat_sessions ?? []);
     const items = contextItemsFromProject(api);
     setContextItems(items);
-    setTeamMembers(apiTeamMembersToTeamMemberFormat(api.team_members));
+    setTeamMembers(resolvedTeamMembers);
     setContextToggles((prev) => {
       const next = { ...prev };
       items.forEach((item) => {
@@ -987,7 +1004,7 @@ export default function ProjectDetailPage() {
       }));
       setIsGeneralEditing(true);
     }
-  }, [loading, project, teamMembers, locationState]);
+  }, [loading, project, locationState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -1425,6 +1442,9 @@ export default function ProjectDetailPage() {
     setSaveError(null);
     const saveStartedAt = Date.now();
     try {
+      const optimisticTeamMembers =
+        payload.team_members !== undefined ? cloneTeamMembers(teamMembers) : undefined;
+
       await updateProject(projectId, payload);
       // The subsequent getProject() refetch below re-reads team_members with
       // their embedded capabilities, so no separate cache invalidation needed.
@@ -1435,9 +1455,15 @@ export default function ProjectDetailPage() {
           previous_project_name: previousProjectName || undefined,
           kind: 'renamed',
         });
+      } else {
+        markProjectUpdated({
+          projectId,
+          project_name: (project.title ?? '').trim(),
+          kind: 'updated',
+        });
       }
       const fresh = await getProject(projectId);
-      applyProjectApiToDetailState(fresh);
+      applyProjectApiToDetailState(fresh, optimisticTeamMembers);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];

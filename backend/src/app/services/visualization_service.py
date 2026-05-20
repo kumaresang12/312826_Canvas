@@ -18,6 +18,7 @@ from app.helpers.authorization_helpers import (
     get_project_id_linked_to_step,
     is_user_journey_owner,
     is_user_in_project_team,
+    resolve_step_context,
 )
 from app.helpers.journey_helpers import (
     ensure_owner_registered_as_step_collaborator,
@@ -32,6 +33,88 @@ logger = logging.getLogger(__name__)
 class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
+
+    def get_can_manage_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        user_id: str,
+        journey_id: UUID | None = None,
+    ) -> bool:
+        """Return whether requester can manage collaborators for a step.
+
+        Only journey owners can manage.
+        """
+        if journey_id is None:
+            journey_id = get_journey_id_linked_to_step(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+        if journey_id is None:
+            return False
+
+        owner_link = self.db.exec(
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.tenant_id == tenant_id,
+                JourneyChatSession.user_id == user_id,
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == user_id,
+                ChatSession.is_deleted == False,
+                ChatSession.type == "standard-chat",
+            )
+        ).first()
+        return owner_link is not None
+
+    def get_edit_mode_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        journey_id: UUID | None = None,
+    ) -> str:
+        """Return edit mode for a step: 'collab' or 'non-collab'."""
+        if journey_id is None:
+            journey_id = get_journey_id_linked_to_step(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+        if journey_id is None:
+            return "non-collab"
+
+        collab_rows = self.db.exec(
+            select(JourneyCollaborator.collab_role, JourneyCollaborator.collab_status).where(
+                JourneyCollaborator.step_id == step_id,
+                JourneyCollaborator.journey_id == journey_id,
+            )
+        ).all()
+
+        if not collab_rows:
+            return "non-collab"
+
+        normalized_rows = [
+            (str(role or "").strip().lower(), str(status or "").strip().lower())
+            for role, status in collab_rows
+        ]
+
+        # Explicit rule: single owner collaborator is still non-collab.
+        if len(normalized_rows) == 1 and normalized_rows[0][0] == "owner":
+            return "non-collab"
+
+        # Rule: any owner presence means collab (except the single-owner case above).
+        if any(role == "owner" for role, _ in normalized_rows):
+            return "collab"
+
+        # Rule: non-owner must be accepted to count as collaborative.
+        if any(role != "owner" and status == "accepted" for role, status in normalized_rows):
+            return "collab"
+
+        return "non-collab"
 
     def _get_inviter_chat_title(
         self,
@@ -191,6 +274,8 @@ class VisualizationService:
         invited_by: str,
         invitees: list[dict],
         access_token: str | None = None,
+        journey_id: UUID | None = None,
+        project_id: UUID | None = None,
     ) -> dict[str, Any]:
         raw_results = invite_journey_step_collaborators(
             self.db,
@@ -198,24 +283,25 @@ class VisualizationService:
             tenant_id=tenant_id,
             invited_by=invited_by,
             invitees=invitees,
+            journey_id=journey_id,
+            project_id=project_id,
         )
 
-        journey_id = get_journey_id_linked_to_step(
-            self.db,
-            step_id=step_id,
-            tenant_id=tenant_id,
-        )
-        project_id = get_project_id_linked_to_step(
-            self.db,
-            step_id=step_id,
-            tenant_id=tenant_id,
-        )
+        if journey_id is None or project_id is None:
+            context = resolve_step_context(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+            if journey_id is None and context is not None:
+                journey_id = context.journey_id
+            if project_id is None and context is not None:
+                project_id = context.project_id
 
         if journey_id is not None and project_id is not None:
             # Resolve names for notification (caller responsibility)
             inviter_name = ""
             project_name = ""
-            journey_name = ""
             step_name = ""
             
             try:
@@ -250,14 +336,19 @@ class VisualizationService:
                 if draft:
                     flow_json = draft.flow_json
                     if isinstance(flow_json, dict):
-                        journey_name = flow_json.get("title") or flow_json.get("name") or ""
-                        
                         for step in (flow_json.get("steps") or []):
                             if isinstance(step, dict) and step.get("id") == str(step_id):
                                 step_name = step.get("name") or step.get("title") or ""
                                 break
+
+                chat_title = self._get_inviter_chat_title(
+                    tenant_id=tenant_id,
+                    inviter_user_id=invited_by,
+                    journey_id=UUID(str(journey_id)),
+                )
             except Exception as e:
                 logger.warning(f"Failed to resolve names for collaboration invite: {e}")
+                chat_title = ""
             
             for result in raw_results:
                 if result.get("action") not in {"invited_new", "reinvited"}:
@@ -272,9 +363,9 @@ class VisualizationService:
                     project_id=str(project_id),
                     project_name=project_name,
                     journey_id=str(journey_id),
-                    journey_name=journey_name,
                     step_id=str(step_id),
                     step_name=step_name,
+                    chat_title=chat_title,
                     collab_id=str(result.get("collab_id")) if result.get("collab_id") else None,
                     invited_user_id=invited_user_id,
                     inviter_user_id=invited_by,
@@ -469,7 +560,9 @@ class VisualizationService:
         self, 
         step_id: UUID, 
         tenant_id: Optional[str] = None,
-        user_id: Optional[str] = None
+        user_id: Optional[str] = None,
+        journey_id: Optional[UUID] = None,
+        project_id: Optional[UUID] = None,
     ):
         """
         Retrieve the latest visualization for each visualization_type for a given step_id.
@@ -494,11 +587,17 @@ class VisualizationService:
         # - journey owners can read directly
         # - non-owners must be project team members for the step's project
         if tenant_id is not None and user_id is not None:
-            journey_id = get_journey_id_linked_to_step(
-                self.db,
-                step_id=step_id,
-                tenant_id=tenant_id,
-            )
+            if journey_id is None or project_id is None:
+                context = resolve_step_context(
+                    self.db,
+                    step_id=step_id,
+                    tenant_id=tenant_id,
+                )
+                if journey_id is None and context is not None:
+                    journey_id = context.journey_id
+                if project_id is None and context is not None:
+                    project_id = context.project_id
+
             is_owner = is_user_journey_owner(
                 self.db,
                 user_id=user_id,
@@ -507,11 +606,6 @@ class VisualizationService:
             )
 
             if not is_owner:
-                project_id = get_project_id_linked_to_step(
-                    self.db,
-                    step_id=step_id,
-                    tenant_id=tenant_id,
-                )
                 if not is_user_in_project_team(
                     self.db,
                     user_id=user_id,

@@ -154,6 +154,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   // Default to current user as Project Owner when no initial list given.
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
     if (initialMembers !== undefined && initialMembers.length > 0) return initialMembers;
+  // Use controlled mode whenever initialMembers is provided (including an empty array).
+  const isControlled = initialMembers !== undefined;
+  const [internalMembers, setInternalMembers] = useState<TeamMember[]>(() => {
     const fullName = currentUser?.name ?? 'Current User';
     const [firstName = '', ...rest] = fullName.trim().split(/\s+/);
     return [
@@ -168,11 +171,15 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     ];
   });
 
-  useEffect(() => {
-    if (initialMembers !== undefined && initialMembers.length > 0) {
-      setTeamMembers(initialMembers);
-    }
-  }, [initialMembers]);
+  const teamMembers = isControlled ? initialMembers : internalMembers;
+  const setTeamMembers = useCallback(
+    (nextMembers: TeamMember[]) => {
+      if (!isControlled) {
+        setInternalMembers(nextMembers);
+      }
+    },
+    [isControlled]
+  );
 
   const filteredAvailableUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -224,6 +231,30 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         role: DEFAULT_NEW_MEMBER_ROLE,
       }));
     updateMembers((prev) => [...prev, ...usersToAdd]);
+
+    const updated = teamMembers.map((existingMember) =>
+      existingMember.id === memberId ? { ...existingMember, role: newRole } : existingMember
+    );
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
+  };
+
+  const handleAddSelectedUsers = () => {
+    const usersToAdd: TeamMember[] = availableUsers.filter((u) =>
+      selectedUserIds.includes(u.id)
+    ).map((u) => ({
+      id: u.id,
+      name: u.name,
+      first_name: u.first_name,
+      last_name: u.last_name,
+      email: u.email,
+      role: 'Reviewer' as TeamMemberRole,
+    }));
+
+    const updated = [...teamMembers, ...usersToAdd];
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
+
     setSelectedUserIds([]);
     setQuery('');
     setShowAddUsers(false);
@@ -242,6 +273,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const handleRemoveMember = (memberId: string) => {
     if (!canManageMembers) return;
     updateMembers((prev) => prev.filter((m) => m.id !== memberId));
+    const updated = teamMembers.filter((member) => member.id !== memberId);
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
   };
 
   useEffect(() => {
