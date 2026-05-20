@@ -27,6 +27,13 @@ function isProjectContextSystemMessage(
   return normalizeHistoryMessageType(apiMessage.type) === "project-context";
 }
 
+/** Remediate bootstrap prompts are internal context payloads; keep out of UI transcript. */
+function isRemediateContextHistoryMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === "remediate-context";
+}
+
 function getMcpUiExtraFromHistory(
   msg: ChatSessionHistoryMessage,
 ): string | undefined {
@@ -338,6 +345,10 @@ export function historyApiMessageToChatMessages(
   }
 
   if (isProjectContextSystemMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isRemediateContextHistoryMessage(apiMessage)) {
     return [];
   }
 

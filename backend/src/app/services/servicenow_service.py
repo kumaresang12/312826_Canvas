@@ -40,12 +40,15 @@ from app.services.journey_service import (
     render_itsm_execution_payload,
 )
 from app.services.project_service_new import (
+    get_project_context_for_ih,
     get_itsm_github_config_for_project,
     get_user_itsm_project,
 )
 from app.utils.servicenow_client import ServiceNowClient
 
 logger = logging.getLogger(__name__)
+
+REMEDIATE_CONTEXT_MESSAGE_TYPE = "remediate_context"
 
 
 def list_dashboard_tickets(
@@ -317,6 +320,7 @@ def build_remediate_message(
     incident_id: str,
     execution_payload: dict,
     github_config: dict | None,
+    project_context: dict | None,
 ) -> str:
     """Assemble the IH-bound user message in the canonical Canvas format:
 
@@ -330,6 +334,7 @@ def build_remediate_message(
         "github_url": (github_config or {}).get("github_url", ""),
         "github_branch": (github_config or {}).get("github_branch", ""),
         "github_token": (github_config or {}).get("github_token", ""),
+        "project_context": project_context or {},
     }
     template_json = json.dumps(execution_payload, ensure_ascii=False)
 
@@ -376,7 +381,16 @@ def prepare_remediation(
         logger.exception("Failed to set remediate chat title for incident=%s", incident_id)
 
     github_config = get_itsm_github_config_for_project(project_id)
-    message = build_remediate_message(incident_id, execution_payload, github_config)
+    full_project_context = get_project_context_for_ih(
+        project_id=project_id,
+        tenant_id=tenant_id,
+    )
+    message = build_remediate_message(
+        incident_id,
+        execution_payload,
+        github_config,
+        full_project_context,
+    )
 
     external_ref = {
         "source": EXTERNAL_REF_SOURCE_SERVICENOW,
@@ -448,7 +462,7 @@ async def _drain_ih_into_queue(
                     message=msg,
                     raw_message=msg,
                     role="User",
-                    message_type="chat_message",
+                    message_type=REMEDIATE_CONTEXT_MESSAGE_TYPE,
                 )
             except Exception:
                 logger.exception(

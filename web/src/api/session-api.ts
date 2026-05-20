@@ -2795,6 +2795,7 @@ export interface GetProjectResponse {
       github_url?: string | null;
       github_branch?: string | null;
       github_token?: string | null;
+      has_github_token?: boolean | null;
     } | null;
   } | null;
 }

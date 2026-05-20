@@ -529,7 +529,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     const showItsm = isItsmType(project);
     const githubRepoLink = resolveItsmField(project, "github_url");
     const branchName = resolveItsmField(project, "github_branch");
-    const patToken = resolveItsmField(project, "github_token");
+    const patToken = project.external_config?.itsm?.has_github_token
+      ? "********"
+      : "Not specified";
 
     return (
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">

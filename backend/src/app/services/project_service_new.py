@@ -1,5 +1,7 @@
 """Service layer for project creation (POST /v1/projects/)."""
 
+import base64
+import hashlib
 import logging
 import os
 import re
@@ -8,6 +10,7 @@ from typing import Optional
 from uuid import UUID, uuid4
 
 import requests
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
@@ -43,6 +46,83 @@ from app.services.project_service import (
 logger = logging.getLogger(__name__)
 
 _EM_PROJECT_ID_PATTERN = re.compile(r"^PR_\d{6}_\d{2}$")
+_ENCRYPTED_SECRET_PREFIX = "enc:v1:"
+_PAT_CIPHER_UNINITIALIZED = object()
+_pat_cipher: Fernet | None | object = _PAT_CIPHER_UNINITIALIZED
+
+
+def _get_pat_cipher() -> Fernet | None:
+    """Return PAT encryption cipher from env, or None if not configured.
+    
+    Tries PROJECT_TOKEN_ENCRYPTION_KEY first; if not available, derives a key from
+    KEYCLOAK_CLIENT_SECRET. Both must be valid Fernet keys or derivable to one.
+    """
+    global _pat_cipher
+    if _pat_cipher is not _PAT_CIPHER_UNINITIALIZED:
+        return _pat_cipher  # type: ignore[return-value]
+
+    key = (os.getenv("PROJECT_TOKEN_ENCRYPTION_KEY", "") or "").strip()
+    
+    if not key:
+        keycloak_secret = (os.getenv("KEYCLOAK_CLIENT_SECRET", "") or "").strip()
+        if keycloak_secret:
+            digest = hashlib.sha256(keycloak_secret.encode("utf-8")).digest()
+            key = base64.urlsafe_b64encode(digest).decode("utf-8")
+    
+    if not key:
+        _pat_cipher = None
+        return None
+
+    try:
+        _pat_cipher = Fernet(key.encode("utf-8"))
+    except Exception as exc:
+        logger.error(
+            "Invalid encryption key; PAT encryption/decryption disabled: %s",
+            exc,
+        )
+        _pat_cipher = None
+
+    return _pat_cipher  # type: ignore[return-value]
+
+
+def _encrypt_pat_token(token: str) -> str:
+    """Encrypt PAT token before persistence."""
+    raw = (token or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith(_ENCRYPTED_SECRET_PREFIX):
+        return raw
+
+    cipher = _get_pat_cipher()
+    if cipher is None:
+        raise ValidationError(
+            "PAT token encryption key is not configured on the server"
+        )
+
+    encrypted = cipher.encrypt(raw.encode("utf-8")).decode("utf-8")
+    return f"{_ENCRYPTED_SECRET_PREFIX}{encrypted}"
+
+
+def _decrypt_pat_token(token: str) -> str:
+    """Decrypt PAT token at runtime for internal service use only."""
+    raw = (token or "").strip()
+    if not raw:
+        return ""
+    if not raw.startswith(_ENCRYPTED_SECRET_PREFIX):
+        # Backward compatibility for legacy plaintext rows.
+        return raw
+
+    cipher = _get_pat_cipher()
+    if cipher is None:
+        logger.error("PAT token is encrypted but PROJECT_TOKEN_ENCRYPTION_KEY is missing")
+        return ""
+
+    encrypted_payload = raw[len(_ENCRYPTED_SECRET_PREFIX) :]
+    try:
+        return cipher.decrypt(encrypted_payload.encode("utf-8")).decode("utf-8")
+    except InvalidToken:
+        logger.error("Failed to decrypt PAT token: invalid token payload")
+        return ""
 
 
 def _ensure_tenant_exists(session: Session, tenant_id: str) -> None:
@@ -209,6 +289,31 @@ def _extract_em_project_id(em_response: dict) -> str:
         )
 
     return em_project_id
+
+
+def _sanitize_external_config_for_response(external_config: object) -> dict | None:
+    """Return external_config safe for API responses (never expose secrets)."""
+    if not isinstance(external_config, dict):
+        return None
+
+    safe_external_config = dict(external_config)
+    itsm_config = safe_external_config.get("itsm")
+    if isinstance(itsm_config, dict):
+        safe_itsm_config = dict(itsm_config)
+        raw_token = (
+            safe_itsm_config.get("github_token")
+            or safe_itsm_config.get("token")
+            or safe_itsm_config.get("pat_token")
+            or ""
+        )
+        has_github_token = bool(str(raw_token).strip())
+        safe_itsm_config.pop("github_token", None)
+        safe_itsm_config.pop("token", None)
+        safe_itsm_config.pop("pat_token", None)
+        safe_itsm_config["has_github_token"] = has_github_token
+        safe_external_config["itsm"] = safe_itsm_config
+
+    return safe_external_config
 
 
 def _initialize_em_project(
@@ -457,7 +562,9 @@ def create_project(
                     "itsm": {
                         "github_url": request.itsm_config.github_url,
                         "github_branch": request.itsm_config.github_branch,
-                        "github_token": request.itsm_config.github_token,
+                        "github_token": _encrypt_pat_token(
+                            request.itsm_config.github_token
+                        ),
                     },
                 }
                 session.add(project)
@@ -543,12 +650,30 @@ def update_project(
                 )
 
             if "itsm_config" in provided and request.itsm_config is not None:
+                existing_itsm_config = {}
+                if isinstance(project.external_config, dict):
+                    maybe_itsm = project.external_config.get("itsm")
+                    if isinstance(maybe_itsm, dict):
+                        existing_itsm_config = maybe_itsm
+
+                incoming_token = (request.itsm_config.github_token or "").strip()
+                preserved_token = (
+                    _encrypt_pat_token(incoming_token)
+                    if incoming_token
+                    else str(
+                        existing_itsm_config.get("github_token")
+                        or existing_itsm_config.get("token")
+                        or existing_itsm_config.get("pat_token")
+                        or ""
+                    )
+                )
+
                 project.external_config = {
                     **(project.external_config or {}),
                     "itsm": {
                         "github_url": request.itsm_config.github_url,
                         "github_branch": request.itsm_config.github_branch,
-                        "github_token": request.itsm_config.github_token,
+                        "github_token": preserved_token,
                     },
                 }
 
@@ -611,6 +736,9 @@ def get_project_entity(
                     payload["chat_session_id"] = None
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
+            payload["external_config"] = _sanitize_external_config_for_response(
+                payload.get("external_config")
+            )
             payload["context"] = _build_project_context_entities(session, project)
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
                 session, project.project_id, tenant_id, user_id
@@ -710,7 +838,9 @@ def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
             return {
                 "github_url": itsm.get("github_url") or itsm.get("repo_url") or "",
                 "github_branch": itsm.get("github_branch") or itsm.get("branch") or "",
-                "github_token": itsm.get("github_token") or itsm.get("token") or "",
+                "github_token": _decrypt_pat_token(
+                    str(itsm.get("github_token") or itsm.get("token") or "")
+                ),
             }
     except Exception as e:
         logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)
