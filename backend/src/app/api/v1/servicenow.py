@@ -262,6 +262,7 @@ async def remediate_incident(
         tenant_id=tenant_id,
         user_id=user_id,
         external_ref=prepared["external_ref"],
+        chat_title=prepared.get("chat_title"),
     )
 
     return StreamingResponse(

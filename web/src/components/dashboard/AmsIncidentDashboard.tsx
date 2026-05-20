@@ -1379,11 +1379,12 @@ export const AmsIncidentDashboard: React.FC = () => {
                 <AmsAskAiStepOnlyPreview
                   incident={selectedIncident}
                   stepStatuses={selectedIncidentActionState?.journeyStepStatuses ?? undefined}
+                  journeyId={selectedIncidentActionState?.journeyId ?? undefined}
                 />
               </div>
             ) : (
               <div className="flex min-h-[420px] items-center justify-center px-6 text-sm text-text-secondary">
-                Select an incident from Dashboard to load Step-only Preview in Ask AI.
+                Select an incident from Dashboard to load Preview in Ask AI.
               </div>
             )}
           </section>

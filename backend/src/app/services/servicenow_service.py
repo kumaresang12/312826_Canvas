@@ -375,8 +375,9 @@ def prepare_remediation(
         created_from=CHAT_CREATED_FROM_REMEDIATE,
     )
     chat_id = chat_session["chat_id"]
+    _chat_title = f"{incident_id} - {incident.get('short_description', '')}"
     try:
-        update_chat_session_title(str(chat_id), f"{incident_id} - {incident.get('short_description', '')}")
+        update_chat_session_title(str(chat_id), _chat_title)
     except Exception:
         logger.exception("Failed to set remediate chat title for incident=%s", incident_id)
 
@@ -424,6 +425,7 @@ def prepare_remediation(
         "external_ref": external_ref,
         "template_id": template.get("template_id"),
         "sys_id": sys_id,
+        "chat_title": _chat_title,
     }
 
 
@@ -450,8 +452,10 @@ async def _drain_ih_into_queue(
     """
     incident_id = log_incident_id or (external_ref or {}).get("incident_id")
     messages = [message, *(follow_up_messages or [])]
+    _execution_started = False
     try:
         for idx, msg in enumerate(messages):
+            _user_msg_type = REMEDIATE_CONTEXT_MESSAGE_TYPE if not _execution_started else "chat_message"
             user_message_id: str | None = None
             try:
                 user_message_id = log_conversation_message(
@@ -462,7 +466,7 @@ async def _drain_ih_into_queue(
                     message=msg,
                     raw_message=msg,
                     role="User",
-                    message_type=REMEDIATE_CONTEXT_MESSAGE_TYPE,
+                    message_type=_user_msg_type,
                 )
             except Exception:
                 logger.exception(
@@ -493,6 +497,8 @@ async def _drain_ih_into_queue(
                 incident_id,
                 chat_id,
             )
+            if not _execution_started:
+                _execution_started = True
     except Exception:
         logger.exception(
             "%s IH stream failed for incident=%s chat=%s",
@@ -516,6 +522,7 @@ def _spawn_decoupled_stream(
     log_tag: str,
     log_incident_id: str | None = None,
     follow_up_messages: list[str] | None = None,
+    chat_title: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Spawn the IH consumer as a detached task and fan events to an SSE
     generator. SSE cancellation does not cancel the producer task.
@@ -543,6 +550,15 @@ def _spawn_decoupled_stream(
 
     async def sse_generator() -> AsyncGenerator[str, None]:
         try:
+            _session_meta: dict = {"event": "chat_session_created", "chat_id": str(chat_id)}
+            if chat_title:
+                _session_meta["chat_title"] = chat_title
+            if incident_id:
+                _session_meta["incident_id"] = incident_id
+            if project_id:
+                _session_meta["project_id"] = str(project_id)
+            yield "data: " + json.dumps({"type": "system_generated", "metadata": _session_meta}) + "\n\n"
+
             while True:
                 event = await queue.get()
                 if event is None:
@@ -568,8 +584,10 @@ def start_remediation_stream(
     tenant_id: str,
     user_id: str,
     external_ref: dict,
+    chat_title: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """SSE generator for the Remediate action."""
+    _incident_id = external_ref.get("incident_id", "")
     return _spawn_decoupled_stream(
         message=message,
         access_token=access_token,
@@ -579,7 +597,8 @@ def start_remediation_stream(
         user_id=user_id,
         external_ref=external_ref,
         log_tag="Remediation",
-        follow_up_messages=["this looks good, approve this workflow"],
+        follow_up_messages=[f"Execute journey to resolve incident {_incident_id}"],
+        chat_title=chat_title,
     )
 
 
