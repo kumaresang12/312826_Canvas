@@ -50,66 +50,6 @@ router = APIRouter()
 security = HTTPBearer()
 
 
-@router.post(
-    "/collab",
-    response_model=CollabChatCreateResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_collab_chat_session_handler(
-    payload: CollabChatCreateRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Create a collab chat session and persist linkage in journey_collaborators.
-    
-    The user extracted from the token becomes the owner (inviter).
-    The invited_user_id from payload becomes the collaborator.
-    """
-    try:
-        tenant_id, owner_user_id = _require_tenant_and_user(credentials)
-
-        row = create_collab_chat_session(
-            tenant_id=tenant_id,
-            user_id=owner_user_id,
-            project_id=str(payload.project_id),
-            journey_id=str(payload.journey_id),
-            step_id=str(payload.step_id),
-            invited_user_id=payload.invited_user_id,
-        )
-
-        return CollabChatCreateResponse(
-            collab_id=row["collab_id"],
-            user_id=row["user_id"],
-            project_id=row["project_id"],
-            chat_id=row["chat_id"],
-            journey_id=row["journey_id"],
-            step_id=row["step_id"],
-        )
-
-    except HTTPException:
-        raise
-
-    except AppException as exc:
-        logger.warning("Failed to create collab chat session: %s", exc.message)
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail=exc.message,
-        ) from exc
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
-    except Exception as exc:
-        logger.error("Failed to create collab chat session: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Collab chat session creation failed: {exc!s}",
-        ) from exc
-
-
 def _format_rule_category(rule: str | None) -> str:
     """Convert a guardrails rule name to a user-friendly category label."""
     if not rule:
