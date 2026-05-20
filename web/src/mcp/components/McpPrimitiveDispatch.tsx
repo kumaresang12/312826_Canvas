@@ -1,6 +1,7 @@
 import React from "react";
 
 import { McpComposite } from "./McpComposite";
+import AmsTicketDetails from "./AmsTicketDetails";
 import { McpKeyValueGrid } from "./McpKeyValueGrid";
 import { McpQuickActions } from "./McpQuickActions";
 import { McpRecordView } from "./McpRecordView";
@@ -19,9 +20,9 @@ export interface McpPrimitivePayload {
   [key: string]: unknown;
 }
 
-export const McpPrimitiveDispatch: React.FC<{ payload: McpPrimitivePayload }> = ({
-  payload,
-}) => {
+export const McpPrimitiveDispatch: React.FC<{
+  payload: McpPrimitivePayload;
+}> = ({ payload }) => {
   if (!payload || typeof payload !== "object") return null;
   const uiKind = typeof payload.uiKind === "string" ? payload.uiKind : null;
   if (!uiKind) return null;
@@ -45,6 +46,9 @@ export const McpPrimitiveDispatch: React.FC<{ payload: McpPrimitivePayload }> = 
     case "quickActions":
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return <McpQuickActions payload={payload as any} />;
+    case "amsticketdetails":
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return <AmsTicketDetails payload={payload as any} />;
     default:
       return null;
   }

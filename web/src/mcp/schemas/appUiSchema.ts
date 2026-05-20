@@ -21,6 +21,7 @@ export const APP_UI_SCHEMA = {
         "keyValueGrid",
         "composite",
         "quickActions",
+        "amsticketdetails",
       ],
     },
     responseType: { type: "string" },
@@ -356,6 +357,116 @@ export const APP_UI_SCHEMA = {
       },
       additionalProperties: true,
     },
+
+    incidentStepOutputData: {
+      type: "object",
+      required: ["incidentId", "summary"],
+      properties: {
+        incidentId: { type: "string", minLength: 1 },
+        summary: { type: "string", minLength: 1 },
+        state: { type: "string" },
+        priority: { type: "string" },
+        applicationName: { type: "string" },
+        category: { type: "string" },
+        assignmentGroup: { type: "string" },
+        assignedTo: { type: "string" },
+        businessService: { type: "string" },
+        affectedUsers: { type: "string" },
+        linkedChange: { type: "string" },
+        firstReported: { type: "string" },
+        openedAt: { type: "string" },
+        updatedAt: { type: "string" },
+        description: { type: "string" },
+        responseSla: {
+          type: "object",
+          properties: {
+            label: { type: "string" },
+            percent: { type: "number" },
+            remainingText: { type: "string" },
+          },
+          additionalProperties: true,
+        },
+        resolutionSla: {
+          type: "object",
+          properties: {
+            label: { type: "string" },
+            percent: { type: "number" },
+            remainingText: { type: "string" },
+          },
+          additionalProperties: true,
+        },
+        relatedIncidents: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["incidentId", "summary"],
+            properties: {
+              incidentId: { type: "string", minLength: 1 },
+              summary: { type: "string", minLength: 1 },
+              date: { type: "string" },
+            },
+            additionalProperties: true,
+          },
+        },
+        relatedKnowledgeArticles: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["title"],
+            properties: {
+              title: { type: "string", minLength: 1 },
+              url: { type: "string" },
+              summary: { type: "string" },
+            },
+            additionalProperties: true,
+          },
+        },
+        similarResolvedIncidents: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["incidentId", "summary"],
+            properties: {
+              incidentId: { type: "string", minLength: 1 },
+              priority: { type: "string" },
+              summary: { type: "string", minLength: 1 },
+              closeCode: { type: "string" },
+              resolution: { type: "string" },
+              prUrl: { type: "string" },
+            },
+            additionalProperties: true,
+          },
+        },
+        relatedProblemRecords: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["problemId", "title"],
+            properties: {
+              problemId: { type: "string", minLength: 1 },
+              title: { type: "string", minLength: 1 },
+              status: { type: "string" },
+              url: { type: "string" },
+            },
+            additionalProperties: true,
+          },
+        },
+        actions: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["label"],
+            properties: {
+              label: { type: "string", minLength: 1 },
+              prompt: { type: "string" },
+              value: { type: "string" },
+            },
+            additionalProperties: true,
+          },
+        },
+      },
+      additionalProperties: true,
+    },
   },
 
   allOf: [
@@ -452,6 +563,14 @@ export const APP_UI_SCHEMA = {
       then: {
         required: ["data"],
         properties: { data: { $ref: "#/$defs/quickActionsData" } },
+      },
+    },
+
+    {
+      if: { properties: { uiKind: { const: "amsticketdetails" } } },
+      then: {
+        required: ["data"],
+        properties: { data: { $ref: "#/$defs/incidentStepOutputData" } },
       },
     },
 

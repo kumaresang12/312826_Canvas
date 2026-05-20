@@ -121,14 +121,21 @@ function normalizeApiPayload(
 
   if (uiKind === "videoRenderer") {
     const videos = Array.isArray((data as Record<string, unknown>)?.videos)
-      ? ((data as Record<string, unknown>).videos as Array<{ heading?: string; url: string }>)
+      ? ((data as Record<string, unknown>).videos as Array<{
+          heading?: string;
+          url: string;
+        }>)
       : [];
     return { uiKind, fields: [], videos, ...parsed };
   }
 
   if (uiKind === "imageRenderer") {
     const images = Array.isArray((data as Record<string, unknown>)?.images)
-      ? ((data as Record<string, unknown>).images as Array<{ heading?: string; url: string; alt?: string }>)
+      ? ((data as Record<string, unknown>).images as Array<{
+          heading?: string;
+          url: string;
+          alt?: string;
+        }>)
       : [];
     return { uiKind, fields: [], images, ...parsed };
   }
@@ -139,7 +146,8 @@ function normalizeApiPayload(
     uiKind === "table" ||
     uiKind === "keyValueGrid" ||
     uiKind === "composite" ||
-    uiKind === "quickActions"
+    uiKind === "quickActions" ||
+    uiKind === "amsticketdetails"
   ) {
     return { uiKind, fields: [], ...parsed };
   }
@@ -256,7 +264,8 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
     ui === "table" ||
     ui === "keyValueGrid" ||
     ui === "composite" ||
-    ui === "quickActions"
+    ui === "quickActions" ||
+    ui === "amsticketdetails"
   ) {
     return true;
   }

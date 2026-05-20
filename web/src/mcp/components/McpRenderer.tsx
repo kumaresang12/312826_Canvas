@@ -180,58 +180,61 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
-  const handleInvokeTool = useCallback(async (toolName?: string, label?: string) => {
-    if (!chatSessionId) {
-      onGeneratePPTFailed?.();
-      return;
-    }
-
-    if (label) {
-      onAddUserMessageOnly?.(label);
-      void postCustomMessage(label, { addToChat: false });
-    }
-
-    emitAssistantThinkingStart(chatSessionId, { toolName });
-    try {
-      const params = new URLSearchParams();
-      params.set("tool_name", toolName ?? "generate-ppt");
-      params.set("chat_id", chatSessionId);
-      if (projectId) params.set("project_id", projectId);
-      const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
-      const res = await fetch(url, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) {
+  const handleInvokeTool = useCallback(
+    async (toolName?: string, label?: string) => {
+      if (!chatSessionId) {
         onGeneratePPTFailed?.();
         return;
       }
-      const data = (await res.json()) as {
-        presigned_url?: string;
-        presignedUrl?: string;
-        key?: string;
-        tools_response?: { key?: string };
-      };
-      const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
-      const key = data?.key ?? data?.tools_response?.key;
-      if (presignedUrl && onAppendPPTArtifact) {
-        onAppendPPTArtifact(presignedUrl, key);
-      } else if (!presignedUrl) {
-        onGeneratePPTFailed?.();
+
+      if (label) {
+        onAddUserMessageOnly?.(label);
+        void postCustomMessage(label, { addToChat: false });
       }
-    } catch {
-      onGeneratePPTFailed?.();
-    } finally {
-      emitAssistantThinkingStop(chatSessionId, { toolName });
-    }
-  }, [
-    chatSessionId,
-    projectId,
-    onAppendPPTArtifact,
-    onGeneratePPTFailed,
-    onAddUserMessageOnly,
-    postCustomMessage,
-  ]);
+
+      emitAssistantThinkingStart(chatSessionId, { toolName });
+      try {
+        const params = new URLSearchParams();
+        params.set("tool_name", toolName ?? "generate-ppt");
+        params.set("chat_id", chatSessionId);
+        if (projectId) params.set("project_id", projectId);
+        const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+        const res = await fetch(url, {
+          method: "POST",
+          credentials: "include",
+        });
+        if (!res.ok) {
+          onGeneratePPTFailed?.();
+          return;
+        }
+        const data = (await res.json()) as {
+          presigned_url?: string;
+          presignedUrl?: string;
+          key?: string;
+          tools_response?: { key?: string };
+        };
+        const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+        const key = data?.key ?? data?.tools_response?.key;
+        if (presignedUrl && onAppendPPTArtifact) {
+          onAppendPPTArtifact(presignedUrl, key);
+        } else if (!presignedUrl) {
+          onGeneratePPTFailed?.();
+        }
+      } catch {
+        onGeneratePPTFailed?.();
+      } finally {
+        emitAssistantThinkingStop(chatSessionId, { toolName });
+      }
+    },
+    [
+      chatSessionId,
+      projectId,
+      onAppendPPTArtifact,
+      onGeneratePPTFailed,
+      onAddUserMessageOnly,
+      postCustomMessage,
+    ],
+  );
 
   if (parsed == null) {
     return (
@@ -249,13 +252,30 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const isImageRenderer = uiKind === "imageRenderer";
 
   if (isVideoRenderer) {
-    const videos = (parsed as { videos?: Array<{ heading?: string; url: string }> }).videos ?? [];
-    return <McpVideoRenderer title={parsed.title as string | undefined} videos={videos} />;
+    const videos =
+      (parsed as { videos?: Array<{ heading?: string; url: string }> })
+        .videos ?? [];
+    return (
+      <McpVideoRenderer
+        title={parsed.title as string | undefined}
+        videos={videos}
+      />
+    );
   }
 
   if (isImageRenderer) {
-    const images = (parsed as { images?: Array<{ heading?: string; url: string; alt?: string }> }).images ?? [];
-    return <McpImageRenderer title={parsed.title as string | undefined} images={images} />;
+    const images =
+      (
+        parsed as {
+          images?: Array<{ heading?: string; url: string; alt?: string }>;
+        }
+      ).images ?? [];
+    return (
+      <McpImageRenderer
+        title={parsed.title as string | undefined}
+        images={images}
+      />
+    );
   }
 
   if (isMarkdownForm) {
@@ -270,13 +290,15 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   if (isInputForm || isButtonOnly) {
     return (
       <div className="mcp-form">
-        {isButtonOnly && typeof parsed.title === 'string' && parsed.title && (
+        {isButtonOnly && typeof parsed.title === "string" && parsed.title && (
           <p className="mcp-form__message">{parsed.title}</p>
         )}
         <McpForm
           config={{ fields: parsed.fields }}
           onFormDataChange={handleFormDataChange}
-          onButtonInvoke={(toolName, label) => void handleInvokeTool(toolName, label)}
+          onButtonInvoke={(toolName, label) =>
+            void handleInvokeTool(toolName, label)
+          }
           onButtonRefresh={handleNoThanks}
           fieldErrors={fieldErrors}
           persistKey={persistKey}
@@ -303,7 +325,8 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     uiKind === "table" ||
     uiKind === "keyValueGrid" ||
     uiKind === "composite" ||
-    uiKind === "quickActions"
+    uiKind === "quickActions" ||
+    uiKind === "amsticketdetails"
   ) {
     return (
       <div className="mcp-primitive">
