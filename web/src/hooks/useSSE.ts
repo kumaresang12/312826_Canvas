@@ -243,16 +243,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       onMessage?.(data);
                     }
 
-                    // mode_detected: backend tells us the detected flow mode → sync dropdown
-                    if (evtType === 'mode_detected' && typeof meta.mode === 'string') {
-                      const normalizedMode = meta.mode === 'ask' ? 'Ask' : 'Agent';
-                      window.dispatchEvent(
-                        new CustomEvent('chat-mode-detected', {
-                          detail: { mode: normalizedMode, chatSessionId },
-                        })
-                      );
-                    }
-
                     // Do NOT pass other system events to onMessage - they should not appear in chat
                     continue;
                   }
