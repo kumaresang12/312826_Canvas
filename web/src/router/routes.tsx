@@ -16,6 +16,7 @@ const ReviewAndPublish = lazy(() =>
     default: module.ReviewAndPublish,
   }))
 ) as unknown as ComponentType<Record<string, never>>;
+const AGUIPreviewPage = lazy(() => import('../pages/AGUIPreviewPage'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
@@ -198,5 +199,15 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  // RIAI-4161 — feature-flagged AG-UI spike (gated by VITE_AGUI_PREVIEW).
+  {
+    path: ROUTE_PATHS.AGUI_PREVIEW,
+    element: (
+      <ProtectedRoute>
+        <AGUIPreviewPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   { path: '*', element: <NotFoundPage /> },
 ];
