@@ -617,11 +617,6 @@ function apiTeamMembersToTeamMemberFormat(
 }
 
 function apiProjectToDisplay(api: GetProjectResponse) {
-  const apiAny = api as GetProjectResponse & {
-    githubRepoLink?: string | null;
-    branchName?: string | null;
-    patToken?: string | null;
-  };
   const teamMembers =
     api.team_members?.map((m) => ({
       id: m.id ?? m.user_id ?? "",
@@ -652,7 +647,8 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     projectEndDate: api.project_end_date,
     githubRepoLink: api.external_config?.itsm?.github_url ?? "",
     branchName: api.external_config?.itsm?.github_branch ?? "",
-    patToken: api.external_config?.itsm?.github_token ?? "",
+    hasPatToken: Boolean(api.external_config?.itsm?.has_github_token),
+    patToken: "",
   };
 }
 
@@ -2395,7 +2391,7 @@ export default function ProjectDetailPage() {
                                       />
                                     ) : (
                                       <p className="text-[15px] text-[color:var(--color-text-primary)]">
-                                        {project.patToken || "-"}
+                                        {project.hasPatToken ? "***" : "-"}
                                       </p>
                                     )}
                                   </div>
