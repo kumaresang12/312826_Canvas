@@ -5,6 +5,7 @@ import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
@@ -99,9 +100,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
       try {
         const apiBaseUrl = getConfig('VITE_API_BASE_URL');
-        const response = await fetch(`${apiBaseUrl}/v1/users`, {
+        const response = await authFetch(`${apiBaseUrl}/v1/users`, {
           method: 'GET',
-          credentials: 'include',
         });
 
         if (!response.ok) {
