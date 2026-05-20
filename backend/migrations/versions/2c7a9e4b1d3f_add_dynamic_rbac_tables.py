@@ -1,7 +1,7 @@
 """add dynamic rbac tables
 
 Revision ID: 2c7a9e4b1d3f
-Revises: 7c2a5d9e1f0b
+Revises: f8aba64586de
 Create Date: 2026-05-13 00:00:00.000000
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision: str = "2c7a9e4b1d3f"
-down_revision: Union[str, Sequence[str], None] = "7c2a5d9e1f0b"
+down_revision: Union[str, Sequence[str], None] = "f8aba64586de"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
