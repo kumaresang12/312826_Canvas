@@ -122,7 +122,9 @@ class AuthSession(BaseModel):
     def ttl_seconds(self) -> int:
         if self.refresh_expires_at:
             return max(self.refresh_expires_at - _now_ts(), 60)
-        return settings.auth_session_ttl_seconds
+        if self.expires_at:
+            return max(self.expires_at - _now_ts(), 60)
+        return 60
 
 
 class KeycloakTokenSet(BaseModel):
@@ -448,17 +450,12 @@ def apply_token_set(session: AuthSession, token_set: KeycloakTokenSet) -> AuthSe
     session.id_token = token_set.id_token
     session.expires_at = now + token_set.expires_in
 
-    refresh_ttl = token_set.refresh_expires_in
-    refresh_cap = max(settings.auth_refresh_token_ttl_seconds, 60)
-    if refresh_ttl is None:
-        refresh_ttl = refresh_cap
-    else:
-        refresh_ttl = min(refresh_ttl, refresh_cap)
-
-    session.refresh_expires_at = now + refresh_ttl if refresh_ttl else None
+    refresh_ttl = token_set.refresh_expires_in or token_set.expires_in
+    session.refresh_expires_at = now + max(refresh_ttl, 60)
     session.user = build_user(payload)
     session.state = None
     session.code_verifier = None
+
     return session
 
 
@@ -615,6 +612,7 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
                 request=request,
                 frontend_origin=session.frontend_origin,
             )
+        await save_session(session)
         return response
 
     async def _is_session_deleted(self, session_id: str) -> bool:

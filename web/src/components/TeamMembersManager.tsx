@@ -5,6 +5,7 @@ import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
@@ -99,9 +100,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
       try {
         const apiBaseUrl = getConfig('VITE_API_BASE_URL');
-        const response = await fetch(`${apiBaseUrl}/v1/users`, {
+        const response = await authFetch(`${apiBaseUrl}/v1/users`, {
           method: 'GET',
-          credentials: 'include',
         });
 
         if (!response.ok) {
@@ -153,12 +153,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
-  // Initialize team members with the logged-in user as Sub Journey Owner when no initial list (undefined or empty)
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
-    if (initialMembers !== undefined && initialMembers.length > 0) {
-      return initialMembers;
-    }
-
+  // Use controlled mode whenever initialMembers is provided (including an empty array).
+  const isControlled = initialMembers !== undefined;
+  const [internalMembers, setInternalMembers] = useState<TeamMember[]>(() => {
     const fullName = currentUser?.name ?? 'Current User';
     const nameParts = fullName.trim().split(/\s+/);
     const firstName = nameParts[0] ?? '';
@@ -176,11 +173,15 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     return [owner];
   });
 
-  useEffect(() => {
-    if (initialMembers !== undefined && initialMembers.length > 0) {
-      setTeamMembers(initialMembers);
-    }
-  }, [initialMembers]);
+  const teamMembers = isControlled ? initialMembers : internalMembers;
+  const setTeamMembers = useCallback(
+    (nextMembers: TeamMember[]) => {
+      if (!isControlled) {
+        setInternalMembers(nextMembers);
+      }
+    },
+    [isControlled]
+  );
 
   const filteredAvailableUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -202,13 +203,11 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       return;
     }
 
-    setTeamMembers((prev) => {
-      const updated = prev.map((member) =>
-        member.id === memberId ? { ...member, role: newRole } : member
-      );
-      onMembersChange?.(updated);
-      return updated;
-    });
+    const updated = teamMembers.map((existingMember) =>
+      existingMember.id === memberId ? { ...existingMember, role: newRole } : existingMember
+    );
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
   };
 
   const handleAddSelectedUsers = () => {
@@ -223,11 +222,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       role: 'Reviewer' as TeamMemberRole,
     }));
 
-    setTeamMembers((prev) => {
-      const updated = [...prev, ...usersToAdd];
-      onMembersChange?.(updated);
-      return updated;
-    });
+    const updated = [...teamMembers, ...usersToAdd];
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
 
     setSelectedUserIds([]);
     setQuery('');
@@ -246,11 +243,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleRemoveMember = (memberId: string) => {
-    setTeamMembers((prev) => {
-      const updated = prev.filter((m) => m.id !== memberId);
-      onMembersChange?.(updated);
-      return updated;
-    });
+    const updated = teamMembers.filter((member) => member.id !== memberId);
+    setTeamMembers(updated);
+    onMembersChange?.(updated);
   };
 
   // Close add-users dropdown when clicking outside

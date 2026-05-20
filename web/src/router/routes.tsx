@@ -68,7 +68,6 @@ const HomePageWithJourneyPreload = () => {
 
   return <HomePage />;
 };
-
 const CanvasPage = lazy(() => import('../pages/CanvasPage'));
 const ExampleScreen = lazy(() => import('../pages/ExampleScreen'));
 const TypographyDemo = lazy(() => import('../pages/TypographyDemo'));

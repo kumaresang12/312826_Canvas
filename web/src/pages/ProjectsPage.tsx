@@ -26,7 +26,7 @@ import FolderIcon from '../icons/folder.svg';
 import ArrowRightIcon from '../icons/right-arrow.svg';
 import SearchSvg from '../icons/search.svg';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 interface TeamMember {
   id: string;
@@ -425,6 +425,7 @@ export default function ProjectsPage() {
                       aria-label="View project"
                       onClick={(e) => {
                         e.stopPropagation();
+                        e.preventDefault();
                         navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
                       }}
                     >

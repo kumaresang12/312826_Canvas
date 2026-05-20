@@ -1395,6 +1395,7 @@ async def generate_ask_mode_output(
     user_question: str,
     ih_content: str,
     model: str | None = None,
+    ask_mode_context_data: Dict[str, Any] | None = None,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1463,6 +1464,7 @@ Extract all relevant detail from the retrieved information."""
     canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
+    streamed_chat_parts: List[str] = []
     try:
         async for chunk in client.stream_complete(
             messages=[
@@ -1471,10 +1473,22 @@ Extract all relevant detail from the retrieved information."""
             ]
         ):
             if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
+                streamed_chat_parts.append(chunk)
                 yield "chat", chunk
+
+        links_block = _build_ask_mode_links_markdown(
+            ih_content=ih_content,
+            ask_mode_context_data=ask_mode_context_data,
+            exclude_text="".join(streamed_chat_parts),
+        )
+        if links_block:
+            yield "link", links_block
     except Exception:
         logger.exception("generate_ask_mode_output: chat streaming failed, falling back")
-        yield "chat", condense_ask_mode_chat_response(ih_content, {})
+        fallback_state: Dict[str, Any] = {}
+        if isinstance(ask_mode_context_data, dict):
+            fallback_state["ask_mode_context_data"] = ask_mode_context_data
+        yield "chat", condense_ask_mode_chat_response(ih_content, fallback_state)
 
     # Chat done — notify UI that canvas is still being prepared
     yield "status", "Generating Canvas"
@@ -1659,6 +1673,176 @@ def _extract_canvas_subject(first_sentence: str) -> str:
     return " ".join(words).rstrip(".,") if words else ""
 
 
+def _url_label_from_url(url: str) -> str:
+    try:
+        normalized = str(url or "").strip()
+        if normalized.lower().startswith(("http://", "https://")):
+            remainder = normalized.split("://", 1)[1]
+            host = remainder.split("/", 1)[0].strip().rstrip(".,)")
+            if host:
+                return host
+    except Exception:
+        pass
+    return "View Resource"
+
+
+def _is_fallback_host_label(label: str, url: str) -> bool:
+    normalized_label = str(label or "").strip().lower()
+    fallback_host = _url_label_from_url(url).strip().lower()
+    return bool(normalized_label) and normalized_label == fallback_host
+
+
+def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
+    """Extract markdown links and plain URLs from IH text, preserving first-seen order."""
+    if not isinstance(text, str) or not text.strip():
+        return []
+
+    links: List[Tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def _clean_url(value: str) -> str:
+        return value.strip().rstrip(".,)")
+
+    def _add_link(label: str, url: str) -> None:
+        clean_url = _clean_url(url)
+        if not clean_url.lower().startswith(("http://", "https://")):
+            return
+        key = clean_url.lower()
+        if key in seen:
+            return
+        clean_label = label.strip() or _url_label_from_url(clean_url)
+        links.append((clean_label, clean_url))
+        seen.add(key)
+
+    index = 0
+    text_length = len(text)
+    while index < text_length:
+        open_bracket = text.find("[", index)
+        http_pos = text.find("http://", index)
+        https_pos = text.find("https://", index)
+        url_pos_candidates = [pos for pos in (http_pos, https_pos) if pos >= 0]
+        next_url_pos = min(url_pos_candidates) if url_pos_candidates else -1
+
+        if open_bracket < 0 and next_url_pos < 0:
+            break
+
+        if next_url_pos >= 0 and (open_bracket < 0 or next_url_pos < open_bracket):
+            url_end = next_url_pos
+            while url_end < text_length and not text[url_end].isspace():
+                url_end += 1
+            _add_link("", text[next_url_pos:url_end])
+            index = url_end
+            continue
+
+        close_bracket = text.find("]", open_bracket + 1)
+        if close_bracket >= 0 and close_bracket + 1 < text_length and text[close_bracket + 1] == "(":
+            url_start = close_bracket + 2
+            url_end = text.find(")", url_start)
+            if url_end >= 0:
+                _add_link(text[open_bracket + 1 : close_bracket], text[url_start:url_end])
+                index = url_end + 1
+                continue
+
+        index = open_bracket + 1
+
+    return links
+
+
+def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] | None) -> List[Tuple[str, str]]:
+    """Extract link components from ask_mode_context event payload."""
+    if not isinstance(ask_mode_context_data, dict):
+        return []
+
+    root = ask_mode_context_data.get("data")
+    if not isinstance(root, dict):
+        root = ask_mode_context_data
+
+    entities = root.get("entities")
+    if not isinstance(entities, list):
+        return []
+
+    links: List[Tuple[str, str]] = []
+    seen: set[str] = set()
+    for entity in entities:
+        if not isinstance(entity, dict):
+            continue
+        components = entity.get("components")
+        if not isinstance(components, list):
+            continue
+        for component in components:
+            if not isinstance(component, dict):
+                continue
+            if str(component.get("type") or "").strip().lower() != "link":
+                continue
+            url = str(component.get("url") or "").strip().rstrip(".,)")
+            if not url.lower().startswith(("http://", "https://")):
+                continue
+            key = url.lower()
+            if key in seen:
+                continue
+            label = str(component.get("label") or "").strip() or _url_label_from_url(url)
+            asset_name = str(component.get("asset") or "").strip()
+            if asset_name and label.strip().lower() in {
+                "kx document",
+                "demo video",
+                "microsite",
+                "product roadmap",
+                "additional docs",
+                "view in console",
+            }:
+                label = f"{label} ({asset_name})"
+            links.append((label, url))
+            seen.add(key)
+
+    return links
+
+
+def _build_ask_mode_links_markdown(
+    ih_content: str,
+    ask_mode_context_data: Dict[str, Any] | None = None,
+    *,
+    exclude_text: str = "",
+    max_links: int = 8,
+) -> str:
+    """Build a markdown links section for ask-mode chat without duplicating existing links."""
+    extracted: List[Tuple[str, str]] = []
+    # Prefer labels from ask_mode_context (Demo Video, Product Roadmap, etc.) over host fallbacks.
+    extracted.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
+    extracted.extend(_extract_links_from_ih_text(ih_content))
+
+    if not extracted:
+        return ""
+
+    deduped_by_url: Dict[str, Tuple[str, str]] = {}
+    url_order: List[str] = []
+    lowered_exclude = str(exclude_text or "").lower()
+    for label, url in extracted:
+        key = str(url).lower()
+        if lowered_exclude and key in lowered_exclude:
+            continue
+
+        existing = deduped_by_url.get(key)
+        if existing is None:
+            deduped_by_url[key] = (label, url)
+            url_order.append(key)
+            continue
+
+        existing_label, existing_url = existing
+        if _is_fallback_host_label(existing_label, existing_url) and not _is_fallback_host_label(label, url):
+            deduped_by_url[key] = (label, url)
+
+    deduped: List[Tuple[str, str]] = [deduped_by_url[key] for key in url_order[:max_links]]
+
+    if not deduped:
+        return ""
+
+    lines: List[str] = []
+    for idx, (label, url) in enumerate(deduped):
+        prefix = "" if idx == 0 else "- "
+        lines.append(f"{prefix}[{label}]({url})")
+    return "\n".join(lines)
+
+
 def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
     """Condense the verbose IH chat response to a short Markdown summary for the chat box.
 
@@ -1677,10 +1861,14 @@ def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
         first_sentence = _extract_first_sentence(full_response)
         lines.append(first_sentence)
 
-        # 2 — main link from IH content text (if any URL is present)
-        link_label, link_url = _extract_first_url_from_content(full_response)
-        if link_label and link_url:
-            lines.append(f"[{link_label}]({link_url})")
+        # 2 — links from IH content and ask_mode_context (if present)
+        links_block = _build_ask_mode_links_markdown(
+            ih_content=full_response,
+            ask_mode_context_data=(state or {}).get("ask_mode_context_data") if isinstance(state, dict) else None,
+            exclude_text="",
+        )
+        if links_block:
+            lines.append(links_block)
 
         # 3 — numbered follow-up questions with intro label
         subject = _extract_canvas_subject(first_sentence)

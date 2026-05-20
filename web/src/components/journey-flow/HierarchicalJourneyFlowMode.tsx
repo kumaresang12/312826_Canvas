@@ -8,7 +8,7 @@ import {
 	MdOutlineRefresh,
 } from 'react-icons/md';
 
-import { useStepProgress } from '../../stores/stepProgressStore';
+import { useStepProgress, useStepProgressStore } from '../../stores/stepProgressStore';
 import agentIcon from '../../icons/agent.svg';
 import definedIcon from '../../icons/defined.svg';
 import draftIcon from '../../icons/edit-02.svg';
@@ -1766,6 +1766,14 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 
 		return statusMap;
 	}, [phases, completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey]);
+
+	// Sync the computed liveStatusByStepId into the progress store so that
+	// step config panels (StepConfigPanel / StepsList) can check lock state.
+	useEffect(() => {
+		const record: Record<string, string> = {};
+		liveStatusByStepId.forEach((status, id) => { record[id] = status; });
+		useStepProgressStore.getState().setLiveStatusByStepId(record);
+	}, [liveStatusByStepId]);
 
 	const activityMetaById = useMemo(() => {
 		const map = new Map<string, { title: string; subPhaseId: string; subPhaseTitle: string; phaseTitle: string }>();
