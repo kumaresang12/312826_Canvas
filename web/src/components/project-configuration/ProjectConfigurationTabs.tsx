@@ -707,11 +707,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     getProject(existingProjectId)
       .then((project: GetProjectResponse) => {
         if (isCancelled) return;
-        const projectWithItsm = project as GetProjectResponse & {
-          githubRepoLink?: string | null;
-          branchName?: string | null;
-          patToken?: string | null;
-        };
+        const itsmCfg = project.external_config?.itsm ?? null;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
         const nextProjectName = project.project_name ?? "";
@@ -724,19 +720,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setDescription(nextDescription);
         setStartDate(nextStartDate);
         setEndDate(nextEndDate);
-        setGithubRepoLink(
-          (
-            project.github_repo_link ??
-            projectWithItsm.githubRepoLink ??
-            ""
-          ).toString(),
-        );
-        setBranchName(
-          (project.branch_name ?? projectWithItsm.branchName ?? "").toString(),
-        );
-        setPatToken(
-          (project.pat_token ?? projectWithItsm.patToken ?? "").toString(),
-        );
+        setGithubRepoLink((itsmCfg?.github_url ?? "").toString());
+        setBranchName((itsmCfg?.github_branch ?? "").toString());
+        setPatToken((itsmCfg?.github_token ?? "").toString());
         const initialContexts = apiContextToPayloadItems(project);
         setContextData({
           client: firstStringValue(project.client),
@@ -767,17 +753,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           agentSelectionPolicy: (
             firstStringValue(project.agent_selection_policy) ?? ""
           ).trim(),
-          githubRepoLink: (
-            (project.github_repo_link ??
-              projectWithItsm.githubRepoLink ??
-              "") as string
-          ).trim(),
-          branchName: (
-            (project.branch_name ?? projectWithItsm.branchName ?? "") as string
-          ).trim(),
-          patToken: (
-            (project.pat_token ?? projectWithItsm.patToken ?? "") as string
-          ).trim(),
+          githubRepoLink: ((itsmCfg?.github_url ?? "") as string).trim(),
+          branchName: ((itsmCfg?.github_branch ?? "") as string).trim(),
+          patToken: ((itsmCfg?.github_token ?? "") as string).trim(),
           contexts: serializeContexts(initialContexts),
           teamMembers: serializeTeamMembers(resolvedTeamMembers),
         });

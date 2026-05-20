@@ -162,18 +162,9 @@ function isItsmType(project: GetProjectResponse): boolean {
 
 function resolveItsmField(
   project: GetProjectResponse,
-  snakeKey: "github_repo_link" | "branch_name" | "pat_token",
-  camelKey: "githubRepoLink" | "branchName" | "patToken",
+  key: "github_url" | "github_branch" | "github_token",
 ): string {
-  const projectWithAliases = project as GetProjectResponse & {
-    githubRepoLink?: string | null;
-    branchName?: string | null;
-    patToken?: string | null;
-  };
-
-  const snakeValue = project[snakeKey];
-  const camelValue = projectWithAliases[camelKey];
-  return toDisplayValue((snakeValue ?? camelValue ?? null) as string | null);
+  return toDisplayValue(project.external_config?.itsm?.[key] ?? null);
 }
 
 function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
@@ -536,13 +527,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (!project) return renderEmpty();
 
     const showItsm = isItsmType(project);
-    const githubRepoLink = resolveItsmField(
-      project,
-      "github_repo_link",
-      "githubRepoLink",
-    );
-    const branchName = resolveItsmField(project, "branch_name", "branchName");
-    const patToken = resolveItsmField(project, "pat_token", "patToken");
+    const githubRepoLink = resolveItsmField(project, "github_url");
+    const branchName = resolveItsmField(project, "github_branch");
+    const patToken = resolveItsmField(project, "github_token");
 
     return (
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">

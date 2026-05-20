@@ -38,11 +38,7 @@ class ProjectTeamMemberInput(BaseModel):
 
 
 class ItsmConfigInput(BaseModel):
-    """ITSM-specific GitHub credentials accepted only when project_type='itsm'.
-
-    These fields are persisted as a single `project_context` row with
-    `status='itsm'`, not sent to Enterprise Memory.
-    """
+    """ITSM GitHub credentials. Persisted as `Project.external_config['itsm']`."""
     model_config = ConfigDict(populate_by_name=True)
 
     github_url: str = Field(alias="githubUrl")
@@ -168,6 +164,7 @@ class ProjectEntityResponse(BaseModel):
     em_project_id: str
     ingestion_id: list[str] = Field(default_factory=list)
     classification: Optional[str] = None
+    external_config: Optional[dict] = None
     current_version: int
     created_at: datetime
     updated_at: datetime
