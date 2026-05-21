@@ -7,7 +7,16 @@ import {
   FaSnapchat,
   FaTiktok,
 } from 'react-icons/fa';
-import { LuBell, LuChevronDown, LuMenu, LuPanelRight, LuSparkles, LuX } from 'react-icons/lu';
+import {
+  LuBell,
+  LuChevronDown,
+  LuMenu,
+  LuPanelRight,
+  LuPlus,
+  LuSparkles,
+  LuTrash2,
+  LuX,
+} from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
@@ -35,6 +44,28 @@ const CHANNEL_CATALOGUE: {
   { id: 'pinterest', name: 'Pinterest', Icon: FaPinterest },
   { id: 'linkedin', name: 'LinkedIn', Icon: FaLinkedin },
 ];
+
+// KPI metric catalogue — used by the KPI block table editor. Primaries
+// (sparkle ✦) are the AI-recommended starting set; the rest are available
+// via the "+ add row" picker. Matches Figma "Delivery V0.1" Flow row 9.
+const KPI_METRIC_CATALOGUE: { id: string; name: string; defaultDisplay: string; primary?: boolean }[] = [
+  { id: 'sov', name: 'Share of Voice (SOV)', defaultDisplay: 'SoV', primary: true },
+  { id: 'ctr', name: 'Click-Through Rate (CTR)', defaultDisplay: 'CTR', primary: true },
+  { id: 'conversion', name: 'Conversion Rate', defaultDisplay: 'Conversion Rate' },
+  { id: 'cpl', name: 'Cost Per Lead (CPL)', defaultDisplay: 'CPL' },
+  { id: 'cac', name: 'Customer Acquisition Cost (CAC)', defaultDisplay: 'CAC' },
+  { id: 'roi', name: 'Return on Investment (ROI)', defaultDisplay: 'ROI' },
+  { id: 'clv', name: 'Customer Lifetime Value (CLV)', defaultDisplay: 'CLV' },
+];
+
+const KPI_CALCULATIONS = ['Percentage', 'Average', 'Sum', 'Count', 'Median'] as const;
+type KpiCalculation = (typeof KPI_CALCULATIONS)[number];
+
+type KpiRow = {
+  metricId: string;
+  calculation: KpiCalculation;
+  displayAs: string;
+};
 
 // AG-UI streaming is the only brief-creation path. Brief is created and
 // enriched via POST /v1/briefs:stream; per-block shimmer hydrates as
@@ -105,6 +136,52 @@ export default function UmpBriefEditPage() {
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   const [editSectionsOpen, setEditSectionsOpen] = useState(false);
   const [channelsEditing, setChannelsEditing] = useState(false);
+  const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
+  const [kpiEditing, setKpiEditing] = useState(false);
+  const [kpiAddOpen, setKpiAddOpen] = useState(false);
+
+  // Seed kpiRows from the AI primaries the first time the KPI block is
+  // touched. We don't pull from `brief.kpiSuggestions` here because the
+  // backend Brief.kpiSuggestions shape is {id, name, target} — a different
+  // model than the table editor expects. TODO(RIAI-3656): once the
+  // backend grows a richer KPI shape, hydrate kpiRows from it instead.
+  function ensureKpiSeed() {
+    if (kpiRows.length > 0) return;
+    setKpiRows(
+      KPI_METRIC_CATALOGUE.filter((m) => m.primary).map((m) => ({
+        metricId: m.id,
+        calculation: 'Percentage',
+        displayAs: m.defaultDisplay,
+      })),
+    );
+  }
+
+  function addKpiRow(metricId: string) {
+    const def = KPI_METRIC_CATALOGUE.find((m) => m.id === metricId);
+    if (!def) return;
+    setKpiRows((rows) => [
+      ...rows,
+      { metricId: def.id, calculation: 'Percentage', displayAs: def.defaultDisplay },
+    ]);
+    setKpiAddOpen(false);
+  }
+
+  function updateKpiRow(idx: number, patch: Partial<KpiRow>) {
+    setKpiRows((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  }
+
+  function removeKpiRow(idx: number) {
+    setKpiRows((rows) => rows.filter((_, i) => i !== idx));
+  }
+
+  function commitKpis() {
+    // TODO(RIAI-3656): backend schema for rich KPI rows; for now we
+    // mirror the metricIds into the existing selectedKpis array so
+    // completeness math + sticky progress pill keep working.
+    setSelectedKpis(kpiRows.map((r) => r.metricId));
+    void autoSave({ selectedKpis: kpiRows.map((r) => r.metricId) });
+    setKpiEditing(false);
+  }
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
   // a transient PATCH error keeps the last successful "saved at" so the
@@ -220,15 +297,6 @@ export default function UmpBriefEditPage() {
     setSelectedChannels(next);
     void autoSave({ selectedChannels: next });
     if (phase === 'channels') setPhase('kpi');
-  }
-
-  function toggleKpi(id: string) {
-    const next = selectedKpis.includes(id)
-      ? selectedKpis.filter((x) => x !== id)
-      : [...selectedKpis, id];
-    setSelectedKpis(next);
-    void autoSave({ selectedKpis: next });
-    if (next.length >= 2 && phase === 'kpi') setPhase('timeline');
   }
 
   function handleChatSubmit(text: string) {
@@ -897,52 +965,168 @@ export default function UmpBriefEditPage() {
               );
             })()}
 
-            {/* KPI */}
+            {/* KPI — Figma row 9. Three modes:
+                - Edit metric(s): table with Metric / Calculation / Display As
+                  + delete; "+" row opens a metric picker for the unselected
+                  members of the catalogue; Cancel / Done footer.
+                - Select metric(s): list of saved rows with an Edit row that
+                  re-enters editing.
+                - Done: bare list, "Last edited by …" meta. */}
             {hasBriefShell && (() => {
-              const kpis = brief?.kpiSuggestions ?? [];
-              const done = selectedKpis.length >= 2;
+              const metricRefs = brief?.kpiSuggestions?.length ?? 0;
+              const done = kpiRows.length > 0;
+              const availableForAdd = KPI_METRIC_CATALOGUE.filter(
+                (m) => !kpiRows.some((r) => r.metricId === m.id),
+              );
               return (
                 <SectionCard
                   label="KPI"
                   status={kpisShimmer ? 'editing' : done ? 'done' : 'required'}
-                  source="nlp"
-                  meta={kpisShimmer ? 'Ranking…' : 'Suggested from your stated objective'}
-                  saved={done && !!autoSavedAt}
+                  source="canon"
+                  meta={
+                    kpisShimmer
+                      ? 'Ranking…'
+                      : metricRefs > 0
+                        ? `${metricRefs} Metric reference${metricRefs === 1 ? '' : 's'} found`
+                        : undefined
+                  }
+                  saved={done && !kpiEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setKpiEditing(true)}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
-                      <div className="h-20 shimmer rounded-xl" />
-                      <div className="h-20 shimmer rounded-xl" />
-                      <div className="h-20 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
                     </div>
-                  ) : kpis.length === 0 ? (
-                    <WaitingForInput />
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-3 gap-3">
-                        {kpis.map((k) => {
-                          const sel = selectedKpis.includes(k.id);
+                  ) : !done && !kpiEditing ? (
+                    <WaitingForInput
+                      onClick={() => {
+                        ensureKpiSeed();
+                        setKpiEditing(true);
+                      }}
+                    />
+                  ) : kpiEditing ? (
+                    <div>
+                      <p className="text-sm text-ink-900 mb-4">Edit metric(s).</p>
+                      <div className="grid grid-cols-[1fr_180px_180px_auto] gap-3 mb-2 text-[10px] uppercase tracking-wider text-ink-400">
+                        <span>Metric</span>
+                        <span>Calculation</span>
+                        <span>Display As</span>
+                        <span />
+                      </div>
+                      <div className="space-y-2">
+                        {kpiRows.map((row, idx) => {
+                          const def = KPI_METRIC_CATALOGUE.find((m) => m.id === row.metricId);
                           return (
-                            <button
-                              key={k.id}
-                              type="button"
-                              onClick={() => toggleKpi(k.id)}
-                              className={`text-left bg-white border rounded-xl px-3 py-3 transition ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                            <div
+                              key={`${row.metricId}-${idx}`}
+                              className="grid grid-cols-[1fr_180px_180px_auto] gap-3 items-center"
                             >
-                              <div className="text-[11px] text-ink-500 mb-0.5">{k.name}</div>
-                              <div className="text-sm font-medium text-ink-900">{k.target}</div>
-                              {sel && <div className="mt-2 text-[10px] text-emerald-600 font-medium">✓ Selected</div>}
-                            </button>
+                              <div className="flex items-center justify-between px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900">
+                                <span className="flex items-center gap-1.5">
+                                  {def?.name ?? row.metricId}
+                                  {def?.primary && <LuSparkles size={12} className="text-violet-500" />}
+                                </span>
+                                <LuChevronDown size={12} className="text-ink-400" />
+                              </div>
+                              <select
+                                value={row.calculation}
+                                onChange={(e) => updateKpiRow(idx, { calculation: e.target.value as KpiCalculation })}
+                                className="appearance-none px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 cursor-pointer"
+                              >
+                                {KPI_CALCULATIONS.map((c) => (
+                                  <option key={c} value={c}>
+                                    {c}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                value={row.displayAs}
+                                onChange={(e) => updateKpiRow(idx, { displayAs: e.target.value })}
+                                className="px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeKpiRow(idx)}
+                                className="p-2 text-ink-400 hover:text-rose-600 transition"
+                                aria-label="Remove metric"
+                              >
+                                <LuTrash2 size={14} />
+                              </button>
+                            </div>
                           );
                         })}
                       </div>
-                      {customKpi && (
-                        <div className="mt-3 inline-flex items-center gap-2 px-3 py-2 bg-white border border-ink-200 rounded-xl text-xs text-ink-900">
-                          <span className="font-medium">{customKpi}</span>
-                          <span className="text-ink-400">≥ 2,000,000</span>
+                      {/* Add row */}
+                      <div className="relative mt-2">
+                        <button
+                          type="button"
+                          onClick={() => setKpiAddOpen((v) => !v)}
+                          disabled={availableForAdd.length === 0}
+                          className="w-full flex items-center justify-center py-3 border border-dashed border-ink-200 rounded-lg text-ink-400 hover:text-ink-700 hover:border-ink-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <LuPlus size={14} />
+                        </button>
+                        {kpiAddOpen && availableForAdd.length > 0 && (
+                          <div className="absolute left-0 right-0 mt-2 bg-white border border-ink-200 rounded-lg shadow-lg z-20 py-1">
+                            {availableForAdd.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => addKpiRow(m.id)}
+                                className="w-full text-left px-3 py-2 text-sm text-ink-900 hover:bg-ink-50 transition"
+                              >
+                                {m.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between mt-5">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          {kpiRows.length}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKpiAddOpen(false);
+                              setKpiEditing(false);
+                            }}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKpiAddOpen(false);
+                              commitKpis();
+                            }}
+                            disabled={kpiRows.length === 0}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Done
+                          </button>
                         </div>
-                      )}
-                    </>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {kpiRows.map((row) => {
+                        const def = KPI_METRIC_CATALOGUE.find((m) => m.id === row.metricId);
+                        return (
+                          <div
+                            key={row.metricId}
+                            className="flex items-center justify-between bg-white border border-ink-100 rounded-xl px-4 py-3"
+                          >
+                            <span className="text-sm text-ink-900">{def?.name ?? row.metricId}</span>
+                            {def?.primary && <LuSparkles size={12} className="text-violet-500" />}
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </SectionCard>
               );
