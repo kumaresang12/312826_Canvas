@@ -111,14 +111,20 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
     new Set(),
   );
-  const isCombinedPrMode = useMemo(
-    () => Array.isArray(compareFiles) && compareFiles.length > 0,
-    [compareFiles],
+  const compareFilesSignature = JSON.stringify(
+    (compareFiles ?? []).map((item) => ({
+      filename: String(item.filename || "").trim(),
+      status: String(item.status || "modified").trim() || "modified",
+    })),
   );
-
-  // -------------------------------------------------------------------------
-  // File tree
-  // -------------------------------------------------------------------------
+  const normalizedCompareFiles = useMemo(
+    () => JSON.parse(compareFilesSignature) as DiffSidebarFile[],
+    [compareFilesSignature],
+  );
+  const isCombinedPrMode = useMemo(
+    () => normalizedCompareFiles.length > 0,
+    [normalizedCompareFiles],
+  );
 
   const diffFileTree = useMemo<DiffTreeNode[]>(() => {
     const root: DiffTreeNode[] = [];
@@ -274,24 +280,32 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     ): Promise<{ original: string; modified: string }> => {
       const blocks = await Promise.all(
         files.map(async (file) => {
+          const normalizedStatus = file.status.toLowerCase();
+          const isAdded = normalizedStatus === "added";
+          const isRemoved =
+            normalizedStatus === "removed" || normalizedStatus === "deleted";
           const basePath = file.previous_filename ?? file.filename;
           const headPath = file.filename;
 
           const [baseContent, headContent] = await Promise.all([
-            commitShas.previous_commit_sha
+            commitShas.previous_commit_sha && !isAdded
               ? fetchContentAtRef(basePath, commitShas.previous_commit_sha)
               : Promise.resolve(null),
-            fetchContentAtRef(headPath, commitShas.current_commit_sha),
+            isRemoved
+              ? Promise.resolve(null)
+              : fetchContentAtRef(headPath, commitShas.current_commit_sha),
           ]);
 
           return {
             filename: file.filename,
-            original:
-              baseContent ??
-              `// Base: ${basePath}\n// File not present in this ref.`,
-            modified:
-              headContent ??
-              `// Head: ${headPath}\n// File not present in this ref.`,
+            original: isAdded
+              ? ""
+              : (baseContent ??
+                `// Base: ${basePath}\n// File not present in this ref.`),
+            modified: isRemoved
+              ? ""
+              : (headContent ??
+                `// Head: ${headPath}\n// File not present in this ref.`),
           };
         }),
       );
@@ -327,23 +341,33 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       try {
         if (!branchCommitShas) return;
 
+        const normalizedStatus = fileInfo.status.toLowerCase();
+        const isAdded = normalizedStatus === "added";
+        const isRemoved =
+          normalizedStatus === "removed" || normalizedStatus === "deleted";
         const basePath = fileInfo.previous_filename ?? fileInfo.filename;
         const headPath = fileInfo.filename;
 
         const [baseContent, headContent] = await Promise.all([
-          branchCommitShas.previous_commit_sha
+          branchCommitShas.previous_commit_sha && !isAdded
             ? fetchContentAtRef(basePath, branchCommitShas.previous_commit_sha)
             : Promise.resolve(null),
-          fetchContentAtRef(headPath, branchCommitShas.current_commit_sha),
+          isRemoved
+            ? Promise.resolve(null)
+            : fetchContentAtRef(headPath, branchCommitShas.current_commit_sha),
         ]);
 
         setDiffOriginalContent(
-          baseContent ??
-            `// Base: ${basePath}\n// File not present in this commit.`,
+          isAdded
+            ? ""
+            : (baseContent ??
+              `// Base: ${basePath}\n// File not present in this commit.`),
         );
         setDiffModifiedContent(
-          headContent ??
-            `// Head: ${headPath}\n// File not present in this commit.`,
+          isRemoved
+            ? ""
+            : (headContent ??
+              `// Head: ${headPath}\n// File not present in this commit.`),
         );
       } catch (err) {
         setDiffError(
@@ -378,15 +402,12 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         }
 
         const hasVisualizationCompareFiles =
-          Array.isArray(compareFiles) && compareFiles.length > 0;
+          normalizedCompareFiles.length > 0;
 
         if (hasVisualizationCompareFiles) {
-          const mergedFiles: DiffSidebarFile[] = compareFiles
-            .map((item) => ({
-              filename: String(item.filename || "").trim(),
-              status: String(item.status || "modified").trim() || "modified",
-            }))
-            .filter((item) => item.filename.length > 0);
+          const mergedFiles: DiffSidebarFile[] = normalizedCompareFiles.filter(
+            (item) => item.filename.length > 0,
+          );
 
           if (mergedFiles.length === 0) {
             setDiffError("No changed files found in pull request metadata.");
@@ -507,9 +528,9 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     },
     [
       buildCombinedDiffDocuments,
-      compareFiles,
       handleSelectDiffFile,
       journeyId,
+      normalizedCompareFiles,
       repoName,
       repoOwner,
       stepId,
@@ -561,6 +582,11 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     },
     [journeyId, repoName, repoOwner, stepId],
   );
+  
+  const handleCompareCommitsRef = React.useRef(handleCompareCommits);
+  useEffect(() => {
+    handleCompareCommitsRef.current = handleCompareCommits;
+  });
 
   const handleLoad = useCallback(async () => {
     setDiffError(null);
@@ -587,7 +613,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         previous_commit_sha: compareRefs.previous_commit_sha,
       });
 
-      await handleCompareCommits(compareRefs);
+      await handleCompareCommitsRef.current(compareRefs);
     } catch (err) {
       setDiffError(
         err instanceof Error ? err.message : "Failed to load diff details.",
@@ -597,7 +623,6 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     baseBranchName,
     branchName,
     fetchBranchCommitShas,
-    handleCompareCommits,
   ]);
 
   useEffect(() => {
@@ -682,7 +707,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
   return (
     <div
-      className="flex-1 overflow-hidden relative flex flex-col"
+      className="h-full overflow-hidden relative flex flex-col"
       style={{ minHeight: 0 }}
     >
       {/* Branch commit SHAs info bar */}
@@ -722,11 +747,6 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
         {/* Right: diff editor */}
         <div className="flex-1" style={{ minHeight: 0 }}>
-          {isCombinedPrMode && diffFiles.length > 0 && (
-            <div className="px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
-              Showing full PR diff for {diffFiles.length} changed file(s).
-            </div>
-          )}
           {diffOriginalContent !== null && diffModifiedContent !== null ? (
             <DiffEditor
               height="100%"
@@ -736,7 +756,6 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
               options={{
                 readOnly: true,
                 renderSideBySide: true,
-                automaticLayout: true,
                 minimap: { enabled: false },
                 scrollBeyondLastLine: false,
                 fontSize: 13,
