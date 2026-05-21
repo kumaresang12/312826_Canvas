@@ -69,7 +69,7 @@ function favoriteResponseToListRow(
   const proj = pid ? projectById.get(pid) : undefined;
 
   const apiProjectName = nonEmpty(fav.project_name);
-  const apiTitle = nonEmpty(fav.title);
+  const apiTitle = nonEmpty(fav.title) ?? 'Untitled';
   const apiClient = nonEmpty(fav.client_name);
   const apiAgent = nonEmpty(fav.agent_name);
   const apiTool = nonEmpty(fav.tool_name);
