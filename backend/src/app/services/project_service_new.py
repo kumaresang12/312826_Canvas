@@ -96,6 +96,20 @@ def _extract_owner_user_id(team_members: list[dict]) -> Optional[str]:
     return None
 
 
+def _get_owner_role_id(session: Session, tenant_id: str) -> Optional[UUID]:
+    """Retrieve the project-owner RBAC role ID for the tenant."""
+    from app.db.models import RbacRole
+    
+    role = session.exec(
+        select(RbacRole).where(
+            RbacRole.tenant_id == tenant_id,
+            RbacRole.role_key == "project-owner",
+            RbacRole.is_active == True,  # noqa: E712
+        )
+    ).first()
+    return role.role_id if role else None
+
+
 def _project_has_access(session: Session, project: Project, tenant_id: str, user_id: str) -> bool:
     """Return True when the user can access the project."""
     if project.user_id == user_id or project.created_by == user_id:
@@ -702,6 +716,17 @@ def create_project(
                     if journey:
                         journey.project_id = project_id
                         session.add(journey)
+
+            # Assign project-owner role to the project creator
+            owner_role_id = _get_owner_role_id(session, tenant_id)
+            if owner_role_id:
+                _ensure_rbac_assignment_for_team_member(
+                    session,
+                    tenant_id=tenant_id,
+                    project_id=project_id,
+                    user_id=user_id,
+                    role_id=owner_role_id,
+                )
 
             # Process team members: create RBAC assignments
             for member in (request.team_members or []):
