@@ -256,6 +256,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     // Ownership transfer is handled explicitly outside inline member edits.
     if (isOwnerRole(newRole)) return;
 
+    const resolveRoleId = (
+      role: TeamMemberRole | undefined,
+      fallbackRoleId?: string | null
+    ): string | null => {
+      if (!role) return fallbackRoleId ?? null;
+      return projectRoleOptions.find((option) => option.value === role)?.id ?? fallbackRoleId ?? null;
+    };
+
     const member = normalizedTeamMembers.find((m) => m.id === memberId);
     if (isOwnerRole(member?.role)) {
       return;
@@ -266,12 +274,12 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         ? {
             ...existingMember,
             role: newRole,
-            role_id:
-              projectRoleOptions.find((option) => option.value === newRole)?.id ??
-              existingMember.role_id ??
-              null,
+            role_id: resolveRoleId(newRole, existingMember.role_id),
           }
-        : existingMember
+        : {
+            ...existingMember,
+            role_id: resolveRoleId(existingMember.role, existingMember.role_id),
+          }
     );
     setTeamMembers(updated);
     onMembersChange?.(updated);
