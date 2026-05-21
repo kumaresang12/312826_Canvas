@@ -1,5 +1,7 @@
-import { redirectToSsoLogin } from '../auth/services/BffAuthAPI';
+import { STORAGE_KEYS } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
+import { ROUTE_PATHS } from '../router/paths';
+import { getRouteUrl } from '../utils/assets';
 
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
@@ -35,12 +37,20 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
     headers,
   });
 
-  if (response.status === 401 && !skipSsoRedirect && isAuthMeRequest(input)) {
+  // Handle 401 Unauthorized - session expired or invalid.
+  // Do not auto-redirect for /v1/auth/me so login page can render normally.
+  if (response.status === 401 && !skipSsoRedirect && !isAuthMeRequest(input)) {
     const alreadyRedirecting = sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1';
     if (!alreadyRedirecting) {
       sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
+      sessionStorage.setItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST, '1');
       const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      redirectToSsoLogin(returnTo || '/home');
+      localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, returnTo || ROUTE_PATHS.HOME);
+      console.warn('[AuthFetch] 401 Unauthorized received. Redirecting to login.', {
+        url: typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url,
+        returnTo,
+      });
+      window.location.assign(getRouteUrl(ROUTE_PATHS.LOGIN));
     }
   }
 

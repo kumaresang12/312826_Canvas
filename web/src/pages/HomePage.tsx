@@ -17,7 +17,7 @@ import BrainModelMenu from "../components/BrainModelMenu";
 import HomePlusMenu from "../components/HomePlusMenu";
 import { useCreateChatSession } from "../api/session-api";
 import { useTheme } from "../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
 import { img } from "../utils/assets";
 import Stars from "/images/stars.svg";

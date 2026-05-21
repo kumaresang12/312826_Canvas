@@ -31,9 +31,17 @@ export interface StepItem {
   "Pre-Requisite": string | null;
 }
 
+export interface LinkItem {
+  label: string;
+  url: string;
+  badge?: string;
+  description?: string;
+}
+
 export type MessagePart =
   | { type: "text"; value: string }
-  | { type: "metadata"; value: FormMetadata };
+  | { type: "metadata"; value: FormMetadata }
+  | { type: "link"; value: LinkItem[] };
 
 /** File upload item for user messages (file-only flow) */
 export interface FileUploadItem {
@@ -80,9 +88,18 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{
+    id?: string;
     subject: string;
     content: string;
     kind?: "journey_source";
+    /** For journey_source entries: mode from flow_name */
+    mode?: string;
+    /** For journey_source entries: model name */
+    model?: string;
+    /** For journey_source entries: links to show in expanded state */
+    links?: LinkItem[];
+    /** For journey_source entries: origin event source */
+    eventSource?: string;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -100,6 +117,8 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  contextSwitchConfirmed?: boolean;
+  resetContext?: boolean;
 }
 
 export type SessionStatus = "idle" | "loading" | "ready" | "error";
