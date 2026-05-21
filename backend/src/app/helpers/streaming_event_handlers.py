@@ -1476,6 +1476,17 @@ Extract all relevant detail from the retrieved information."""
                 streamed_chat_parts.append(chunk)
                 yield "chat", chunk
 
+        # If the stream completed without yielding any visible chat text,
+        # emit a concise fallback so the chat panel always shows a summary.
+        if not "".join(streamed_chat_parts).strip():
+            fallback_state: Dict[str, Any] = {}
+            if isinstance(ask_mode_context_data, dict):
+                fallback_state["ask_mode_context_data"] = ask_mode_context_data
+            fallback_chat = condense_ask_mode_chat_response(ih_content, fallback_state)
+            if fallback_chat.strip():
+                streamed_chat_parts.append(fallback_chat)
+                yield "chat", fallback_chat
+
         links_block = _build_ask_mode_links_markdown(
             ih_content=ih_content,
             ask_mode_context_data=ask_mode_context_data,

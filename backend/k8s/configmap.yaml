@@ -144,3 +144,10 @@ data:
   HELP_S3_VERIFY_SSL: "true"
   HELP_BUCKET_NAME: "canvas-help"
   HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
+
+  # ==========================================================================
+  # Guardrails — enforce decisions (not shadow mode)
+  # ==========================================================================
+  GUARDRAILS_INPUT_ENABLED: "true"
+  GUARDRAILS_DOC_ENABLED: "true"
+  GUARDRAILS_ENFORCE: "true"

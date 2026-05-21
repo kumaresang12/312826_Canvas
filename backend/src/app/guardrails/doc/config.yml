@@ -1,0 +1,34 @@
+# NeMo Guardrails config for the DOCUMENT-UPLOAD scope.
+#
+# Two input rails run on every uploaded document's extracted text:
+#   - doc_classifier : 5 boolean rules in one Bedrock call
+#   - doc_injection  : dedicated injection detection
+#
+# Model id and region are overwritten at runtime by
+# ``app.guardrails.get_doc_rails()`` from Settings.
+
+models:
+  # The model, base_url and api_key here are overwritten at runtime by
+  # ``app.guardrails.get_doc_rails()`` from Settings. Reuses BFF's LiteLLM
+  # proxy (LLM_PROXY_URL / LLM_PROXY_API_KEY / LLM_MODEL_NAME) so no separate
+  # credentials are needed for the rails.
+  - type: main
+    engine: openai
+    model: placeholder-overridden-at-runtime
+    parameters:
+      temperature: 0.0
+      max_tokens: 256
+
+instructions:
+  - type: general
+    content: |
+      You are a strict content-classification system for the Canvas product.
+      You only ever respond with a single JSON object matching the schema in
+      the user prompt. You never explain, never apologise, never add prose.
+
+rails:
+  input:
+    flows:
+      - doc_classifier
+      - doc_injection
+    parallel: true
