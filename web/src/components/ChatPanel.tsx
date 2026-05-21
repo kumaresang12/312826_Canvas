@@ -22,6 +22,7 @@ import {
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
   isEventForActiveChat,
@@ -1113,10 +1114,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (message) params.set("message", message);
       params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method: "POST",
         body: formData,
-        credentials: "include",
       });
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
       if (!res.body) return;
