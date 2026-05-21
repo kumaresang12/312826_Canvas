@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  LuBell,
-  LuChevronDown,
-  LuEllipsisVertical,
-  LuMenu,
-  LuPanelRight,
-  LuX,
-} from 'react-icons/lu';
+import { LuBell, LuChevronDown, LuMenu, LuPanelRight, LuX } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
@@ -137,7 +130,7 @@ export default function UmpBriefEditPage() {
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
       });
-  }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [briefId]);
 
   // Mirror streamed brief into local state on every STATE_DELTA so per-block
   // shimmer flips to data as soon as each field lands.
@@ -158,7 +151,7 @@ export default function UmpBriefEditPage() {
       `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}`,
       { replace: true },
     );
-  }, [briefStream.brief.id, briefId, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [briefStream.brief.id, briefId, projectId]);
 
   // Bubble streaming errors into the page's existing loadError banner.
   useEffect(() => {
@@ -221,7 +214,7 @@ export default function UmpBriefEditPage() {
       void autoSave({ messaging: text });
       setPhase('channels');
     } else if (phase === 'kpi' || phase === 'timeline' || phase === 'complete') {
-      const cleaned = text.replace(/^add a kpi[:\-]?\s*/i, '').trim();
+      const cleaned = text.replace(/^add a kpi[:-]?\s*/i, '').trim();
       setCustomKpiUserMessage(text);
       setCustomKpi(cleaned.length > 30 ? cleaned.slice(0, 30) : cleaned || 'Custom KPI');
     }
@@ -334,7 +327,7 @@ export default function UmpBriefEditPage() {
     }
     if (phase === 'submitted') m.push({ text: 'Submitted. The approver has been notified.' });
     return m;
-  }, [phase, brief, briefStream.isRunning, customKpi, customKpiUserMessage, submitting, initialPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, brief, briefStream.isRunning, customKpi, customKpiUserMessage, submitting, initialPrompt]);
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
