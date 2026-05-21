@@ -1423,7 +1423,7 @@ export default function ProjectDetailPage() {
 
     const baselineTeamMembers = teamMembersBaselineRef.current ?? [];
     if (!areTeamMembersEquivalent(teamMembers, baselineTeamMembers)) {
-      payload.team_members = teamMembers.map((member) => ({
+      const nextTeamMembers = teamMembers.map((member) => ({
         id: (member.id ?? '').trim(),
         first_name: member.first_name ?? '',
         last_name: member.last_name ?? '',
@@ -1431,6 +1431,30 @@ export default function ProjectDetailPage() {
         role_id: member.role_id ?? null,
         email: member.email ?? '',
       }));
+
+      // Ownership transfer is a dedicated backend flow. For regular edits,
+      // always preserve owner members from the baseline payload.
+      const baselineOwnerMembers = baselineTeamMembers.filter((member) =>
+        isOwnerRole(member.role)
+      );
+      if (baselineOwnerMembers.length > 0) {
+        const byId = new Map(nextTeamMembers.map((member) => [member.id, member]));
+        baselineOwnerMembers.forEach((owner) => {
+          const ownerId = (owner.id ?? '').trim();
+          if (!ownerId) return;
+          byId.set(ownerId, {
+            id: ownerId,
+            first_name: owner.first_name ?? '',
+            last_name: owner.last_name ?? '',
+            role: owner.role ?? 'Owner',
+            role_id: owner.role_id ?? null,
+            email: owner.email ?? '',
+          });
+        });
+        payload.team_members = Array.from(byId.values());
+      } else {
+        payload.team_members = nextTeamMembers;
+      }
     }
 
     if (Object.keys(payload).length === 0) {
