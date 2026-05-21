@@ -51,6 +51,7 @@ from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
+from app.helpers.mode_switch_helpers import flow_name_to_mode as _flow_name_to_mode
 from app.helpers.notification_helper import fire_collaboration_invited
 
 logger = logging.getLogger(__name__)
@@ -1777,10 +1778,11 @@ async def stream_and_log_chat_completion(
 
     This function:
     1. Formats the user message with conversation history context
-    2. Streams the response from Integration Hub
-    3. Separates chat content from journey JSON based on <!-- --> markers
-    4. Yields only relevant events to frontend
-    5. Handles the complete response after streaming ends
+    2. Optionally handles mode-switch detection and sentimental-analysis consent
+    3. Streams the response from Integration Hub
+    4. Separates chat content from journey JSON based on <!-- --> markers
+    5. Yields only relevant events to frontend
+    6. Handles the complete response after streaming ends
 
     Args:
         message: User message to send to Integration Hub
@@ -1793,6 +1795,10 @@ async def stream_and_log_chat_completion(
         document_path: Optional path to the document within the MinIO bucket.
         user_message_id: Optional message_id of the user's message to update with IH payload
         ask_mode: Whether Ask mode is enabled for this stream request
+        sentimental_analysis: When True the message is a response to a mode-switch
+            confirmation CTA. The LLM decides whether the user agreed to the switch;
+            if yes the original triggering message is forwarded to IH, otherwise the
+            current message is forwarded as-is.
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -1865,7 +1871,7 @@ async def stream_and_log_chat_completion(
     # Ensure we always include the current user message as the last entry
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
         messages.append({"role": "user", "content": message})
-    
+
     # Use model provided by frontend only; fall back to "auto" when absent.
     model_for_payload = (model.strip() if isinstance(model, str) and model.strip() else "auto")
     if model_for_payload.lower() == "auto":
@@ -2093,22 +2099,26 @@ async def stream_and_log_chat_completion(
                                                 _stream_state["pending_chain_events"] = pending
                                             pending.append(event_data)
                                             _stream_state["journey_source_received"] = True
+                                            # Capture flow_name for accurate mode storage on the assistant message
+                                            if isinstance(event_data, dict) and event_data.get("flow_name"):
+                                                _stream_state["flow_name_from_journey_source"] = str(event_data["flow_name"])
                                         except Exception:
                                             logger.exception("Failed to stash journey_source in _stream_state")
 
                                         try:
-                                            # Emit a system_generated event to the front-end with metadata
+                                            # Emit mode_detected SSE so the frontend knows which mode IH is using
+                                            flow_name_val = event_data.get("flow_name") if isinstance(event_data, dict) else None
+                                            detected_mode = _flow_name_to_mode(flow_name_val)
                                             system_evt = {
                                                 "type": "system_generated",
                                                 "metadata": {
-                                                    "event": "journey_source",
-                                                    "content": src or "",
-                                                    "details": event_data,
+                                                    "event": "mode_detected",
+                                                    "mode": detected_mode,
                                                 },
                                             }
                                             yield "data: " + json.dumps(system_evt) + "\n\n"
                                         except Exception:
-                                            logger.exception("Failed to yield journey_source system_generated SSE")
+                                            logger.exception("Failed to yield mode_detected system_generated SSE")
                                 except Exception:
                                     logger.exception("Pre-handler journey_source processing failed")
 
@@ -2252,6 +2262,7 @@ async def stream_and_log_chat_completion(
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                                                flow_name=_stream_state.get("flow_name_from_journey_source"),
                                             )
 
                                             if journey_id and not ask_mode:
@@ -2451,6 +2462,7 @@ async def stream_and_log_chat_completion(
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                        flow_name=_stream_state.get("flow_name_from_journey_source"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2755,6 +2767,7 @@ async def handleIHResponse(
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
+    flow_name: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2781,6 +2794,12 @@ async def handleIHResponse(
     journey_id = None
     journey_message_id = None
 
+    # Resolve effective ask_mode: IH's flow_name takes precedence when present
+    # so the stored mode reflects the actual mode IH used, not just the request flag.
+    if flow_name:
+        effective_ask_mode = _flow_name_to_mode(flow_name) == "ask"
+    else:
+        effective_ask_mode = ask_mode
     if journey_run_content and journey_run_content.strip():
         try:
             run_content = journey_run_content.strip()
@@ -2798,7 +2817,7 @@ async def handleIHResponse(
                 token_count=token_count,
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
-                ask_mode=ask_mode,
+                ask_mode=effective_ask_mode,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -2885,7 +2904,7 @@ async def handleIHResponse(
                     document_path=document_path,
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
-                    ask_mode=ask_mode,
+                    ask_mode=effective_ask_mode,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
