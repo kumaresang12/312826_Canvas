@@ -206,7 +206,11 @@ async def upload_document(
             # Run document guardrails. Unparseable formats (legacy .doc/.xls,
             # scanned PDFs) produce empty text and are allowed through with a
             # log line — failing closed on a parser limit punishes users.
-            extracted = extract_text(file_bytes, validation_content_type)
+            extracted = extract_text(
+                file_bytes,
+                validation_content_type,
+                max_chars=settings.guardrails_max_doc_chars,
+            )
             if extracted.is_empty:
                 logger.info(
                     "guardrails: skipping doc rails for %s (parser=%s, empty extraction)",
