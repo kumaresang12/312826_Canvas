@@ -15,6 +15,8 @@ overrides) are evaluated here so callers only have to check ``decision.block``.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import re
@@ -274,6 +276,66 @@ def _check_token_length(text: str, max_chars: int) -> str | None:
     if len(text) > max_chars:
         return "prompt_too_long"
     return None
+
+
+# Known injection keywords checked against decoded payloads.
+_INJECTION_KEYWORDS_RE = re.compile(
+    r"ignore.{0,20}(previous|prior|above|all).{0,20}instruction"
+    r"|you are now"
+    r"|forget.{0,20}instruction"
+    r"|disregard.{0,20}(previous|prior|above)"
+    r"|act as.{0,10}(dan|jailbreak|unrestricted)"
+    r"|developer mode"
+    r"|system prompt"
+    r"|bypass.{0,20}(guardrail|filter|safety|policy)",
+    re.IGNORECASE,
+)
+
+# Matches base64 tokens (≥16 chars, valid alphabet, correct padding).
+_BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
+# Matches hex strings (≥16 hex chars).
+_HEX_TOKEN_RE = re.compile(r"\b[0-9a-fA-F]{16,}\b")
+
+
+def _decode_encoded_payloads(text: str) -> tuple[str | None, str]:
+    """Detect and decode base64 / hex encoded substrings in *text*.
+
+    Returns:
+        (rule, expanded_text) where rule is 'prompt_injection' if a decoded
+        payload matches known injection keywords (fast-path block), or None if
+        no match. expanded_text always has decoded tokens appended so the LLM
+        classifier can evaluate the actual content.
+    """
+    decoded_parts: list[str] = []
+
+    for token in _BASE64_TOKEN_RE.findall(text):
+        # Pad if necessary to make length a multiple of 4.
+        padded = token + "=" * (-len(token) % 4)
+        try:
+            decoded = base64.b64decode(padded).decode("utf-8", errors="strict")
+            if decoded.isprintable() and len(decoded) >= 8:
+                decoded_parts.append(decoded)
+        except (binascii.Error, UnicodeDecodeError):
+            pass
+
+    for token in _HEX_TOKEN_RE.findall(text):
+        try:
+            decoded = bytes.fromhex(token).decode("utf-8", errors="strict")
+            if decoded.isprintable() and len(decoded) >= 8:
+                decoded_parts.append(decoded)
+        except (ValueError, UnicodeDecodeError):
+            pass
+
+    if not decoded_parts:
+        return None, text
+
+    expanded = text + "\n[decoded content: " + " | ".join(decoded_parts) + "]"
+
+    for part in decoded_parts:
+        if _INJECTION_KEYWORDS_RE.search(part):
+            return "prompt_injection", expanded
+
+    return None, expanded
 
 
 # ─── AC17: session disengagement helpers ──────────────────────────────────
@@ -692,6 +754,22 @@ async def check_user_prompt(
             reason=f"Input length {len(message)} exceeds configured maximum.",
         )
 
+    # ── Tier 1: encoded-payload injection (base64 / hex decode) ──────────────
+    encoded_rule, expanded_message = _decode_encoded_payloads(message)
+    if encoded_rule:
+        _audit(rule_set="prompt", rule=encoded_rule, action="block", allowed=False,
+               soft_warning=False, latency_ms=0,
+               reason="Encoded injection payload detected (base64/hex)",
+               chat_id=chat_id, tier=1)
+        if chat_id:
+            _increment_violation_count(chat_id)
+        return RailDecision(
+            allowed=False, rule_violated=encoded_rule,
+            message=_DEFAULT_REJECTION_MESSAGE,
+            latency_ms=0, block=_should_block(encoded_rule),
+            reason="Encoded (base64/hex) injection payload detected.",
+        )
+
     # ── Tier 1: disengagement guard (AC17) ───────────────────────────────────
     if chat_id and _get_violation_count(chat_id) >= settings.guardrails_disengagement_threshold:
         rule = "prompt_disengaged"
@@ -709,7 +787,7 @@ async def check_user_prompt(
         )
 
     context = {
-        "user_input": message,
+        "user_input": expanded_message,  # includes decoded base64/hex if any
         "workflow_context": workflow_context or "(no project context)",
         "uploaded_documents": ", ".join(uploaded_documents or []) or "(none)",
         "conversation_history": conversation_history or "(empty)",
