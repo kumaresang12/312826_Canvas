@@ -10,7 +10,6 @@ from sqlmodel import Session, select
 
 from app.api.exceptions import ForbiddenError, NotFoundError
 from app.db.engine import engine
-from app.db.models import Project, ProjectTeamMember
 from app.services.rbac_service import RbacService
 
 
@@ -46,24 +45,6 @@ class ProjectAuthorizationService:
     _EDITOR_ROLE = "editor"
     _MEMBER_ROLE = "member"
 
-    _PERMISSIONS_BY_ROLE: dict[str, set[ProjectPermission]] = {
-        _OWNER_ROLE: {
-            ProjectPermission.READ,
-            ProjectPermission.METADATA_EDIT,
-            ProjectPermission.MEMBER_MANAGE,
-            ProjectPermission.PROJECT_ARCHIVE,
-            ProjectPermission.PROJECT_DELETE,
-        },
-        _EDITOR_ROLE: {
-            ProjectPermission.READ,
-            ProjectPermission.METADATA_EDIT,
-            ProjectPermission.MEMBER_MANAGE,
-        },
-        _MEMBER_ROLE: {
-            ProjectPermission.READ,
-        },
-    }
-
     _RBAC_NOT_DEFINED_REASON = "permission_not_defined_or_inactive"
     _ROLE_PRIORITY: dict[str, int] = {
         _OWNER_ROLE: 3,
@@ -82,32 +63,13 @@ class ProjectAuthorizationService:
     ) -> ProjectAccessContext:
         """Enforce a project permission and return resolved access context."""
         with Session(engine) as session:
-            # Prefer dynamic RBAC when project permission keys are defined.
-            rbac_context = cls._evaluate_rbac_permission(
+            return cls._evaluate_rbac_permission(
                 session=session,
                 tenant_id=tenant_id,
                 project_id=project_id,
                 user_id=user_id,
                 permission=permission,
             )
-            if rbac_context is not None:
-                return rbac_context
-
-            context = cls._resolve_access_context(
-                session=session,
-                tenant_id=tenant_id,
-                project_id=project_id,
-                user_id=user_id,
-            )
-
-        if not context.role:
-            raise NotFoundError("Project not found", resource="project")
-
-        allowed = permission in cls._PERMISSIONS_BY_ROLE.get(context.role, set())
-        if not allowed:
-            raise ForbiddenError("You do not have permission to perform this action.")
-
-        return context
 
     @classmethod
     def _evaluate_rbac_permission(
@@ -118,12 +80,8 @@ class ProjectAuthorizationService:
         project_id: UUID,
         user_id: str,
         permission: ProjectPermission,
-    ) -> ProjectAccessContext | None:
-        """Evaluate project permission via RBAC; return None to trigger legacy fallback.
-
-        Fallback to legacy mapping is used only when required project permission keys are
-        not yet defined/inactive for the tenant.
-        """
+    ) -> ProjectAccessContext:
+        """Evaluate project permission via RBAC only."""
         permission_key = str(permission.value)
         scope_id = str(project_id)
 
@@ -144,30 +102,6 @@ class ProjectAuthorizationService:
                 user_id=user_id,
                 role=role,
             )
-
-        # Permission key not configured yet for tenant, or no assignment exists yet:
-        # fall back to the legacy owner/editor/member mapping so existing creators
-        # and JSONB team members retain access during RBAC rollout.
-        if reason in {cls._RBAC_NOT_DEFINED_REASON, "no_role_assignment_for_scope"}:
-            return cls._resolve_access_context(
-                session=session,
-                tenant_id=tenant_id,
-                project_id=project_id,
-                user_id=user_id,
-            )
-
-        # For MEMBER_MANAGE during rollout: allow via legacy role mapping if the user is
-        # owner or editor. This ensures project creators and legacy team members can manage
-        # team roles while RBAC configuration is being completed.
-        if permission == ProjectPermission.MEMBER_MANAGE:
-            legacy_context = cls._resolve_access_context(
-                session=session,
-                tenant_id=tenant_id,
-                project_id=project_id,
-                user_id=user_id,
-            )
-            if legacy_context.role in {cls._OWNER_ROLE, cls._EDITOR_ROLE}:
-                return legacy_context
 
         # Permission key is configured and denied: decide 404 vs 403 using READ visibility.
         can_read, _read_roles, read_reason = RbacService.evaluate_permission(
@@ -222,77 +156,6 @@ class ProjectAuthorizationService:
             raise ForbiddenError(
                 "Project ownership can only be changed through explicit ownership transfer."
             )
-
-    @classmethod
-    def _resolve_access_context(
-        cls,
-        *,
-        session: Session,
-        tenant_id: str,
-        project_id: UUID,
-        user_id: str,
-    ) -> ProjectAccessContext:
-        """Resolve effective role for user from project and membership tables."""
-        statement = select(Project).where(
-            Project.project_id == project_id,
-            Project.tenant_id == tenant_id,
-            Project.deleted_at == None,
-        )
-        project = session.exec(statement).first()
-        if not project:
-            raise NotFoundError("Project not found", resource="project")
-
-        # Project creator defaults to owner-level capabilities.
-        if str(project.user_id or "") == user_id or str(project.created_by or "") == user_id:
-            return ProjectAccessContext(
-                tenant_id=tenant_id,
-                project_id=project_id,
-                user_id=user_id,
-                role=cls._OWNER_ROLE,
-            )
-
-        team_json_role = cls._find_role_in_team_members(project.team_members, user_id)
-        if team_json_role:
-            return ProjectAccessContext(
-                tenant_id=tenant_id,
-                project_id=project_id,
-                user_id=user_id,
-                role=team_json_role,
-            )
-
-        team_row = session.exec(
-            select(ProjectTeamMember).where(
-                ProjectTeamMember.project_id == project_id,
-                ProjectTeamMember.tenant_id == tenant_id,
-                ProjectTeamMember.user_id == user_id,
-            )
-        ).first()
-        role = cls._normalize_role(getattr(team_row, "role", None)) if team_row else None
-
-        return ProjectAccessContext(
-            tenant_id=tenant_id,
-            project_id=project_id,
-            user_id=user_id,
-            role=role,
-        )
-
-    @classmethod
-    def _find_role_in_team_members(cls, members: object, user_id: str) -> str | None:
-        """Read role from project.team_members JSONB payload."""
-        if not isinstance(members, list):
-            return None
-
-        for member in members:
-            if not isinstance(member, dict):
-                continue
-            member_user_id = member.get("user_id") or member.get("id")
-            if member_user_id is None:
-                continue
-            if str(member_user_id) != user_id:
-                continue
-            return cls._normalize_role(member.get("role"))
-
-        return None
 
     @classmethod
     def _normalize_role(cls, role_value: object) -> str | None:

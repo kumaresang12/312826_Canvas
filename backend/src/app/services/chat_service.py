@@ -1207,7 +1207,7 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         ) from e
 
 
-def get_chat_session_by_id_for_read_access(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
+def get_chat_session_with_project_access(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
     """Retrieve chat session for owner or project member read access.
 
     Ownership checks are preserved by default. If the session belongs to another
@@ -1253,7 +1253,7 @@ def get_chat_session_by_id_for_read_access(chat_id: str, tenant_id: str, user_id
             return row
     except Exception as e:
         logger.error(
-            "Error retrieving read-access chat_session %s for tenant %s and user %s: %s",
+            "Error retrieving project-access chat_session %s for tenant %s and user %s: %s",
             chat_id,
             tenant_id,
             user_id,

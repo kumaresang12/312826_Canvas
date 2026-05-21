@@ -9,29 +9,13 @@ export interface ProjectCapabilities {
   delete_project?: boolean;
 }
 
-const LEGACY_ROLE_MAP: Record<string, ProjectRoleName> = {
-  Owner: "Owner",
-  Editor: "Editor",
-  Member: "Member",
-  "Project Owner": "Owner",
-  "Project Editor": "Editor",
-  "Project Member": "Member",
-  Contributor: "Member",
-  Viewer: "Member",
-  "Sub Journey Owner": "Owner",
-  "Journey Orchestrator": "Editor",
-  "Step Owner": "Editor",
-  "Step Executor": "Editor",
-  Reviewer: "Member",
-};
-
 export function normalizeProjectRole(role: string | null | undefined): ProjectRoleName | undefined {
   const raw = (role ?? "").trim();
   if (!raw) return undefined;
   if (raw === "Owner" || raw === "Editor" || raw === "Member") {
     return raw;
   }
-  return LEGACY_ROLE_MAP[raw];
+  return undefined;
 }
 
 export function isOwnerRole(role: string | null | undefined): boolean {

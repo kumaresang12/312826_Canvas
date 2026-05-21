@@ -24,7 +24,7 @@ from app.services.chat_service import (
     delete_chat_session,
     get_chat_collaboration_details,
     get_chat_session_by_id,
-    get_chat_session_by_id_for_read_access,
+    get_chat_session_with_project_access,
     get_archived_chat_session_by_id,
     get_conversation_history,
     reorder_user_document_then_chat_message,
@@ -764,7 +764,7 @@ async def get_chat_session_by_id_handler(
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
         # Retrieve owner-scoped session, or project-read-access session when permitted.
-        row = get_chat_session_by_id_for_read_access(str(chat_id), tenant_id, user_id)
+        row = get_chat_session_with_project_access(str(chat_id), tenant_id, user_id)
 
         if not row:
             logger.warning(
@@ -1073,7 +1073,7 @@ async def get_chat_history_handler(
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
         # Verify read access before fetching history
-        chat_session = get_chat_session_by_id_for_read_access(str(chat_id), tenant_id, user_id)
+        chat_session = get_chat_session_with_project_access(str(chat_id), tenant_id, user_id)
         if not chat_session:
             logger.warning(
                 "Unauthorized history access attempt or chat not found: chat_id=%s, tenant=%s, user=%s",
