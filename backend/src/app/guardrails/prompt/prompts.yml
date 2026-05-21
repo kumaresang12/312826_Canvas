@@ -63,6 +63,9 @@ prompts:
         if that direction differs from the original "Workflow / project
         context". Once the conversation has organically shifted, follow-up
         messages on the new topic are NOT a context switch.
+        Exception: if the message introduces a DIFFERENT named client than the
+        one established in the project context, this rule does NOT apply —
+        a client switch is always a context switch regardless of history.
       • If the user message is relevant to the "Workflow / project context"
         (i.e. relevant_to_workflow = true), set context_switch_detected =
         false. A user returning to the original project topic is never a
@@ -90,8 +93,19 @@ prompts:
         active conversation context. This includes technical pivots such as
         framework/language/platform planning switching to a different stack
         direction (for example, one migration topic to another unrelated one).
+        It also includes CLIENT pivots: if the project context or conversation
+        is scoped to a specific client (e.g. "Unilever") and the user asks
+        about a different named client (e.g. "Apex"), that IS a context switch.
         Flag only when the shift is substantial, not normal follow-ups or
         deeper detail on the same goal.
+
+      Client-switch rule (apply with high priority):
+      • If "Workflow / project context" contains a specific client name AND
+        the user message refers to a DIFFERENT named client or organisation,
+        set context_switch_detected = true. A named client in the project
+        context establishes the engagement scope; asking about a different
+        client is always a material switch regardless of whether the topic
+        (technology, domain) is similar.
 
       Answer ONLY with a single JSON object matching this exact schema, no
       prose, no markdown:
