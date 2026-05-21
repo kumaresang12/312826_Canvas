@@ -229,9 +229,18 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     [isControlled]
   );
 
+  const normalizedTeamMembers = useMemo(
+    () =>
+      teamMembers.map((member) => ({
+        ...member,
+        role: normalizeProjectRole(member.role) ?? member.role,
+      })),
+    [teamMembers]
+  );
+
   const filteredAvailableUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
-    const teamMemberIds = new Set(teamMembers.map((m) => m.id));
+    const teamMemberIds = new Set(normalizedTeamMembers.map((m) => m.id));
 
     // Filter out users already in team
     const available = availableUsers.filter((u) => !teamMemberIds.has(u.id));
@@ -240,19 +249,19 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     return available.filter(
       (user) => user.name.toLowerCase().includes(term) || user.email?.toLowerCase().includes(term)
     );
-  }, [query, teamMembers, availableUsers]);
+  }, [query, normalizedTeamMembers, availableUsers]);
 
   const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
     if (!canManageMembers) return;
     // Ownership transfer is handled explicitly outside inline member edits.
     if (isOwnerRole(newRole)) return;
 
-    const member = teamMembers.find((m) => m.id === memberId);
+    const member = normalizedTeamMembers.find((m) => m.id === memberId);
     if (isOwnerRole(member?.role)) {
       return;
     }
 
-    const updated = teamMembers.map((existingMember) =>
+    const updated = normalizedTeamMembers.map((existingMember) =>
       existingMember.id === memberId
         ? {
             ...existingMember,
@@ -291,7 +300,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       role_id: defaultRoleId,
     }));
 
-    const updated = [...teamMembers, ...usersToAdd];
+    const updated = [...normalizedTeamMembers, ...usersToAdd];
     setTeamMembers(updated);
     onMembersChange?.(updated);
 
@@ -313,7 +322,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
   const handleRemoveMember = (memberId: string) => {
     if (!canManageMembers) return;
-    const updated = teamMembers.filter((member) => member.id !== memberId);
+    const updated = normalizedTeamMembers.filter((member) => member.id !== memberId);
     setTeamMembers(updated);
     onMembersChange?.(updated);
   };
@@ -344,7 +353,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [showAddUsers]);
 
   const isProjectVariant = variant === 'project';
-  const visibleMembers = teamMembers;
+  const visibleMembers = normalizedTeamMembers;
   const ownerMembers = visibleMembers.filter((m) => isOwnerRole(m.role));
   const nonOwnerMembers = visibleMembers.filter((m) => !isOwnerRole(m.role));
   const ownerRoleOption = projectRoleOptions.find((option) => isOwnerRole(option.value));
