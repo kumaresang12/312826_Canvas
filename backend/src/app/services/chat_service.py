@@ -1797,6 +1797,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    itsm_mode: bool = False,
     external_ref: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
@@ -1910,6 +1911,9 @@ async def stream_and_log_chat_completion(
 
     # if ask_mode:
     #     payload["ask_mode"] = True
+
+    if itsm_mode:
+        payload["itsm_mode"] = True
 
     logger.info("\n\nPayload: %s\n\n", payload)
 

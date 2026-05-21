@@ -447,6 +447,7 @@ async def _drain_ih_into_queue(
     log_tag: str = "remediation",
     log_incident_id: str | None = None,
     follow_up_messages: list[str] | None = None,
+    itsm_mode: bool = False,
 ) -> None:
     """Drain the IH stream into ``queue``; post ``None`` sentinel on exit.
     """
@@ -487,6 +488,7 @@ async def _drain_ih_into_queue(
                 user_id=user_id,
                 external_ref=external_ref,
                 user_message_id=user_message_id,
+                itsm_mode=itsm_mode,
             ):
                 await queue.put(event)
             logger.info(
@@ -523,6 +525,7 @@ def _spawn_decoupled_stream(
     log_incident_id: str | None = None,
     follow_up_messages: list[str] | None = None,
     chat_title: str | None = None,
+    itsm_mode: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Spawn the IH consumer as a detached task and fan events to an SSE
     generator. SSE cancellation does not cancel the producer task.
@@ -541,6 +544,7 @@ def _spawn_decoupled_stream(
             log_tag=log_tag,
             log_incident_id=log_incident_id,
             follow_up_messages=follow_up_messages,
+            itsm_mode=itsm_mode,
         )
     )
     _REMEDIATION_TASKS.add(task)
@@ -599,6 +603,7 @@ def start_remediation_stream(
         log_tag="Remediation",
         follow_up_messages=[f"Execute journey to resolve incident {_incident_id}"],
         chat_title=chat_title,
+        itsm_mode=True,
     )
 
 
