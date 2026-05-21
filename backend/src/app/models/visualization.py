@@ -54,7 +54,7 @@ class VisualizationEditRequest(BaseModel):
     doc_id: Optional[str] = None
     journey_id: Optional[UUID] = None
     message_id: Optional[UUID] = None
-    final_submit: Optional[bool] = False
+    final_submit: bool = False
 
 
 class CollabInvitee(BaseModel):

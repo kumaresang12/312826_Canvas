@@ -441,7 +441,7 @@ async def api_save_visualization(
             },
         )
 
-        # If final_submit flag is true and journey_id is available, send output to IH (non-blocking)
+        # If final_submit is true and journey_id is available, synchronously attempt IH output sync (best-effort).
         if payload.final_submit and saved.journey_id:
             access_token = (
                 credentials.credentials
@@ -454,7 +454,7 @@ async def api_save_visualization(
                 markdown_output=payload.content,
                 access_token=access_token,
             )
-            if ih_response:
+            if ih_response is not None:
                 result.ih_response = ih_response
                 logger.info(
                     "Successfully sent output to IH for journey=%s step=%s",

@@ -119,7 +119,7 @@ async def send_step_output(
         access_token: Bearer token for authentication
 
     Returns:
-        Response JSON from IH or None if failed (non-blocking)
+        Response JSON from IH or None if failed (best-effort)
     """
     try:
         if not settings.ih_url or not settings.ih_tenant_id:
