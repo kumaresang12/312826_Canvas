@@ -142,14 +142,14 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{
-    id: string;
+    id?: string;
     subject: string;
     content: string;
     kind?: "journey_source";
     mode?: string;
     model?: string;
     links?: LinkItem[];
-    eventSource: string | null;
+    eventSource?: string;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
