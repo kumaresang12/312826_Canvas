@@ -80,9 +80,9 @@ const SubActivityInput: React.FC<{
   primaryColor = "#0079D3",
   colorWithOpacityFn = colorWithOpacity,
 }) => {
-  const [name, setName] = useState("Capacity Validation Check");
+  const [name, setName] = useState("");
   const [desc, setDesc] = useState(
-    "Ensures tasks or workflows do not exceed available system",
+    "",
   );
 
   return (
@@ -124,11 +124,11 @@ const SubActivityInput: React.FC<{
         />
       </div>
 
-      <div className="absolute bottom-0 right-4 z-40 translate-y-1/2 pointer-events-auto">
+      <div className="absolute right-4 z-40 pointer-events-auto flex items-center gap-2" style={{ bottom: '10px' }}>
         <AppTooltip content="Save Activity">
           <button
             type="button"
-            className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
+            className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
             style={{ borderColor: primaryColor }}
             onClick={() => onSave?.(name.trim(), desc.trim())}
           >
@@ -149,17 +149,19 @@ const SubActivityInput: React.FC<{
             </svg>
           </button>
         </AppTooltip>
+        <AppTooltip content="Cancel">
+          <button
+            type="button"
+            className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
+            style={{ borderColor: primaryColor }}
+            onClick={() => onCancel?.()}
+          >
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 1L13 13M13 1L1 13" stroke={primaryColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </AppTooltip>
       </div>
-
-      <AppTooltip content="Cancel">
-        <button
-          type="button"
-          className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
-          onClick={() => onCancel?.()}
-        >
-          ✕
-        </button>
-      </AppTooltip>
     </div>
   );
 };
@@ -1644,10 +1646,10 @@ const StepItem: React.FC<StepItemProps> = ({
 
   const handleSaveActivity = useCallback(
     async (title: string, description: string) => {
-      const nextTitle = title || "Capacity Validation Check";
+      const nextTitle = title || "";
       const nextDescription =
         description ||
-        "Ensures tasks or workflows do not exceed available system";
+        "";
 
       if (onAddStep) {
         setShowAddActivityInput(false);
@@ -2284,7 +2286,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         </div>
 
         {/* Steps List - Expandable */}
-        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px]">
+        <div className="flex-1 p-2 space-y-2 max-h-[400px]">
           {subPhase.steps && subPhase.steps.length > 0 ? (
             (() => {
               // Group consecutive selected steps
@@ -2894,9 +2896,9 @@ interface SectionPhaseNodeData {
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
 const SECTION_PHASE_NODE_WIDTH = 1200;
 const SECTION_PHASE_NODE_X = 24;
-const SECTION_PHASE_NODE_GAP = 24;
+const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
-const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 390;
+const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
 
 function rectanglesIntersect(
@@ -3256,7 +3258,10 @@ const JourneySectionReactFlowView: React.FC<
         (document.phases ?? []).forEach((phase) => {
           const cardNode = phaseCardRefs.current[phase.id];
           if (!cardNode) return;
-          nextHeights[phase.id] = Math.ceil(cardNode.getBoundingClientRect().height);
+          // Measure the closest ReactFlow node wrapper to capture full height including any expanded inputs
+          const rfNode = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+          const measureTarget = rfNode ?? cardNode;
+          nextHeights[phase.id] = Math.ceil(measureTarget.getBoundingClientRect().height);
         });
 
         const previousKeys = Object.keys(previousHeights);
@@ -3284,6 +3289,11 @@ const JourneySectionReactFlowView: React.FC<
         syncMeasuredHeights();
       });
       resizeObserver.observe(cardNode);
+      // Also observe the ReactFlow node wrapper to catch full height changes (e.g. Add Activity input)
+      const rfNodeWrapper = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+      if (rfNodeWrapper && rfNodeWrapper !== cardNode) {
+        resizeObserver.observe(rfNodeWrapper);
+      }
       observers.push(resizeObserver);
     });
 
@@ -3349,11 +3359,24 @@ const JourneySectionReactFlowView: React.FC<
       const next: Record<string, { x: number; y: number }> = {};
 
       Object.entries(previous).forEach(([nodeId, position]) => {
-        if (validIds.has(nodeId)) {
-          next[nodeId] = position;
-        } else {
+        if (!validIds.has(nodeId)) {
           changed = true;
+          return;
         }
+        // If a node position was overridden by drag but the base position has since changed
+        // (e.g. due to a preceding node growing), clear the drag override so the node
+        // follows the recalculated layout position.
+        const baseNode = baseSectionNodes.find((n) => n.id === nodeId);
+        if (
+          baseNode &&
+          !activelyDraggedNodeIdsRef.current.has(nodeId) &&
+          (Math.abs(position.y - baseNode.position.y) > 1 ||
+            Math.abs(position.x - baseNode.position.x) > 1)
+        ) {
+          changed = true;
+          return;
+        }
+        next[nodeId] = position;
       });
 
       return changed ? next : previous;

@@ -8,7 +8,7 @@ import {
 	MdOutlineRefresh,
 } from 'react-icons/md';
 
-import { useStepProgress, useStepProgressStore } from '../../stores/stepProgressStore';
+import { useStepProgress } from '../../stores/stepProgressStore';
 import agentIcon from '../../icons/agent.svg';
 import definedIcon from '../../icons/defined.svg';
 import draftIcon from '../../icons/edit-02.svg';
@@ -570,7 +570,7 @@ const HierarchyPhaseToPhaseEdge: React.FC<{ rowRef: React.RefObject<HTMLDivEleme
 			const gapToNext = nextSibling
 				? nextSibling.offsetTop - (row.offsetTop + rowHeight)
 				: 64;
-			const phaseRowGap = Number.isFinite(gapToNext) && gapToNext > 0 ? gapToNext : 64;
+			const phaseRowGap = Number.isFinite(gapToNext) && gapToNext > 0 ? gapToNext : 32;
 
 			const top = cardBottomOffset;
 			const height = (rowHeight - cardBottomOffset) + phaseRowGap;
@@ -1035,8 +1035,8 @@ const NewActivityDraftCard: React.FC<{
 	onSave: (title: string, description: string) => void;
 	onCancel: () => void;
 }> = ({ order: _order, color, colorWithOpacityFn, onSave, onCancel }) => {
-	const [title, setTitle] = useState('Capacity Validation Check');
-	const [description, setDescription] = useState('Ensures tasks or workflows do not exceed available system');
+	const [title, setTitle] = useState('');
+	const [description, setDescription] = useState('');
 	const titleInputRef = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
@@ -1045,7 +1045,7 @@ const NewActivityDraftCard: React.FC<{
 	}, []);
 
 	return (
-		<div className="relative pt-3 w-full sm:w-72 h-36">
+		<div className="relative pt-3 pb-6 w-72 min-h-[156px]">
 			<div className="absolute top-0 left-3 z-10">
 				<span
 					className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
@@ -1060,7 +1060,7 @@ const NewActivityDraftCard: React.FC<{
 			</div>
 
 			<div
-				className="relative w-full h-full rounded-md border p-3 pt-5"
+				className="relative w-full rounded-md border p-3 pt-5"
 				style={{
 					borderColor: color,
 					backgroundColor: colorWithOpacityFn(color, 0.04),
@@ -1080,12 +1080,12 @@ const NewActivityDraftCard: React.FC<{
 				/>
 			</div>
 
-			<div className="absolute bottom-0 right-4 z-20 translate-y-1/2">
+			<div className="absolute bottom-3 right-4 z-20">
 				<AppTooltip content="Save Activity">
 					<button
 						type="button"
 						onClick={() => onSave(title.trim(), description.trim())}
-						className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
+						className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
 						style={{ borderColor: color }}
 					>
 						<svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1295,11 +1295,23 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	const handleOpenAddActivityDraft = useCallback((anchorIndex: number) => {
 		setDraftAnchorIndex(anchorIndex);
 		setDraftSeed((prev) => prev + 1);
+
+		// Scroll into view to make the new activity card fully visible
+		setTimeout(() => {
+			const laneNode = ownRef.current;
+			if (laneNode) {
+				const rect = laneNode.getBoundingClientRect();
+				const popoverHeight = 144 + 48; // h-36 + button height
+				if (rect.bottom + popoverHeight > window.innerHeight) {
+					laneNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				}
+			}
+		}, 0);
 	}, []);
 
 	const handleSaveDraftActivity = useCallback((draftTitle: string, draftDescription: string) => {
-		const title = draftTitle || 'Capacity Validation Check';
-		const description = draftDescription || 'Ensures tasks or workflows do not exceed available system';
+		const title = draftTitle || 'New Activity';
+		const description = draftDescription || 'No description provided';
 		const orderedSteps = (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		if (orderedSteps.length === 0) {
 			setDraftAnchorIndex(null);
@@ -1790,14 +1802,6 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		return statusMap;
 	}, [phases, completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey]);
 
-	// Sync the computed liveStatusByStepId into the progress store so that
-	// step config panels (StepConfigPanel / StepsList) can check lock state.
-	useEffect(() => {
-		const record: Record<string, string> = {};
-		liveStatusByStepId.forEach((status, id) => { record[id] = status; });
-		useStepProgressStore.getState().setLiveStatusByStepId(record);
-	}, [liveStatusByStepId]);
-
 	const activityMetaById = useMemo(() => {
 		const map = new Map<string, { title: string; subPhaseId: string; subPhaseTitle: string; phaseTitle: string }>();
 		phases.forEach((phase) => {
@@ -1950,7 +1954,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						width: `${10000 / zoomLevel}%`,
 					}}
 				>
-					<div className="flex flex-col gap-16 pb-24">
+					<div className="flex flex-col gap-8 pb-24">
 						{phases.map((phase, phaseIndex) => (
 							<PhaseRow
 								key={phase.id}
