@@ -16,7 +16,7 @@ import {
   useCreateChatSession,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 

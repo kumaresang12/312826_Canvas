@@ -5,6 +5,7 @@ import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 
 import type { ProjectRoleOption } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
+import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import {
   getProjectRoleDisplayLabel,
@@ -91,9 +92,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       setAvailableUsersError(null);
       try {
         const apiBaseUrl = getConfig('VITE_API_BASE_URL');
-        const response = await fetch(`${apiBaseUrl}/v1/users`, {
+        const response = await authFetch(`${apiBaseUrl}/v1/users`, {
           method: 'GET',
-          credentials: 'include',
         });
         if (!response.ok) {
           throw new Error(`Failed to fetch users: ${response.status} ${response.statusText}`);

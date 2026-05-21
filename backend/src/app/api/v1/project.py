@@ -507,11 +507,8 @@ def _humanize_error_detail(detail: object) -> object:
             first_error = nested_detail[0]
             if isinstance(first_error, dict):
                 msg = first_error.get("msg")
-                loc = first_error.get("loc")
-                if isinstance(msg, str) and isinstance(loc, list) and loc:
-                    return f"{msg}"
                 if isinstance(msg, str):
-                    return msg
+                    return f"{msg}"
 
         message = detail.get("message")
         if isinstance(message, str):
@@ -1714,7 +1711,6 @@ async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | No
             for member in project.team_members:
                 member_caps = project_cap.get(member.id)
                 if member_caps:
-                    from app.models.project import ProjectTeamMemberCapabilities
                     member.capabilities = ProjectTeamMemberCapabilities(**member_caps)
 
         return result

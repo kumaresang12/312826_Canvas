@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 
 import { API_BASE_URL } from "../../api/session-api";
+import { authFetch } from "../../api/auth-fetch";
 import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
 import {
@@ -147,9 +148,8 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
       const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method: "POST",
-        credentials: "include",
       });
       if (!res.ok) {
         onGeneratePPTFailed?.();
@@ -219,9 +219,6 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   if (isInputForm || isButtonOnly) {
     return (
       <div className="mcp-form">
-        {isButtonOnly && typeof parsed.title === 'string' && parsed.title && (
-          <p className="mcp-form__message">{parsed.title}</p>
-        )}
         <McpForm
           config={{ fields: parsed.fields }}
           onFormDataChange={handleFormDataChange}

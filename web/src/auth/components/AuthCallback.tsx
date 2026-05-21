@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 
 import { getConfig } from '../../config/runtime';
 import AuthSkeletonScreen from './AuthSkeletonScreen';
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { getRouteUrl } from '../../utils/assets';
 
 const AUTH_CALLBACK_RELAY_KEY = 'auth_callback_last_relay_query';

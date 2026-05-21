@@ -56,7 +56,7 @@ import CopyIcon from '../icons/copy.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
@@ -519,21 +519,27 @@ const LEGACY_ROLE_MAP: Record<string, TeamMember['role']> = {
   Member: 'Member',
 };
 
-function isOwnerRole(role: string | undefined): boolean {
-  return typeof role === 'string' && role.trim().toLowerCase().includes('owner');
-}
-
 function apiTeamMembersToTeamMemberFormat(
   members: GetProjectTeamMember[] | undefined
 ): TeamMember[] {
   if (!members || members.length === 0) return [];
+  const validRoles = new Set<TeamMember['role']>([
+    'Sub Journey Owner',
+    'Journey Orchestrator',
+    'Step Owner',
+    'Step Executor',
+    'Reviewer',
+  ]);
   return members.map((m) => {
     const firstName = m.first_name ?? '';
     const lastName = m.last_name ?? '';
     const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
     const rawRole = m.role?.trim();
     const email = m.email?.trim() || undefined;
-    const role = rawRole && rawRole.length > 0 ? rawRole : LEGACY_ROLE_MAP[rawRole ?? ''];
+    const role =
+      (validRoles.has(rawRole as TeamMember['role'])
+        ? (rawRole as TeamMember['role'])
+        : LEGACY_ROLE_MAP[rawRole ?? '']) ?? undefined;
     const memberId = (m.id ?? m.user_id ?? '').trim();
     return {
       id: memberId,
@@ -759,7 +765,7 @@ export default function ProjectDetailPage() {
     const currentUserId = (user?.id ?? '').trim();
     if (!currentUserId) return false;
     return teamMembers.some(
-      (member) => (member.id ?? '').trim() === currentUserId && isOwnerRole(member.role)
+      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
     );
   }, [teamMembers, user?.id]);
 
