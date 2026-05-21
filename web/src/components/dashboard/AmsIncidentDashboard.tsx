@@ -22,6 +22,7 @@ import {
   useRemediateServiceNowIncident,
 } from "../../api/session-api";
 import { useAmsSessionHydrationStore } from "../../stores/useAmsSessionHydrationStore";
+import { useRightPanel } from "../../stores";
 
 function normalizeLinkedId(value: string | null | undefined): string | null {
   if (typeof value !== "string") {
@@ -221,6 +222,7 @@ type AmsIncidentDashboardProps = {
   forceAskAiTab?: boolean;
   disableDashboardTab?: boolean;
   onSelectChatSession?: (chatSessionId: string) => void;
+  onActiveTabChange?: (tab: "dashboard" | "ask-ai") => void;
 };
 
 export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
@@ -228,10 +230,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   forceAskAiTab = false,
   disableDashboardTab = false,
   onSelectChatSession,
+  onActiveTabChange,
 }) => {
   const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
     forceAskAiTab ? "ask-ai" : "dashboard",
   );
+
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
   const getChatSessionById = useGetChatSessionById();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
@@ -570,6 +577,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     );
   };
 
+  const { showChat } = useRightPanel();
+
   const openHydratedIncidentSession = async (
     incident: ServiceNowDashboardTicketItem,
     index: number,
@@ -577,6 +586,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   ) => {
     setSelectedIncident(incident);
     setActiveTab("ask-ai");
+    showChat();
 
     if (!actionState.chatSessionId) {
       return;

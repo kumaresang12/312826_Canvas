@@ -660,6 +660,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // Canvas → onSelectChatTab → handleSelectChatTab when the user clicks a tab.
     if (!isNewRequest || !chatSessionId) return;
 
+    setIsChatPanelCollapsed(false);
+
     const statuses = request?.journeyStepStatuses;
     if (statuses && statuses.length > 0) {
       const mappedStatuses = statuses.map((status) => ({

@@ -507,6 +507,7 @@ const Canvas: React.FC<CanvasProps> = ({
     chatType?: string;
     openAmsRemediateChat?: boolean;
     amsChatSessionId?: string;
+    openAmsDashboard?: boolean;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const isCollabChatFromNavigation =
@@ -555,6 +556,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const locationStateTargetsActiveChat =
     !requestedSidebarChatId || requestedSidebarChatId === activeChatSessionId;
   const handledAmsRemediateLocationKeyRef = useRef<string | null>(null);
+  const handledAmsDashboardLocationKeyRef = useRef<string | null>(null);
   // Stores the intent-consume navigate so it fires AFTER the setDocTabs update
   // commits. Calling navigate() in the same effect tick as setDocTabs() causes
   // React Router to re-render before docTabs reflects the new AMS tab, which
@@ -964,6 +966,49 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     }
   }, [docTabs, location, locationState?.openAgentCreation, navigate]);
+
+  useEffect(() => {
+    const shouldOpenAmsDashboard =
+      locationState?.openAmsDashboard === true ||
+      searchParams.get("openAmsDashboard") === "1";
+
+    if (!shouldOpenAmsDashboard) {
+      return;
+    }
+
+    const handledKey = `${location.key}:openAmsDashboard`;
+    if (handledAmsDashboardLocationKeyRef.current === handledKey) {
+      return;
+    }
+    handledAmsDashboardLocationKeyRef.current = handledKey;
+
+    openAmsDashboardTab({
+      tabId: `ams-dashboard-${Date.now()}`,
+    });
+
+    const nextState = { ...(location.state as Record<string, unknown> | null) };
+    if (nextState) {
+      delete nextState.openAmsDashboard;
+    }
+
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete("openAmsDashboard");
+    const nextSearch = nextSearchParams.toString();
+
+    navigate(
+      `${location.pathname}${nextSearch.length > 0 ? `?${nextSearch}` : ""}`,
+      {
+        replace: true,
+        state: nextState,
+      },
+    );
+  }, [
+    location,
+    locationState?.openAmsDashboard,
+    navigate,
+    openAmsDashboardTab,
+    searchParams,
+  ]);
 
   useEffect(() => {
     const isQueryAmsRemediateIntent =
@@ -2706,7 +2751,8 @@ const Canvas: React.FC<CanvasProps> = ({
   })();
 
   useEffect(() => {
-    const isJourneyTab = !!activeTab?.chatSessionId;
+    const isJourneyTab =
+      !!activeTab?.chatSessionId || activeTab?.isAmsDashboard === true;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, onActiveTabChange]);
