@@ -1,26 +1,33 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import {
   createMetadataDetector,
   processStreamChunk,
   resetMetadataDetector,
   type MetadataDetectionState,
-} from '../llm-form-engine/streamMetadataDetector';
-import { useTabContentStore } from '../stores/useTabContentStore';
-import { processStreamedJSON } from '../utils/streamDecoder';
+} from "../llm-form-engine/streamMetadataDetector";
+import { useTabContentStore } from "../stores/useTabContentStore";
+import { processStreamedJSON } from "../utils/streamDecoder";
 
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
   stripConversationTitleFields,
-} from './sessionHelpers';
-import type { ChatMessage, MessagePart, SessionData, StepItem } from './sessionTypes';
-import type { SSEMessage } from './useSSE';
+} from "./sessionHelpers";
+import type {
+  ChatMessage,
+  MessagePart,
+  SessionData,
+  StepItem,
+} from "./sessionTypes";
+import type { SSEMessage } from "./useSSE";
 
 /** Payload for updating the last user message's file upload bubble (upload_complete) */
 export interface UpdateLastUploadingFileMessagePayload {
   uploading: boolean;
   objectPath?: string;
+  minioBucketName?: string;
+  documentPath?: string;
   fileName: string;
 }
 
@@ -56,7 +63,9 @@ export type HandleSSECompleteFn = () => void;
  * Creates the SSE completion handler: processes first-stream chunks, finalizes
  * message (content/parts/structuredData), clears refs, dispatches events.
  */
-export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleSSECompleteFn {
+export function createHandleSSEComplete(
+  ctx: SessionSSECompleteContext,
+): HandleSSECompleteFn {
   const {
     sessionRef,
     setSession,
@@ -97,18 +106,20 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
         if (detectedTitles.length > 0) {
           const title = detectedTitles[detectedTitles.length - 1];
           window.dispatchEvent(
-            new CustomEvent('conversation-title-detected', { detail: { title } })
+            new CustomEvent("conversation-title-detected", {
+              detail: { title },
+            }),
           );
         }
 
         const chunk = stripConversationTitleFields(rawChunk);
         const trimmed = chunk.trim();
 
-        if (chunk.includes('```json')) {
+        if (chunk.includes("```json")) {
           isInsideJsonBlockRef.current = true;
           return;
         }
-        if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
+        if (isInsideJsonBlockRef.current && trimmed.startsWith("```")) {
           isInsideJsonBlockRef.current = false;
           return;
         }
@@ -117,7 +128,10 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
         if (!metadataDetectorRef.current) {
           metadataDetectorRef.current = createMetadataDetector();
         }
-        const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
+        const detectorResult = processStreamChunk(
+          chunk,
+          metadataDetectorRef.current,
+        );
 
         if (
           detectorResult.hasNewMetadata &&
@@ -125,44 +139,55 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
           streamingMessageIdRef.current
         ) {
           if (typingQueueRef.current.length > 0) {
-            const remainingText = typingQueueRef.current.join('');
+            const remainingText = typingQueueRef.current.join("");
             typingQueueRef.current = [];
-            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-            if (lastPart && lastPart.type === 'text') {
+            const lastPart =
+              streamingPartsRef.current[streamingPartsRef.current.length - 1];
+            if (lastPart && lastPart.type === "text") {
               lastPart.value += remainingText;
             } else {
-              streamingPartsRef.current.push({ type: 'text', value: remainingText });
+              streamingPartsRef.current.push({
+                type: "text",
+                value: remainingText,
+              });
             }
           }
-          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+          const metaIdx = chunk.toLowerCase().indexOf("<metadata>");
           if (metaIdx > 0) {
             const beforeMeta = ensureChunkFormattingForMarkdown(
               chunk.slice(0, metaIdx),
-              streamingBufferRef.current
+              streamingBufferRef.current,
             );
             if (beforeMeta.trim().length > 0) {
-              const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-              if (lastPart && lastPart.type === 'text') {
+              const lastPart =
+                streamingPartsRef.current[streamingPartsRef.current.length - 1];
+              if (lastPart && lastPart.type === "text") {
                 lastPart.value += beforeMeta;
               } else {
-                streamingPartsRef.current.push({ type: 'text', value: beforeMeta });
+                streamingPartsRef.current.push({
+                  type: "text",
+                  value: beforeMeta,
+                });
               }
               streamingBufferRef.current += beforeMeta;
             }
           }
           detectorResult.detectedMetadata.forEach((meta) => {
-            streamingPartsRef.current.push({ type: 'metadata', value: meta });
+            streamingPartsRef.current.push({ type: "metadata", value: meta });
             window.dispatchEvent(
-              new CustomEvent('metadata-detected', {
-                detail: { messageId: streamingMessageIdRef.current, metadata: [meta] },
-              })
+              new CustomEvent("metadata-detected", {
+                detail: {
+                  messageId: streamingMessageIdRef.current,
+                  metadata: [meta],
+                },
+              }),
             );
           });
-          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+          const metaEndIdx = chunk.toLowerCase().indexOf("</metadata>");
           if (metaEndIdx >= 0) {
             const afterMeta = ensureChunkFormattingForMarkdown(
-              chunk.slice(metaEndIdx + '</metadata>'.length),
-              streamingBufferRef.current
+              chunk.slice(metaEndIdx + "</metadata>".length),
+              streamingBufferRef.current,
             );
             const afterTrimmed = afterMeta.trim();
             if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
@@ -173,11 +198,11 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
         } else {
           const capturing =
             metadataDetectorRef.current?.capturing ||
-            !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
+            !!metadataDetectorRef.current?.buffer?.includes("<metadata>");
           if (capturing) return;
           const cleanChunk = ensureChunkFormattingForMarkdown(
-            chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
-            streamingBufferRef.current
+            chunk.replace(/<metadata>/gi, "").replace(/<\/metadata>/gi, ""),
+            streamingBufferRef.current,
           );
           if (
             cleanChunk &&
@@ -191,13 +216,17 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
       });
 
       if (typingQueueRef.current.length > 0) {
-        const allQueuedText = typingQueueRef.current.join('');
+        const allQueuedText = typingQueueRef.current.join("");
         typingQueueRef.current = [];
-        const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-        if (lastPart && lastPart.type === 'text') {
+        const lastPart =
+          streamingPartsRef.current[streamingPartsRef.current.length - 1];
+        if (lastPart && lastPart.type === "text") {
           lastPart.value += allQueuedText;
         } else {
-          streamingPartsRef.current.push({ type: 'text', value: allQueuedText });
+          streamingPartsRef.current.push({
+            type: "text",
+            value: allQueuedText,
+          });
         }
         setSession((prev) => {
           if (!prev) return prev;
@@ -208,7 +237,8 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
             ...updatedMessages[idx],
             content: streamingBufferRef.current,
             parts: [...streamingPartsRef.current],
-            hasMetadata: (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0,
+            hasMetadata:
+              (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0,
           };
           return { ...prev, messages: updatedMessages };
         });
@@ -222,7 +252,7 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
 
     if (shouldDispatchInitialStreamCompleteRef.current) {
       shouldDispatchInitialStreamCompleteRef.current = false;
-      window.dispatchEvent(new Event('initial-stream-complete'));
+      window.dispatchEvent(new Event("initial-stream-complete"));
     }
     const textStreamCb = pendingTextStreamCompleteCallbackRef.current;
     if (textStreamCb) {
@@ -243,12 +273,12 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
       if (metadataDetectorRef.current && messageId) {
         const detector = metadataDetectorRef.current;
         if (detector.buffer) {
-          const result = processStreamChunk('', detector);
+          const result = processStreamChunk("", detector);
           if (result.hasNewMetadata && result.detectedMetadata.length > 0) {
             window.dispatchEvent(
-              new CustomEvent('metadata-detected', {
+              new CustomEvent("metadata-detected", {
                 detail: { messageId, metadata: result.detectedMetadata },
-              })
+              }),
             );
           }
         }
@@ -256,18 +286,26 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
 
       setSession((prev) => {
         if (!prev) return prev;
-        const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
+        const messageIndex = prev.messages.findIndex(
+          (msg) => msg.id === messageId,
+        );
         if (messageIndex === -1) {
           return prev;
         }
         const currentMessage = prev.messages[messageIndex];
         const updatedMessages = [...prev.messages];
-        const rawBuffer = metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
-        const strippedText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+        const rawBuffer =
+          metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
+        const strippedText = rawBuffer.replace(
+          /<metadata>[\s\S]*?<\/metadata>/gi,
+          "",
+        );
         const trimmedForJson = strippedText.trim();
-        const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
+        const hasMetadata =
+          (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
         const finalParts = [...streamingPartsRef.current];
-        const looksLikeJSON = trimmedForJson.startsWith('[') || trimmedForJson.startsWith('{');
+        const looksLikeJSON =
+          trimmedForJson.startsWith("[") || trimmedForJson.startsWith("{");
 
         if (trimmedForJson.length > 0 && looksLikeJSON) {
           const parseResult = processStreamedJSON(trimmedForJson);
@@ -276,13 +314,13 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
             if (
               Array.isArray(data) &&
               data.length > 0 &&
-              typeof data[0] === 'object' &&
+              typeof data[0] === "object" &&
               data[0] != null &&
-              'Step No.' in data[0]
+              "Step No." in data[0]
             ) {
               updatedMessages[messageIndex] = {
                 ...currentMessage,
-                content: '',
+                content: "",
                 parts: finalParts,
                 isStreaming: false,
                 isFinal: true,
@@ -291,9 +329,11 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
                 metadataSubmitted: false,
               };
             } else {
-              const existingContent = currentMessage.content || '';
+              const existingContent = currentMessage.content || "";
               const finalContent =
-                existingContent.trim().length > 0 ? existingContent : strippedText;
+                existingContent.trim().length > 0
+                  ? existingContent
+                  : strippedText;
               updatedMessages[messageIndex] = {
                 ...currentMessage,
                 content: finalContent,
@@ -305,9 +345,11 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
               };
             }
           } else {
-            const existingContent = currentMessage.content || '';
+            const existingContent = currentMessage.content || "";
             const finalContent =
-              existingContent.trim().length > 0 ? existingContent : strippedText;
+              existingContent.trim().length > 0
+                ? existingContent
+                : strippedText;
             updatedMessages[messageIndex] = {
               ...currentMessage,
               content: finalContent,
@@ -319,7 +361,7 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
             };
           }
         } else {
-          const existingContent = currentMessage.content || '';
+          const existingContent = currentMessage.content || "";
           const finalContent =
             existingContent.trim().length > 0 ? existingContent : strippedText;
           updatedMessages[messageIndex] = {
@@ -338,8 +380,8 @@ export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleS
 
       streamingMessageIdRef.current = null;
       streamCompletionInProgressRef.current = false;
-      streamingBufferRef.current = '';
-      streamingContentRef.current = '';
+      streamingBufferRef.current = "";
+      streamingContentRef.current = "";
       isInsideJsonBlockRef.current = false;
       if (metadataDetectorRef.current) {
         resetMetadataDetector(metadataDetectorRef.current);
@@ -366,7 +408,9 @@ export interface SessionStreamingContext {
   sessionRef: MutableRefObject<SessionData | null>;
   setSession: Dispatch<SetStateAction<SessionData | null>>;
   storeSessionData: (sessionId: string, data: SessionData) => void;
-  updateLastUploadingFileMessage: (payload: UpdateLastUploadingFileMessagePayload) => void;
+  updateLastUploadingFileMessage: (
+    payload: UpdateLastUploadingFileMessagePayload,
+  ) => void;
   handleSSEComplete: () => void;
   processTypingQueue: () => void;
   streamingMessageIdRef: MutableRefObject<string | null>;
@@ -386,7 +430,9 @@ export type HandleSSEMessageFn = (sseMessage: SSEMessage) => void;
  * Creates the SSE message handler for content streaming, metadata detection,
  * and upload_complete/stream_start/system_generated/stream_end/error.
  */
-export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEMessageFn {
+export function createHandleSSEMessage(
+  ctx: SessionStreamingContext,
+): HandleSSEMessageFn {
   const {
     sessionRef,
     setSession,
@@ -409,26 +455,32 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
     const session = sessionRef.current;
     if (!session) return;
 
-    if (sseMessage.type === 'upload_complete' && sseMessage.file_name != null) {
+    if (sseMessage.type === "upload_complete" && sseMessage.file_name != null) {
       updateLastUploadingFileMessage({
         uploading: false,
         objectPath: sseMessage.object_path,
+        minioBucketName: sseMessage.bucket,
+        documentPath: sseMessage.object_path,
         fileName: sseMessage.file_name,
       });
     }
 
-    if (sseMessage.type === 'stream_start' && !streamingMessageIdRef.current && session) {
+    if (
+      sseMessage.type === "stream_start" &&
+      !streamingMessageIdRef.current &&
+      session
+    ) {
       const assistantMessageId = `assistant-${Date.now()}`;
       const assistantMessage: ChatMessage = {
         id: assistantMessageId,
-        role: 'assistant',
-        content: '',
+        role: "assistant",
+        content: "",
         parts: [],
         timestamp: new Date(),
         isStreaming: true,
       };
       streamingMessageIdRef.current = assistantMessageId;
-      streamingBufferRef.current = '';
+      streamingBufferRef.current = "";
       streamingPartsRef.current = [];
       typingQueueRef.current = [];
       isTypingRef.current = false;
@@ -445,23 +497,56 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
       return;
     }
 
-    if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
-      window.dispatchEvent(new CustomEvent('llm-system-event', { detail: sseMessage.metadata }));
+    if (sseMessage.type === "system_generated" && sseMessage.metadata) {
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: { ...sseMessage.metadata, chatSessionId: session.sessionId },
+        }),
+      );
+      // When a journey is created, attach canvasData to the current (or last) assistant message
+      const meta = sseMessage.metadata as Record<string, unknown>;
+      if (meta["event"] === "journey_created") {
+        const journeyId = meta["journey_id"] as string | undefined;
+        if (journeyId) {
+          const targetId = streamingMessageIdRef.current;
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = targetId
+              ? prev.messages.findIndex((m) => m.id === targetId)
+              : [...prev.messages].reverse().findIndex((m) => m.role === "assistant");
+            const resolvedIdx =
+              targetId
+                ? idx
+                : idx !== -1
+                  ? prev.messages.length - 1 - idx
+                  : -1;
+            if (resolvedIdx === -1) return prev;
+            const updatedMessages = [...prev.messages];
+            updatedMessages[resolvedIdx] = {
+              ...updatedMessages[resolvedIdx],
+              canvasData: { kind: "journey", title: "Journey", journeyId },
+            };
+            const updated = { ...prev, messages: updatedMessages };
+            storeData(updated.sessionId, updated);
+            return updated;
+          });
+        }
+      }
       return;
     }
 
-    if (sseMessage.type === 'stream_end') {
+    if (sseMessage.type === "stream_end") {
       isInsideJsonBlockRef.current = false;
       handleSSEComplete();
       return;
     }
 
-    if (sseMessage.type === 'error') {
+    if (sseMessage.type === "error") {
       handleSSEComplete();
       return;
     }
 
-    if (sseMessage.type === 'content' && sseMessage.content) {
+    if (sseMessage.type === "content" && sseMessage.content) {
       if (isFirstStreamRef.current) {
         firstStreamChunksRef.current.push(sseMessage.content);
         return;
@@ -472,21 +557,21 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
       if (detectedTitles.length > 0) {
         const title = detectedTitles[detectedTitles.length - 1];
         window.dispatchEvent(
-          new CustomEvent('conversation-title-detected', {
+          new CustomEvent("conversation-title-detected", {
             detail: { title },
-          })
+          }),
         );
       }
 
       const chunk = stripConversationTitleFields(rawChunk);
       const trimmed = chunk.trim();
 
-      if (chunk.includes('```json')) {
+      if (chunk.includes("```json")) {
         isInsideJsonBlockRef.current = true;
         return;
       }
 
-      if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
+      if (isInsideJsonBlockRef.current && trimmed.startsWith("```")) {
         isInsideJsonBlockRef.current = false;
         return;
       }
@@ -497,7 +582,10 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
         metadataDetectorRef.current = createMetadataDetector();
       }
 
-      const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
+      const detectorResult = processStreamChunk(
+        chunk,
+        metadataDetectorRef.current,
+      );
 
       if (
         detectorResult.hasNewMetadata &&
@@ -505,34 +593,36 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
         streamingMessageIdRef.current
       ) {
         if (typingQueueRef.current.length > 0) {
-          const remainingText = typingQueueRef.current.join('');
+          const remainingText = typingQueueRef.current.join("");
           typingQueueRef.current = [];
 
-          const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+          const lastPart =
+            streamingPartsRef.current[streamingPartsRef.current.length - 1];
 
-          if (lastPart && lastPart.type === 'text') {
+          if (lastPart && lastPart.type === "text") {
             lastPart.value += remainingText;
           } else {
             streamingPartsRef.current.push({
-              type: 'text',
+              type: "text",
               value: remainingText,
             });
           }
         }
 
-        const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+        const metaIdx = chunk.toLowerCase().indexOf("<metadata>");
         if (metaIdx > 0) {
           const beforeMeta = ensureChunkFormattingForMarkdown(
             chunk.slice(0, metaIdx),
-            streamingBufferRef.current
+            streamingBufferRef.current,
           );
           if (beforeMeta.trim().length > 0) {
-            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-            if (lastPart && lastPart.type === 'text') {
+            const lastPart =
+              streamingPartsRef.current[streamingPartsRef.current.length - 1];
+            if (lastPart && lastPart.type === "text") {
               lastPart.value += beforeMeta;
             } else {
               streamingPartsRef.current.push({
-                type: 'text',
+                type: "text",
                 value: beforeMeta,
               });
             }
@@ -542,46 +632,49 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
 
         detectorResult.detectedMetadata.forEach((meta) => {
           streamingPartsRef.current.push({
-            type: 'metadata',
+            type: "metadata",
             value: meta,
           });
 
           window.dispatchEvent(
-            new CustomEvent('metadata-detected', {
+            new CustomEvent("metadata-detected", {
               detail: {
                 messageId: streamingMessageIdRef.current,
                 metadata: [meta],
               },
-            })
+            }),
           );
 
           // Trigger session list refresh when execution completes
           try {
             if (
               meta &&
-              typeof meta === 'object' &&
-              ('event' in meta || 'eventStatus' in meta)
+              typeof meta === "object" &&
+              ("event" in meta || "eventStatus" in meta)
             ) {
-              const metaFields = meta as { event?: unknown; eventStatus?: unknown };
+              const metaFields = meta as {
+                event?: unknown;
+                eventStatus?: unknown;
+              };
               const event = metaFields.event;
               const eventStatus = metaFields.eventStatus;
               if (
-                event === 'journey_run_completed' ||
-                eventStatus === 'journey_run_completed'
+                event === "journey_run_completed" ||
+                eventStatus === "journey_run_completed"
               ) {
                 useTabContentStore.getState().triggerSessionListRefresh();
               }
             }
           } catch (error) {
-            console.error('Failed to trigger session list refresh:', error);
+            console.error("Failed to trigger session list refresh:", error);
           }
         });
 
-        const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+        const metaEndIdx = chunk.toLowerCase().indexOf("</metadata>");
         if (metaEndIdx >= 0) {
           const afterMeta = ensureChunkFormattingForMarkdown(
-            chunk.slice(metaEndIdx + '</metadata>'.length),
-            streamingBufferRef.current
+            chunk.slice(metaEndIdx + "</metadata>".length),
+            streamingBufferRef.current,
           );
           const afterTrimmed = afterMeta.trim();
           if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
@@ -594,7 +687,9 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
         setSession((prev) => {
           if (!prev) return prev;
 
-          const idx = prev.messages.findIndex((m) => m.id === streamingMessageIdRef.current);
+          const idx = prev.messages.findIndex(
+            (m) => m.id === streamingMessageIdRef.current,
+          );
           if (idx === -1) return prev;
 
           const updatedMessages = [...prev.messages];
@@ -609,17 +704,18 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
       } else {
         const capturing =
           metadataDetectorRef.current?.capturing ||
-          !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
+          !!metadataDetectorRef.current?.buffer?.includes("<metadata>");
         if (
           capturing ||
-          (detectorResult.hasNewMetadata && detectorResult.detectedMetadata.length > 0)
+          (detectorResult.hasNewMetadata &&
+            detectorResult.detectedMetadata.length > 0)
         ) {
           return;
         }
 
         const cleanChunk = ensureChunkFormattingForMarkdown(
-          chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
-          streamingBufferRef.current
+          chunk.replace(/<metadata>/gi, "").replace(/<\/metadata>/gi, ""),
+          streamingBufferRef.current,
         );
 
         if (!cleanChunk || cleanChunk.trim().length === 0) return;

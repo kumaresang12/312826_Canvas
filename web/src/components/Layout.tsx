@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 import { useNotificationStore } from '../stores/notificationStore';
 
 import { BackgroundGradient } from './BackgroundGradient';
@@ -29,6 +29,7 @@ const NOTIFICATION_EXPANDED_ROOT_ID = 'notification-expanded-root';
 
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const isExpanded = useNotificationStore((s) => s.isExpanded);
   const isHomeRoute = pathname === ROUTE_PATHS.HOME;
   const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
@@ -36,6 +37,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
   const isDashboardRoute = pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
   const isWorklistRoute = pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist');
+  const supportRoutePath = `${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`;
+  const isSupportRoute = pathname === supportRoutePath;
   const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
@@ -90,7 +93,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   const handleHelpSupport = () => {
     setIsUserMenuOpen(false);
-    console.info('Navigate to help & support');
+    navigate(supportRoutePath);
   };
 
   const handleCloseUserMenu = () => {
@@ -102,7 +105,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const isProjectsRoute =
     pathname === ROUTE_PATHS.PROJECTS ||
     pathname.endsWith('/projects') ||
-    /\/projects\/[^/]+/.test(pathname);
+    /\/(projects|archive)\/[^/]+/.test(pathname);
 
   const hasGradientBackground =
     isHomeRoute ||
@@ -111,7 +114,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     isDashboardRoute ||
     isCollectionsRoute ||
     isProjectsRoute ||
-    isWorklistRoute;
+    isWorklistRoute ||
+    isSupportRoute;
 
   return (
     <div
@@ -137,7 +141,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isDashboardRoute ||
           isCollectionsRoute ||
           isProjectsRoute ||
-          isWorklistRoute) && <BackgroundGradient />}
+          isWorklistRoute ||
+          isSupportRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
          <NotificationCenter />
         <div className="relative z-20 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
@@ -151,11 +156,11 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           {/* Main content: hidden when notification expanded view is open (stays mounted so state is preserved). */}
           <main
             className={`flex-1 min-h-0 min-w-0 self-stretch ${
-              isProjectsRoute ? 'overflow-y-auto' : 'overflow-hidden'
+              isProjectsRoute || isSupportRoute ? 'overflow-y-auto' : 'overflow-hidden'
             } ${
               isHomeRoute
                 ? 'p-0'
-                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute ? 'pt-0 pb-0' : ''}`
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute || isSupportRoute ? 'pt-0 pb-0' : ''}`
             } ${isExpanded ? 'hidden' : ''}`}
           >
             <Outlet />

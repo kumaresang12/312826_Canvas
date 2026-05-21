@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import audit, chat, health, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, chat_summary
+from .v1 import agent, audit, chat, chat_summary, health, ih_models, integration_hub, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, rbac
 
 api_router = APIRouter(prefix="/v1")
 
@@ -10,6 +10,7 @@ api_router.include_router(chat_summary.router, prefix="/chat-sessions", tags=["C
 api_router.include_router(favorites.router, prefix="/projects", tags=["Project Favorites"])
 api_router.include_router(project.router, prefix="/projects", tags=["Project"])
 api_router.include_router(project_context.router, prefix="/projects", tags=["Project Context"])
+api_router.include_router(ih_models.router, prefix="", tags=["Models"])
 api_router.include_router(
 	favorites.router,
 	prefix="",
@@ -22,5 +23,15 @@ api_router.include_router(artifacts.router, prefix="/artifact", tags=["Artifacts
 api_router.include_router(tools.router, prefix="/tools", tags=["Tools"])
 api_router.include_router(marketplace.router, prefix="/marketplace", tags=["Marketplace"])
 api_router.include_router(worklist.router, prefix="/worklist", tags=["Worklist"])
+api_router.include_router(steps.router, prefix="/steps", tags=["Steps"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(audit.router, prefix="/audit", tags=["Audit"])
+api_router.include_router(early_access.router, prefix="/early-access", tags=["Early Access"])
+api_router.include_router(integration_hub.router, prefix="/integration-hub", tags=["Integration Hub"])
+api_router.include_router(files.router, prefix="/files", tags=["Files"])
+api_router.include_router(agent.router, prefix="/agents", tags=["Agent"])
+api_router.include_router(help_support.router, prefix="/help", tags=["Help & Support"])
+api_router.include_router(rbac.router, prefix="/rbac", tags=["RBAC"])
+
+
+

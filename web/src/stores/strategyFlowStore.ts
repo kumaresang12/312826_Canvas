@@ -7,8 +7,6 @@ import {
   parseAndValidateStrategyFlow,
 } from '../utils/journeyFlowTypes';
 
-import { useRightPanelStore } from './rightPanelStore';
-
 export interface StrategyFlowStore {
   document: StrategyFlowDocument | null;
   flowRevision: number;
@@ -62,8 +60,10 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
     const validated = parseAndValidateStrategyFlow(normalized);
     if (validated) {
       setDocument(validated);
-      // Do not auto-open step config when loading a journey—only open on explicit step click.
-      useRightPanelStore.getState().setContentProps(undefined);
+      // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
+      // panel config on every stream update, history hydration, and left-rail session
+      // load, causing blank fields. The step-validation effect in Canvas.tsx already
+      // handles closing the panel when the selected step no longer exists in the journey.
     }
   },
 }));

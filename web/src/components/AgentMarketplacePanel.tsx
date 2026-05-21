@@ -26,6 +26,7 @@ import {
 import { LuUsers } from "react-icons/lu";
 
 import { useGetMarketplaceAgents } from "../api/session-api";
+import AppTooltip from "./AppTooltip";
 import { DUMMY_PANEL_SIMILAR_AGENTS } from "../mocks/marketplaceFixtures";
 import {
   useMarketplaceAgentsStore,
@@ -726,12 +727,13 @@ const MarketplaceProfileTab: FC<{
                   <p className="text-body-sm font-medium text-text-primary">
                     {agent.name}
                   </p>
-                  <p
-                    className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
-                    title={agent.description}
-                  >
-                    {agent.description}
-                  </p>
+                  <AppTooltip content={agent.description} multiline>
+                    <p
+                      className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
+                    >
+                      {agent.description}
+                    </p>
+                  </AppTooltip>
                   <div className="mt-spacing-sm flex flex-wrap items-center gap-spacing-sm">
                     <MarketplaceChip
                       label={agent.category}

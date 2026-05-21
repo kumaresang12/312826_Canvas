@@ -9,6 +9,8 @@ interface StepTabsProps {
   onTabChange: (tab: StepTabId) => void;
   onClose?: () => void;
   orientation?: 'horizontal' | 'vertical';
+  allowAgent?: boolean;
+  allowStepActivityLog?: boolean;
 }
 
 const StepTabs: FC<StepTabsProps> = ({
@@ -16,13 +18,27 @@ const StepTabs: FC<StepTabsProps> = ({
   onTabChange,
   onClose: _onClose,
   orientation = 'horizontal',
+  allowAgent = true,
+  allowStepActivityLog = false,
 }) => {
-  const tabs: { id: StepTabId; label: string }[] = [
+  const allTabs: Array<{ id: StepTabId; label: string }> = [
     { id: 'overview', label: 'Overview' },
     { id: 'agent', label: 'Agent' },
     { id: 'assign-members', label: 'Team Members' },
     { id: 'history', label: 'History' },
   ];
+
+  const tabs = allTabs.filter((tab) => {
+    if (tab.id === 'agent' && allowAgent === false) {
+      return false;
+    }
+
+    if (tab.id === 'history' && allowStepActivityLog === false) {
+      return false;
+    }
+
+    return true;
+  });
 
   if (orientation === 'vertical') {
     return (

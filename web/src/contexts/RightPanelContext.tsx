@@ -19,6 +19,8 @@ export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP' | 'HIDDEN';
 export interface RightPanelContentProps {
   stepId?: string | null;
   phaseId?: string | null;
+  /** Unique per-click token to force distinct selections even when backend ids collide. */
+  selectionToken?: string | null;
   /** Full step data when opening step config from strategy flow (enables showing all details). */
   step?: StrategyFlowStep | null;
   journeyId?: string | null;

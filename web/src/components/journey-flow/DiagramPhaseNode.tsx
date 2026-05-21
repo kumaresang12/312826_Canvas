@@ -1,5 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
+import AppTooltip from '../AppTooltip';
 
 import type { DiagramPhaseNodeData } from '../../utils/journeyFlowToReactFlow';
 
@@ -31,6 +32,7 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramPhaseNodeData;
   const label = d.phaseName ?? d.title ?? '';
   const enableAddPhase = d.enableAddPhase !== false;
+  const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const [isHovered, setIsHovered] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -67,17 +69,19 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   return (
     <div
       className="journey-flow-diagram__phase-node-wrapper"
-      onMouseEnter={enableAddPhase ? showAddPhase : undefined}
-      onMouseLeave={enableAddPhase ? scheduleHideAddPhase : undefined}
+      onMouseEnter={enableAddPhase && !taskDisabled ? showAddPhase : undefined}
+      onMouseLeave={enableAddPhase && !taskDisabled ? scheduleHideAddPhase : undefined}
     >
-      <div className="journey-flow-diagram__phase-node-rf">
+      <div className={`journey-flow-diagram__phase-node-rf${taskDisabled ? ' journey-flow-diagram__phase-node-rf--disabled' : ''}`}>
         <Handle type="target" position={Position.Top} id="top" />
         <Handle type="source" position={Position.Right} id="right" />
         <Handle type="source" position={Position.Bottom} id="bottom" />
         <GitBranchIcon className="journey-flow-diagram__phase-icon" />
-        <span title={label || undefined}>{label}</span>
+        <AppTooltip content={label || undefined} multiline>
+          <span>{label}</span>
+        </AppTooltip>
       </div>
-      {enableAddPhase && isHovered && (
+      {enableAddPhase && isHovered && !taskDisabled && (
         <button
           type="button"
           className="journey-flow-diagram__add-phase-link nodrag"

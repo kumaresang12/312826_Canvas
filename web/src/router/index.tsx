@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom';
 
-import Layout from '../components/Layout';
+const Layout = React.lazy(() => import('../components/Layout'));
 
-import { ROUTE_PATHS, routes } from './routes';
+import { ROUTE_PATHS } from './paths';
+import { routes } from './routes';
 import type { RouteHandle } from './types';
 
 /**
@@ -51,7 +52,11 @@ const router = createBrowserRouter(
   [
     {
       path: '/',
-      element: <Layout />,
+      element: (
+        <Suspense fallback={null}>
+          <Layout />
+        </Suspense>
+      ),
       children: routesWithLayout,
     },
     ...(homeRoute ? [homeRoute] : []),
@@ -68,7 +73,11 @@ const router = createBrowserRouter(
  * Provides routing functionality to the application
  */
 const AppRouter: React.FC = () => {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense fallback={null}>
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 };
 
 export default AppRouter;

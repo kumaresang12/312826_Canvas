@@ -1,21 +1,46 @@
 """
 Visualization endpoints.
-GET /v1/visualization/{step_id} (header: access_token) -> returns list of visualization outputs (HTML and Markdown)
+GET /v1/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
+
+Authentication: BFF session cookie first, with optional bearer fallback.
 """
 
 import logging
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from app.core.security import extract_tenant_and_user
-from app.models.visualization import VisualizationResponse, VisualizationListResponse
+from sqlmodel import Session, select, desc
+from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
+from app.models.visualization import (
+    VisualizationResponse,
+    VisualizationListResponse,
+    VisualizationEditRequest,
+    VisualizationEditPermissionResponse,
+    CollaboratorInfo,
+    CollabInviteRequest,
+    CollabInviteResponse,
+    CollabInviteResult,
+    CollabInviteDecisionRequest,
+    CollabInviteDecisionResponse,
+)
+from app.db.models import Visualization
+from app.helpers.authorization_helpers import (
+    evaluate_step_edit_permission,
+    get_project_id_linked_to_step,
+    resolve_step_context,
+    get_step_collaborators,
+    get_step_name_from_draft,
+    get_uninvited_project_members,
+)
+from app.services.audit_service import emit_audit_event
 from app.services.visualization_service import VisualizationService
-from sqlmodel import Session
 from app.db.engine import engine
 
 logger = logging.getLogger(__name__)
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 router = APIRouter()
+global_settings = None
+
 
 def get_db():
     with Session(engine) as session:
@@ -24,15 +49,232 @@ def get_db():
 def get_service(db: Session = Depends(get_db)) -> VisualizationService:
     return VisualizationService(db)
 
+
+@router.post("/visualization/{step_id}/collab/invite", response_model=CollabInviteResponse)
+async def api_invite_collaborators(
+    step_id: str,
+    payload: CollabInviteRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
+):
+    """Invite one or more users as collaborators for a step visualization.
+
+    The authenticated user is recorded as invited_by.
+    Each invitee is added to journey_collaborator with collab_status='invited'.
+    Already-invited users are reported without error.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for collab invite: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    step_context = resolve_step_context(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    )
+    journey_id = step_context.journey_id if step_context is not None else None
+    project_id = step_context.project_id if step_context is not None else None
+
+    # Only the journey owner or existing collaborators may invite others.
+    allowed, deny_reason = evaluate_step_edit_permission(
+        step_id=step_uuid,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        db_session=db,
+        journey_id=journey_id,
+        project_id=project_id,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"message": "You do not have permission to invite collaborators for this step",
+                    "reason": deny_reason},
+        )
+
+    invite_payload = service.invite_step_collaborators(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        invited_by=user_id,
+        invitees=[{"user_id": i.user_id, "collab_role": i.collab_role} for i in payload.invitees],
+        access_token=(
+            credentials.credentials
+            if credentials and credentials.credentials
+            else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+        ),
+        journey_id=journey_id,
+        project_id=project_id,
+    )
+
+    return CollabInviteResponse(
+        step_id=step_uuid,
+        journey_id=invite_payload.get("journey_id"),
+        project_id=invite_payload.get("project_id"),
+        invitees=[CollabInviteResult(**r) for r in invite_payload.get("invitees", [])],
+    )
+
+
+@router.post(
+    "/visualization/{step_id}/collab/{collab_id}/invite/response",
+    response_model=CollabInviteDecisionResponse,
+)
+async def api_respond_to_collab_invite(
+    step_id: str,
+    collab_id: str,
+    payload: CollabInviteDecisionRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for collab invite response: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    try:
+        result = service.respond_to_collab_invite(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            response=payload.response,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabInviteDecisionResponse(**result)
+
+
+@router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)
+async def api_can_edit_visualization(
+    step_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
+):
+    """Check whether the authenticated user can edit visualization content for the step."""
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for can-edit: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    step_context = resolve_step_context(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    )
+    journey_id = step_context.journey_id if step_context is not None else None
+    project_id = step_context.project_id if step_context is not None else None
+
+    can_manage = service.get_can_manage_for_step(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        journey_id=journey_id,
+    )
+    edit_mode = service.get_edit_mode_for_step(
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        journey_id=journey_id,
+    )
+
+    # --- fetch collaborators for this step -----------------------------------
+    raw_collabs = get_step_collaborators(db, step_id=step_uuid)
+    collab_user_ids = {c["user_id"] for c in raw_collabs}
+
+    # --- check visualization type first (must be markdown) ---
+    viz_statement = (
+        select(Visualization.visualization_type)
+        .where(
+            Visualization.step_id == step_uuid,
+        )
+        .order_by(desc(Visualization.created_at))
+    )
+    viz_type = db.exec(viz_statement).first()
+    
+    if viz_type != "markdown":
+        return VisualizationEditPermissionResponse(
+            step_id=step_uuid,
+            can_edit=False,
+            edit_mode=edit_mode,
+            can_manage=can_manage,
+            reason=f"This step's visualization type is '{viz_type}', not 'markdown'. Only markdown visualizations can be edited.",
+            collaborators=None,
+        )
+
+    # Augment with uninvited project members
+    uninvited = get_uninvited_project_members(
+        db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+        invited_user_ids=collab_user_ids,
+        project_id=project_id,
+    )
+    all_members = raw_collabs + uninvited
+    collaborators = [CollaboratorInfo(**c) for c in all_members] if all_members else None
+
+    # --- determine can_edit ---------------------------------------------------
+    # 1. journey owner -> always allowed
+    if can_manage:
+        can_edit = True
+        reason = None
+    elif user_id in collab_user_ids:
+        # 2. non-owner but listed in journey_collaborator for this step
+        can_edit = True
+        reason = None
+    else:
+        can_edit = False
+        reason = "You are not the journey owner and are not listed as a collaborator for this step."
+
+    return VisualizationEditPermissionResponse(
+        step_id=step_uuid,
+        can_edit=can_edit,
+        edit_mode=edit_mode,
+        can_manage=can_manage,
+        reason=reason,
+        collaborators=collaborators,
+    )
+
 @router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
     step_id: str,
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     service: VisualizationService = Depends(get_service),
 ):
     """
-    Get all visualizations for a given step_id.
-    Returns both HTML and Markdown visualizations if they exist.
+    Get the latest visualization for each visualization type for a given step_id.
+    Returns a list containing at most one newest row per detected type.
     
     Authorization: Only returns visualizations that belong to the authenticated user's tenant.
     Access is scoped by joining Visualization → ConversationHistory and validating
@@ -40,11 +282,12 @@ async def api_get_visualization(
     
     Args:
         step_id: The step UUID to fetch visualizations for
-        credentials: Bearer token for authentication
+        request: Request carrying the BFF session cookie
+        credentials: Optional bearer token fallback for non-BFF callers
         service: Visualization service instance
         
     Returns:
-        VisualizationListResponse containing list of visualizations ordered by creation time
+        VisualizationListResponse containing the newest visualization per type
         
     Raises:
         HTTPException 401: Invalid or expired token
@@ -57,19 +300,29 @@ async def api_get_visualization(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
 
-    # Validate and extract user/tenant from token
+    # Validate and extract user/tenant from cookie session (or bearer fallback)
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
     except Exception as e:
         logger.warning("Token validation failed: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    step_context = resolve_step_context(
+        service.db,
+        step_id=step_uuid,
+        tenant_id=tenant_id,
+    )
+    journey_id = step_context.journey_id if step_context is not None else None
+    project_id = step_context.project_id if step_context is not None else None
 
     try:
         # Fetch visualizations scoped to the authenticated user's tenant
         results = service.get_all_visualizations_by_step_id(
             step_uuid, 
             tenant_id=tenant_id, 
-            user_id=user_id
+            user_id=user_id,
+            journey_id=journey_id,
+            project_id=project_id,
         )
         if not results:
             raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id or access denied")
@@ -83,10 +336,13 @@ async def api_get_visualization(
                 logger.error("Visualization data missing or invalid for step_id: %s", step_id)
                 continue
             
-            # Prepare response
+            # Prepare response — strip sensitive fields from raw_output before returning
             response_data = visualization.model_dump()
             response_data["step_id"] = result.get("step_id")
             response_data["journey_id"] = result.get("journey_id")
+            raw = response_data.get("raw_output") or {}
+            raw.pop("pat_token", None)
+            response_data["raw_output"] = raw
             visualizations.append(VisualizationResponse.model_validate(response_data))
         
         if not visualizations:
@@ -103,5 +359,94 @@ async def api_get_visualization(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get visualization",
+        ) from e
+
+
+@router.put("/visualization/{step_id}", response_model=VisualizationResponse)
+async def api_save_visualization(
+    step_id: str,
+    payload: VisualizationEditRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
+):
+    """Persist a new append-only markdown snapshot for a step visualization."""
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for save visualization: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    if not tenant_id or not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
+
+    allowed, deny_reason = evaluate_step_edit_permission(
+        step_id=step_uuid,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        db_session=db,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "message": "You do not have permission to edit this step",
+                "reason": deny_reason,
+            },
+        )
+
+    try:
+        saved = service.save_edited_visualization(
+            step_id=step_uuid,
+            content=payload.content,
+            client_version=payload.version,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            journey_id=payload.journey_id,
+            message_id=payload.message_id,
+            doc_state=payload.doc_state,
+            visualization_type="markdown",
+        )
+        response_data = saved.model_dump()
+        response_data["step_id"] = saved.step_id
+        response_data["journey_id"] = saved.journey_id
+        result = VisualizationResponse.model_validate(response_data)
+
+        # Resolve activity name for audit message (best-effort, never blocks response)
+        activity_name = get_step_name_from_draft(db, step_id=step_uuid, tenant_id=tenant_id)
+        activity_label = f'"{activity_name}" activity' if activity_name else "an activity"
+        project_id_for_audit = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+        emit_audit_event(
+            event_type="visualization.updated",
+            resource_type="visualization",
+            resource_id=str(saved.visualization_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id_for_audit,
+            journey_id=saved.journey_id,
+            step_id=step_uuid,
+            event_data={
+                "message": f"Updated deliverables for {activity_label}.",
+                "changed_fields": ["content"],
+                "visualization_type": saved.visualization_type,
+                "version": saved.version,
+                "activity_name": activity_name,
+            },
+        )
+
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in save visualization: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save visualization",
         ) from e
 

@@ -3,13 +3,14 @@ import { create } from 'zustand';
 import {
   deleteNotification as apiDeleteNotification,
   fetchNotifications,
+  fetchNotificationProjectOptions,
   fetchUnreadCount,
   hideNotification as apiHideNotification,
   markAllNotificationsRead as apiMarkAllRead,
   markNotificationRead as apiMarkRead,
   markNotificationUnread as apiMarkUnread,
 } from '../api/notifications-api';
-import { MOCK_PROJECT_OPTIONS } from '../mocks/notificationFixtures';
+import type { User } from '../auth/types';
 import type {
   Notification,
   NotificationPriority,
@@ -18,6 +19,8 @@ import type {
   NotificationType,
 } from '../types/notifications';
 import { NOTIFICATIONS_PAGE_SIZE } from '../types/notifications';
+
+const NOTIFICATIONS_MAX_PAGE_SIZE = 100;
 
 export interface NotificationFiltersState {
   projectIds: string[];
@@ -35,6 +38,12 @@ const DEFAULT_FILTERS: NotificationFiltersState = {
   search: '',
 };
 
+export interface NotificationToast {
+  title: string;
+  message: string;
+  variant: 'success' | 'error';
+}
+
 export interface NotificationStore {
   isOpen: boolean;
   /** When true, expanded view is shown in main content area (layout hides main, shows expanded slot). */
@@ -49,6 +58,10 @@ export interface NotificationStore {
   filters: NotificationFiltersState;
   sortBy: NotificationSortOption;
   projectOptions: { id: string; name: string }[];
+  currentUser: User | null;
+  inviteResponseToast: NotificationToast | null;
+  /** Notification IDs for which a collab invite response (accept/decline) succeeded — used to hide buttons without a backend round-trip. */
+  respondedInviteIds: Set<string>;
 
   openPanel: () => void;
   closePanel: () => void;
@@ -56,6 +69,9 @@ export interface NotificationStore {
   setExpanded: (expanded: boolean) => void;
   setFilters: (patch: Partial<NotificationFiltersState>) => void;
   setSortBy: (sort: NotificationSortOption) => void;
+  setCurrentUser: (user: User | null) => void;
+  setInviteResponseToast: (toast: NotificationToast | null) => void;
+  markInviteResponded: (notificationId: string) => void;
   markAsRead: (id: string) => void;
   markAsUnread: (id: string) => void;
   markAllAsRead: () => Promise<void>;
@@ -78,7 +94,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   nextCursor: null,
   filters: DEFAULT_FILTERS,
   sortBy: 'newest_first',
-  projectOptions: MOCK_PROJECT_OPTIONS,
+  projectOptions: [],
+  currentUser: null,
+  inviteResponseToast: null,
+  respondedInviteIds: new Set<string>(),
 
   openPanel: () => set({ isOpen: true }),
   closePanel: () => set({ isOpen: false, isExpanded: false }),
@@ -93,8 +112,38 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     set({ sortBy: sort, nextPage: 1, nextCursor: null });
   },
 
+  setCurrentUser: (user) => set({ currentUser: user }),
+
+  setInviteResponseToast: (toast) => set({ inviteResponseToast: toast }),
+
+  markInviteResponded: (notificationId) => {
+    set((s) => {
+      const next = new Set(s.respondedInviteIds);
+      next.add(notificationId);
+      return { respondedInviteIds: next };
+    });
+  },
+
   markAsRead: (id) => {
-    apiMarkRead(id); // fire-and-forget; local state updates immediately
+    const state = get();
+    const userId = state.currentUser?.id;
+    // Fire-and-forget with error handling; local state updates immediately
+    apiMarkRead(id, userId).catch((err) => {
+      console.warn(`Failed to mark notification ${id} as read on server:`, err);
+      // Revert local state on failure
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        if (item?.status === 'read') {
+          return {
+            notifications: s.notifications.map((n) =>
+              n.id === id ? { ...n, status: 'unread' as const } : n
+            ),
+            unreadCount: s.unreadCount + 1,
+          };
+        }
+        return s;
+      });
+    });
     set((s) => {
       const item = s.notifications.find((n) => n.id === id);
       const wasUnread = item?.status === 'unread';
@@ -108,7 +157,25 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAsUnread: (id) => {
-    apiMarkUnread(id); // fire-and-forget; local state updates immediately
+    const state = get();
+    const userId = state.currentUser?.id;
+    // Fire-and-forget with error handling; local state updates immediately
+    apiMarkUnread(id, userId).catch((err) => {
+      console.warn(`Failed to mark notification ${id} as unread on server:`, err);
+      // Revert local state on failure
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        if (item?.status === 'unread') {
+          return {
+            notifications: s.notifications.map((n) =>
+              n.id === id ? { ...n, status: 'read' as const } : n
+            ),
+            unreadCount: Math.max(0, s.unreadCount - 1),
+          };
+        }
+        return s;
+      });
+    });
     set((s) => {
       const item = s.notifications.find((n) => n.id === id);
       const wasRead = item?.status === 'read';
@@ -122,35 +189,56 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAllAsRead: async () => {
-    await apiMarkAllRead();
-    set((s) => ({
-      notifications: s.notifications.map((n) => ({ ...n, status: 'read' as const })),
-      unreadCount: 0,
-    }));
+    const state = get();
+    const userId = state.currentUser?.id;
+    try {
+      await apiMarkAllRead(userId);
+      set((s) => ({
+        notifications: s.notifications.map((n) => ({ ...n, status: 'read' as const })),
+        unreadCount: 0,
+      }));
+    } catch (error) {
+      console.error('Failed to mark all notifications as read:', error);
+      throw error;
+    }
   },
 
   hideNotification: async (id) => {
-    await apiHideNotification(id);
-    set((s) => {
-      const item = s.notifications.find((n) => n.id === id);
-      const wasUnread = item?.status === 'unread';
-      return {
-        notifications: s.notifications.filter((n) => n.id !== id),
-        unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
-      };
-    });
+    const state = get();
+    const userId = state.currentUser?.id;
+    try {
+      await apiHideNotification(id, userId);
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        const wasUnread = item?.status === 'unread';
+        return {
+          notifications: s.notifications.filter((n) => n.id !== id),
+          unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+        };
+      });
+    } catch (error) {
+      console.error(`Failed to hide notification ${id}:`, error);
+      throw error;
+    }
   },
 
   deleteNotification: async (id) => {
-    await apiDeleteNotification(id);
-    set((s) => {
-      const item = s.notifications.find((n) => n.id === id);
-      const wasUnread = item?.status === 'unread';
-      return {
-        notifications: s.notifications.filter((n) => n.id !== id),
-        unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
-      };
-    });
+    const state = get();
+    const userId = state.currentUser?.id;
+    try {
+      await apiDeleteNotification(id, userId);
+      set((s) => {
+        const item = s.notifications.find((n) => n.id === id);
+        const wasUnread = item?.status === 'unread';
+        return {
+          notifications: s.notifications.filter((n) => n.id !== id),
+          unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+        };
+      });
+    } catch (error) {
+      console.error(`Failed to delete notification ${id}:`, error);
+      throw error;
+    }
   },
 
   loadMore: () => {
@@ -162,7 +250,14 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   loadNotifications: async (append, pageSize) => {
     const state = get();
-    const { filters, sortBy, nextPage, nextCursor, isExpanded } = state;
+    const { filters, sortBy, nextPage, nextCursor, isExpanded, currentUser } = state;
+    const userId = currentUser?.id;
+
+    if (!userId) {
+      console.warn('Cannot load notifications: user not authenticated');
+      return;
+    }
+
     if (append) {
       set({ loadingMore: true });
     } else {
@@ -170,8 +265,9 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }
     const pageToFetch = append ? (nextPage ?? 1) : 1;
     const cursor = append ? (nextCursor ?? undefined) : undefined;
-    // Use provided pageSize, or if expanded use 1000, otherwise use default 5
-    const effectivePageSize = pageSize ?? (isExpanded ? 1000 : NOTIFICATIONS_PAGE_SIZE);
+    // Backend validates page_size <= 100, so cap expanded/default requests accordingly.
+    const requestedPageSize = pageSize ?? (isExpanded ? NOTIFICATIONS_MAX_PAGE_SIZE : NOTIFICATIONS_PAGE_SIZE);
+    const effectivePageSize = Math.min(requestedPageSize, NOTIFICATIONS_MAX_PAGE_SIZE);
     try {
       const res = await fetchNotifications({
         search: filters.search || undefined,
@@ -183,7 +279,13 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         pageSize: effectivePageSize,
         page: pageToFetch,
         cursor,
-      });
+      }, userId);
+
+      const shouldRefreshProjectOptions = !append && state.projectOptions.length === 0;
+      const projectOptions = shouldRefreshProjectOptions
+        ? await fetchNotificationProjectOptions(userId)
+        : state.projectOptions;
+
       const hasMore = Boolean(res.nextPage ?? res.nextCursor);
       if (append) {
         set((s) => ({
@@ -198,6 +300,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
           hasMore,
           nextPage: res.nextPage,
           nextCursor: res.nextCursor ?? null,
+          projectOptions,
         });
       }
     } catch (error) {
@@ -208,7 +311,13 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   refreshUnreadCount: async () => {
-    const count = await fetchUnreadCount();
+    const state = get();
+    const userId = state.currentUser?.id;
+    if (!userId) {
+      console.warn('Cannot refresh unread count: user not authenticated');
+      return;
+    }
+    const count = await fetchUnreadCount(userId);
     set({ unreadCount: count });
   },
 }));

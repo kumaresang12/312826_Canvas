@@ -13,6 +13,7 @@ from app.models.worklist import (
     WorklistAssigneeResponse,
     SortOrder,
     WorklistBatchCreateRequest,
+    WorklistTaskChatResponse,
     WorklistFiltersResponse,
     WorklistSortField,
     WorklistTaskListQuery,
@@ -42,11 +43,188 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
     "wt.assignee_user_id = %s",
     "wt.is_deleted = FALSE",
     "wt.is_valid = TRUE",
+    "p.project_id IS NOT NULL",
     "p.deleted_at IS NULL",
-    "(wt.journey_id IS NULL OR j.journey_id IS NOT NULL)",
+    "wt.journey_id IS NOT NULL",
+    "j.journey_id IS NOT NULL",
+    "wt.step_id IS NOT NULL",
 ]
-_DEFAULT_VISIBLE_STATUSES: tuple[str, str] = ("pending", "in_progress")
 
+
+def _soft_delete_invalid_tasks_for_user(
+    cur,
+    *,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Soft-delete stale worklist tasks that no longer have valid references.
+
+    Validity rules enforced here:
+    - project exists and is not deleted
+    - journey still exists
+    - step_id still exists in the latest journey draft
+    - assignee is still part of project team (only when project has team members)
+    """
+    now = datetime.now(timezone.utc)
+    cur.execute(
+        """
+        WITH latest_draft AS (
+            SELECT DISTINCT ON (jd.journey_id)
+                jd.journey_id,
+                jd.flow_json
+            FROM journey_draft jd
+            ORDER BY jd.journey_id, jd.updated_at DESC NULLS LAST, jd.draft_id DESC
+        ),
+        stale_tasks AS (
+            SELECT wt.task_id
+            FROM worklist_task wt
+            LEFT JOIN project p
+                ON p.project_id = wt.project_id
+               AND p.tenant_id = wt.tenant_id
+            LEFT JOIN journey j
+                ON j.journey_id = wt.journey_id
+            LEFT JOIN latest_draft ld
+                ON ld.journey_id = wt.journey_id
+            WHERE wt.tenant_id = %s
+              AND wt.assignee_user_id = %s
+              AND wt.is_deleted = FALSE
+              AND (
+                  p.project_id IS NULL
+                  OR p.deleted_at IS NOT NULL
+                  OR wt.journey_id IS NULL
+                  OR j.journey_id IS NULL
+                  OR wt.step_id IS NULL
+                  OR ld.journey_id IS NULL
+                  OR NOT EXISTS (
+                      SELECT 1
+                      FROM jsonb_array_elements(COALESCE(ld.flow_json -> 'steps', '[]'::jsonb)) AS step_obj
+                      WHERE COALESCE(step_obj ->> 'id', '') = wt.step_id
+                  )
+                  OR (
+                      EXISTS (
+                          SELECT 1
+                          FROM project_team_member ptm_any
+                          WHERE ptm_any.project_id = wt.project_id
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM project_team_member ptm_assignee
+                          WHERE ptm_assignee.project_id = wt.project_id
+                            AND ptm_assignee.user_id = wt.assignee_user_id
+                      )
+                  )
+              )
+        )
+        UPDATE worklist_task wt
+        SET is_deleted = TRUE,
+            deleted_at = COALESCE(wt.deleted_at, %s::timestamptz),
+            updated_at = %s::timestamptz
+        FROM stale_tasks st
+        WHERE wt.task_id = st.task_id
+        """,
+        [tenant_id, user_id, now, now],
+    )
+
+
+def _soft_delete_tasks_by_scope(
+    *,
+    tenant_id: str,
+    where_sql: str,
+    params: list[object],
+) -> int:
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                f"""
+                UPDATE worklist_task wt
+                SET is_deleted = TRUE,
+                    deleted_at = COALESCE(wt.deleted_at, %s::timestamptz),
+                    updated_at = %s::timestamptz
+                WHERE wt.tenant_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND {where_sql}
+                """,
+                [now, now, tenant_id, *params],
+            )
+            updated_rows = int(cur.rowcount or 0)
+            conn.commit()
+            return updated_rows
+    except Exception as e:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        logger.error(
+            "Error soft-deleting worklist tasks for tenant %s scope [%s]: %s",
+            tenant_id,
+            where_sql,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to soft-delete worklist tasks", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def soft_delete_worklist_tasks_by_project_id(
+    *,
+    tenant_id: str,
+    project_id: str,
+) -> int:
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.project_id = %s",
+        params=[project_id],
+    )
+
+
+def soft_delete_worklist_tasks_by_journey_id(
+    *,
+    tenant_id: str,
+    journey_id: str,
+) -> int:
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.journey_id = %s",
+        params=[journey_id],
+    )
+
+
+def soft_delete_worklist_tasks_by_step_ids(
+    *,
+    tenant_id: str,
+    step_ids: list[str],
+) -> int:
+    normalized_step_ids = [step_id for step_id in step_ids if step_id]
+    if not normalized_step_ids:
+        return 0
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.step_id = ANY(%s)",
+        params=[normalized_step_ids],
+    )
+
+
+def soft_delete_worklist_tasks_for_removed_users(
+    *,
+    tenant_id: str,
+    project_id: str,
+    removed_user_ids: list[str],
+) -> int:
+    normalized_user_ids = [user_id for user_id in removed_user_ids if user_id]
+    if not normalized_user_ids:
+        return 0
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.project_id = %s AND wt.assignee_user_id = ANY(%s)",
+        params=[project_id, normalized_user_ids],
+    )
 
 def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload = dict(row)
@@ -163,6 +341,84 @@ def _fetch_task_rows_for_step_phase(
         [tenant_id, step_id, phase_id, phase_name],
     )
     return cur.fetchall()
+
+
+def get_worklist_task_notification_context(
+    *,
+    tenant_id: str,
+    task_ids: list[str],
+) -> dict[str, dict[str, str]]:
+    """Return existing task metadata keyed by task_id for notification decisions."""
+    normalized_task_ids = [task_id for task_id in task_ids if task_id]
+    if not normalized_task_ids:
+        return {}
+
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    wt.task_id::text AS task_id,
+                    wt.assignee_user_id,
+                    wt.task_type,
+                    wt.journey_id::text AS journey_id,
+                    wt.step_id::text AS step_id,
+                    wt.chat_id::text AS chat_id,
+                    wt.step_name,
+                    wt.phase_id::text AS phase_id,
+                    wt.phase_name,
+                    wt.project_id::text AS project_id,
+                    wt.project_name,
+                    LOWER(COALESCE(wt.status, 'pending')) AS task_status
+                FROM worklist_task wt
+                WHERE wt.tenant_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND wt.task_id::text = ANY(%s)
+                """,
+                [tenant_id, normalized_task_ids],
+            )
+            rows = cur.fetchall()
+
+        return {
+            str(row["task_id"]): {
+                "assignee_user_id": str(row["assignee_user_id"]),
+                "task_type": str(row["task_type"]),
+                "journey_id": str(row.get("journey_id") or ""),
+                "step_id": str(row.get("step_id") or ""),
+                "chat_id": str(row.get("chat_id") or ""),
+                "step_name": str(row.get("step_name") or ""),
+                "phase_id": str(row.get("phase_id") or ""),
+                "phase_name": str(row.get("phase_name") or ""),
+                "project_id": str(row.get("project_id") or ""),
+                "project_name": str(row.get("project_name") or ""),
+                "task_status": (
+                    WorklistTaskStatus.COMPLETED.value
+                    if str(row.get("task_status") or "").strip().lower().replace(" ", "_")
+                    == WorklistTaskStatus.COMPLETED.value
+                    else WorklistTaskStatus.IN_PROGRESS.value
+                    if str(row.get("task_status") or "").strip().lower().replace(" ", "_")
+                    == WorklistTaskStatus.IN_PROGRESS.value
+                    else WorklistTaskStatus.PENDING.value
+                ),
+            }
+            for row in rows
+        }
+    except Exception as e:
+        logger.error(
+            "Error fetching worklist task context for tenant %s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch worklist task context", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
 
 
 def _validate_project(cur, tenant_id: str, project_id: str) -> dict[str, object]:
@@ -318,10 +574,7 @@ def _build_visible_tasks_where(
     where_clauses = [*_VISIBLE_TASK_BASE_WHERE]
     params: list[object] = [tenant_id, user_id]
 
-    if status is None:
-        where_clauses.append("wt.status = ANY(%s)")
-        params.append(list(_DEFAULT_VISIBLE_STATUSES))
-    else:
+    if status is not None:
         where_clauses.append("wt.status = %s")
         params.append(status.value)
 
@@ -338,6 +591,12 @@ def list_worklist_tasks(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
+            _soft_delete_invalid_tasks_for_user(
+                cur,
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
+            conn.commit()
             where_clauses, params = _build_visible_tasks_where(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -386,6 +645,19 @@ def list_worklist_tasks(
             count_row = cur.fetchone() or {"total": 0}
             total = int(count_row["total"])
 
+            total_tasks_where_clauses, total_tasks_params = _build_visible_tasks_where(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                status=None,
+            )
+            total_tasks_where_sql = " AND ".join(total_tasks_where_clauses)
+            total_tasks_sql = (
+                f"SELECT COUNT(*) AS total {base_from_sql} WHERE {total_tasks_where_sql}"
+            )
+            cur.execute(total_tasks_sql, total_tasks_params)
+            total_tasks_row = cur.fetchone() or {"total": 0}
+            total_tasks = int(total_tasks_row["total"])
+
             sort_sql = _SORT_BY_SQL[query.sort_by]
             sort_direction = "ASC" if query.sort_order == SortOrder.ASC else "DESC"
 
@@ -427,6 +699,7 @@ def list_worklist_tasks(
             return WorklistTaskListResponse(
                 tasks=tasks,
                 total=total,
+                total_tasks=total_tasks,
                 limit=query.limit,
                 offset=query.offset,
                 has_more=has_more,
@@ -459,6 +732,12 @@ def get_worklist_filters(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
+            _soft_delete_invalid_tasks_for_user(
+                cur,
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
+            conn.commit()
             where_clauses, params = _build_visible_tasks_where(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -618,6 +897,67 @@ def reopen_worklist_task(
     )
 
 
+def update_worklist_task_chat_id(
+    tenant_id: str,
+    user_id: str,
+    task_id: str,
+    chat_id: str | None,
+) -> WorklistTaskChatResponse:
+    """Update chat_id for a worklist task owned by the current assignee."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                """
+                UPDATE worklist_task wt
+                SET chat_id = %s,
+                    updated_at = %s::timestamptz
+                WHERE wt.task_id = %s
+                  AND wt.tenant_id = %s
+                  AND wt.assignee_user_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND wt.is_valid = TRUE
+                RETURNING wt.task_id, wt.chat_id
+                """,
+                [chat_id, now, task_id, tenant_id, user_id],
+            )
+            updated_row = cur.fetchone()
+            if updated_row is None:
+                raise NotFoundError(
+                    message="Worklist task not found", resource="worklist_task"
+                )
+
+            conn.commit()
+            return WorklistTaskChatResponse.model_validate(updated_row)
+
+    except NotFoundError:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        raise
+    except Exception as e:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        logger.error(
+            "Error updating worklist task chat_id for tenant %s user %s task %s: %s",
+            tenant_id,
+            user_id,
+            task_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update worklist task", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 def _update_worklist_task_status(
     tenant_id: str,
     user_id: str,
@@ -634,19 +974,19 @@ def _update_worklist_task_status(
             cur.execute(
                 """
                 UPDATE worklist_task wt
-                SET status = %s,
+                SET status = %s::text,
                     completed_at = CASE
-                        WHEN %s = 'completed' THEN COALESCE(wt.completed_at, %s)
-                        ELSE %s
+                        WHEN %s::text = 'completed' THEN COALESCE(wt.completed_at, %s::timestamptz)
+                        ELSE %s::timestamptz
                     END,
-                    updated_at = %s
+                    updated_at = %s::timestamptz
                 WHERE wt.task_id = %s
                   AND wt.tenant_id = %s
                   AND wt.assignee_user_id = %s
                   AND wt.is_deleted = FALSE
                   AND wt.is_valid = TRUE
-                  AND (%s IS NULL OR wt.status = %s)
-                  AND wt.status != %s
+                  AND (%s::text IS NULL OR wt.status = %s::text)
+                  AND wt.status != %s::text
                 RETURNING wt.task_id, LOWER(wt.status) AS status, wt.completed_at
                 """,
                 [

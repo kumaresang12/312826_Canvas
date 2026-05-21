@@ -34,7 +34,7 @@ export function syncDeletionSuccess(options: SyncDeletionSuccessOptions): void {
     useEntitySyncStore.getState().markProjectUpdated({
       projectId: entityId,
       project_name: '',
-      kind: 'deleted',
+      kind: 'archived',
     });
     tabContentStore.triggerSessionListRefresh();
     return;

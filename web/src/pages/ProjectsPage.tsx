@@ -1,6 +1,6 @@
 import { Toast } from '@reinvention-ai/canvas-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import type { ListProjectItemWithMetadata } from '../api/session-api';
 import {
@@ -8,12 +8,12 @@ import {
   useDeleteProject,
   useListFavorites,
   useListProjects,
-  useSetFavorite,
 } from '../api/session-api';
+import AppTooltip from '../components/AppTooltip';
 import TransparentSection from '../components/TransparentSection';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
-import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
@@ -25,7 +25,8 @@ import FolderOpenIcon from '../icons/folder-green.svg';
 import FolderIcon from '../icons/folder.svg';
 import ArrowRightIcon from '../icons/right-arrow.svg';
 import SearchSvg from '../icons/search.svg';
-import { ROUTE_PATHS } from '../router/routes';
+import noActivityLogIcon from '../icons/No_activity_log.svg';
+import { ROUTE_PATHS } from '../router/paths';
 
 interface TeamMember {
   id: string;
@@ -82,6 +83,7 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeFilter, setActiveFilter] = useState<'all' | 'created-by-me' | 'assigned-to-me'>(
     'all'
   );
@@ -93,15 +95,17 @@ export default function ProjectsPage() {
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
-    variant: 'success' | 'error';
-  } | null>(null);
+    variant: 'success' | 'error' | 'info';
+  } | null>(() => {
+    const s = location.state as { archiveToast?: { title: string; variant: 'success' | 'error' | 'info' } } | null;
+    return s?.archiveToast ?? null;
+  });
   const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const listProjects = useListProjects();
   const listFavorites = useListFavorites();
-  const setFavorite = useSetFavorite();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
-  const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
+  const { favoritedProjectIds, hydrateFavorites, toggleFavorite } = useFavoriteActions();
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
@@ -138,7 +142,7 @@ export default function ProjectsPage() {
           listProjects(),
           listFavorites('project'),
         ]);
-        useFavoritesStore.getState().hydrate(favoriteItems);
+        hydrateFavorites(favoriteItems);
         setProjects(projectsResult.all.map(mapApiProjectToProject));
       } catch (err) {
         console.error('Failed to fetch projects:', err);
@@ -149,7 +153,7 @@ export default function ProjectsPage() {
     };
 
     void fetchProjects();
-  }, [listFavorites, listProjects, projectSyncVersion]);
+  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -211,48 +215,35 @@ export default function ProjectsPage() {
     return avatarColors[index % avatarColors.length];
   };
 
-  const handleFavoriteToggle = async (projectId: string) => {
+  const handleFavoriteToggle = useCallback(async (projectId: string) => {
     const targetProject = projects.find((p) => p.id === projectId);
     if (!targetProject) return;
 
-    const nextIsFavorite = !favoritedProjectIds.has(projectId);
-    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
+    const result = await toggleFavorite({
+      entityType: 'project',
+      entityId: projectId,
+      currentIsFavorite: favoritedProjectIds.has(projectId),
+      title: targetProject.title ?? 'Project',
+    });
 
-    try {
-      await setFavorite({
-        entity_type: 'project',
-        project_id: projectId,
-        flag: nextIsFavorite,
-      });
-      const name = targetProject.title?.trim() || 'Project';
-      setFavoriteToast({
-        title: nextIsFavorite
-          ? `Project: ${name} added to favorites.`
-          : `Project: ${name} removed from favorites.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      console.error('Failed to update favorite:', err);
-      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
-      setFavoriteToast({
-        title: 'Could not update favorites. Try again.',
-        variant: 'error',
-      });
+    if (!result.ok) {
+      console.error('Failed to update favorite: project', projectId);
     }
-  };
+    setFavoriteToast(result.toast);
+  }, [favoritedProjectIds, projects, toggleFavorite]);
 
-  const performProjectDelete = useCallback(
+  const performProjectArchive = useCallback(
     async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
       try {
-        await deleteProject(projectId);
+        await archiveProject(projectId);
         syncDeletionSuccess({ entityType: 'project', entityId: projectId });
         setProjects((prev) => prev.filter((p) => p.id !== projectId));
         setFavoriteToast({
-          title: `Project: ${projectName?.trim() || 'Untitled'} deleted successfully.`,
-          variant: 'success',
+          title: `${projectName?.trim() || 'Untitled'} project moved to archive.`,
+          variant: 'info',
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to delete project';
+        const message = err instanceof Error ? err.message : 'failed to move project to archive.';
         setFavoriteToast({
           title: message,
           variant: 'error',
@@ -262,17 +253,17 @@ export default function ProjectsPage() {
         setOpenDropdownId(null);
       }
     },
-    [deleteProject]
+    [archiveProject]
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   return (
     <>
@@ -389,8 +380,34 @@ export default function ProjectsPage() {
               <p className="text-red-500">Error: {error}</p>
             </div>
           ) : filteredProjects.length === 0 ? (
-            <div className="flex items-center justify-center py-12">
-              <p className="text-text-secondary">No projects found</p>
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              {searchQuery.trim().length > 0 ? (
+                <>
+                  <img
+                    src={noActivityLogIcon}
+                    alt="No projects"
+                    width={80}
+                    height={80}
+                    className="mb-6 mx-auto"
+                  />
+                  <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    We couldn&apos;t find any results for &apos;{searchQuery.trim()}&apos;
+                  </p>
+                </>
+              ) : (
+                <>
+                  <img
+                    src={noActivityLogIcon}
+                    alt="No projects"
+                    width={80}
+                    height={80}
+                    className="mb-6 mx-auto"
+                  />
+                  <p className="text-[15px] font-semibold text-text-primary">No projects yet</p>
+                  <p className="mt-1 text-sm text-text-secondary">Create a new project to get started</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -408,6 +425,7 @@ export default function ProjectsPage() {
                       aria-label="View project"
                       onClick={(e) => {
                         e.stopPropagation();
+                        e.preventDefault();
                         navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
                       }}
                     >
@@ -444,7 +462,7 @@ export default function ProjectsPage() {
                       </button>
                       {openDropdownId === project.id && (
                         <div
-                          className="absolute right-0 top-9 w-28 rounded bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
+                          className="absolute right-0 top-9 w-28 rounded bg-bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
                           style={{ zIndex: 'var(--z-dropdown)' }}
                         >
                           <div className="flex flex-col gap-0.5 p-1.5">
@@ -455,6 +473,9 @@ export default function ProjectsPage() {
                                 e.stopPropagation();
                                 e.preventDefault();
                                 setOpenDropdownId(null);
+                                navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`, {
+                                  state: { shouldEditOnLoad: true },
+                                });
                               }}
                             >
                               Edit
@@ -466,7 +487,7 @@ export default function ProjectsPage() {
                                 e.stopPropagation();
                                 e.preventDefault();
                                 setOpenDropdownId(null);
-                                requestProjectDeleteConfirmation({
+                                requestProjectArchiveConfirmation({
                                   projectId: project.id,
                                   projectName: project.title,
                                 });
@@ -476,8 +497,8 @@ export default function ProjectsPage() {
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id
-                                ? 'Deleting...'
-                                : 'Delete'}
+                                ? 'Archiving...'
+                                : 'Archive'}
                             </button>
                           </div>
                         </div>
@@ -524,15 +545,15 @@ export default function ProjectsPage() {
                   <div className="mt-auto flex items-center justify-between">
                     <div className="flex items-center -space-x-2">
                       {project.teamMembers.slice(0, 2).map((member, index) => (
-                        <div
-                          key={member.id}
-                          className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
-                          title={member.name}
-                        >
-                          <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
-                            {member.initials}
+                        <AppTooltip key={member.id} content={member.name}>
+                          <div
+                            className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
+                          >
+                            <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                              {member.initials}
+                            </div>
                           </div>
-                        </div>
+                        </AppTooltip>
                       ))}
                       {project.teamMembers.length > 2 && (
                         <div className="w-7 h-7 bg-yellow-100 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">
@@ -567,6 +588,8 @@ export default function ProjectsPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}

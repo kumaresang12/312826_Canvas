@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from functools import partial
 import io
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import HTTPException, status
@@ -17,18 +17,32 @@ from fastapi import HTTPException, status
 from app.core.config import settings
 from sqlmodel import Session, select
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory
+from app.db.models import ChatIngestion, ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
 from app.utils.keycloak import exchange_token_for_access
+from app.utils.em_poller import wait_for_ingestion_ready_async
 
 logger = logging.getLogger(__name__)
+
+# Localized ingestion wait configuration (kept in-file intentionally)
+# Strategy: "sleep" = fixed asyncio.sleep delay; "poll" = poll EM status endpoint
+INGESTION_WAIT_STRATEGY = "poll"  # options: "sleep" or "poll"
+INGESTION_SLEEP_SECONDS = 30  # wait at least 30s when using sleep strategy
+INGESTION_POLL_TIMEOUT = 300  # total time window to wait for readiness (seconds)
+INGESTION_POLL_START_DELAY = 5  # initial delay before first poll (seconds)
+INGESTION_POLL_INITIAL_INTERVAL = 1
+INGESTION_POLL_MAX_INTERVAL = 5
+INGESTION_POLL_ATTEMPTS = 30  # number of attempts: 30 attempts × 10s interval = ~300s (5 minutes)
+INGESTION_POLL_INTERVAL = 10  # fixed interval between consecutive requests when using fixed attempts
 
 # Allowed MIME types for upload validation
 ALLOWED_CONTENT_TYPES: set[str] = {
     "application/pdf",
+    "application/msword",
     "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "text/csv",
 }
 
@@ -98,105 +112,247 @@ class ArtifactService:
                 detail="Failed to validate chat session.",
             ) from e
 
-    async def upload_document(
+    async def upload_documents(
         self,
-        file_content: bytes,
-        filename: str,
-        content_type: str,
+        files: list[tuple[bytes, str, str]],
         tenant_id: str,
         user_id: str,
         project_id: str | None,
         chat_id: str,
         message: str = "",
-        access_token: str | None = None
+        access_token: str | None = None,
+        ask_mode: bool = False,
+        model: str | None = None,
     ) -> AsyncGenerator[str, None]:
-        """Upload a document to MinIO and Enterprise Memory, then stream IH response.
+        """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
 
+        ``files`` is a list of ``(content, filename, content_type)`` tuples.
         The caller is responsible for validating content-type, chat-session
         existence, and reading the file bytes eagerly (before the streaming
         response starts).
 
-        Yields SSE events: first an 'upload_complete' event with file metadata
-        and em_response, then the IH streaming events, and finally logs the
-        assembled assistant response to conversation history.
+        Each file is uploaded to MinIO individually; all files are then sent to
+        Enterprise Memory in a single batched ``/v1/ingestions`` call which
+        returns one ``ingestion_id`` covering the batch.  That ingestion_id is
+        persisted in the ``chat_ingestion`` table so future chat requests can
+        reference all ingestion_ids accumulated for the chat.
+
+        Yields one ``upload_complete`` SSE event per file, then the IH
+        streaming events.
         """
-        file_size = len(file_content)
+        if not files:
+            logger.warning("upload_documents called with no files; nothing to do")
+            yield "data: [DONE]\n\n"
+            return
 
-        # --- Build object path ---
-        object_path = build_object_path(tenant_id, project_id, chat_id, filename)
-
+        filenames = [f[1] for f in files]
         logger.info(
-            "Uploading artifact (streaming): bucket=%s, path=%s, size=%d, type=%s",
-            self.bucket_name,
-            object_path,
-            file_size,
-            content_type,
+            "Uploading %d artifact(s) for chat_id=%s: %s",
+            len(files),
+            chat_id,
+            filenames,
         )
 
-        # --- Spool content to a temp file and release the in-memory bytes ---
-        # This avoids holding two copies (bytes + temp file) simultaneously.
-        tmp_file = tempfile.SpooledTemporaryFile(max_size=SPOOL_MAX_SIZE)
-        tmp_file.write(file_content)
-        del file_content  # free the original bytes; tmp_file is the single copy now
-
+        # --- Spool each file to its own temp file and free the in-memory bytes ---
+        tmp_files: list[tempfile.SpooledTemporaryFile] = []
+        file_metadata: list[dict[str, Any]] = []
         try:
-            # --- MinIO upload (sync, run in executor) ---
-            # NOTE: MinIO and EM uploads are intentionally sequential, not
-            # parallel with asyncio.gather, for two reasons:
-            #   1. Both operations share the same tmp_file handle (seek between them).
-            #   2. MinIO must succeed before we send to EM; there is no value in
-            #      ingesting a file that failed to persist.
-            # EM failure is already non-fatal (_send_to_enterprise_memory returns
-            # None on error), so partial-failure handling is already in place.
-            tmp_file.seek(0)
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(
-                None,
-                partial(
-                    self.minio_client.upload_file_object,
-                    bucket_name=self.bucket_name,
-                    object_name=object_path,
-                    file_obj=tmp_file,
-                    length=file_size,
-                    content_type=content_type,
-                ),
-            )
+            for file_content, filename, content_type in files:
+                file_size = len(file_content)
+                object_path = build_object_path(tenant_id, project_id, chat_id, filename)
 
-            # --- Enterprise Memory upload (reuse the same temp file) ---
-            tmp_file.seek(0)
+                tmp_file = tempfile.SpooledTemporaryFile(max_size=SPOOL_MAX_SIZE)
+                tmp_file.write(file_content)
+                tmp_files.append(tmp_file)
+                file_metadata.append(
+                    {
+                        "filename": filename,
+                        "content_type": content_type,
+                        "size": file_size,
+                        "object_path": object_path,
+                    }
+                )
+            del files  # release the in-memory bytes
+
+            # --- MinIO upload (sequential per file, executed in executor) ---
+            loop = asyncio.get_running_loop()
+            for tmp_file, meta in zip(tmp_files, file_metadata):
+                tmp_file.seek(0)
+                await loop.run_in_executor(
+                    None,
+                    partial(
+                        self.minio_client.upload_file_object,
+                        bucket_name=self.bucket_name,
+                        object_name=meta["object_path"],
+                        file_obj=tmp_file,
+                        length=meta["size"],
+                        content_type=meta["content_type"],
+                    ),
+                )
+                logger.info("Artifact uploaded to MinIO: %s", meta["object_path"])
+
+            # --- Enterprise Memory upload (single batched call for all files) ---
+            for tmp_file in tmp_files:
+                tmp_file.seek(0)
+            em_payload = [
+                (tmp_file, meta["filename"], meta["content_type"])
+                for tmp_file, meta in zip(tmp_files, file_metadata)
+            ]
             em_response = await self._send_to_enterprise_memory(
                 access_token=access_token,
                 tenant_id=settings.em_tenant_id,
-                file_obj=tmp_file,
-                filename=filename,
-                content_type=content_type,
+                files=em_payload,
             )
-            logger.info("Artifact uploaded successfully: %s", object_path)
         finally:
-            tmp_file.close()
+            for tmp_file in tmp_files:
+                try:
+                    tmp_file.close()
+                except Exception:
+                    logger.debug("Failed to close temp file", exc_info=True)
 
-        # --- Emit upload_complete event with file metadata ---
-        upload_event = {
-            "type": "upload_complete",
-            "file_name": filename,
-            "object_path": object_path,
-            "bucket": self.bucket_name,
-            "size": file_size,
-            "content_type": content_type,
-            "uploaded_at": datetime.now(timezone.utc).isoformat(),
-            "em_response": em_response,
-        }
-        yield f"data: {json.dumps(upload_event)}\n\n"
+        # --- Emit one upload_complete event per file ---
+        uploaded_at = datetime.now(timezone.utc).isoformat()
+        for meta in file_metadata:
+            upload_event = {
+                "type": "upload_complete",
+                "file_name": meta["filename"],
+                "object_path": meta["object_path"],
+                "bucket": self.bucket_name,
+                "size": meta["size"],
+                "content_type": meta["content_type"],
+                "uploaded_at": uploaded_at,
+                "em_response": em_response,
+            }
+            yield f"data: {json.dumps(upload_event)}\n\n"
 
-        # --- Stream IH response using shared helper ---
+        # --- Extract & persist ingestion_id ---
         ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
+
         if ingestion_id is None:
             logger.warning("Skipping Integration Hub stream: no ingestion_id available")
             yield "data: [DONE]\n\n"
             return
 
-        # Delegate streaming + logging to the shared chat_service helper
-        documents = [{"ingestion_id": ingestion_id}]
+        # Persist the ingestion_id so subsequent chat requests can include it
+        # as document context.  Failure to persist is logged but non-fatal:
+        # the current request can still proceed with the ingestion_id.
+        try:
+            self._persist_chat_ingestion(
+                chat_id=chat_id,
+                tenant_id=tenant_id,
+                ingestion_id=ingestion_id,
+                filenames=[meta["filename"] for meta in file_metadata],
+                minio_document_path=[meta["object_path"] for meta in file_metadata],
+                minio_bucket_name=self.bucket_name,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to persist chat_ingestion row for chat_id=%s ingestion_id=%s",
+                chat_id,
+                ingestion_id,
+            )
+
+        # --- Build documents payload covering ALL ingestion_ids for this chat ---
+        # Include historical ingestion_ids so a single follow-up upload still
+        # references previously uploaded documents in the IH context.
+        documents = self.get_documents_for_chat(chat_id)
+        if not any(d.get("ingestion_id") == ingestion_id for d in documents):
+            documents.append({"ingestion_id": ingestion_id})
+
+        if message:
+            escaped_documents = ", ".join(
+                '{"ingestion_id": "%s"}' % doc["ingestion_id"]
+                for doc in documents
+            )
+            escaped_payload = '{"documents": [%s]}' % escaped_documents
+            message = (
+                f"{message}\n<!-- CHAT_CONTEXT -->\n"
+                f"{escaped_payload}\n"
+                "<!-- CHAT_CONTEXT_END -->"
+            )
+
+        # Decide whether to use a fixed delay or poll EM for readiness based
+        # on the localized in-file config above. Keep behavior localized
+        # so it can be toggled quickly during testing.
+        em_trace_id = None
+        em_access_token = None
+        if isinstance(em_response, dict):
+            em_trace_id = em_response.get("metadata", {}).get("trace_id")
+        if access_token:
+            try:
+                em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
+            except Exception:
+                logger.debug("Failed to exchange token for EM access before polling", exc_info=True)
+
+        if INGESTION_WAIT_STRATEGY == "sleep":
+            logger.info(
+                "Waiting %d seconds before starting stream (sleep strategy)...",
+                INGESTION_SLEEP_SECONDS,
+            )
+            await asyncio.sleep(INGESTION_SLEEP_SECONDS)
+        elif INGESTION_WAIT_STRATEGY == "poll":
+            logger.info("Waiting for ingestion to be ready before starting stream (poll strategy)...")
+            try:
+                ready = await wait_for_ingestion_ready_async(
+                    ingestion_id=ingestion_id,
+                    em_api_url=settings.em_api_url,
+                    em_tenant_id=settings.em_tenant_id,
+                    em_access_token=em_access_token,
+                    timeout=INGESTION_POLL_TIMEOUT,
+                    start_delay=INGESTION_POLL_START_DELAY,
+                    initial_interval=INGESTION_POLL_INITIAL_INTERVAL,
+                    max_interval=INGESTION_POLL_MAX_INTERVAL,
+                    fixed_attempts=INGESTION_POLL_ATTEMPTS,
+                    fixed_interval=INGESTION_POLL_INTERVAL,
+                    trace_id=em_trace_id,
+                )
+                if ready is None:
+                    logger.info(
+                        "Ingestion %s did not become ready within %ds; continuing",
+                        ingestion_id,
+                        INGESTION_POLL_TIMEOUT,
+                    )
+                    pending_event = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "ingestion_status",
+                            "ingestion_id": ingestion_id,
+                            "status": "PENDING",
+                            "em_response": em_response,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        },
+                    }
+                    yield f"data: {json.dumps(pending_event)}\n\n"
+                else:
+                    ingestion_status = (ready.get("ingestion_status") or "").upper()
+                    logger.info("Ingestion %s reported %s; details: %s", ingestion_id, ingestion_status, ready)
+                    status_event = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "ingestion_status",
+                            "ingestion_id": ingestion_id,
+                            "status": ingestion_status,
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        },
+                    }
+                    yield f"data: {json.dumps(status_event)}\n\n"
+            except Exception:
+                logger.debug(
+                    "Error or timeout while polling ingestion readiness; continuing stream",
+                    exc_info=True,
+                )
+        else:
+            logger.warning("Unknown INGESTION_WAIT_STRATEGY='%s' - falling back to sleep", INGESTION_WAIT_STRATEGY)
+            await asyncio.sleep(INGESTION_SLEEP_SECONDS)
+
+        logger.info(
+            "Starting Integration Hub stream for ingestion_id=%s (documents=%d)",
+            ingestion_id,
+            len(documents),
+        )
+
+        # Use the first uploaded file as the representative document_path.
+        primary_meta = file_metadata[0]
 
         async for event in stream_and_log_chat_completion(
             access_token=access_token,
@@ -207,10 +363,67 @@ class ArtifactService:
             user_id=user_id,
             documents=documents,
             minio_bucket_name=self.bucket_name,
-            document_path=object_path,
-            model=None,
+            document_path=primary_meta["object_path"],
+            model=model,
+            ask_mode=ask_mode,
         ):
             yield event
+
+    @staticmethod
+    def _persist_chat_ingestion(
+        chat_id: str,
+        tenant_id: str,
+        ingestion_id: str,
+        filenames: list[str],
+        minio_document_path: list[str],
+        minio_bucket_name: str | None,
+    ) -> None:
+        """Insert a chat_ingestion row associating an ingestion_id with a chat."""
+        with Session(engine) as session:
+            row = ChatIngestion(
+                chat_id=UUID(chat_id),
+                tenant_id=tenant_id,
+                ingestion_id=ingestion_id,
+                filenames=list(filenames),
+                minio_document_path=list(minio_document_path),
+                minio_bucket_name=minio_bucket_name,
+            )
+            session.add(row)
+            session.commit()
+        logger.info(
+            "Persisted chat_ingestion: chat_id=%s ingestion_id=%s files=%s",
+            chat_id,
+            ingestion_id,
+            filenames,
+        )
+
+    @staticmethod
+    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, str]]:
+        """Return all ingestion_ids associated with a chat_id as IH documents.
+
+        Returns a list of ``{"ingestion_id": "..."}`` dicts ordered by upload
+        time (oldest first).  Returns an empty list when no ingestions exist
+        or on error.
+        """
+        try:
+            chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
+        except (ValueError, TypeError):
+            logger.warning("Invalid chat_id passed to get_documents_for_chat: %s", chat_id)
+            return []
+
+        try:
+            with Session(engine) as session:
+                stmt = (
+                    select(ChatIngestion)
+                    .where(ChatIngestion.chat_id == chat_uuid)
+                    .order_by(ChatIngestion.created_at)
+                )
+                rows = session.exec(stmt).all()
+            return [{"ingestion_id": row.ingestion_id} for row in rows]
+        except Exception:
+            logger.exception("Failed to load chat_ingestion rows for chat_id=%s", chat_id)
+            return []
+
 
     @staticmethod
     def _extract_ingestion_id(em_response: dict) -> str | None:
@@ -236,49 +449,47 @@ class ArtifactService:
     async def _send_to_enterprise_memory(
         self,
         tenant_id: str,
-        file_obj: io.IOBase,
-        filename: str,
-        content_type: str,
+        files: list[tuple[io.IOBase, str, str]],
         language: str = "en",
-        access_token: str | None = None
+        access_token: str | None = None,
     ) -> dict | None:
-        """Forward the file to the Enterprise Memory and return its response.
+        """Forward one or more files to Enterprise Memory in a single batch call.
 
-        ``file_obj`` must be a seekable, readable binary file-like object
+        ``files`` is a list of ``(file_obj, filename, content_type)`` tuples.
+        Each ``file_obj`` must be a seekable, readable binary file-like object
         positioned at the start of the data to send.
 
         Returns None (instead of raising) when the EM call fails so the
         upload response can still be returned to the client.
         """
+        filenames = [f[1] for f in files]
         try:
             em_response = await self._call_enterprise_memory(
                 access_token=access_token,
                 tenant_id=tenant_id,
-                file_obj=file_obj,
-                filename=filename,
-                content_type=content_type,
+                files=files,
                 language=language,
             )
-            logger.info("Enterprise Memory response for %s: %s", filename, em_response)
+            logger.info("Enterprise Memory response for %s: %s", filenames, em_response)
             return em_response
 
         except httpx.HTTPStatusError as exc:
             logger.error(
                 "Enterprise Memory returned %d for %s: %s",
                 exc.response.status_code,
-                filename,
+                filenames,
                 exc.response.text,
             )
         except httpx.RequestError as exc:
             logger.error(
                 "Enterprise Memory request failed for %s: %s",
-                filename,
+                filenames,
                 exc,
             )
         except Exception as exc:
             logger.error(
                 "Unexpected error sending %s to Enterprise Memory: %s",
-                filename,
+                filenames,
                 exc,
                 exc_info=True,
             )
@@ -287,21 +498,20 @@ class ArtifactService:
     async def _call_enterprise_memory(
         self,
         tenant_id: str,
-        file_obj: io.IOBase,
-        filename: str,
-        content_type: str,
+        files: list[tuple[io.IOBase, str, str]],
         language: str = "en",
-        access_token: str | None = None
+        access_token: str | None = None,
     ) -> dict[str, Any]:
-        """Upload the file to the Enterprise Memory for processing.
+        """Upload one or more files to Enterprise Memory for processing.
 
-        ``file_obj`` is a seekable binary file-like object (e.g.
-        ``SpooledTemporaryFile``) that ``httpx`` will read for the
-        multipart upload body.
+        Each entry in ``files`` is ``(file_obj, filename, content_type)``.  All
+        files are sent in the same multipart request under the ``files`` field
+        so EM treats them as a single ingestion batch (one ingestion_id).
         """
         url = f"{settings.em_api_url}/v1/ingestions"
+        em_access_token = None
         if access_token:
-            em_access_token = await exchange_token_for_access(access_token,audience=settings.em_audience)
+            em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
         headers = {
             "authorization": f"Bearer {em_access_token}",  # Authorization not implemented yet in EM, Using placeholder token for now
             "tenant-id": settings.em_tenant_id,
@@ -311,18 +521,24 @@ class ArtifactService:
             # "x-api-key":settings.em_api_key
             # "x-transactionId": "07b5ec60-cc6f-4062-bdd9-857ac93306fd", # TODO: Generate and pass a unique transaction ID for better traceability in logs across systems, Currently Optional since EM can also accept requests without it
         }
-        files = cast(Any, {"files": (filename, file_obj, content_type)})
+        # Multipart payload: repeat the "files" field once per file so EM
+        # receives them all in a single ingestion request.
+        multipart_files = cast(
+            Any,
+            [("files", (filename, file_obj, content_type)) for file_obj, filename, content_type in files],
+        )
+        filenames = [f[1] for f in files]
 
         logger.info(
-            "Calling Enterprise Memory: POST %s | tenant=%s, language=%s, file=%s",
+            "Calling Enterprise Memory: POST %s | tenant=%s, language=%s, files=%s",
             url,
             tenant_id,
             language,
-            filename,
+            filenames,
         )
 
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(url, files=cast(Any, files), headers=headers)
+            response = await client.post(url, files=multipart_files, headers=headers)
 
         response.raise_for_status()
         response_data = cast(dict[str, Any], response.json())
@@ -330,10 +546,9 @@ class ArtifactService:
         logger.info(
             "Enterprise Memory responded with status=%d for %s",
             response.status_code,
-            filename,
+            filenames,
         )
         return response_data
-
 
     async def generate_presigned_url(
         self, bucket_name: str, object_name: str

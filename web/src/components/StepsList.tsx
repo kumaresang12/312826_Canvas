@@ -19,6 +19,7 @@ import {
   useRightPanel,
   useStrategyFlowStore,
 } from "../stores";
+import { useIsStepLocked } from "../stores/stepProgressStore";
 import type {
   StrategyFlowDocument,
   StrategyFlowStep,
@@ -30,21 +31,55 @@ import {
 
 import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
-import StepExecutionHistory from "./StepExecutionHistory";
 import StepOverview, {
   getInitialStepOverviewFormData,
   type StepOverviewFormData,
   type Step as StepOverviewType,
 } from "./StepOverview";
 import StepTabs, { type StepTabId } from "./StepTabs";
-import AssignMembers from "./AssignMembers";
+import AssignMembers from "./step-configuration/assign-members/AssignMembers";
+import StepActivityLog from "./step-configuration/step-activity-log/StepActivityLog";
 
 interface StepsListProps {
   selectedStepId?: string | null;
+  selectionToken?: string | null;
   onStepSelect?: (step: StrategyFlowStep) => void;
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
   chatSessionId?: string;
+  /** Fallback step data for hierarchical V3 steps not in the flat store. */
+  stepFallback?: StrategyFlowStep | null;
+}
+
+interface StepDraftState {
+  overviewFormData: StepOverviewFormData;
+  stepUsers: StrategyFlowStep["users"];
+  pendingMappedAgent: StrategyFlowStep["agent"] | undefined;
+  activeTab: StepTabId;
+  showAgentMarketplace: boolean;
+}
+
+function getStepDraftKey(step: StrategyFlowStep | null): string | null {
+  if (!step) {
+    return null;
+  }
+
+  const stepRecord = step as Record<string, unknown>;
+  return [
+    String(step.id ?? ''),
+    String(step.phaseId ?? ''),
+    String(step.parentStepId ?? ''),
+    String(stepRecord.stepUuid ?? ''),
+    String(step.order ?? ''),
+    String(step.stepIndex ?? ''),
+  ].join('::');
+}
+
+function withSelectionToken(baseKey: string | null, selectionToken?: string | null): string | null {
+  if (!baseKey) {
+    return null;
+  }
+  return `${baseKey}::${selectionToken ?? ''}`;
 }
 
 /**
@@ -55,9 +90,11 @@ interface StepsListProps {
  */
 const StepsList: FC<StepsListProps> = ({
   selectedStepId,
+  selectionToken,
   onStepSelect: _onStepSelect,
   collapsed = false,
   chatSessionId,
+  stepFallback,
 }: StepsListProps) => {
   const {
     openStepConfig: _openStepConfig,
@@ -79,16 +116,33 @@ const StepsList: FC<StepsListProps> = ({
   const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
-  // Resolve current step from central store (mirrors StepConfigPanel behavior)
+  // Resolve current step from central store (mirrors StepConfigPanel behavior).
+  //
+  // Priority rules:
+  // 1. If stepFallback is provided and matches resolvedActiveStepId, prefer it — it carries
+  //    the full V3 hierarchical step built at click-time, including all extra fields such as
+  //    agent_matches, agentId, primaryAgent, etc. that StepAgent needs to render.
+  //    (createPanelStepFromHierarchicalStep now spreads all V3 step fields to ensure this.)
+  // 2. Fall back to storeDocument for classic (non-V3) journeys where no fallback is given.
+  // 3. If neither matches, return null.
   const step = useMemo(() => {
-    if (!resolvedActiveStepId || !storeDocument) return null;
-    return (
-      storeDocument.steps.find((s) => s.id === resolvedActiveStepId) ?? null
-    );
-  }, [storeDocument, resolvedActiveStepId]);
+    if (!resolvedActiveStepId) return stepFallback ?? null;
+    // Prefer stepFallback when it targets the active step (V3 hierarchical path).
+    if (stepFallback && stepFallback.id === resolvedActiveStepId) return stepFallback;
+    const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
+    return fromStore ?? stepFallback ?? null;
+  }, [storeDocument, resolvedActiveStepId, stepFallback]);
+  const isStepLocked = useIsStepLocked(
+    step ? { stepUuid: step.stepUuid, id: step.id, stepIndex: step.stepIndex, status: step.status } : null,
+  );
+  const stepDraftKey = useMemo(
+    () => withSelectionToken(getStepDraftKey(step), selectionToken),
+    [step, selectionToken],
+  );
 
   const [activeTab, setActiveTab] = useState<StepTabId>("overview");
 
@@ -114,24 +168,110 @@ const StepsList: FC<StepsListProps> = ({
   const [pendingMappedAgent, setPendingMappedAgent] = useState<
     StrategyFlowStep["agent"] | undefined
   >(undefined);
+  const stepDraftsRef = useRef<Record<string, StepDraftState>>({});
+  const currentDraftRef = useRef<StepDraftState>({
+    overviewFormData: getInitialStepOverviewFormData(),
+    stepUsers: [],
+    pendingMappedAgent: undefined,
+    activeTab: "overview",
+    showAgentMarketplace: false,
+  });
+  const lastStepDraftKeyRef = useRef<string | null>(null);
+  /**
+   * Tracks which stepDraftKey the form has been fully initialized for.
+   * Set to the key after the form is populated from step API data (or a saved draft).
+   * Used to guard against saving the blank initial form state when `step` gets a new
+   * object reference before the first initialization has run (same-step re-click).
+   */
+  const initializedForKeyRef = useRef<string | null>(null);
+
+  // Reset tracking refs on each unmount.
+  //
+  // React Strict Mode (dev) mounts → unmounts → remounts every component. On remount,
+  // all useState values reset to their initial (empty) values, but useRef values
+  // persist. Without this cleanup, the second mount sees:
+  //   - lastStepDraftKeyRef  = K  (persisted, non-null)
+  //   - initializedForKeyRef = K  (persisted)
+  //   - currentDraftRef      = {empty}  (synced from reset state before init fires)
+  // which causes the same-key save path to write the empty form into stepDraftsRef[K]
+  // and immediately restore it — producing blank fields.
+  //
+  // Resetting here ensures every mount starts with a clean slate so the init path
+  // always populates the form from live step data on first render.
+  useEffect(() => {
+    return () => {
+      lastStepDraftKeyRef.current = null;
+      initializedForKeyRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
-    if (step) {
+    currentDraftRef.current = {
+      overviewFormData,
+      stepUsers,
+      pendingMappedAgent,
+      activeTab,
+      showAgentMarketplace,
+    };
+  }, [activeTab, overviewFormData, pendingMappedAgent, showAgentMarketplace, stepUsers]);
+
+  useEffect(() => {
+    const currentStepKey = stepDraftKey;
+    const previousStepKey = lastStepDraftKeyRef.current;
+
+    if (previousStepKey) {
+      if (previousStepKey !== currentStepKey) {
+        // Genuinely switching to a different step: persist the current draft so it can
+        // be restored when the user navigates back to this step within the same session.
+        stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+      } else if (initializedForKeyRef.current === previousStepKey) {
+        // Same step, `step` got a new object reference (createPanelStepFromHierarchicalStep
+        // runs on every Canvas render). Persist live edits before the lookup below so they
+        // are immediately found and restored rather than overwritten by API data.
+        // The `initializedForKeyRef` guard ensures we only do this AFTER the form has
+        // been fully populated — not while it still holds the blank initial state.
+        stepDraftsRef.current[previousStepKey] = currentDraftRef.current;
+      }
+    }
+
+    lastStepDraftKeyRef.current = currentStepKey;
+
+    if (step && currentStepKey) {
+      const savedDraft = stepDraftsRef.current[currentStepKey];
+      if (savedDraft) {
+        setOverviewFormData(savedDraft.overviewFormData);
+        setStepUsers(savedDraft.stepUsers ?? []);
+        setPendingMappedAgent(savedDraft.pendingMappedAgent);
+        setActiveTab(savedDraft.activeTab);
+        setShowAgentMarketplace(savedDraft.showAgentMarketplace);
+        initializedForKeyRef.current = currentStepKey;
+        return;
+      }
+
+      // No saved draft — first time seeing this step. Initialize from live step data.
+      const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
+      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
+
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
         description: getStepDisplayDescription(step),
         stepType: step.stepType || "",
+        execution_mode: validExecutionMode,
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
       setStepUsers(step.users ?? []);
       setPendingMappedAgent(undefined);
+      setShowAgentMarketplace(false);
+      initializedForKeyRef.current = currentStepKey;
     } else {
+      initializedForKeyRef.current = null;
       setOverviewFormData(getInitialStepOverviewFormData());
       setStepUsers([]);
       setPendingMappedAgent(undefined);
+      setShowAgentMarketplace(false);
     }
-  }, [step]);
+  }, [stepDraftKey, step]);
 
   const effectiveStep = useMemo(() => {
     if (!step) return null;
@@ -145,6 +285,13 @@ const StepsList: FC<StepsListProps> = ({
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
+  // If executionMode switches to human, ensure agent tab is not active
+  useEffect(() => {
+    if (overviewFormData.execution_mode === 'human' && activeTab === 'agent') {
+      setActiveTab('overview');
+    }
+  }, [overviewFormData.execution_mode, activeTab]);
 
   const handleStepUsersUpdate = useCallback(
     (users: StrategyFlowStep["users"]) => {
@@ -171,49 +318,7 @@ const StepsList: FC<StepsListProps> = ({
       .map((s) => ({ id: s.id, name: getStepDisplayTitle(s), order: s.order }));
   }, [storeDocument]);
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
-  const INDICATOR_HEIGHT = 77;
   const assignSaveRef = useRef<(() => Promise<void>) | null>(null);
-
-  const calculateScrollIndicator = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = container;
-    const scrollableHeight = scrollHeight - clientHeight;
-
-    if (scrollableHeight <= 0) {
-      setScrollIndicatorTop(0);
-      return;
-    }
-
-    const scrollPercentage = scrollTop / scrollableHeight;
-    const availableHeight = clientHeight - INDICATOR_HEIGHT;
-    const top = scrollPercentage * availableHeight;
-
-    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
-  }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const handleScroll = () => {
-      requestAnimationFrame(calculateScrollIndicator);
-    };
-
-    container.addEventListener("scroll", handleScroll, { passive: true });
-    calculateScrollIndicator();
-
-    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
-    resizeObserver.observe(container);
-
-    return () => {
-      container.removeEventListener("scroll", handleScroll);
-      resizeObserver.disconnect();
-    };
-  }, [calculateScrollIndicator, activeTab]);
 
   const renderConfigContent = () => {
     switch (activeTab) {
@@ -284,7 +389,7 @@ const StepsList: FC<StepsListProps> = ({
           />
         );
       case "history":
-        return <StepExecutionHistory />;
+        return <StepActivityLog />;
       default:
         return null;
     }
@@ -311,6 +416,15 @@ const StepsList: FC<StepsListProps> = ({
     const resolvedMapStepId = isManuallyAddedStep
       ? null
       : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);
+    const hasDescription = overviewFormData.description.trim().length > 0;
+    const hasMappedStep = resolvedMapStepId != null && String(resolvedMapStepId).trim().length > 0;
+    const hasDefinitionDetails = hasDescription && (isManuallyAddedStep || hasMappedStep);
+    const nextDefinitionStatus =
+      typeof step.definitionStatus === 'string' || isManuallyAddedStep
+        ? hasDefinitionDetails
+          ? 'defined'
+          : 'draft'
+        : undefined;
 
     const nextDoc = storeDocument
       ? {
@@ -322,10 +436,12 @@ const StepsList: FC<StepsListProps> = ({
                   title: overviewFormData.stepName,
                   description: overviewFormData.description,
                   stepType: overviewFormData.stepType,
+                  execution_mode: overviewFormData.execution_mode,
                   mapStepId: resolvedMapStepId,
                   users: stepUsers ?? [],
                   agent: resolvedAgent,
                   status: nextStatus,
+                  ...(nextDefinitionStatus !== undefined ? { definitionStatus: nextDefinitionStatus } : {}),
                 }
               : s,
           ),
@@ -487,18 +603,19 @@ const StepsList: FC<StepsListProps> = ({
 
           {!collapsed && (
             <>
-              <button
+              {/* <button
                 type="button"
                 className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
               >
                 Approve Step
-              </button>
+              </button> */}
               <div className="mx-3 h-[25.5px] w-px bg-border-default" />
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving}
-                aria-label={isSaving ? "Saving step" : "Save step"}
+                disabled={isSaving || isStepLocked}
+                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
+                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img
@@ -557,18 +674,20 @@ const StepsList: FC<StepsListProps> = ({
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
         <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
-          <StepTabs
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            orientation="vertical"
-          />
+            <StepTabs
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              orientation="vertical"
+              allowAgent={overviewFormData.execution_mode === 'agent'}
+              allowStepActivityLog
+            />
         </aside>
 
         {/* Right content area */}
-        <div className="flex-1 relative overflow-hidden">
+        <div className="flex-1 overflow-hidden flex flex-col">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="h-full overflow-y-auto py-3 px-spacing-md [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
@@ -581,14 +700,7 @@ const StepsList: FC<StepsListProps> = ({
               renderConfigContent()
             )}
           </div>
-          <div
-            className="absolute right-0 w-size-hairline bg-border-default pointer-events-none"
-            style={{
-              top: `${scrollIndicatorTop}px`,
-              height: INDICATOR_HEIGHT,
-              transition: "top 100ms",
-            }}
-          />
+
         </div>
       </div>
     </div>

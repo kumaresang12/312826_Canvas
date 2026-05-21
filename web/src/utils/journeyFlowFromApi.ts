@@ -39,6 +39,8 @@ export interface JourneyStepFromApi {
   count?: number | null;
   users?: Array<{ id: string; name: string }>;
   documents?: Array<{ id: string; name: string }>;
+  definitionStatus?: string;
+  definition_status?: string;
   [key: string]: unknown;
 }
 
@@ -67,6 +69,7 @@ export interface JourneyDetailsApiResponse {
   steps: JourneyStepFromApi[];
   workflow?: { id?: string; title?: string };
   phases?: JourneyPhaseFromApi[];
+  journey_description?: string;
 }
 
 /** Type guard: response is the list-from-API shape (not the full StrategyFlowDocument) */
@@ -160,11 +163,29 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
   const defaultPhaseId = phases.length > 0 ? phases[0].id : '';
 
   const steps: StrategyFlowStep[] = apiSteps.map((s, index) => {
+    const sourceStepRecord = s as Record<string, unknown>;
     const phaseId =
       s.phaseId && phases.some((p) => p.id === s.phaseId) ? s.phaseId : defaultPhaseId;
     const stepTitle = getStepDisplayTitle(s as Record<string, unknown>);
     const stepDesc = getStepDisplayDescription(s as Record<string, unknown>);
     const stepUuid = (s as { id?: string }).id;
+    const definitionStatus =
+      typeof s.definitionStatus === 'string'
+        ? s.definitionStatus.trim().toLowerCase()
+        : typeof s.definition_status === 'string'
+          ? s.definition_status.trim().toLowerCase()
+        : s.mapStepId == null
+          ? 'draft'
+          : undefined;
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('[journeyDetailsApiResponseToStrategyFlowDocument] step normalize', {
+        step_id: s.step_id,
+        mapStepId: s.mapStepId,
+        definitionStatus: s.definitionStatus,
+        definition_status: s.definition_status,
+        resolvedDefinitionStatus: definitionStatus,
+      });
+    }
     return {
       id: s.step_id,
       ...(stepUuid && { stepUuid }),
@@ -179,6 +200,7 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
       Description: stepDesc,
       'Pre-Requisite': s['Pre-Requisite'] ?? null,
       mapStepId: s.mapStepId ?? undefined,
+      ...(definitionStatus ? { definitionStatus } : {}),
       stepType: s.stepType ?? 'independent',
       status: s.status,
       count: s.count ?? null,
@@ -188,6 +210,34 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
         : { name: '', model: '' },
       users: Array.isArray(s.users) ? s.users : [],
       documents: Array.isArray(s.documents) ? s.documents : [],
+      ...(sourceStepRecord.agent_matches !== undefined
+        ? { agent_matches: sourceStepRecord.agent_matches }
+        : sourceStepRecord.agentMatches !== undefined
+          ? { agent_matches: sourceStepRecord.agentMatches }
+          : {}),
+      ...(sourceStepRecord.primaryAgent !== undefined
+        ? { primaryAgent: sourceStepRecord.primaryAgent }
+        : sourceStepRecord.primary_agent !== undefined
+          ? { primaryAgent: sourceStepRecord.primary_agent }
+          : {}),
+      ...(sourceStepRecord.primaryAgentId !== undefined
+        ? { primaryAgentId: sourceStepRecord.primaryAgentId }
+        : sourceStepRecord.primary_agent_id !== undefined
+          ? { primaryAgentId: sourceStepRecord.primary_agent_id }
+          : {}),
+      ...(sourceStepRecord.primaryAgentName !== undefined
+        ? { primaryAgentName: sourceStepRecord.primaryAgentName }
+        : sourceStepRecord.primary_agent_name !== undefined
+          ? { primaryAgentName: sourceStepRecord.primary_agent_name }
+          : {}),
+      ...(sourceStepRecord.agentId !== undefined
+        ? { agentId: sourceStepRecord.agentId }
+        : sourceStepRecord.agent_id !== undefined
+          ? { agentId: sourceStepRecord.agent_id }
+          : {}),
+      ...(sourceStepRecord.stepAgentId !== undefined
+        ? { stepAgentId: sourceStepRecord.stepAgentId }
+        : {}),
     };
   });
 
@@ -223,5 +273,6 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
     steps,
     edges,
     execution,
+    journey_description: data.journey_description,
   };
 }

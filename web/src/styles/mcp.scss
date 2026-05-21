@@ -87,7 +87,9 @@ $-mcp-letter-spacing-body: -0.14px;
   padding: var(--spacing-sm) var(--spacing-lg);
   border-radius: var(--radius-md);
   text-align: center;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 
   &:hover {
     border-color: var(--color-primary);
@@ -155,12 +157,13 @@ $-mcp-letter-spacing-body: -0.14px;
   &:focus {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+    box-shadow: 0 0 0 2px
+      color-mix(in srgb, var(--color-primary) 20%, transparent);
   }
 
   &::placeholder {
     font-family: var(--font-family-primary);
-    font-size:var(--font-size-chat-regular);
+    font-size: var(--font-size-chat-regular);
     font-weight: var(--font-weight-body-md);
     line-height: var(--font-line-height-body-md-chat);
     letter-spacing: $-mcp-letter-spacing-body;
@@ -193,12 +196,11 @@ $-mcp-letter-spacing-body: -0.14px;
   gap: var(--spacing-10);
   cursor: pointer;
   user-select: none;
-  
 }
 
 .mcp-field__option-text {
   font-family: var(--font-family-primary);
-  font-size:var(--font-size-chat-regular);
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-sm);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -223,7 +225,7 @@ $-mcp-letter-spacing-body: -0.14px;
 
 .mcp-button-group__option {
   background: #f2f3f5;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 10px;
   padding: 0.875rem var(--spacing-md);
   text-align: left;
@@ -243,5 +245,78 @@ $-mcp-letter-spacing-body: -0.14px;
 
 .mcp-button-group__option--active {
   background: #1e1a44;
+  border-color: transparent;
   color: #ffffff;
+}
+
+.dark .mcp-button-group__option {
+  background: var(--color-bg-subtle, #232633);
+  border-color: var(--color-border-default);
+
+  &:hover {
+    background: var(--color-bg-muted, #2b3040);
+    border-color: var(--color-border-strong, var(--color-border-default));
+  }
+}
+
+.dark .mcp-button-group__option--active {
+  background: var(--color-primary, #4f46e5);
+  border-color: transparent;
+  color: var(--color-white, #ffffff);
+}
+
+// ---------------------------------------------------------------------------
+// Document viewer field
+// ---------------------------------------------------------------------------
+.mcp-document-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: var(--spacing-sm);
+}
+
+.mcp-document-viewer__document {
+  display: flex;
+  flex-direction: column;
+}
+
+.mcp-document-viewer__document--fill {
+  flex: 1;
+  min-height: 0;
+}
+
+.mcp-document-viewer__frame-wrap {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--color-bg-default);
+}
+
+.mcp-document-viewer__frame {
+  width: 100%;
+  border: 0;
+  display: block;
+  overflow: auto;
+}
+
+.mcp-document-viewer__links {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.mcp-document-viewer__link {
+  color: var(--color-primary);
+  text-decoration: none;
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular);
+  font-weight: var(--font-weight-body-md);
+
+  &:hover {
+    text-decoration: underline;
+  }
 }

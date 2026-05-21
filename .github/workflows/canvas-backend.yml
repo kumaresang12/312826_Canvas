@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "Target environment for deployment"
+        description: "Target environment for Deployment"
         required: true
         type: choice
         options:
@@ -33,6 +33,8 @@ on:
           - devops15
           - dev01
           - demo01
+          - uat01
+          - demo02
         default: "devops11"
 
       deploy:
@@ -121,7 +123,7 @@ jobs:
       dockerfile: Dockerfile
 
       # Docker build context directory (. = repository root)
-      docker-context: "."
+      docker-context: ".."
 
       # Primary image tag - using git commit SHA for traceability
       # This ensures every build has a unique, immutable tag
@@ -184,13 +186,15 @@ jobs:
         KEYCLOAK_URL=/riai/canvas/keycloak/url
         KEYCLOAK_REALM=/riai/canvas/keycloak/realm
         KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
+        KEYCLOAK_BFF_CLIENT_ID=/riai/canvas/keycloak/client_id
         KEYCLOAK_ADMIN_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_AUDIENCE=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_SECRET=/riai/canvas/keycloak/backend_client_secret
+        KEYCLOAK_IDENTITY_PROVIDER=/riai/keycloak/oidc_provider
         REDIRECT_URI=/riai/canvas/external_url
         POST_LOGOUT_REDIRECT_URI=/riai/canvas/external_url
+        REDIS_URL=/riai/redis/url
         DB_HOST=/riai/aurora/cluster_endpoint
-        DB_NAME=/riai/aurora/database_name
         DB_USER=/riai/aurora/master_username
         DB_PASSWORD=/riai/aurora/master_password
         DB_PORT=/riai/aurora/port
@@ -206,6 +210,7 @@ jobs:
         #EM_TENANT_ID=/riai/enterprise-memory/tenant_id
         EM_AUDIENCE=/riai/enterprise_memory/keycloak/backend_client_id
         EM_API_URL=/riai/enterprise_memory/external_url
+        KAFKA_BROKERS=/riai/kafka/bootstrap_servers
         TOOLS_REGION=/riai/environment/aws_region
         TOOLS_SERVICE_URL=/riai/tools/service_url
         LLM_PROXY_API_KEY=/riai/litellm/keys/key-canvas-tenant1
@@ -213,6 +218,8 @@ jobs:
         LLM_PROXY_URL=/riai/litellm/external_url
         MP_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_secret
         MP_CLIENT_ID=/riai/marketplace/keycloak/backend_client_id
+        GITLAB_PRIVATE_TOKEN=/riai/gitlab/pat_token
+        CANVAS_BACKEND_IRSA_ROLE_ARN=/riai/canvas/irsa/role_arn
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
@@ -227,4 +234,7 @@ jobs:
     # This passes credentials or other secrets to the reusable workflow
     # AWS does not require any additional secrets for this workflow since it uses GitHub OIDC for AWS credentials
     # but this allows more flexibility if additional secrets are needed in the future (e.g. for non-AWS deployments)
-    # secrets: inherit
+    secrets:
+      secret-parameters: |
+        GITHUB_URL=${{ secrets.RIAI_AGENT_SOURCE_CODE_REPO }}
+        GIT_PAT_TOKEN=${{ secrets.RIAI_CICD_CROSS_REPO_TOKEN_INLINE }}

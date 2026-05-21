@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
 
 export interface SSEMessage {
@@ -16,6 +15,7 @@ export interface SSEMessage {
   error?: string;
   file_name?: string;
   object_path?: string; // From upload_complete event (backend sends snake_case)
+  bucket?: string; // From upload_complete event (artifact storage bucket)
   time_taken_ms?: number;
   metadata?: {
     event?: string;
@@ -43,7 +43,11 @@ export interface UseSSEOptions {
 export interface UseSSEReturn {
   isStreaming: boolean;
   error: Error | null;
-  startStream: (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => void;
+  startStream: (
+    userMessage: string,
+    model?: string,
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+  ) => void;
   stopStream: () => void;
 }
 
@@ -79,19 +83,15 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
   }, []);
 
   const startStream = useCallback(
-    async (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => {
+    async (
+      userMessage: string,
+      model?: string,
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+    ) => {
       // Close any existing stream
       stopStream();
 
       if (!enabled || !chatSessionId) {
-        return;
-      }
-
-      const token = getAccessToken();
-      if (!token) {
-        const authError = new Error('User not authenticated');
-        setError(authError);
-        onError?.(authError);
         return;
       }
 
@@ -114,19 +114,23 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
-        const streamUrl = `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const streamUrl = options?.overrideUrl || `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const requestBody = options?.overrideBody
+          ? JSON.stringify(options.overrideBody)
+          : JSON.stringify({
+              message: userMessage,
+              model: model || 'bedrock-claude-sonnet-4-5',
+              ...(options?.askMode === true && { ask_mode: true }),
+              ...(options?.shareProjectContext === true && { share_project_context: true }),
+            });
         const response = await fetch(streamUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'text/event-stream',
-            Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            message: userMessage,
-            model: model || 'sonnet-4-5',
-            ...(options?.shareProjectContext === true && { share_project_context: true }),
-          }),
+          credentials: 'include',
+          body: requestBody,
           signal: controller.signal,
         });
 
@@ -227,25 +231,19 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       })
                     );
 
-                    // Forward reasoning thread events and journey_source to onMessage so useSession
-                    // can persist them into the current streaming message (reasoningThread field)
+                    // Forward reasoning thread events, journey_source, and journey_created to onMessage
+                    // so useSession can persist them into the current streaming message
                     const evtType = meta.event;
                     if (
                       evtType === 'reasoning_content_subject' ||
                       evtType === 'reasoning_content' ||
-                      evtType === 'journey_source'
+                      evtType === 'journey_source' ||
+                      evtType === 'journey_created'
                     ) {
                       onMessage?.(data);
                     }
 
-                    // system_generated marks the end of the "thinking" phase: hide the loader and re-enable input.
-                    // The stream may not be fully complete—stream_end may follow, and content chunks can still
-                    // arrive after this event. We clear streaming state here so the UI does not stay stuck
-                    // waiting for a final stream_end that might be delayed or missing.
-                    // setIsStreaming(false);
-                    // onComplete?.();
-
-                    // Do NOT pass to onMessage - system events should not appear in chat
+                    // Do NOT pass other system events to onMessage - they should not appear in chat
                     continue;
                   }
 
@@ -257,6 +255,23 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle mcp-ui (dynamic form from API)
                   if ((data as { type: string }).type === 'mcp-ui') {
+                    // uiKind === "mdRenderer" carries ask-mode-context markdown → route to canvas, not chat
+                    try {
+                      const mcpRaw = (data as { type: string; content?: string }).content;
+                      if (mcpRaw) {
+                        const mcpParsed = JSON.parse(mcpRaw) as {
+                          uiKind?: string;
+                          title?: string;
+                          data?: { markdown?: string };
+                        };
+                        if (mcpParsed.uiKind === 'mdRenderer' && mcpParsed.data?.markdown) {
+                          onMessage?.(data as SSEMessage);
+                          continue;
+                        }
+                      }
+                    } catch {
+                      // fall through to default mcp-ui handling below
+                    }
                     onMessage?.(data as SSEMessage);
                     continue;
                   }

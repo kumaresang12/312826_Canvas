@@ -129,6 +129,60 @@ def _require_access_token(
 	)
 
 
+def _emit_context_audit(
+	*,
+	tenant_id: str,
+	user_id: str,
+	project_id: UUID,
+	context_id: UUID | None,
+	event_type: str,
+	message: str,
+	extra: dict | None = None,
+) -> None:
+	event_data = {"message": message}
+	if extra:
+		event_data.update(extra)
+
+	emit_audit_event(
+		event_type=event_type,
+		resource_type="project_context",
+		resource_id=str(context_id) if context_id else str(project_id),
+		tenant_id=tenant_id,
+		user_id=str(user_id),
+		project_id=project_id,
+		event_data=event_data,
+	)
+
+
+def _normalize_context_attachments(attachments: object) -> dict[str, dict]:
+	if not isinstance(attachments, list):
+		return {}
+
+	normalized: dict[str, dict] = {}
+	for item in attachments:
+		if not isinstance(item, dict):
+			continue
+		doc_id = str(item.get("em_document_id") or "").strip()
+		filename = str(item.get("canvas_filename") or "").strip()
+		if not doc_id:
+			continue
+		normalized[doc_id] = {
+			"filename": filename,
+			"status": str(item.get("status") or "").strip().lower(),
+		}
+	return normalized
+
+
+def _humanize_error_detail(detail: object) -> object:
+	if not isinstance(detail, str):
+		return detail
+
+	normalized = detail.replace("_", " ").strip()
+	if not normalized:
+		return detail
+	return normalized[0].upper() + normalized[1:]
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -171,7 +225,7 @@ async def create_batch_contexts(
 			project_uuid = UUID(project_id)
 		except ValueError:
 			raise ValidationError(f"Invalid project_id format: {project_id}")
-		
+
 		# Parse contexts JSON
 		try:
 			contexts_data = json.loads(contexts) if isinstance(contexts, str) else contexts
@@ -185,6 +239,21 @@ async def create_batch_contexts(
 		# Validate contexts are not empty
 		if not contexts_data:
 			raise ValidationError("At least one context is required")
+
+		# Validate existing count from database and enforce max contexts per project
+		existing_contexts = list_project_contexts(tenant_id=tenant_id, project_id=project_uuid)
+		if len(existing_contexts) >= 5:
+			raise ValidationError(
+				"Maximum of 5 contexts per project reached. "
+				f"Existing contexts: {len(existing_contexts)}"
+			)
+
+		# Validate total contexts count (existing + new) does not exceed 5
+		if len(existing_contexts) + len(contexts_data) > 5:
+			raise ValidationError(
+				f"Creating {len(contexts_data)} contexts would exceed the maximum of 5 contexts per project. "
+				f"Existing contexts: {len(existing_contexts)}"
+			)
 		
 		# Read all file contents first
 		file_contents = []
@@ -214,6 +283,9 @@ async def create_batch_contexts(
 		files_by_context = {}
 		
 		for ctx_idx, ctx_data in enumerate(contexts_data):
+			if not isinstance(ctx_data, dict):
+				raise ValidationError(f"Context at index {ctx_idx} must be an object")
+
 			# Validate context has required fields
 			if "name" not in ctx_data:
 				raise ValidationError(f"Context at index {ctx_idx} is missing required field 'name'")
@@ -260,19 +332,47 @@ async def create_batch_contexts(
 			access_token=access_token,
 		)
 
-		emit_audit_event(
-			event_type="project.context.added",
-			resource_type="project",
-			resource_id=str(result_project_id),
-			tenant_id=tenant_id,
-			user_id=str(user_id),
-			project_id=result_project_id,
-			event_data={
-				"context_count": len(contexts_data),
-				"context_names": [str(ctx.get("name", "")).strip() for ctx in contexts_data if isinstance(ctx, dict)],
-				"message": f"{actor_name} added Context to Project",
-			},
-		)
+		for ctx_idx, ctx_data in enumerate(contexts_data):
+			if not isinstance(ctx_data, dict):
+				continue
+
+			context_name = str(ctx_data.get("name", "")).strip()
+			context_desc = str(ctx_data.get("desc", "")).strip()
+			if context_name:
+				_emit_context_audit(
+					tenant_id=tenant_id,
+					user_id=str(user_id),
+					project_id=result_project_id,
+					context_id=None,
+					event_type="project.context.created",
+					message=f"Context name set to {context_name}.",
+					extra={"context_name": context_name},
+				)
+
+			if context_desc:
+				_emit_context_audit(
+					tenant_id=tenant_id,
+					user_id=str(user_id),
+					project_id=result_project_id,
+					context_id=None,
+					event_type="project.context.updated",
+					message=f"Context description set to {context_desc}.",
+					extra={"context_name": context_name, "context_description": context_desc},
+				)
+
+			for file_name, _file_content, _content_type in files_by_context.get(ctx_idx, []):
+				resolved_file_name = str(file_name or "").strip()
+				if not resolved_file_name:
+					continue
+				_emit_context_audit(
+					tenant_id=tenant_id,
+					user_id=str(user_id),
+					project_id=result_project_id,
+					context_id=None,
+					event_type="project.context.document.uploaded",
+					message=f"{resolved_file_name} uploaded.",
+					extra={"context_name": context_name, "filename": resolved_file_name},
+				)
 		
 		return BatchContextCreateResponse(
 			project_id=result_project_id,
@@ -282,10 +382,18 @@ async def create_batch_contexts(
 	
 	except ValidationError as e:
 		logger.warning("Validation error in batch context creation: %s", e.message)
-		raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_400_BAD_REQUEST,
+			detail=_humanize_error_detail(
+				e.message if hasattr(e, "message") else str(e)
+			),
+		) from e
 	except NotFoundError as e:
 		logger.warning("Not found error in batch context creation: %s", e.message)
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Project not found.",
+		) from e
 	except HTTPException:
 		raise
 	except Exception as e:
@@ -333,7 +441,10 @@ async def get_contexts_by_project(
 		contexts = list_project_contexts(tenant_id=tenant_id, project_id=project_id)
 		return [ProjectContextResponse.model_validate(context) for context in contexts]
 	except NotFoundError as e:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Project not found.",
+		) from e
 	except HTTPException:
 		raise
 	except Exception as e:
@@ -363,7 +474,10 @@ async def get_context_by_id(
 		)
 		return ProjectContextResponse.model_validate(context)
 	except NotFoundError as e:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Project context not found.",
+		) from e
 	except HTTPException:
 		raise
 	except Exception as e:
@@ -387,8 +501,13 @@ async def edit_context(
     """Update project context with mixed file handling (existing + new + replacement)."""
 
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
         project_uuid = _parse_uuid_form(project_id, "project_id")
+        existing_context = get_project_context(
+            tenant_id=tenant_id,
+            project_id=project_uuid,
+            context_id=context_id,
+        )
 
         if context_title is not None and not context_title.strip():
             raise ValidationError("context_title cannot be empty if provided")
@@ -396,21 +515,38 @@ async def edit_context(
             raise ValidationError("context_description cannot be empty if provided")
 
         documents_data = _parse_document_list_json(document_list)
+        try:
+            validate_file_count(len(documents_data))
+        except ValueError as e:
+            raise ValidationError(str(e)) from e
 
         # Read uploaded files (optional)
         file_contents: list[tuple[str, bytes]] = []
         if files:
+            try:
+                validate_file_count(len(files))
+            except ValueError as e:
+                raise ValidationError(str(e)) from e
+
             for upload_file in files:
-                if upload_file.filename is None or not upload_file.filename.strip():
+                file_name = (upload_file.filename or "").strip()
+                if not file_name:
                     raise ValidationError("Uploaded files must include a valid filename")
 
-                data = await upload_file.read()
-                if not data:
-                    raise ValidationError(
-                        f"Uploaded file '{upload_file.filename}' is empty"
-                    )
+                content_type = upload_file.content_type or "application/octet-stream"
+                validation_content_type = resolve_content_type_for_validation(
+                    file_name,
+                    content_type,
+                )
 
-                file_contents.append((upload_file.filename.strip(), data))
+                try:
+                    validate_file_type_allowed(file_name, content_type)
+                    data = await read_upload_file_bytes(upload_file)
+                except ValueError as e:
+                    raise ValidationError(str(e)) from e
+
+                validate_file_content(data, validation_content_type)
+                file_contents.append((file_name, data))
 
         # NEW: STRICT VALIDATION (supports replacement)
         document_filenames = {
@@ -443,6 +579,10 @@ async def edit_context(
 
         access_token = _require_access_token(credentials)
 
+        existing_title = str(existing_context.context_title or "").strip()
+        existing_description = str(existing_context.context_description or "").strip()
+        existing_attachments_by_id = _normalize_context_attachments(existing_context.attachments)
+
         update_result = await run_in_threadpool(
             update_project_context,
             tenant_id=tenant_id,
@@ -456,6 +596,106 @@ async def edit_context(
             x_api_key=x_api_key,
         )
 
+        resolved_title = context_title.strip() if context_title is not None else existing_title
+        resolved_description = (
+            context_description.strip() if context_description is not None else existing_description
+        )
+
+        if context_title is not None and resolved_title != existing_title:
+            _emit_context_audit(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_uuid,
+                context_id=context_id,
+                event_type="project.context.updated",
+				message=f"Context name updated to {resolved_title}.",
+                extra={
+                    "field": "context_title",
+                    "previous_value": existing_title,
+                    "new_value": resolved_title,
+                },
+            )
+
+        if context_description is not None and resolved_description != existing_description:
+            _emit_context_audit(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_uuid,
+                context_id=context_id,
+                event_type="project.context.updated",
+				message=f"Context description updated to {resolved_description}.",
+                extra={
+                    "field": "context_description",
+                    "previous_value": existing_description,
+                    "new_value": resolved_description,
+                },
+            )
+
+        uploaded_filename_set = set(uploaded_filenames)
+        incoming_doc_ids = {
+            str(doc.get("document_id") or "").strip()
+            for doc in documents_data
+            if str(doc.get("document_id") or "").strip()
+        }
+
+        for doc in documents_data:
+            filename = str(doc.get("filename") or "").strip()
+            if not filename:
+                continue
+
+            doc_id = str(doc.get("document_id") or "").strip()
+            status_text = str(doc.get("status") or "").strip().lower()
+            was_uploaded = filename in uploaded_filename_set
+
+            if not doc_id and was_uploaded:
+                _emit_context_audit(
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_uuid,
+                    context_id=context_id,
+                    event_type="project.context.document.uploaded",
+					message=f"{filename} uploaded.",
+                    extra={"filename": filename},
+                )
+
+            if doc_id and was_uploaded:
+                _emit_context_audit(
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_uuid,
+                    context_id=context_id,
+                    event_type="project.context.document.replaced",
+					message=f"{filename} updated with a new version.",
+                    extra={"filename": filename, "document_id": doc_id},
+                )
+
+            if status_text in {"disabled", "disable", "inactive"}:
+                _emit_context_audit(
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_uuid,
+                    context_id=context_id,
+                    event_type="project.context.document.disabled",
+					message=f"{filename} disabled.",
+                    extra={"filename": filename, "document_id": doc_id},
+                )
+
+        for old_doc_id, old_doc in existing_attachments_by_id.items():
+            if old_doc_id in incoming_doc_ids:
+                continue
+            old_filename = str(old_doc.get("filename") or "").strip()
+            if not old_filename:
+                continue
+            _emit_context_audit(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_uuid,
+                context_id=context_id,
+                event_type="project.context.document.removed",
+				message=f"{old_filename} removed.",
+                extra={"filename": old_filename, "document_id": old_doc_id},
+            )
+
         return ProjectContextUpdateResponse(
             message="Context updated successfully",
             ingestion_id=str(update_result.get("ingestion_id") or "") or None,
@@ -466,13 +706,15 @@ async def edit_context(
         logger.warning("Validation error in edit context: %s", e.message)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message
+			detail=_humanize_error_detail(
+				e.message if hasattr(e, "message") else str(e)
+			)
         ) from e
 
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=e.message
+			detail="Project context not found."
         ) from e
 
     except HTTPException:

@@ -1,39 +1,81 @@
-import { Button, Typography } from '@reinvention-ai/canvas-core';
-import React from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Button, Toast, Typography } from "@reinvention-ai/canvas-core";
+import React from "react";
+import { Link, Navigate } from "react-router-dom";
 
-import { useAuth } from '../auth/hooks/useAuth';
-import Loader from '../components/Loader';
-import { ROUTE_PATHS } from '../router/routes';
-import { img } from '../utils/assets';
+import { useAuth } from "../auth/hooks/useAuth";
+import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
+import { STORAGE_KEYS } from '../auth/authUtils';
+import { useTheme } from "../contexts/ThemeProvider";
+import { ROUTE_PATHS } from '../router/paths';
+import { img } from "../utils/assets";
+
+const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
 
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
+  const { mode } = useTheme();
+  const [isSigningIn, setIsSigningIn] = React.useState(false);
+  const [showSessionExpiredToast, setShowSessionExpiredToast] = React.useState(false);
 
   React.useEffect(() => {
-    document.documentElement.classList.add('login-no-scroll');
-    document.body.classList.add('login-no-scroll');
+    document.documentElement.classList.add("login-no-scroll");
+    document.body.classList.add("login-no-scroll");
     return () => {
-      document.documentElement.classList.remove('login-no-scroll');
-      document.body.classList.remove('login-no-scroll');
+      document.documentElement.classList.remove("login-no-scroll");
+      document.body.classList.remove("login-no-scroll");
     };
   }, []);
 
-  if (status === 'loading') {
-    return <Loader text="Loading..." />;
+  React.useEffect(() => {
+    const shouldShowToast = sessionStorage.getItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST) === '1';
+    if (!shouldShowToast) {
+      return;
+    }
+    setShowSessionExpiredToast(true);
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
+  }, []);
+
+  if (status === "loading") {
+    return <AuthSkeletonScreen />;
   }
 
   if (isAuthenticated) {
-    const redirectTo = userInfo?.roles?.length ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED;
+    const redirectTo = userInfo?.roles?.length
+      ? ROUTE_PATHS.HOME
+      : ROUTE_PATHS.UNAUTHORIZED;
     return <Navigate to={redirectTo} replace />;
+  }
+
+  const handleLoginClick = () => {
+    setIsSigningIn(true);
+    sessionStorage.setItem(AUTH_TRANSITION_LOADING_KEY, "1");
+    login();
+  };
+
+  if (isSigningIn) {
+    return <AuthSkeletonScreen />;
   }
 
   return (
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
+      {showSessionExpiredToast && (
+        <div className="fixed right-4 top-4 z-50">
+          <Toast
+            title="Session expired"
+            message="Your session has expired. Please sign in again."
+            variant="error"
+            onClose={() => setShowSessionExpiredToast(false)}
+          />
+        </div>
+      )}
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
           <img
-            src={img('re-ai-full-logo.svg')}
+            src={
+              mode === "dark"
+                ? img("re-ai-full-logo-dark.svg")
+                : img("re-ai-full-logo.svg")
+            }
             alt="REINVENTION.AI"
             className="login-brand-logo h-6 w-auto"
           />
@@ -45,13 +87,17 @@ const LoginPage: React.FC = () => {
           <div className="login-page__left items-center">
             <div className="flex w-full flex-col items-start justify-center text-center lg:w-1/2 lg:text-left">
               <div className="login-hero-badge-wrap relative inline-flex items-center">
-                <Button size="md" variant="primary" className="login-ai-driven-btn uppercase">
+                <Button
+                  size="md"
+                  variant="primary"
+                  className="login-ai-driven-btn uppercase"
+                >
                   AI-DRIVEN
                 </Button>
 
                 <div className="login-hero-stars right-6 top-4 absolute text-primary">
                   <img
-                    src={img('re-ai-stars.svg')}
+                    src={img("re-ai-stars.svg")}
                     alt=""
                     className="svg-icon"
                     width={20}
@@ -78,15 +124,18 @@ const LoginPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={login}
+                    onClick={handleLoginClick}
                     className="login-sso-btn w-full transition-all btn-login-gradient"
                   >
                     Login with SSO
                   </button>
 
                   <p className="mt-6 text-[13px] text-text-secondary">
-                    Having trouble signing in?{' '}
-                    <a href="#" className="font-medium text-primary hover:underline">
+                    Having trouble signing in?{" "}
+                    <a
+                      href="mailto:riai.demo.support@accenture.com?subject=Reinvention.ai%20support"
+                      className="font-medium text-primary hover:underline"
+                    >
                       Contact IT Support
                     </a>
                   </p>

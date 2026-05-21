@@ -4,7 +4,7 @@ This folder contains all project documentation including requirements, epics, an
 
 ## 📁 Folder Structure
 
-```
+```text
 docs/
 ├── README.md                    # This file
 ├── requirements/                # Requirement documents
@@ -14,21 +14,31 @@ docs/
 ├── epics/                       # Epic documents
 │   ├── README.md               # Epics overview
 │   └── EPIC-001-*.md           # Individual epics
-└── stories/                     # User stories
+├── stories/                     # User stories
     ├── README.md               # Stories overview
     └── STORY-001-*.md          # Individual stories
+└── technical/                   # Technical runbooks and architecture notes
+    └── HELP_SUPPORT_STORAGE_SETUP.md  # Help bucket setup and validation
 ```
 
 ## 📋 Document Templates
 
 ### Requirement Document
+
 See `requirements/README.md` for the requirement template.
 
 ### Epic Document
+
 See `epics/README.md` for the epic template.
 
 ### User Story Document
+
 See `stories/README.md` for the story template.
+
+### Technical Runbook
+
+For Help & Support manual bucket setup and population steps, see:
+`technical/HELP_SUPPORT_STORAGE_SETUP.md`
 
 ## 🔗 Linking Convention
 
@@ -37,6 +47,7 @@ See `stories/README.md` for the story template.
 - **Requirement ID Format**: `REQ-XXX` (e.g., REQ-001)
 
 Stories should reference their parent epic:
+
 ```markdown
 **Epic**: [EPIC-001](../epics/EPIC-001-canvas-core.md)
 ```
@@ -44,7 +55,7 @@ Stories should reference their parent epic:
 ## ✅ Status Labels
 
 | Status | Description |
-|--------|-------------|
+| ------ | ----------- |
 | `Draft` | Initial version, under review |
 | `Approved` | Approved by stakeholders |
 | `In Progress` | Currently being implemented |

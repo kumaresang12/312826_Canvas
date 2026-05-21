@@ -185,14 +185,18 @@ const UserMenu: React.FC<UserMenuProps> = ({
                 item.onClick();
                 onClose();
               }}
-              className="w-full px-[var(--spacing-md)] py-[var(--spacing-sm)] flex items-center gap-[var(--spacing-sm)] text-left bg-transparent border-none cursor-pointer
+              className="group w-full px-[var(--spacing-md)] py-[var(--spacing-sm)] flex items-center gap-[var(--spacing-sm)] text-left bg-transparent border-none cursor-pointer
                          transition-colors duration-[var(--transition-base)]
                          hover:bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
               role="menuitem"
               aria-label={item.label}
             >
               <span className="flex-shrink-0">{item.icon}</span>
-              <Typography variant="body-sm" className="font-normal" as="span">
+              <Typography
+                variant="body-sm"
+                className="font-normal text-text-secondary transition-colors group-hover:text-text-primary"
+                as="span"
+              >
                 {item.label}
               </Typography>
             </button>

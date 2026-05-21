@@ -116,6 +116,9 @@ def validate_access_token(access_token: str) -> dict:
         valid_audiences = {CLIENT_ID}
         if CLIENT_AUDIENCE:
             valid_audiences.add(CLIENT_AUDIENCE)
+        bff_client_id = getattr(settings, "keycloak_bff_client_id", "").strip()
+        if bff_client_id:
+            valid_audiences.add(bff_client_id)
 
         raw_aud = unverified_payload.get("aud")
         raw_azp = (unverified_payload.get("azp") or "").strip()
@@ -179,15 +182,18 @@ def validate_access_token(access_token: str) -> dict:
         logger.error(f"Unexpected error during token validation: {e!s}")
         raise ValueError("Token validation failed") from e
 
-async def exchange_token_for_access(access_token: str, audience: str) -> str | None:
+async def exchange_token_for_access(
+    access_token: str,
+    audience: str,
+) -> str | None:
     """
-    Exchange a Canvas Backend access token for an Integration Hub access token using Keycloak token exchange.
+    Exchange an access token using Keycloak token exchange.
+
     Returns the new access token string, or None on failure.
     """
     token_url = f"{settings.keycloak_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
     client_id = settings.keycloak_client_id
     client_secret = settings.keycloak_client_secret
-    audience = audience
     data = {
         "client_id": client_id,
         "client_secret": client_secret,
@@ -197,7 +203,7 @@ async def exchange_token_for_access(access_token: str, audience: str) -> str | N
         "audience": audience,
         "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
     }
-    
+
     headers = {"content-type": "application/x-www-form-urlencoded"}
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:

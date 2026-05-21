@@ -1,6 +1,6 @@
-import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import type { UserItem, WorklistAssigneeItem } from '../api/session-api';
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { UserItem, WorklistAssigneeItem } from "../api/session-api";
 
 /**
  * Persisted canvas session identifiers (project, chat session, journey).
@@ -12,19 +12,41 @@ export interface CanvasSessionStore {
   projectName: string | null;
   chatId: string | null;
   journeyId: string | null;
+  /** The draft_id of the currently loaded journey draft. */
+  draftId: string | null;
   /** Journey IDs linked to the current chat (e.g. from GET chat-session), ordered by recency */
   journeyIds: string[];
   /** Cached /v1/users response — loaded once per session */
   cachedUsers: UserItem[];
   /** Cached /v1/worklist/assignee responses keyed by step_id */
   cachedAssignees: Record<string, WorklistAssigneeItem[]>;
+  selfUserId: string | null;
+  /** Per-project team members keyed by project_id */
+  projectTeamMembers: Record<
+    string,
+    { user_id: string; name?: string; email?: string }[]
+  >;
   setJourneyId: (id: string | null) => void;
+  setDraftId: (id: string | null) => void;
   setChatId: (id: string | null) => void;
   setProjectId: (id: string | null) => void;
   setProjectName: (name: string | null) => void;
   setJourneyIds: (ids: string[]) => void;
   setCachedUsers: (users: UserItem[]) => void;
-  setCachedAssignees: (stepId: string, assignees: WorklistAssigneeItem[]) => void;
+  setSelfUserId: (id: string | null) => void;
+  setCachedAssignees: (
+    stepId: string,
+    assignees: WorklistAssigneeItem[],
+  ) => void;
+  setProjectTeamMembers: (
+    projectId: string,
+    members: {
+      user_id: string;
+      role?: string;
+      name?: string;
+      email?: string;
+    }[],
+  ) => void;
   /** Set all session identifiers at once (e.g. after resume/init from useSession) */
   setSessionIds: (opts: {
     projectId?: string | null;
@@ -35,39 +57,120 @@ export interface CanvasSessionStore {
   }) => void;
   /** Clear all session identifiers (e.g. when starting new chat or navigating away) */
   clearSession: () => void;
+  /** Persisted UI state for the Activity Log (per-session) */
+  activityLogState: {
+    searchQuery: string;
+    selectedFilters: string[];
+    selectedUsers: string[];
+    dateRange: { startDate: string | null; endDate: string | null };
+    sortDirection: 'asc' | 'desc';
+    expandedCategories: string[];
+  };
+  setActivityLogState: (state: Partial<{
+    searchQuery: string;
+    selectedFilters: string[];
+    selectedUsers: string[];
+    dateRange: { startDate: string | null; endDate: string | null };
+    sortDirection: 'asc' | 'desc';
+    expandedCategories: string[];
+  }>) => void;
+  /** Reset activity log UI state to defaults */
+  resetActivityLogState: () => void;
 }
 
+const DEFAULT_ACTIVITY_LOG_STATE: CanvasSessionStore['activityLogState'] = {
+  searchQuery: '',
+  selectedFilters: ['General', 'Context', 'Team Members', 'Chat Sessions', 'Policies'],
+  selectedUsers: [],
+  dateRange: { startDate: null, endDate: null },
+  sortDirection: 'desc',
+  expandedCategories: ['General', 'Context', 'Team Members', 'Chat Sessions', 'Policies'],
+};
 export const useCanvasSessionStore = create<CanvasSessionStore>()(
   persist(
     (set) => ({
       projectId: null,
       projectName: null,
+      projectTeamMembers: {},
       chatId: null,
       journeyId: null,
+      draftId: null,
       journeyIds: [],
       cachedUsers: [],
       cachedAssignees: {},
+      selfUserId: null,
       setJourneyId: (id) => set({ journeyId: id }),
+      setDraftId: (id) => set({ draftId: id }),
       setChatId: (id) => set({ chatId: id }),
       setProjectId: (id) => set({ projectId: id }),
       setProjectName: (name) => set({ projectName: name }),
       setJourneyIds: (ids) => set({ journeyIds: ids ?? [] }),
       setCachedUsers: (users) => set({ cachedUsers: users }),
+      setSelfUserId: (id) => set({ selfUserId: id }),
       setCachedAssignees: (stepId, assignees) =>
         set((s) => ({
           cachedAssignees: { ...s.cachedAssignees, [stepId]: assignees },
         })),
+      setProjectTeamMembers: (projectId, members) =>
+        // ignore null/undefined projectId; avoid writing identical value
+        set((s) => {
+          if (projectId === null || projectId === undefined)
+            return { projectTeamMembers: s.projectTeamMembers };
+          const existing = s.projectTeamMembers?.[projectId];
+          try {
+            if (
+              existing &&
+              JSON.stringify(existing) === JSON.stringify(members)
+            ) {
+              return { projectTeamMembers: s.projectTeamMembers };
+            }
+          } catch (_err) {
+            // fallback to unconditional write
+          }
+          return {
+            projectTeamMembers: {
+              ...s.projectTeamMembers,
+              [projectId]: members,
+            },
+          };
+        }),
       setSessionIds: (opts) =>
         set((s) => ({
-          projectId: opts.projectId !== undefined ? opts.projectId : s.projectId,
-          projectName: opts.projectName !== undefined ? opts.projectName : s.projectName,
+          projectId:
+            opts.projectId !== undefined ? opts.projectId : s.projectId,
+          projectName:
+            opts.projectName !== undefined ? opts.projectName : s.projectName,
           chatId: opts.chatId !== undefined ? opts.chatId : s.chatId,
-          journeyId: opts.journeyId !== undefined ? opts.journeyId : s.journeyId,
-          journeyIds: opts.journeyIds !== undefined ? opts.journeyIds : s.journeyIds,
+          journeyId:
+            opts.journeyId !== undefined ? opts.journeyId : s.journeyId,
+          journeyIds:
+            opts.journeyIds !== undefined ? opts.journeyIds : s.journeyIds,
         })),
       clearSession: () =>
-        set({ projectId: null, projectName: null, chatId: null, journeyId: null, journeyIds: [], cachedUsers: [], cachedAssignees: {} }),
+        set({
+          projectId: null,
+          projectName: null,
+          chatId: null,
+          journeyId: null,
+          draftId: null,
+          journeyIds: [],
+          cachedUsers: [],
+          cachedAssignees: {},
+          selfUserId: null,
+        }),
+        activityLogState: DEFAULT_ACTIVITY_LOG_STATE,
+        setActivityLogState: (partial) =>
+          set((s) => ({
+            activityLogState: {
+              ...s.activityLogState,
+              ...(partial as Partial<CanvasSessionStore['activityLogState']>),
+            },
+          })),
+        resetActivityLogState: () => set({ activityLogState: DEFAULT_ACTIVITY_LOG_STATE }),
     }),
-    { name: 'canvas-session', storage: createJSONStorage(() => sessionStorage) }
-  )
+    {
+      name: "canvas-session",
+      storage: createJSONStorage(() => sessionStorage),
+    },
+  ),
 );

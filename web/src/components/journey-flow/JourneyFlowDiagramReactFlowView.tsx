@@ -3,17 +3,20 @@
  * Diagram view: phases left, steps right, connectors; built-in pan/zoom/fitView.
  */
 
-import { Toast } from "@reinvention-ai/canvas-core";
+import { Toast, EllipseLoader } from "@reinvention-ai/canvas-core";
 import {
   Background,
   BackgroundVariant,
   Controls,
+  PanOnScrollMode,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   type EdgeTypes,
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { LuDownload, LuShare2, LuUsers } from "react-icons/lu";
 
 import {
@@ -38,16 +41,16 @@ import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 
 import AddNewPhasePopover from "./AddNewPhasePopover";
 import AddNewStepPopover from "./AddNewStepPopover";
+import AppTooltip from "../AppTooltip";
 import DiagramPhaseNode from "./DiagramPhaseNode";
 import DiagramStepNode from "./DiagramStepNode";
+import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import PhaseToPhaseEdge from "./PhaseToPhaseEdge";
 import PhaseToStepEdge from "./PhaseToStepEdge";
 import StepToStepEdge from "./StepToStepEdge";
 
 import "@xyflow/react/dist/style.css";
 
-const JOURNEY_HEXAGON_ICON = img("journey-hexagon.svg");
-const JOURNEY_LOADER_BG = img("journey-loader-text.svg");
 const JOURNEY_PREVIEW_ICON = img("journey-preview.svg");
 const JOURNEY_ROUTE_ICON = img("journey-route.svg");
 
@@ -85,6 +88,7 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
   onOpenProjectConfig?: (mode: "save" | "view") => void;
+  isReadOnly?: boolean;
   /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
   enableAddPhase?: boolean;
 }
@@ -100,6 +104,8 @@ function DiagramFlowInner({
   onTogglePreview,
   menuDropdown,
   setMenuDropdown,
+  isSaving = false,
+  isReadOnly = false,
 }: {
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>["nodes"];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>["edges"];
@@ -111,24 +117,48 @@ function DiagramFlowInner({
   onTogglePreview?: (toPreview: boolean) => void;
   menuDropdown: HTMLElement | null;
   setMenuDropdown: (element: HTMLElement | null) => void;
+  isSaving?: boolean;
+  isReadOnly?: boolean;
 }) {
+  const handleSelectionChange = useCallback(
+    ({ nodes: selectedNodes }: { nodes: Array<{ type?: string; data?: unknown }> }) => {
+      const allSelectedSteps = selectedNodes
+        .filter((n) => n.type === "diagramStep")
+        .map((n) => n.data as Record<string, unknown>)
+        .filter(Boolean);
+
+      const selectedSteps = allSelectedSteps.filter((s) => !s.parentStepId);
+      const selectedSubSteps = allSelectedSteps.filter((s) => Boolean(s.parentStepId));
+
+      if (selectedSteps.length > 0) {
+        console.log("Selected steps:", selectedSteps.map((s) => ({ id: s.id, title: s.displayTitle ?? s.title, phaseId: s.phaseId })));
+      }
+      if (selectedSubSteps.length > 0) {
+        console.log("Selected sub-steps:", selectedSubSteps.map((s) => ({ id: s.id, title: s.displayTitle ?? s.title, parentStepId: s.parentStepId })));
+      }
+    },
+    [],
+  );
+
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
       <div className="app-canvas__content-actions app-canvas__content-actions--with-toggle">
         <div className="app-canvas__content-actions-left">
-          <button
-            type="button"
-            className="app-canvas__view-toggle"
-            role="switch"
-            aria-checked={!isPreviewSelected}
-            aria-label="Toggle between Preview and Journey"
-            title={
+          <AppTooltip
+            content={
               !journeyRunStarted
                 ? "Preview available after journey run starts"
                 : isPreviewSelected
                   ? "Preview (click for Journey)"
                   : "Journey (click for Preview)"
             }
+          >
+          <button
+            type="button"
+            className="app-canvas__view-toggle"
+            role="switch"
+            aria-checked={!isPreviewSelected}
+            aria-label="Toggle between Preview and Journey"
             disabled={!journeyRunStarted}
             onClick={() => {
               if (!journeyRunStarted) return;
@@ -167,36 +197,38 @@ function DiagramFlowInner({
               </span>
             </span>
           </button>
+          </AppTooltip>
         </div>
         <span className="app-canvas__content-actions-separator" aria-hidden>
           |
         </span>
         <div className="app-canvas__content-actions-right">
           {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-            <button
-              key={key}
-              type="button"
-              className="app-canvas__action-icon"
-              aria-label={ariaLabel}
-              title={ariaLabel}
-              disabled={key === "menu"}
-              onClick={(e) => {
-                if (key === "journey-save") {
-                  onSaveJourney?.();
-                } else if (key === "project-view") {
-                  onOpenProjectConfig?.("view");
-                } else if (key === "menu") {
-                  setMenuDropdown(menuDropdown ? null : e.currentTarget);
-                }
-              }}
-            >
-              <img
-                src={src}
-                alt=""
-                aria-hidden
-                className="app-canvas__action-icon-img"
-              />
-            </button>
+            <AppTooltip key={key} content={ariaLabel} disabled={key === "menu" || (isReadOnly && key !== "project-view")}>
+              <button
+                type="button"
+                className="app-canvas__action-icon"
+                aria-label={ariaLabel}
+                disabled={key === "menu" || (isReadOnly && key !== "project-view")}
+                onClick={(e) => {
+                  if (isReadOnly && key !== "project-view") return;
+                  if (key === "journey-save") {
+                    onSaveJourney?.();
+                  } else if (key === "project-view") {
+                    onOpenProjectConfig?.("view");
+                  } else if (key === "menu") {
+                    setMenuDropdown(menuDropdown ? null : e.currentTarget);
+                  }
+                }}
+              >
+                <img
+                  src={src}
+                  alt=""
+                  aria-hidden
+                  className="app-canvas__action-icon-img"
+                />
+              </button>
+            </AppTooltip>
           ))}
           {menuDropdown && (
             <div className="app-canvas__menu-dropdown">
@@ -243,7 +275,11 @@ function DiagramFlowInner({
           )}
         </div>
       </div>
-      <div className="journey-flow-diagram-reactflow-wrapper">
+      <div
+        className={`journey-flow-diagram-reactflow-wrapper${
+          isReadOnly ? " journey-flow-diagram-reactflow-wrapper--readonly" : ""
+        }`}
+      >
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -263,6 +299,17 @@ function DiagramFlowInner({
           minZoom={0.25}
           maxZoom={1.5}
           defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          nodesDraggable={!isReadOnly}
+          nodesConnectable={!isReadOnly}
+          elementsSelectable={!isReadOnly}
+          onSelectionChange={handleSelectionChange}
+          selectionOnDrag={!isReadOnly}
+          selectionMode={SelectionMode.Partial}
+          panOnDrag={isReadOnly ? false : [1, 2]}
+          panOnScroll={!isReadOnly}
+          panOnScrollMode={PanOnScrollMode.Vertical}
+          zoomOnScroll={false}
+          preventScrolling
           proOptions={{ hideAttribution: true }}
           className="journey-flow-diagram-reactflow"
         >
@@ -276,6 +323,17 @@ function DiagramFlowInner({
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
+      {isSaving && (
+        <div
+          className="app-canvas__content-loading-overlay !bg-transparent"
+          aria-busy="true"
+          aria-label="Saving journey"
+        >
+          <div className="flex flex-col items-center gap-4">
+            <EllipseLoader size={102} speed={2} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -305,6 +363,7 @@ function JourneyFlowDiagramReactFlowView({
   onTogglePreview,
   onShare,
   onOpenProjectConfig,
+  isReadOnly = false,
   enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
   const {
@@ -316,6 +375,7 @@ function JourneyFlowDiagramReactFlowView({
   const { completedSteps, currentStartedStepKey, failedSteps } =
     useStepProgress();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const createJourneyVersion = useCreateJourneyVersion();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
@@ -329,23 +389,28 @@ function JourneyFlowDiagramReactFlowView({
     message: string;
     variant: "success" | "error";
   } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const completedStepKeys = useMemo(
     () => new Set(completedSteps),
     [completedSteps],
   );
   const failedStepKeys = useMemo(() => new Set(failedSteps), [failedSteps]);
+  const location = useLocation();
 
   const handleSaveJourney = useCallback(async () => {
     if (!journeyId || !doc) return;
+    setIsSaving(true);
     try {
-      await createJourneyVersion(journeyId, {
-        flow_json: doc as unknown as Record<string, unknown>,
-      });
+      await createJourneyVersion(
+        journeyId,
+        draftId ? { draft_id: draftId } : undefined,
+      );
       setSaveToast({
         title: "Journey saved",
         message: "A new version of this journey has been saved.",
         variant: "success",
       });
+      window.dispatchEvent(new CustomEvent("journey-version-saved"));
     } catch (err) {
       console.warn(
         "[JourneyFlowDiagram] Failed to create journey version:",
@@ -356,8 +421,10 @@ function JourneyFlowDiagramReactFlowView({
         message: "Could not save the journey. Please try again.",
         variant: "error",
       });
+    } finally {
+      setIsSaving(false);
     }
-  }, [journeyId, doc, createJourneyVersion]);
+  }, [journeyId, draftId, doc, createJourneyVersion]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -521,6 +588,7 @@ function JourneyFlowDiagramReactFlowView({
             title: stepName,
             phaseId,
             parentStepId,
+            definitionStatus: "draft",
           });
           return nextDoc;
         } catch {
@@ -588,11 +656,46 @@ function JourneyFlowDiagramReactFlowView({
       enableAddPhase,
     });
     const nodesWithCallbacks = result.nodes.map((node) => {
+      // If location state includes task_id/step_id/step_name, only enable the matching step
+      // and disable all other nodes. We check node.data.id and node.data.displayTitle/title.
+      const stateAny = location.state ?? {};
+      const hasTaskFilter = !!(
+        stateAny?.task_id &&
+        stateAny?.step_id &&
+        stateAny?.step_name
+      );
+      let disabled = false;
+      if (hasTaskFilter) {
+        // default disabled true; only enable exact match
+        disabled = true;
+      }
       if (node.type === "diagramStep" && node.data) {
+        // compute disabled for step nodes when filter is active
+        if (hasTaskFilter) {
+          const d = node.data;
+          const nodeId = node.id;
+          const nodeStepName = (
+            d.displayTitle ??
+            d.title ??
+            d.step_name ??
+            ""
+          ).toString();
+          const matchId = String(stateAny.step_id);
+          const matchName = String(stateAny.step_name);
+          if (nodeId === matchId && nodeStepName === matchName) {
+            disabled = false;
+          } else {
+            disabled = true;
+          }
+        }
+
         return {
           ...node,
+          dragHandle: ".journey-flow-diagram__drag-handle",
+          selectable: !isReadOnly,
           data: {
             ...node.data,
+            disabled,
             onRequestAddStep: handleRequestAddStep,
             onRequestDeleteStep: handleRequestDeleteStep,
             onToggleSubstepsCollapse: handleToggleSubstepsCollapse,
@@ -600,10 +703,17 @@ function JourneyFlowDiagramReactFlowView({
         };
       }
       if (node.type === "diagramPhase" && node.data) {
+        // when task filter active, disable phases as well
+        const dataExt = { ...node.data };
+        if (stateAny?.task_id) {
+          dataExt.disabled = true;
+        }
         return {
           ...node,
+          dragHandle: ".journey-flow-diagram__drag-handle",
+          selectable: false,
           data: {
-            ...node.data,
+            ...dataExt,
             onRequestAddPhase: handleRequestAddPhase,
           },
         };
@@ -618,6 +728,7 @@ function JourneyFlowDiagramReactFlowView({
     failedStepKeys,
     collapsedStepIds,
     enableAddPhase,
+    location.state,
     handleRequestAddStep,
     handleRequestAddPhase,
     handleRequestDeleteStep,
@@ -625,59 +736,11 @@ function JourneyFlowDiagramReactFlowView({
   ]);
 
   if (doc === null) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img
-              src={JOURNEY_HEXAGON_ICON}
-              alt=""
-              className="svg-icon"
-              width={20}
-              height={20}
-            />
-          </div>
-          <h2 className="journey-flow-empty__title">
-            Start your reinvention journey
-          </h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
+    return <JourneyFlowEmptyState />;
   }
 
   if (!doc || (doc.phases?.length ?? 0) === 0) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img
-              src={JOURNEY_HEXAGON_ICON}
-              alt=""
-              className="svg-icon"
-              width={20}
-              height={20}
-            />
-          </div>
-          <h2 className="journey-flow-empty__title">
-            Start your reinvention journey
-          </h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
+    return <JourneyFlowEmptyState />;
   }
 
   return (
@@ -688,11 +751,13 @@ function JourneyFlowDiagramReactFlowView({
         onShare={onShare}
         onOpenProjectConfig={onOpenProjectConfig}
         onSaveJourney={handleSaveJourney}
+        isSaving={isSaving}
         journeyRunStarted={journeyRunStarted}
         isPreviewSelected={isPreviewSelected}
         onTogglePreview={onTogglePreview}
         menuDropdown={menuDropdown}
         setMenuDropdown={setMenuDropdown}
+        isReadOnly={isReadOnly}
       />
       <AddNewStepPopover
         anchorEl={addStepPopover?.anchorEl ?? null}

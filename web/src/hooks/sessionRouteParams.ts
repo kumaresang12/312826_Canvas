@@ -1,6 +1,6 @@
 import type { Location, Params } from 'react-router-dom';
 
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 export interface SessionLocationState {
   sessionId?: string;

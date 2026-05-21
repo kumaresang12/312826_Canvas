@@ -1,5 +1,6 @@
 import type { NodeProps } from '@xyflow/react';
 import React, { useCallback, useMemo, useState } from 'react';
+import AppTooltip from '../AppTooltip';
 
 import type { PhaseNodeData } from '../../utils/journeyFlowToReactFlow';
 
@@ -72,17 +73,18 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
             aria-label="Phase title"
           />
         ) : (
-          <span
-            className="journey-flow-phase-node__title"
-            onClick={startEditing}
-            onKeyDown={(e) => e.key === 'Enter' && startEditing()}
-            role="button"
-            tabIndex={0}
-            aria-label={`Phase title: ${displayTitle}. Click to edit.`}
-            title={displayTitle || undefined}
-          >
-            {displayTitle}
-          </span>
+          <AppTooltip content={displayTitle || undefined} multiline>
+            <span
+              className="journey-flow-phase-node__title"
+              onClick={startEditing}
+              onKeyDown={(e) => e.key === 'Enter' && startEditing()}
+              role="button"
+              tabIndex={0}
+              aria-label={`Phase title: ${displayTitle}. Click to edit.`}
+            >
+              {displayTitle}
+            </span>
+          </AppTooltip>
         )}
       </div>
       <div className="journey-flow-phase-node__body" />

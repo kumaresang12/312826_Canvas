@@ -1,14 +1,15 @@
 from __future__ import annotations
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 class JourneyStatus(str, Enum):
     DRAFT = "DRAFT"
     PUBLISHED = "PUBLISHED"
     ARCHIVED = "ARCHIVED"
+    APPROVED = "APPROVED"
     EXECUTION_STARTED = "execution_started"
     EXECUTION_COMPLETED = "execution_completed"
     EXECUTION_FAILED = "execution_failed"
@@ -85,9 +86,61 @@ class JourneyVersionCreateRequest(BaseModel):
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
+    draft_id: UUID
     version_number: int
+    execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None
     created_at: datetime
-    
+
+class JourneyTemplateBuyerPersonaItem(BaseModel):
+    group: str
+    cxo_level: list[str] = Field(default_factory=list)
+    vp_level: list[str] = Field(default_factory=list)    
+
+class TemplateType(str, Enum):
+    JOURNEY = "journey"
+    PROMPT = "prompt"
+
+
+class TemplateMode(str, Enum):
+    ASK = "ask"
+    AGENT = "agent"
+
+
+class JourneyTemplateRequest(BaseModel):
+    draft_id: Optional[UUID] = None
+    template_title: str
+    template_prompt: str
+    mode: TemplateMode = TemplateMode.ASK
+    role: list[str]
+    buyer_persona: list[JourneyTemplateBuyerPersonaItem]
+    industry: list[str]
+    template_type: TemplateType
+
+    @model_validator(mode="after")
+    def check_draft_id_required(self):
+        if self.template_type == TemplateType.JOURNEY and not self.draft_id:
+            raise ValueError("draft_id is required to create a journey template")
+        if self.template_type == TemplateType.PROMPT and self.draft_id:
+            raise ValueError("draft_id is not allowed when template_type is prompt")
+        return self
+class JourneyTemplateDraftRequest(BaseModel):
+    template_id: UUID
+    chat_id: UUID
+
+
+class PromptTemplateSeedResponse(BaseModel):
+    source_path: str
+    total: int
+    inserted: int
+    skipped: int
+    skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
+    dry_run: bool
+    message: str
+
+class JourneyStepExecutionRequest(BaseModel):
+    chat_id: UUID
+    journey_id: UUID
+    steps: list[str]    
