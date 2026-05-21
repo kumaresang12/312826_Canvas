@@ -2008,6 +2008,7 @@ export interface ChatSessionHistoryMessage {
   /** Legacy key name; backend now stores elapsed time in seconds. */
   time_taken_ms?: number | null;
   created_at: string;
+  eventSource?: string;
   /**
    * Some history payloads embed MCP UI JSON alongside `content` (same shape as streaming mcp-ui).
    * May appear as `mcp-ui` (API) or `mcp_ui` depending on serializer.
