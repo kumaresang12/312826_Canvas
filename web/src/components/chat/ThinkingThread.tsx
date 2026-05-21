@@ -147,7 +147,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                               >
                                 <span className="thinking-thread__sources-item-text">
                                   {entry.eventSource === "LLM"
-                                    ? "Web"
+                                    ? "Searched the Web: "
                                     : "Searched the internal repositories:"} {links.length} Sources
                                 </span>
                                 <BsChevronDown
