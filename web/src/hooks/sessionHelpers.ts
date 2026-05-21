@@ -75,11 +75,11 @@ export function extractMarkdownTitle(md: string): string {
     if (/^!?\[[^\]]*\]\([^)]*\)\s*$/i.test(text)) return "";
     if (/^<img\b[^>]*>\s*$/i.test(text)) return "";
 
-    // Strip markdown images/links and basic inline HTML tags.
+    // Strip markdown images/links and neutralize HTML angle brackets.
     text = text
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
+      .replace(/[<>]/g, "")
       .trim();
 
     return text;
