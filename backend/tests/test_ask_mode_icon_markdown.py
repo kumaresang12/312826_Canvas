@@ -235,6 +235,34 @@ Then markdown: [Example Docs](https://example.com/docs)
             )
             self.assertIn("example.com", block)
 
+    def test_ih_citation_exact_match_not_substring(self):
+        """IH citation bonus must use exact URL matching, not substring matching.
+        
+        Ensure https://a.com/1 does NOT match https://a.com/12 in the IH text.
+        """
+        ih_content = "See https://a.com/12 for details."
+        candidates = [
+            {
+                "label": "Exact Match",
+                "url": "https://a.com/12",
+                "link_type": "direct",
+                "entity_confidence": 0.0,
+                "entity_name": "",
+            },
+            {
+                "label": "Substring (should not match)",
+                "url": "https://a.com/1",
+                "link_type": "direct",
+                "entity_confidence": 0.0,
+                "entity_name": "",
+            },
+        ]
+        ranked = _rank_ask_mode_links(candidates, ih_content=ih_content, user_question="")
+        # Exact match gets +3 bonus: 3 + 1 + 0 + 0 = 4
+        # Substring gets no bonus: 0 + 1 + 0 + 0 = 1
+        self.assertEqual(ranked[0][1], "https://a.com/12")
+        self.assertEqual(ranked[1][1], "https://a.com/1")
+
 
 if __name__ == "__main__":
     unittest.main()

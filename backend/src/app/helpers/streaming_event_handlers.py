@@ -1802,7 +1802,7 @@ def _rank_ask_mode_links(
     """Score every link candidate and return the top *max_links* as (label, url) pairs.
 
     Scoring (max ~9):
-      +3    IH citation     — URL already appears in the IH chat response text
+      +3    IH citation     — URL already appears in the IH chat response text (exact match)
       +0–3  Link type       — deep_link > demo_videos/microsite > direct/roadmap > docs
       +0–2  Confidence      — entity.confidence / 100 × 2  (IH's own RAG score)
       +0–2  Query relevance — word overlap between user question and label + entity name
@@ -1810,7 +1810,9 @@ def _rank_ask_mode_links(
     Ties are broken by original insertion order so context links are preferred over
     plain IH-text links when scores are equal.
     """
-    ih_lower = str(ih_content or "").lower()
+    # Extract all URLs from IH content for exact matching (no substring false positives)
+    ih_urls: set = {url.lower() for _, url in _extract_links_from_ih_text(ih_content)}
+
     scored: List[Tuple[float, int, str, str]] = []  # (score, order, label, url)
     seen_urls: set = set()
 
@@ -1831,7 +1833,7 @@ def _rank_ask_mode_links(
         entity_confidence = float(candidate.get("entity_confidence") or 0.0)
         entity_name = str(candidate.get("entity_name") or "").strip()
 
-        ih_bonus = 3.0 if url_key in ih_lower else 0.0
+        ih_bonus = 3.0 if url_key in ih_urls else 0.0
         type_score = _LINK_TYPE_SCORE.get(link_type, 0.0)
         confidence_score = min(2.0, entity_confidence / 100.0 * 2.0)
         relevance_score = _query_relevance_score(user_question, label, entity_name)
