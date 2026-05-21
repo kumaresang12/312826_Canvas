@@ -6,8 +6,18 @@ import { createBrief, getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
+import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
+
+// RIAI-4161 — flip to true to drive brief creation via the AG-UI
+// streaming endpoint (POST /v1/briefs:stream) instead of the synchronous
+// POST /v1/briefs. Same Postgres-backed Brief comes back; the difference
+// is the chat panel hydrates from a real STATE_DELTA stream instead of
+// the fake GEN_TIMELINE shimmer.
+const AGUI_BRIEF_ENABLED = import.meta.env.VITE_AGUI_BRIEF === 'true';
+// Seeded by Sheel's seed_being_demo_data Alembic migration.
+const AGUI_TENANT_SLUG = 'being-global';
 
 
 type Phase =
@@ -117,12 +127,27 @@ export default function UmpBriefEditPage() {
 
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
+  // AG-UI streaming hook — always instantiated (rules of hooks). Only
+  // engaged when AGUI_BRIEF_ENABLED + briefId === 'pending' (see effect below).
+  const briefStream = useBriefStream({
+    url: '/v1/briefs:stream',
+    projectId: projectId ?? '',
+    tenantId: AGUI_TENANT_SLUG,
+  });
+
   // If briefId === 'pending', we arrived from UmpBriefNewPage before the API call was made.
   // Fire createBrief now so the API call runs during the shimmer — navigation was instant.
   useEffect(() => {
     if (!projectId) return;
     if (briefId === 'pending') {
       const prompt = searchParams.get('prompt') || '';
+      if (AGUI_BRIEF_ENABLED) {
+        // Streamed creation — sync to local state happens in the effect
+        // that watches briefStream.brief.id below. Fire-and-forget here;
+        // errors surface via briefStream.error.
+        void briefStream.run(prompt);
+        return;
+      }
       createBrief(prompt, projectId)
         .then((b) => {
           setBrief(b);
@@ -139,6 +164,11 @@ export default function UmpBriefEditPage() {
       return;
     }
     if (!briefId) return;
+    // When AG-UI streaming has just hydrated brief into local state and
+    // replaced the URL from /pending → /<real-id>, skip the redundant
+    // getBrief — we already have it. (Without this guard the toast
+    // briefly flashes a stale "Couldn't load brief data" message.)
+    if (AGUI_BRIEF_ENABLED && brief && brief.id === briefId) return;
     getBrief(briefId)
       .then((b) => {
         setBrief(b);
@@ -165,6 +195,29 @@ export default function UmpBriefEditPage() {
     const final = setTimeout(() => setAnimDone(true), 7200);
     return () => { timers.forEach(clearTimeout); clearTimeout(final); };
   }, [phase]);
+
+  // AG-UI streaming completion — once the stream produces a brief id,
+  // sync into local state and replace /pending in the URL. Brief shape
+  // from the snapshot/deltas is identical to what createBrief returns;
+  // we cast through unknown to bridge the narrow BriefState type.
+  useEffect(() => {
+    if (!AGUI_BRIEF_ENABLED) return;
+    if (!projectId || briefId !== 'pending') return;
+    const streamed = briefStream.brief;
+    if (!streamed.id) return;
+    setBrief(streamed as unknown as Brief);
+    setLoadError(null);
+    const prompt = searchParams.get('prompt') || '';
+    navigate(
+      `/home/projects/${projectId}/brief/${streamed.id}?prompt=${encodeURIComponent(prompt)}&agui=1`,
+      { replace: true },
+    );
+  }, [briefStream.brief.id, briefId, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bubble streaming errors into the page's existing loadError banner.
+  useEffect(() => {
+    if (briefStream.error) setLoadError(briefStream.error);
+  }, [briefStream.error]);
 
   // Transition to selectAudience once BOTH the animation has finished AND the API response arrived
   useEffect(() => {
