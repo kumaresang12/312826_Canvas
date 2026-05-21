@@ -302,6 +302,22 @@ export function createHandleSSEComplete(
           "",
         );
         const trimmedForJson = strippedText.trim();
+
+        // If the message never received any content (e.g. context-switch warning
+        // stream), remove the empty placeholder instead of leaving a blank bubble.
+        // IMPORTANT: use session message state for this check, NOT the shared refs
+        // (streamingPartsRef / streamingBufferRef) which may already have been
+        // reset/overwritten by a subsequent stream started via startTextStreamOnly.
+        const sessionContent = (currentMessage.content || "").trim();
+        const sessionHasTextParts = (currentMessage.parts ?? []).some(
+          (p) => p.type === "text" && (p.value || "").trim().length > 0,
+        );
+        if (!sessionContent && !sessionHasTextParts && !currentMessage.canvasData) {
+          const filtered = prev.messages.filter((m) => m.id !== messageId);
+          const updated = { ...prev, messages: filtered };
+          storeData(updated.sessionId, updated);
+          return updated;
+        }
         const hasMetadata =
           (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
         const finalParts = [...streamingPartsRef.current];

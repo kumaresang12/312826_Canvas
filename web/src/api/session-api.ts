@@ -3815,6 +3815,68 @@ export function useGetJourneyDetails() {
   };
 }
 
+export interface JourneyExecutionTimingResponse {
+  journey_id: string;
+  status?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  execution_started_at?: string | null;
+  execution_ended_at?: string | null;
+  time_elapsed?: number | null;
+  step_execution?: Array<{
+    step_id: string;
+    status?: string | null;
+    execution_started_at?: string | null;
+    execution_ended_at?: string | null;
+    updated_at?: string | null;
+    time_elapsed?: number | null;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch journey-level execution timing from GET /v1/journeys/{journey_id}.
+ * Used by JourneyElapsedTimer for live/completed duration rendering.
+ */
+export function useGetJourneyExecutionTiming() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string): Promise<JourneyExecutionTimingResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as JourneyExecutionTimingResponse;
+    },
+    [user],
+  );
+}
+
 /** Request body for PUT /v1/journeys/{journey_id}/draft */
 export interface UpdateJourneyDraftRequest {
   flow_json: Record<string, unknown>;

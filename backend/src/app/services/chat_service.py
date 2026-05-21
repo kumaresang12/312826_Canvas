@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, JourneyCollaborator
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -754,6 +754,14 @@ def update_journey_execution_status(
 
             now = datetime.now(timezone.utc)
             journey.status = status
+            if status == JOURNEY_STATUS_EXECUTION_STARTED:
+                if getattr(journey, "execution_started_at", None) is None:
+                    journey.execution_started_at = now
+                journey.execution_ended_at = None
+            elif status in {JOURNEY_STATUS_EXECUTION_COMPLETED, JOURNEY_STATUS_EXECUTION_FAILED}:
+                journey.execution_ended_at = now
+                if getattr(journey, "execution_started_at", None) is None:
+                    journey.execution_started_at = now
             journey.updated_at = now
             session.add(journey)
 
@@ -779,7 +787,7 @@ def update_journey_step_status(
     status: str,
     journey_id: UUID | None = None,
 ) -> tuple[UUID | None, UUID | None]:
-    """Persist per-step execution status in latest draft flow_json.
+    """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution.
 
     Returns (journey_id, step_uuid). Either may be None when the journey or
     step couldn't be resolved.
@@ -812,6 +820,7 @@ def update_journey_step_status(
 
             flow = _coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
+
             normalized_step_identifier = str(step_identifier).strip() if step_identifier is not None else ""
             numeric_identifier = _extract_numeric_step_index(step_identifier)
 
@@ -866,9 +875,9 @@ def update_journey_step_status(
 
             execution = dict(flow.get("execution") or {})
             step_states = dict(execution.get("stepStates") or {})
-            step_uuid_raw = matched_step.get("id")
-            if step_uuid_raw:
-                step_states[str(step_uuid_raw)] = {
+            step_uuid_val = matched_step.get("id")
+            if step_uuid_val:
+                step_states[str(step_uuid_val)] = {
                     "status": status,
                     "updatedAt": now.isoformat(),
                     "stepIndex": matched_step.get("stepIndex") if matched_step.get("stepIndex") is not None else matched_step.get("order"),
@@ -881,6 +890,46 @@ def update_journey_step_status(
             draft.flow_json = flow_out
             draft.updated_at = now
             session.add(draft)
+
+            # Additional persistence: dedicated per-step execution lifecycle row.
+            try:
+                step_uuid = UUID(str(step_uuid_val)) if step_uuid_val else None
+            except Exception:
+                step_uuid = None
+
+            if step_uuid is not None:
+                exec_row = session.exec(
+                    select(JourneyStepExecution)
+                    .where(JourneyStepExecution.journey_id == target_journey_id)
+                    .where(JourneyStepExecution.step_id == step_uuid)
+                ).first()
+
+                if exec_row is None:
+                    exec_row = JourneyStepExecution(
+                        journey_id=target_journey_id,
+                        step_id=step_uuid,
+                        status=status,
+                        step_metadata=None,
+                    )
+
+                exec_row.status = status
+                if status == "started":
+                    if exec_row.execution_started_at is None:
+                        exec_row.execution_started_at = now
+                    exec_row.execution_ended_at = None
+                elif status in {"completed", "failed"}:
+                    if exec_row.execution_started_at is None:
+                        exec_row.execution_started_at = now
+                    exec_row.execution_ended_at = now
+                exec_row.updated_at = now
+                session.add(exec_row)
+            else:
+                logger.info(
+                    "Skipping JourneyStepExecution upsert for journey %s: non-UUID step id=%s",
+                    target_journey_id,
+                    step_uuid_val,
+                )
+
             session.commit()
 
             try:
@@ -1735,6 +1784,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    reset_context: bool = False,
     itsm_mode: bool = False,
     external_ref: dict | None = None,
 ) -> AsyncGenerator[str, None]:
@@ -1773,25 +1823,29 @@ async def stream_and_log_chat_completion(
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
     # Build messages array from conversation history with robust fallbacks.
+    # ``reset_context`` skips replay so the turn runs as a fresh context.
     messages = []
+    if reset_context:
+        messages = [{"role": "user", "content": message}]
 
     # 1) Prefer raw history for this authenticated user only.
     # This avoids mixing messages from other users in shared chat sessions.
-    try:
-        history_records = get_conversation_history_with_raw_content(
-            str(chat_id),
-            tenant_id,
-            user_id=user_id,
-        )
-        if history_records:
-            for msg in history_records:
-                if not should_include_in_ih_replay(msg):
-                    continue
-                role = (msg.get("role") or "").lower()
-                content = msg.get("raw_content") or msg.get("content") or ""
-                messages.append({"role": role, "content": content})
-    except Exception as e:
-        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+    if not reset_context:
+        try:
+            history_records = get_conversation_history_with_raw_content(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
+            if history_records:
+                for msg in history_records:
+                    if not should_include_in_ih_replay(msg):
+                        continue
+                    role = (msg.get("role") or "").lower()
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
     # 2) If no messages from raw history, try formatted helper which also appends current message
     if not messages:
@@ -2184,6 +2238,15 @@ async def stream_and_log_chat_completion(
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
+                                            journey_created_for_persist = (
+                                                False
+                                                if ask_mode
+                                                else _stream_state.get(
+                                                    "journey_created_event_received",
+                                                    False,
+                                                )
+                                            )
+
                                             journey_id, journey_message_id = await handleIHResponse(
                                                 chatResponse=chat_response_for_persist,
                                                 journeyJson=_stream_state.get("journeyJson", ""),
@@ -2194,7 +2257,7 @@ async def stream_and_log_chat_completion(
                                                 tenant_id=tenant_id,
                                                 user_id=user_id,
                                                 model_used=_stream_state.get("model_used"),
-                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                journey_created_event_received=journey_created_for_persist,
                                                 journey_persisted=_stream_state.get("journey_persisted", False),
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
@@ -2209,24 +2272,9 @@ async def stream_and_log_chat_completion(
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                                                flow_name=flow_name,
-                                                external_ref=_stream_context.get("external_ref"),
-                                            )
+                                            ) 
 
-                                            # Flush deferred chat-placed mcp-ui (quickActions) AFTER the assistant
-                                            # chat message is persisted, so they sort below it on history hydration.
-                                            try:
-                                                flush_deferred_chat_mcp_ui(
-                                                    _stream_state,
-                                                    chat_id=chat_id,
-                                                    project_id=project_id,
-                                                    tenant_id=tenant_id,
-                                                    user_id=user_id,
-                                                )
-                                            except Exception:
-                                                logger.exception("flush_deferred_chat_mcp_ui failed (post-handleIH)")
-
-                                            if journey_id:
+                                            if journey_id and not ask_mode:
                                                 system_event = {
                                                     "type": "system_generated",
                                                     "metadata": {
@@ -2270,7 +2318,7 @@ async def stream_and_log_chat_completion(
             "type": "error",
             "metadata": {
                 "event": "integration_hub_error",
-                "message": f"Integration Hub returned error: {str(e)}",
+                "message": "An internal error occurred while streaming the response.",
                 "status_code": e.response.status_code if hasattr(e, 'response') else None,
             }
         }
@@ -2294,7 +2342,7 @@ async def stream_and_log_chat_completion(
             "type": "error",
             "metadata": {
                 "event": "integration_hub_error",
-                "message": f"Integration Hub returned error: {str(e)}",
+                "message": "An internal error occurred while streaming the response.",
             }
         }
         try:
@@ -2392,6 +2440,12 @@ async def stream_and_log_chat_completion(
 
                         _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
+                    journey_created_for_persist = (
+                        False
+                        if ask_mode
+                        else _stream_state.get("journey_created_event_received", False)
+                    )
+
                         journey_id, journey_message_id = await handleIHResponse(
                             chatResponse=chat_response_for_persist,
                             journeyJson=_stream_state.get("journeyJson", ""),
@@ -2402,7 +2456,7 @@ async def stream_and_log_chat_completion(
                             tenant_id=tenant_id,
                             user_id=user_id,
                             model_used=_stream_state.get("model_used"),
-                            journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                            journey_created_event_received=journey_created_for_persist,
                             journey_persisted=_stream_state.get("journey_persisted", False),
                             minio_bucket_name=minio_bucket_name,
                             document_path=document_path,
@@ -2456,7 +2510,7 @@ async def stream_and_log_chat_completion(
                         logger.exception("flush_deferred_chat_mcp_ui failed (post-handleIH)")
 
                     # If a journey was created, emit a system event to the client
-                    if journey_id:
+                    if journey_id and not ask_mode:
                         system_event = {
                             "type": "system_generated",
                             "metadata": {

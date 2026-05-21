@@ -39,7 +39,7 @@ import {
   extractConversationTitleValues,
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
-  extractMarkdownTitle,
+  normalizeCanvasTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -144,14 +144,14 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{
-    id: string;
+    id?: string;
     subject: string;
     content: string;
     kind?: "journey_source";
     mode?: string;
     model?: string;
     links?: LinkItem[];
-    eventSource: string | null;
+    eventSource?: string;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -165,6 +165,8 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  contextSwitchConfirmed?: boolean;
+  resetContext?: boolean;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
 }
@@ -1872,7 +1874,7 @@ export const useSession = (
            deepFind(details, ["eventSource", "event_source", "eventName"]);
 
           // Debug: log the raw payload so we can verify the field path.
-          // eslint-disable-next-line no-console
+           
           console.debug("[journey_source] details:", details, {
             mode: finalFlow,
             model: finalModel,
@@ -2186,8 +2188,7 @@ export const useSession = (
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
-              const title =
-                parsed.title || extractMarkdownTitle(md) || "Details";
+              const title = normalizeCanvasTitle(parsed.title, md);
               const streamingId = streamingMessageIdRef.current;
               if (streamingId) {
                 setSession((prev) => {
@@ -3031,7 +3032,8 @@ export const useSession = (
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
-          failUploadStream();
+          const errorMessage = err instanceof Error ? err.message : "File upload failed.";
+          failUploadStream(errorMessage);
         } finally {
           clearUploadStreaming();
         }
@@ -3107,7 +3109,8 @@ export const useSession = (
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
-          failUploadStream();
+          const errorMessage = err instanceof Error ? err.message : "File upload failed.";
+          failUploadStream(errorMessage);
         } finally {
           clearUploadStreaming();
         }
