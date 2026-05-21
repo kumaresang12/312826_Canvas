@@ -37,7 +37,6 @@ import { normalizeDurationSeconds } from "./duration";
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
-  extractMarkdownTitle,
   normalizeCanvasTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
