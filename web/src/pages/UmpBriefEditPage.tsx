@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LuBell, LuLink, LuX } from 'react-icons/lu';
+import {
+  LuBell,
+  LuChevronDown,
+  LuEllipsisVertical,
+  LuLink,
+  LuMenu,
+  LuPanelRight,
+  LuX,
+} from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
@@ -76,6 +84,21 @@ export default function UmpBriefEditPage() {
   const [submitting, setSubmitting] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
+  const [editSectionsOpen, setEditSectionsOpen] = useState(false);
+
+  // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
+  // a transient PATCH error keeps the last successful "saved at" so the
+  // status text doesn't regress to "—" between flaky calls.
+  async function autoSave(updates: Record<string, unknown>) {
+    if (!briefId || briefId === 'pending') return;
+    try {
+      await patchBrief(briefId, updates);
+      setAutoSavedAt(new Date());
+    } catch {
+      // intentionally swallowed — the optimistic UI already reflects the change
+    }
+  }
 
   // SC-3: Canon offline — from URL param (forwarded from NewPage) OR API response field
   const canonOffline = searchParams.get('canon') === 'down' || brief?.canonAvailable === false;
@@ -167,7 +190,7 @@ export default function UmpBriefEditPage() {
 
   function selectAudience(id: string) {
     setSelectedAudience(id);
-    if (briefId) void patchBrief(briefId, { selectedAudience: id });
+    void autoSave({ selectedAudience: id });
     setPhase('competitive');
   }
 
@@ -176,7 +199,7 @@ export default function UmpBriefEditPage() {
       ? selectedChannels.filter((x) => x !== id)
       : [...selectedChannels, id];
     setSelectedChannels(next);
-    if (briefId) void patchBrief(briefId, { selectedChannels: next });
+    void autoSave({ selectedChannels: next });
     if (phase === 'channels') setPhase('kpi');
   }
 
@@ -185,18 +208,18 @@ export default function UmpBriefEditPage() {
       ? selectedKpis.filter((x) => x !== id)
       : [...selectedKpis, id];
     setSelectedKpis(next);
-    if (briefId) void patchBrief(briefId, { selectedKpis: next });
+    void autoSave({ selectedKpis: next });
     if (next.length >= 2 && phase === 'kpi') setPhase('timeline');
   }
 
   function handleChatSubmit(text: string) {
     if (phase === 'competitive') {
       setCompetitiveContext(text);
-      if (briefId) void patchBrief(briefId, { competitiveContext: text });
+      void autoSave({ competitiveContext: text });
       setPhase('messaging');
     } else if (phase === 'messaging') {
       setMessaging(text);
-      if (briefId) void patchBrief(briefId, { messaging: text });
+      void autoSave({ messaging: text });
       setPhase('channels');
     } else if (phase === 'kpi' || phase === 'timeline' || phase === 'complete') {
       const cleaned = text.replace(/^add a kpi[:\-]?\s*/i, '').trim();
@@ -318,6 +341,47 @@ export default function UmpBriefEditPage() {
   const isStreaming = briefStream.isRunning;
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
+  // Display name for the title bar + breadcrumb. Prefer an explicit
+  // brief name field if/when it lands; fall back to a humanised project
+  // slug for now (e.g. "spring-2025" → "Spring 2025"). The streamed brief
+  // hasn't necessarily landed on first paint, so guard on optional chaining.
+  const briefDisplayName = useMemo(() => {
+    const slug = brief?.projectId ?? projectId ?? '';
+    if (!slug) return '…';
+    return slug
+      .split(/[-_]/)
+      .filter(Boolean)
+      .map((w) => w[0]?.toUpperCase() + w.slice(1))
+      .join(' ');
+  }, [brief?.projectId, projectId]);
+
+  // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
+  // Each row mirrors a block on the canvas; status is derived from the same
+  // signals the block headers use (Done = field populated / selection made).
+  const sectionTOC = useMemo(() => {
+    const items: { id: string; label: string; done: boolean }[] = [
+      { id: 'objective', label: 'Objective', done: !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: !!getBudget(brief).amount },
+      { id: 'audience', label: 'Audience', done: !!selectedAudience },
+      { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
+      { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
+      { id: 'channels', label: 'Channels', done: selectedChannels.length > 0 },
+      { id: 'kpi', label: 'KPI', done: selectedKpis.length >= 2 },
+      { id: 'timeline', label: 'Timeline', done: !!brief?.timeline?.launch },
+      { id: 'region', label: 'Region', done: region.length > 0 },
+    ];
+    return items;
+  }, [brief, selectedAudience, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
+  const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
+  const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
+
+  // "Last edited now" / "Auto-saved on …" copy. Both anchor on autoSavedAt;
+  // when null (no save yet) we show "—" so the chrome doesn't lie.
+  const lastEditedLabel = autoSavedAt ? 'Last edited now' : '—';
+  const autoSavedLabel = autoSavedAt
+    ? `Auto-saved on ${autoSavedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${autoSavedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
+    : 'Not yet saved';
+
   // Per-block readiness — flips from shimmer → data the moment the relevant
   // STATE_DELTA lands. Blocks appear as soon as the brief id exists so
   // shimmer has a place to live.
@@ -333,17 +397,32 @@ export default function UmpBriefEditPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-50" style={{ fontFamily: 'Inter, sans-serif' }}>
-      <header className="flex items-center justify-between px-8 py-4 border-b border-ink-200/40 bg-white/40 backdrop-blur-sm">
-        <nav className="flex items-center gap-2 text-xs text-ink-500">
-          <Link to="/home" className="hover:text-ink-900">Home</Link>
-          <span>/</span>
-          <Link to={backUrl} className="hover:text-ink-900">Brief Creation</Link>
-          <span>/</span>
-          <span className="text-ink-900 font-medium">{brief ? `Brief ${briefId?.slice(-6)}` : '…'}</span>
+      <header className="flex items-center justify-between px-8 py-4 border-b border-ink-200/40 bg-white">
+        <nav className="flex items-center gap-2 text-sm">
+          {/* TODO(RIAI-3656): drive tenant label from the active client
+              instead of hard-coding "Being". */}
+          <Link to="/home" className="text-ink-500 hover:text-ink-900 transition">Being</Link>
+          <span className="text-ink-300">/</span>
+          <Link to={backUrl} className="text-ink-500 hover:text-ink-900 transition">Brief Creation</Link>
+          <span className="text-ink-300">/</span>
+          <span className="text-ink-900 font-medium">{briefDisplayName}</span>
         </nav>
-        <Link to={backUrl} className="text-xl text-ink-500 hover:text-ink-900 leading-none">
-          <LuX size={16} />
-        </Link>
+        <div className="flex items-center gap-4 text-ink-500">
+          <button
+            type="button"
+            onClick={() => setChatCollapsed((v) => !v)}
+            className="hover:text-ink-900 transition"
+            aria-label="Toggle chat panel"
+          >
+            <LuPanelRight size={18} strokeWidth={1.5} />
+          </button>
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Notifications">
+            <LuBell size={18} strokeWidth={1.5} />
+          </button>
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Menu">
+            <LuMenu size={18} strokeWidth={1.5} />
+          </button>
+        </div>
       </header>
 
       {loadError && (
@@ -399,36 +478,92 @@ export default function UmpBriefEditPage() {
 
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
-            {/* Title block */}
-            {hasBriefShell ? (
+            {/* Title block — sub-toolbar (version + last-edited / Automated +
+                Edit Sections) above the campaign name + author + auto-save +
+                collaborator avatars row. */}
+            {hasBriefShell && (
               <div>
-                <div className="flex items-start justify-between mb-1">
-                  <div className="text-[10px] text-ink-400 font-medium uppercase tracking-wider">v{brief?.version ?? '1.0.0'}</div>
-                  <div className="text-[10px] text-ink-400">Last edited just now</div>
-                </div>
-                <h1 className="text-3xl font-semibold text-ink-900 tracking-tight">
-                  {brief ? `${brief.type} · ${brief.projectId}` : 'Brand 1 Campaign Brief'}
-                </h1>
-                <div className="text-[11px] text-ink-500 mt-1">Brief ID: {briefId}</div>
-                {brief && !isGenerating && (
-                  <div className="flex items-center gap-3 mt-2">
-                    <div className="flex items-center gap-1.5 text-[11px] text-ink-500">
-                      <div className="w-24 h-1 bg-ink-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-violet-400 transition-all"
-                          style={{ width: `${Math.round((brief.typeConfidence ?? 0.87) * 100)}%` }}
-                        />
-                      </div>
-                      <span>{Math.round((brief.typeConfidence ?? 0.87) * 100)}% NLP confidence</span>
-                    </div>
+                <div className="flex items-center justify-between text-[11px] text-ink-400 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium tracking-wide">V{brief?.version ?? '1.0.0'}</span>
                     <span className="text-ink-300">·</span>
-                    <span className="text-[11px] text-ink-500">
-                      {brief.orchestrationLog?.filter((e) => e.status === 'completed').length ?? 0} of 4 agents completed
-                    </span>
+                    <span>{lastEditedLabel}</span>
                   </div>
-                )}
+                  <div className="flex items-center gap-3">
+                    <span className="text-ink-500">Automated</span>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setEditSectionsOpen((v) => !v)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 rounded-lg text-[11px] text-ink-700 hover:border-ink-300 transition"
+                      >
+                        <span className="w-3 h-3 rounded-sm border border-ink-400 flex items-center justify-center">
+                          <span className="block w-1.5 h-1.5 bg-ink-400 rounded-[1px]" />
+                        </span>
+                        Edit Sections
+                        <LuChevronDown size={12} />
+                      </button>
+                      {editSectionsOpen && (
+                        <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-ink-200 rounded-lg shadow-lg z-30 py-2">
+                          <div className="px-3 pb-2 border-b border-ink-100 flex items-center gap-2">
+                            <span className="text-[11px] uppercase tracking-wider text-ink-500">Progress</span>
+                            <div className="flex-1 h-1 bg-ink-100 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-ink-900 transition-all duration-500"
+                                style={{ width: `${sectionsProgressPct}%` }}
+                              />
+                            </div>
+                            <span className="text-[11px] text-ink-700 font-medium">{sectionsProgressPct}%</span>
+                          </div>
+                          <ul className="py-1">
+                            {sectionTOC.map((s) => (
+                              <li key={s.id} className="flex items-center justify-between px-3 py-1.5 text-[12px] hover:bg-ink-50 transition cursor-pointer">
+                                <span className="flex items-center gap-2 text-ink-900">
+                                  <span className={`w-1.5 h-1.5 rounded-full ${s.done ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                                  {s.label}
+                                </span>
+                                <span className={`text-[10px] font-medium ${s.done ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                  {s.done ? 'Done' : 'Required'}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <h1 className="text-[34px] leading-tight font-bold text-ink-900 tracking-tight">
+                  {briefDisplayName}
+                </h1>
+                <div className="flex items-center justify-between mt-2">
+                  <div className="text-[12px] text-ink-500">
+                    {/* TODO(RIAI-3656): swap "Amara Osei" for the authenticated user
+                        once Keycloak claims flow into the page. */}
+                    <span className="text-ink-900 font-medium">Amara Osei</span>
+                    <span className="mx-2 text-ink-300">·</span>
+                    <span>{autoSavedLabel}</span>
+                  </div>
+                  {/* Collaborator avatars — stubbed A/S/M from the Figma frame.
+                      TODO(RIAI-3656): drive from a real collaborators list once
+                      the backend exposes one. */}
+                  <div className="flex -space-x-2">
+                    {[
+                      { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+                      { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+                      { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+                    ].map((a) => (
+                      <div
+                        key={a.letter}
+                        className={`w-6 h-6 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[10px] font-semibold ring-2 ring-white`}
+                      >
+                        {a.letter}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-            ) : null}
+            )}
 
             {/* Objective */}
             {hasBriefShell && (() => {
