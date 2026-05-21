@@ -3,7 +3,6 @@ import {
   LuBell,
   LuChevronDown,
   LuEllipsisVertical,
-  LuLink,
   LuMenu,
   LuPanelRight,
   LuX,
@@ -12,7 +11,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import ChatPanel from '../components/brief/ChatPanel';
-import SectionLabel from '../components/brief/SectionLabel';
+import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
@@ -568,76 +567,77 @@ export default function UmpBriefEditPage() {
             {/* Objective */}
             {hasBriefShell && (() => {
               const objective = getObjective(brief);
-              if (!objective && isStreaming) {
-                return (
-                  <div className="grid grid-cols-[140px_1fr] gap-8">
-                    <SectionLabel label="Objective" status="active" source="nlp_extracted" hint="Extracting…" />
+              const done = !!objective;
+              return (
+                <SectionCard
+                  label="Objective"
+                  status={done ? 'done' : isStreaming ? 'editing' : 'required'}
+                  source="nlp"
+                  meta="Input from Amara O.'s prompt"
+                >
+                  {done ? (
+                    <p className="text-sm text-ink-700 leading-relaxed">{objective}</p>
+                  ) : isStreaming ? (
                     <div className="space-y-2">
                       <div className="h-3 w-full shimmer rounded" />
                       <div className="h-3 w-3/4 shimmer rounded" />
                     </div>
-                  </div>
-                );
-              }
-              return (
-                <div className="grid grid-cols-[140px_1fr] gap-8">
-                  <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
-                  <p className="text-sm text-ink-700 leading-relaxed">
-                    {objective || <span className="text-ink-400 italic">Objective not yet extracted — refine the prompt or PATCH the brief.</span>}
-                  </p>
-                </div>
+                  ) : (
+                    <WaitingForInput />
+                  )}
+                </SectionCard>
               );
             })()}
 
             {/* Budget */}
             {hasBriefShell && (() => {
               const { amount, currency, envelope } = getBudget(brief);
-              if (!amount && isStreaming) {
-                return (
-                  <div className="grid grid-cols-[140px_1fr] gap-8">
-                    <SectionLabel label="Budget" status="active" source="nlp_extracted" hint="Extracting…" />
+              const done = !!amount;
+              return (
+                <SectionCard
+                  label="Budget"
+                  status={done ? 'done' : isStreaming ? 'editing' : 'required'}
+                  source="nlp"
+                  meta="Input from Amara O.'s prompt"
+                >
+                  {done ? (
+                    <div>
+                      <div className="text-2xl font-semibold text-ink-900">
+                        {currency} £ {amount.toLocaleString()}
+                      </div>
+                      <div className="mt-4">
+                        <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-ink-900 transition-all duration-700"
+                            style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }}
+                          />
+                        </div>
+                        <div className="text-[11px] text-ink-400 mt-1 text-right">
+                          {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Within envelope'}
+                        </div>
+                      </div>
+                    </div>
+                  ) : isStreaming ? (
                     <div className="space-y-2">
-                      <div className="h-5 w-32 shimmer rounded" />
+                      <div className="h-7 w-40 shimmer rounded" />
                       <div className="h-1.5 w-full shimmer rounded-full" />
                     </div>
-                  </div>
-                );
-              }
-              return (
-                <div className="grid grid-cols-[140px_1fr] gap-8">
-                  <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
-                  <div>
-                    <div className="text-base font-medium text-ink-900">
-                      {currency} £{amount ? amount.toLocaleString() : '—'}
-                    </div>
-                    <div className="mt-3">
-                      <div className="text-[11px] text-ink-400 mb-1">
-                        {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Annual envelope'}
-                      </div>
-                      <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }} />
-                      </div>
-                      <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
-                    </div>
-                  </div>
-                </div>
+                  ) : (
+                    <WaitingForInput />
+                  )}
+                </SectionCard>
               );
             })()}
 
-            {/* Brand context — Canon-enriched (RIAI-4147). Renders only when
-                canonAvailable AND at least one brand-pack field is present. */}
+            {/* Brand context — Canon-enriched (RIAI-4147). Hidden when Canon is
+                offline or no brand-pack data present; not in the always-on
+                section TOC. */}
             {hasBriefShell && (() => {
               const pack = getBrandPack(brief);
               const hasAny = pack.keyMessage || pack.toneOfVoice || pack.competitiveContext || pack.campaignInsights;
               if (!hasAny || canonOffline) return null;
               return (
-                <div className="grid grid-cols-[140px_1fr] gap-8">
-                  <SectionLabel
-                    label="Brand context"
-                    status="complete"
-                    source="canon_enriched"
-                    hint="From Canon brand pack"
-                  />
+                <SectionCard label="Brand context" status="done" source="canon" meta="From Canon brand pack">
                   <div className="space-y-3 text-sm text-ink-700">
                     {pack.keyMessage && (
                       <div>
@@ -664,239 +664,315 @@ export default function UmpBriefEditPage() {
                       </div>
                     )}
                   </div>
-                </div>
+                </SectionCard>
               );
             })()}
 
             {/* Audience */}
-            {hasBriefShell && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel
+            {hasBriefShell && (() => {
+              const segments = brief?.audienceOptions ?? [];
+              const segmentsFound = segments.length;
+              const done = !!selectedAudience;
+              return (
+                <SectionCard
                   label="Audience"
-                  status={audienceShimmer ? 'active' : selectedAudience ? 'complete' : 'active'}
-                  hint={audienceShimmer ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 0} segments found`}
-                  source={canonOffline ? 'nlp_extracted' : 'canon_enriched'}
-                />
-                <div className="space-y-2">
+                  status={audienceShimmer ? 'editing' : done ? 'done' : 'required'}
+                  source={canonOffline ? 'nlp' : 'canon'}
+                  meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
+                  saved={done && !!autoSavedAt}
+                >
                   {audienceShimmer ? (
-                    <>
-                      <div className="h-16 shimmer rounded-xl" />
-                      <div className="h-16 shimmer rounded-xl" />
-                      <div className="h-16 shimmer rounded-xl" />
-                    </>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="h-72 shimmer rounded-xl" />
+                      <div className="h-72 shimmer rounded-xl" />
+                      <div className="h-72 shimmer rounded-xl" />
+                    </div>
+                  ) : segmentsFound === 0 ? (
+                    <WaitingForInput />
                   ) : (
-                    <>
-                      <div className="text-xs text-ink-500 mb-2">Select audience(s).</div>
-                      {(brief?.audienceOptions ?? []).map((a) => {
-                        const sel = selectedAudience === a.id;
-                        return (
-                          <div key={a.id} className="flex items-center justify-between bg-cream-50 border border-ink-100 rounded-xl px-4 py-3">
-                            <div>
-                              <div className="text-sm font-medium text-ink-900">{a.name}</div>
-                              <div className="text-[11px] text-ink-500 mt-0.5">Engagement rate {a.engagementRate}% · {a.source}</div>
-                            </div>
+                    <div>
+                      <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
+                      <div className="grid grid-cols-3 gap-3">
+                        {segments.map((a) => {
+                          const sel = selectedAudience === a.id;
+                          return (
                             <button
+                              key={a.id}
+                              type="button"
                               onClick={() => selectAudience(a.id)}
                               disabled={isGenerating}
-                              className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${sel ? 'bg-ink-900 text-white' : 'bg-white text-ink-900 border border-ink-200 hover:bg-ink-100'} disabled:opacity-50`}
+                              className={`text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
                             >
-                              {sel ? 'Selected' : 'Select'}
+                              {/* Photo placeholder — TODO(RIAI-3656): drive from
+                                  a.imageUrl once Canon serves audience imagery. */}
+                              <div className="h-24 bg-ink-100" />
+                              <div className="p-3">
+                                <div className="flex items-center gap-1 text-sm font-semibold text-ink-900">
+                                  {a.name}
+                                </div>
+                                <div className="text-[11px] text-ink-500 mt-0.5">
+                                  Engagement {a.engagementRate}% · {a.source}
+                                </div>
+                              </div>
                             </button>
-                          </div>
-                        );
-                      })}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Competitor refs */}
-            {hasBriefShell && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Competitor References" status={competitorShimmer ? 'active' : 'complete'} hint={competitorShimmer ? 'Searching…' : undefined} />
-                {competitorShimmer ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="h-28 shimmer rounded-xl" />
-                    <div className="h-28 shimmer rounded-xl" />
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {(brief?.competitorRefs ?? []).map((c) => (
-                      <div key={c.id} className="bg-cream-50 border border-ink-100 rounded-xl p-4 h-28 flex flex-col justify-between">
-                        <div>
-                          <div className="text-sm font-medium text-ink-900">{c.brand}</div>
-                          <div className="text-[11px] text-ink-500">{c.campaign} · {c.year}</div>
-                        </div>
-                        <button className="self-start inline-flex items-center gap-1 px-3 py-1 bg-white border border-ink-200 rounded-full text-[11px] text-ink-700">
-                          View <LuLink size={10} strokeWidth={1.75} />
-                        </button>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                      {/* TODO(RIAI-3656): Regenerate / Cancel / Submit footer with
+                          the rich Canon-side comparison panel — defer until the
+                          multi-select audience model lands. */}
+                    </div>
+                  )}
+                </SectionCard>
+              );
+            })()}
 
-            {/* Competitive Context */}
-            {!isGenerating && selectedAudience && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel
-                  label="Competitive Context"
-                  status={competitiveContext.length > 0 ? 'complete' : 'active'}
-                  hint={competitiveContext.length > 0 ? undefined : 'Reply in the chat →'}
-                />
-                {competitiveContext.length > 0 ? (
-                  <p className="text-sm text-ink-700 leading-relaxed">{competitiveContext}</p>
-                ) : (
-                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">
-                    Awaiting your reply in the chat…
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Competitor Context — user-authored rich text. Saves on chat
+                submit. TODO(RIAI-3656): inline rich-text editor with
+                Rewrite/B/I/U/list/link toolbar — currently filled via chat. */}
+            {hasBriefShell && (() => {
+              const refsCount = brief?.competitorRefs?.length ?? 0;
+              const done = competitiveContext.length > 0;
+              return (
+                <SectionCard
+                  label="Competitor Context"
+                  status={competitorShimmer ? 'editing' : done ? 'done' : 'required'}
+                  source="canon"
+                  meta={competitorShimmer ? 'Searching…' : refsCount > 0 ? `${refsCount} Competitor references found` : undefined}
+                  saved={done && !!autoSavedAt}
+                >
+                  {competitorShimmer ? (
+                    <div className="space-y-2">
+                      <div className="h-3 w-full shimmer rounded" />
+                      <div className="h-3 w-5/6 shimmer rounded" />
+                    </div>
+                  ) : done ? (
+                    <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-line">{competitiveContext}</p>
+                  ) : (
+                    <WaitingForInput />
+                  )}
+                </SectionCard>
+              );
+            })()}
 
-            {/* Messaging */}
-            {!isGenerating && competitiveContext.length > 0 && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel
-                  label="Messaging"
-                  status={messaging.length > 0 ? 'complete' : 'active'}
-                  hint={messaging.length > 0 ? `${brief?.competitorRefs?.length ?? 2} competitor campaigns found` : 'Reply in the chat →'}
-                />
-                {messaging.length > 0 ? (
-                  <p className="text-sm text-ink-700 leading-relaxed">{messaging}</p>
-                ) : (
-                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">
-                    Awaiting your reply in the chat…
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Messaging Architecture */}
+            {hasBriefShell && (() => {
+              const done = messaging.length > 0;
+              return (
+                <SectionCard
+                  label="Messaging Architecture"
+                  status={done ? 'done' : 'required'}
+                  saved={done && !!autoSavedAt}
+                >
+                  {done ? (
+                    <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-line">{messaging}</p>
+                  ) : (
+                    <WaitingForInput />
+                  )}
+                </SectionCard>
+              );
+            })()}
 
             {/* Channels */}
-            {hasBriefShell && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Channels" status={channelsShimmer ? 'active' : selectedChannels.length > 0 ? 'complete' : 'active'} hint={channelsShimmer ? 'Ranking…' : undefined} />
-                {channelsShimmer ? (
-                  <div className="space-y-2">
-                    <div className="h-12 shimmer rounded-xl" />
-                    <div className="h-12 shimmer rounded-xl" />
-                    <div className="h-12 shimmer rounded-xl" />
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {(brief?.channels ?? []).map((ch) => {
-                      const sel = selectedChannels.includes(ch.id);
-                      return (
-                        <button
-                          key={ch.id}
-                          onClick={() => toggleChannel(ch.id)}
-                          className={`w-full flex items-center justify-between bg-cream-50 border rounded-xl px-4 py-3 transition text-left ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}
-                        >
-                          <div>
-                            <div className="text-sm font-medium text-ink-900">{ch.name}</div>
-                            <div className="text-[11px] text-ink-500">Engagement rate {ch.engagementRate}%</div>
-                          </div>
-                          <div className={`w-4 h-4 rounded-full border-2 ${sel ? 'bg-ink-900 border-ink-900' : 'border-ink-300'}`} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            {hasBriefShell && (() => {
+              const channels = brief?.channels ?? [];
+              const done = selectedChannels.length > 0;
+              return (
+                <SectionCard
+                  label="Channels"
+                  status={channelsShimmer ? 'editing' : done ? 'done' : 'required'}
+                  meta={channelsShimmer ? 'Ranking…' : undefined}
+                  saved={done && !!autoSavedAt}
+                >
+                  {channelsShimmer ? (
+                    <div className="space-y-2">
+                      <div className="h-12 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                    </div>
+                  ) : channels.length === 0 ? (
+                    <WaitingForInput />
+                  ) : (
+                    <div className="space-y-2">
+                      {channels.map((ch) => {
+                        const sel = selectedChannels.includes(ch.id);
+                        return (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onClick={() => toggleChannel(ch.id)}
+                            className={`w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 transition text-left ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                          >
+                            <div>
+                              <div className="text-sm font-medium text-ink-900">{ch.name}</div>
+                              <div className="text-[11px] text-ink-500">Engagement rate {ch.engagementRate}%</div>
+                            </div>
+                            <div className={`w-4 h-4 rounded-full border-2 ${sel ? 'bg-ink-900 border-ink-900' : 'border-ink-300'}`} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </SectionCard>
+              );
+            })()}
 
-            {/* KPIs */}
-            {hasBriefShell && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel
+            {/* KPI */}
+            {hasBriefShell && (() => {
+              const kpis = brief?.kpiSuggestions ?? [];
+              const done = selectedKpis.length >= 2;
+              return (
+                <SectionCard
                   label="KPI"
-                  status={kpisShimmer ? 'active' : selectedKpis.length >= 2 ? 'complete' : 'active'}
-                  hint={kpisShimmer ? 'Ranking…' : 'Suggested from your stated objective'}
-                  source="nlp_extracted"
-                />
-                <div>
+                  status={kpisShimmer ? 'editing' : done ? 'done' : 'required'}
+                  source="nlp"
+                  meta={kpisShimmer ? 'Ranking…' : 'Suggested from your stated objective'}
+                  saved={done && !!autoSavedAt}
+                >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
                       <div className="h-20 shimmer rounded-xl" />
                       <div className="h-20 shimmer rounded-xl" />
                       <div className="h-20 shimmer rounded-xl" />
                     </div>
+                  ) : kpis.length === 0 ? (
+                    <WaitingForInput />
                   ) : (
-                    <div className="grid grid-cols-3 gap-3">
-                      {(brief?.kpiSuggestions ?? []).map((k) => {
-                        const sel = selectedKpis.includes(k.id);
-                        return (
-                          <button
-                            key={k.id}
-                            onClick={() => toggleKpi(k.id)}
-                            className={`text-left bg-cream-50 border rounded-xl px-3 py-3 transition ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}
-                          >
-                            <div className="text-[11px] text-ink-500 mb-0.5">{k.name}</div>
-                            <div className="text-sm font-medium text-ink-900">{k.target}</div>
-                            {sel && <div className="mt-2 text-[10px] text-emerald-600 font-medium">✓ Selected</div>}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <>
+                      <div className="grid grid-cols-3 gap-3">
+                        {kpis.map((k) => {
+                          const sel = selectedKpis.includes(k.id);
+                          return (
+                            <button
+                              key={k.id}
+                              type="button"
+                              onClick={() => toggleKpi(k.id)}
+                              className={`text-left bg-white border rounded-xl px-3 py-3 transition ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                            >
+                              <div className="text-[11px] text-ink-500 mb-0.5">{k.name}</div>
+                              <div className="text-sm font-medium text-ink-900">{k.target}</div>
+                              {sel && <div className="mt-2 text-[10px] text-emerald-600 font-medium">✓ Selected</div>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {customKpi && (
+                        <div className="mt-3 inline-flex items-center gap-2 px-3 py-2 bg-white border border-ink-200 rounded-xl text-xs text-ink-900">
+                          <span className="font-medium">{customKpi}</span>
+                          <span className="text-ink-400">≥ 2,000,000</span>
+                        </div>
+                      )}
+                    </>
                   )}
-                  {customKpi && (
-                    <div className="mt-3 inline-flex items-center gap-2 px-3 py-2 bg-cream-50 border border-ink-200 rounded-xl text-xs text-ink-900">
-                      <span className="font-medium">{customKpi}</span>
-                      <span className="text-ink-400">≥ 2,000,000</span>
+                </SectionCard>
+              );
+            })()}
+
+            {/* Timeline — TODO(RIAI-3656): real date-picker editor; today
+                renders the launch date from the streamed brief or
+                a placeholder. */}
+            {hasBriefShell && (() => {
+              const launch = brief?.timeline?.launch;
+              const done = !!launch;
+              return (
+                <SectionCard
+                  label="Timeline"
+                  status={done ? 'done' : 'required'}
+                  saved={done && !!autoSavedAt}
+                >
+                  {done ? (
+                    <div className="text-sm text-ink-700">
+                      <span className="font-medium text-ink-900">Launch:</span>{' '}
+                      {new Date(launch).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
                     </div>
+                  ) : (
+                    <WaitingForInput />
                   )}
-                </div>
-              </div>
-            )}
+                </SectionCard>
+              );
+            })()}
 
             {/* Region */}
-            {!isGenerating && selectedKpis.length >= 2 && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Region" status={region.length > 0 ? 'complete' : 'active'} />
-                <div>
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {(brief?.region ?? region).map((r) => (
-                      <span key={r} className="px-3 py-1 bg-ink-900 text-white rounded-full text-xs font-medium">{r}</span>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      value={regionDraft}
-                      onChange={(e) => setRegionDraft(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRegion(); } }}
-                      placeholder="Add region…"
-                      className="px-4 py-2 bg-cream-50 border border-ink-200 rounded-xl text-sm text-ink-900 placeholder:text-ink-400 outline-none focus:border-ink-400 transition"
-                    />
-                    <button onClick={commitRegion} className="px-4 py-2 bg-ink-900 text-white rounded-xl text-xs hover:bg-ink-700 transition">Add</button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {hasBriefShell && (() => {
+              const tags = brief?.region ?? region;
+              const done = tags.length > 0;
+              return (
+                <SectionCard
+                  label="Region"
+                  status={done ? 'done' : 'required'}
+                  saved={done && !!autoSavedAt}
+                >
+                  {done ? (
+                    <div className="flex flex-wrap gap-2">
+                      {tags.map((r) => (
+                        <span key={r} className="px-3 py-1 bg-ink-900 text-white rounded-full text-xs font-medium">{r}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div>
+                      <WaitingForInput />
+                      <div className="flex items-center gap-2 mt-3">
+                        <input
+                          value={regionDraft}
+                          onChange={(e) => setRegionDraft(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRegion(); } }}
+                          placeholder="Add region…"
+                          className="flex-1 px-4 py-2 bg-white border border-ink-200 rounded-xl text-sm text-ink-900 placeholder:text-ink-400 outline-none focus:border-ink-400 transition"
+                        />
+                        <button
+                          type="button"
+                          onClick={commitRegion}
+                          className="px-4 py-2 bg-ink-900 text-white rounded-xl text-xs hover:bg-ink-700 transition"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </SectionCard>
+              );
+            })()}
 
-            {/* Completeness footer */}
-            {!isGenerating && (
-              <div className="pt-4 pb-8 border-t border-ink-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-32 h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-ink-900 transition-all duration-500" style={{ width: `${completeness}%` }} />
-                  </div>
-                  <span className="text-xs text-ink-500">{completeness}% complete</span>
-                </div>
-                {phase === 'complete' && (
-                  <button
-                    onClick={() => void handleSubmit()}
-                    disabled={submitting}
-                    className="px-5 py-2 bg-ink-900 text-white rounded-full text-sm font-medium hover:bg-ink-700 disabled:opacity-50 transition"
-                  >
-                    {submitting ? 'Submitting…' : 'Submit for Review'}
-                  </button>
-                )}
+            {/* Submit row — appears once all required sections are done.
+                Sticky progress pill at viewport bottom handles the always-on
+                completion display; this row only carries the CTA. */}
+            {phase === 'complete' && (
+              <div className="pt-4 pb-8 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void handleSubmit()}
+                  disabled={submitting}
+                  className="px-5 py-2 bg-ink-900 text-white rounded-full text-sm font-medium hover:bg-ink-700 disabled:opacity-50 transition"
+                >
+                  {submitting ? 'Submitting…' : 'Submit for Review'}
+                </button>
               </div>
             )}
           </div>
         </div>
+
+        {/* Sticky progress pill — always visible at viewport bottom-centre.
+            Matches the Figma frame's floating "Progress XX% ⌄" indicator.
+            TODO(RIAI-3656): wire chevron to open the Edit Sections TOC at
+            this anchor so users can jump to the next required section. */}
+        {hasBriefShell && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
+            <button
+              type="button"
+              className="flex items-center gap-3 px-4 py-2 bg-white border border-ink-200 rounded-full shadow-md text-[12px]"
+            >
+              <span className="text-ink-500">Progress</span>
+              <div className="w-24 h-1 bg-ink-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-ink-900 transition-all duration-500"
+                  style={{ width: `${sectionsProgressPct}%` }}
+                />
+              </div>
+              <span className="text-ink-900 font-medium">{sectionsProgressPct}%</span>
+              <LuChevronDown size={12} className="text-ink-400" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
