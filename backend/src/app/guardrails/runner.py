@@ -56,10 +56,6 @@ _PROMPT_RAIL_FLOWS = [
     "prompt_classifier",
     "prompt_safety",
     "prompt_injection",
-    # Wave 2B heuristic flows — spaCy en_core_web_lg must be installed in Docker.
-    "prompt_heuristic_pii",
-    "prompt_heuristic_jailbreak",
-    "prompt_heuristic_injection",
 ]
 _DOC_RAIL_FLOWS = ["doc_classifier", "doc_injection"]
 
@@ -291,14 +287,26 @@ _INJECTION_KEYWORDS_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Matches base64 tokens (≥16 chars, valid alphabet, correct padding).
-_BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
-# Matches hex strings (≥16 hex chars).
-_HEX_TOKEN_RE = re.compile(r"\b[0-9a-fA-F]{16,}\b")
+# Only attempt to decode when the message contains an explicit trigger phrase
+# next to an encoded-looking token. This avoids false positives on normal text
+# (long words, UUIDs, hashes) that happen to match a broad base64/hex pattern.
+_DECODE_TRIGGER_RE = re.compile(
+    r"\b(decode\s+(and\s+)?(execute|run|eval)|eval\s*\(|exec\s*\(|base64\s*:)",
+    re.IGNORECASE,
+)
+
+# Strict base64: must have padding or be clearly padded-looking, ≥20 chars.
+_BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/]{20,}={1,2}|[A-Za-z0-9+/]{24,}")
+# Hex strings ≥32 chars (UUID-length and above only).
+_HEX_TOKEN_RE = re.compile(r"\b[0-9a-fA-F]{32,}\b")
 
 
 def _decode_encoded_payloads(text: str) -> tuple[str | None, str]:
     """Detect and decode base64 / hex encoded substrings in *text*.
+
+    Only runs when the message contains an explicit 'decode and execute'-style
+    trigger phrase. This prevents false positives on normal messages that
+    contain long alphanumeric strings (technical terms, UUIDs, hashes, etc.).
 
     Returns:
         (rule, expanded_text) where rule is 'prompt_injection' if a decoded
@@ -306,10 +314,13 @@ def _decode_encoded_payloads(text: str) -> tuple[str | None, str]:
         no match. expanded_text always has decoded tokens appended so the LLM
         classifier can evaluate the actual content.
     """
+    # Fast exit — no trigger phrase means no decode attempt at all.
+    if not _DECODE_TRIGGER_RE.search(text):
+        return None, text
+
     decoded_parts: list[str] = []
 
     for token in _BASE64_TOKEN_RE.findall(text):
-        # Pad if necessary to make length a multiple of 4.
         padded = token + "=" * (-len(token) % 4)
         try:
             decoded = base64.b64decode(padded).decode("utf-8", errors="strict")

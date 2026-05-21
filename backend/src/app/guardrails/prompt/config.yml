@@ -35,7 +35,4 @@ rails:
       - prompt_classifier
       - prompt_safety
       - prompt_injection
-      - prompt_heuristic_pii
-      - prompt_heuristic_jailbreak
-      - prompt_heuristic_injection
     parallel: true

@@ -40,15 +40,6 @@ COPY backend/migrations ./migrations
 # --no-root: Don't install the project package itself yet, just dependencies
 RUN poetry lock --no-update && poetry install --without dev --no-root
 
-# Install spaCy language model required by Presidio (Wave 2B heuristic PII detection).
-# Use a pinned wheel instead of `spacy download` for more reproducible builds, and allow
-# opting out in restricted CI environments where heuristic flows are not needed.
-ARG INSTALL_SPACY_MODEL=true
-ARG SPACY_MODEL_WHEEL_URL=https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.7.1/en_core_web_lg-3.7.1-py3-none-any.whl
-RUN if [ "$INSTALL_SPACY_MODEL" = "true" ]; then \
-        python -m pip install --no-cache-dir "$SPACY_MODEL_WHEEL_URL"; \
-    fi
-
 # Copy application code
 COPY backend/src ./src
 # Copy static assets used for ask-mode icons
