@@ -60,6 +60,8 @@ const DEFAULT_PROJECT_ROLE_OPTIONS: DropdownOption[] = [
   { id: 'project-member', label: 'Member', value: 'Member' },
 ];
 
+type ProjectRoleIdMap = Partial<Record<ProjectRoleName, string>>;
+
 function mapRoleOptionsToDropdown(options: GetProjectRoleOption[]): DropdownOption[] {
   const mapped: DropdownOption[] = [];
   const seen = new Set<string>();
@@ -115,6 +117,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const [projectRoleOptions, setProjectRoleOptions] = useState<DropdownOption[]>(
     DEFAULT_PROJECT_ROLE_OPTIONS
   );
+  const [projectRoleIdMap, setProjectRoleIdMap] = useState<ProjectRoleIdMap>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -122,6 +125,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     getProjectRoles()
       .then((roles) => {
         if (cancelled) return;
+        const roleIdMap: ProjectRoleIdMap = {};
+        roles.forEach((option) => {
+          const normalized = normalizeProjectRole(option.role_name);
+          if (!normalized || !option.role_id) return;
+          roleIdMap[normalized] = option.role_id;
+        });
+        setProjectRoleIdMap(roleIdMap);
+
         const mapped = mapRoleOptionsToDropdown(roles);
         if (mapped.length > 0) {
           setProjectRoleOptions(mapped);
@@ -258,10 +269,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
     const resolveRoleId = (
       role: TeamMemberRole | undefined,
-      fallbackRoleId?: string | null
+      fallbackRoleId?: string | null,
+      keepFallback = false
     ): string | null => {
       if (!role) return fallbackRoleId ?? null;
-      return projectRoleOptions.find((option) => option.value === role)?.id ?? fallbackRoleId ?? null;
+      const mappedRoleId = projectRoleIdMap[role];
+      if (mappedRoleId) return mappedRoleId;
+      if (keepFallback) return fallbackRoleId ?? null;
+      return null;
     };
 
     const member = normalizedTeamMembers.find((m) => m.id === memberId);
@@ -274,11 +289,11 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         ? {
             ...existingMember,
             role: newRole,
-            role_id: resolveRoleId(newRole, existingMember.role_id),
+            role_id: resolveRoleId(newRole, existingMember.role_id, existingMember.role === newRole),
           }
         : {
             ...existingMember,
-            role_id: resolveRoleId(existingMember.role, existingMember.role_id),
+            role_id: resolveRoleId(existingMember.role, existingMember.role_id, true),
           }
     );
     setTeamMembers(updated);
@@ -293,8 +308,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     const defaultRole = (nonOwnerRoleValues.find((role) => role === 'Member') ??
       nonOwnerRoleValues[0] ??
       'Member') as TeamMemberRole;
-    const defaultRoleId =
-      projectRoleOptions.find((option) => option.value === defaultRole)?.id ?? null;
+    const defaultRoleId = projectRoleIdMap[defaultRole] ?? null;
 
     const usersToAdd: TeamMember[] = availableUsers.filter((u) =>
       selectedUserIds.includes(u.id)

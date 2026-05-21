@@ -1214,6 +1214,7 @@ export interface CreateProjectCreateTeamMember {
   id: string;
   first_name: string;
   last_name: string;
+  email?: string | null;
   role: string;
   role_id?: string | null;
 }
@@ -2407,6 +2408,7 @@ export interface UpdateProjectRequest {
     id: string;
     first_name: string;
     last_name: string;
+    email?: string | null;
     role: string;
     role_id?: string | null;
   }[];

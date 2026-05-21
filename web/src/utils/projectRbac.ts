@@ -9,6 +9,39 @@ export interface ProjectCapabilities {
   delete_project?: boolean;
 }
 
+export interface ProjectTeamMemberLite {
+  id?: string | null;
+  role?: string | null;
+  capabilities?: ProjectCapabilities | null;
+}
+
+export function getCurrentProjectTeamMember(
+  teamMembers: ProjectTeamMemberLite[] | undefined,
+  userId: string | null | undefined
+): ProjectTeamMemberLite | undefined {
+  const normalizedUserId = (userId ?? "").trim();
+  if (!normalizedUserId || !teamMembers?.length) return undefined;
+  return teamMembers.find((member) => (member.id ?? "").trim() === normalizedUserId);
+}
+
+export function canArchiveProjectForUser(
+  teamMembers: ProjectTeamMemberLite[] | undefined,
+  userId: string | null | undefined
+): boolean {
+  const member = getCurrentProjectTeamMember(teamMembers, userId);
+  if (!member) return false;
+  return canArchiveProject(member.capabilities, member.role);
+}
+
+export function canEditProjectMetadataForUser(
+  teamMembers: ProjectTeamMemberLite[] | undefined,
+  userId: string | null | undefined
+): boolean {
+  const member = getCurrentProjectTeamMember(teamMembers, userId);
+  if (!member) return false;
+  return canEditProjectMetadata(member.capabilities, member.role);
+}
+
 export function normalizeProjectRole(role: string | null | undefined): ProjectRoleName | undefined {
   const raw = (role ?? "").trim();
   if (!raw) return undefined;
