@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-import type { ListProjectItem } from '../api/session-api';
+import type { ListProjectItem, ListProjectItemWithMetadata } from '../api/session-api';
 import { useListProjects } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 
@@ -12,6 +12,9 @@ import { useAuth } from '../auth/hooks/useAuth';
 export interface Project {
   project_id: string;
   project_name: string;
+  team_members?: ListProjectItem['team_members'];
+  createdByMe?: boolean;
+  assignedToMe?: boolean;
 }
 
 export interface ProjectsContextValue {
@@ -31,8 +34,14 @@ export interface ProjectsContextValue {
 
 const ProjectsContext = createContext<ProjectsContextValue | undefined>(undefined);
 
-function toProject(item: ListProjectItem): Project {
-  return { project_id: item.project_id, project_name: item.project_name };
+function toProject(item: ListProjectItemWithMetadata): Project {
+  return {
+    project_id: item.project_id,
+    project_name: item.project_name,
+    team_members: item.team_members,
+    createdByMe: item.createdByMe,
+    assignedToMe: item.assignedToMe,
+  };
 }
 
 export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -69,7 +78,13 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const addProject = useCallback((name: string, projectId?: string) => {
     setProjects((prev) => [
-      { project_id: projectId ?? Date.now().toString(), project_name: name },
+      {
+        project_id: projectId ?? Date.now().toString(),
+        project_name: name,
+        team_members: [],
+        createdByMe: true,
+        assignedToMe: false,
+      },
       ...prev,
     ]);
     setHasCreatedProject(true);

@@ -103,6 +103,33 @@ const SIDEBAR_INTERACTIVE_SELECTOR = [
   '[contenteditable="true"]',
 ].join(",");
 
+function canArchiveProjectFromListItem(
+  project:
+    | {
+        team_members?: {
+          id?: string | null;
+          role?: string | null;
+          capabilities?: { archive_project?: boolean | null } | null;
+        }[];
+      }
+    | undefined,
+  userId: string | null | undefined,
+): boolean {
+  const normalizedUserId = (userId ?? "").trim();
+  if (!normalizedUserId || !project?.team_members?.length) return false;
+
+  const currentMember = project.team_members.find(
+    (member) => (member.id ?? "").trim() === normalizedUserId,
+  );
+  if (!currentMember) return false;
+
+  if (typeof currentMember.capabilities?.archive_project === "boolean") {
+    return currentMember.capabilities.archive_project;
+  }
+
+  return isOwnerRole(currentMember.role);
+}
+
 type ChatRenameSource = "project" | "recent";
 
 type SidebarContextMenuState =
@@ -233,8 +260,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
-    useProjects();
+  const { projects, refreshProjects, removeProject, updateProjectName } = useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
@@ -1160,10 +1186,11 @@ const Sidebar: React.FC<SidebarProps> = ({
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
 
-  // Archive is owner-only: disable for projects the current user did not create.
-  const isContextMenuProjectOwner =
-    sidebarContextMenu?.kind !== "project" ||
-    createdByMeProjectIds.has(sidebarContextMenu.projectId);
+  const isContextMenuProjectOwner = (() => {
+    if (sidebarContextMenu?.kind !== "project") return true;
+    const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
+    return canArchiveProjectFromListItem(project, user?.id);
+  })();
 
   // Restore is owner-only: check team_members role for archived projects.
   const isArchivedContextMenuProjectOwner = (() => {

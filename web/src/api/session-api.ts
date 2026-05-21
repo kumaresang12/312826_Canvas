@@ -410,6 +410,16 @@ export interface ProjectTeamMemberItem {
   first_name: string;
   last_name: string;
   role: string;
+  role_id?: string | null;
+  email?: string | null;
+  capabilities?: {
+    project_id?: string;
+    view_metadata?: boolean;
+    edit_metadata?: boolean;
+    manage_members?: boolean;
+    archive_project?: boolean;
+    delete_project?: boolean;
+  } | null;
 }
 
 /** Attachment object returned by the backend. */
