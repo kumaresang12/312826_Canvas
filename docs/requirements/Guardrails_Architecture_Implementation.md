@@ -60,16 +60,26 @@ This document consolidates:
 
 ```mermaid
 flowchart LR
-  UI[Canvas UI\nUser sends message\nfrom chat screen] --> GR[Guardrails\nChecks scope, safety,\ncontext switch,\nand prompt injection]
-  GR --> BE[Canvas Backend\nLoads chat, project,\nuser, and documents]
-  BE --> LLM[LLM\nGenerates response]
+    UI["**Canvas UI**\nUser sends message\nfrom chat screen"]
+    GR["**Guardrails**\nChecks scope, safety,\ncontext switch,\nand prompt injection"]
+    BE["**Canvas Backend**\nLoads chat, project,\nuser and documents"]
+    LLM["**LLM**\nGenerates\nresponse"]
+    HB["**Hard Block**\nUnsafe or out of scope"]
+    CC["**Confirmation Card**\nTopic changed — user confirms"]
 
-  GR --> BLOCK[Hard Block\nUnsafe or out of scope]
-  GR --> CONFIRM[Confirmation Card\nTopic changed - user confirms]
+    UI -->|"User message"| GR
+    GR -->|"Allowed"| BE
+    BE --> LLM
+    LLM -.->|"Response streams back"| UI
+    GR -->|"Unsafe"| HB
+    HB -.-> UI
+    GR -->|"Context switch"| CC
+    CC -.->|"User confirms"| BE
 
-  LLM -.response streams back.-> UI
-  BLOCK -.user can send new message.-> UI
-  CONFIRM -.if user confirms.-> LLM
+    style GR fill:#fffbe6,stroke:#e6c84a
+    style HB fill:#fde8e8,stroke:#e05c5c,color:#c0392b
+    style CC fill:#fff3e0,stroke:#e6a817,color:#b7620a
+    style LLM fill:#e8eaf6,stroke:#9fa8da
 ```
 
 ## 3.2 Guardrails internals (current implementation)
