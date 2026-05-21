@@ -24,6 +24,7 @@ import {
   type JourneyVersionItem,
 } from "../api/session-api";
 import { useHitlStore } from "../stores/useHitlStore";
+import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
   isEventForActiveChat,
@@ -71,6 +72,7 @@ import {
 
 import BrainModelMenu from "./BrainModelMenu";
 import AppTooltip from "./AppTooltip";
+import { LinkCard } from "./chat/LinkCard";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
@@ -1173,10 +1175,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (message) params.set("message", message);
       params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method: "POST",
         body: formData,
-        credentials: "include",
       });
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
       if (!res.body) return;
@@ -1300,20 +1301,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const canSend =
     !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
   const streamOptions = { askMode: isAskModeSelected } as const;
-
-  // Sync dropdown when the backend detects a different mode via journey_source events
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ mode: string; chatSessionId?: string }>).detail;
-      if (detail?.chatSessionId != null && chatSessionId != null && detail.chatSessionId !== chatSessionId) return;
-      const incoming = detail?.mode; // "Ask" or "Agent"
-      if (incoming === "Ask" || incoming === "Agent") {
-        setSelectedAgent(incoming);
-      }
-    };
-    window.addEventListener("chat-mode-detected", handler);
-    return () => window.removeEventListener("chat-mode-detected", handler);
-  }, [chatSessionId]);
 
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
@@ -2037,12 +2024,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             const key =
               part.type === "metadata"
                 ? `meta-${message.id}-${part.value.instanceId || index}`
-                : `text-${message.id}-${index}`;
+                : `${part.type}-${message.id}-${index}`;
 
             if (part.type === "text") {
               return (
                 <div key={key} className="app-chat__message-content">
                   <MarkdownRenderer content={part.value || "\u00A0"} />
+                </div>
+              );
+            }
+
+            if (part.type === "link") {
+              return (
+                <div key={key} className="app-chat__message-content">
+                  <LinkCard links={part.value} />
                 </div>
               );
             }

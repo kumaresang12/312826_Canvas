@@ -1,4 +1,5 @@
 import { getConfig } from '../../config/runtime';
+import { authFetch } from '../../api/auth-fetch';
 
 import type { User } from '../types';
 
@@ -47,9 +48,9 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 
   let response: Response;
   try {
-    response = await fetch(buildUrl('/v1/auth/me'), {
+    // Use authFetch to ensure 401 responses redirect to login automatically
+    response = await authFetch(buildUrl('/v1/auth/me'), {
       method: 'GET',
-      credentials: 'include',
       signal: controller.signal,
     });
   } catch (error) {

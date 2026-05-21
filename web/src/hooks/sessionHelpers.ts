@@ -2,8 +2,10 @@ import type { ChatSessionHistoryMessage } from "../api/session-api";
 import { extractMetadataFromText } from "../llm-form-engine/formMetadataParser";
 import { isHydratedMcpAssistantPayload } from "../mcp/hooks/useMcpParser";
 
+import { parseLinkContent } from "../utils/parseLinkContent";
+
 import { normalizeDurationSeconds } from "./duration";
-import type { ChatMessage, MessagePart } from "./sessionTypes";
+import type { ChatMessage, MessagePart, LinkItem } from "./sessionTypes";
 
 function normalizeHistoryMessageType(apiType: string | undefined): string {
   return (apiType ?? "").toLowerCase().replace(/_/g, "-");
@@ -508,15 +510,17 @@ export function mergeHistoryChainOfThought(
   if (!rawMessages.length || !chatMessages.length) return chatMessages;
 
   // Map assistant message_id → reasoning thread entries to attach
-  const threadByMsgId = new Map<
-    string,
-    Array<{ subject: string; content: string; kind?: "journey_source" }>
-  >();
-  let pending: Array<{
+  type ReasoningEntry = {
     subject: string;
     content: string;
     kind?: "journey_source";
-  }> = [];
+    mode?: string;
+    model?: string;
+    links?: LinkItem[];
+    eventSource?: string;
+  };
+  const threadByMsgId = new Map<string, ReasoningEntry[]>();
+  let pending: ReasoningEntry[] = [];
 
   for (const raw of rawMessages) {
     const cot = raw.chain_of_thought;
@@ -531,11 +535,14 @@ export function mergeHistoryChainOfThought(
 
         if (entry.subject?.toLowerCase() === "journey source") {
           // Mirror stream: push as Source entry with journey_source kind
+          const content = entry.content ?? "";
           pending.push({
             subject: "Source",
-            content: entry.content ?? "",
+            content,
             kind: "journey_source",
-          });
+            eventSource: entry?.content ?? undefined,
+            links: parseLinkContent(content),
+          } as (typeof pending)[number]);
         } else {
           pending.push({
             subject: entry.subject ?? "",
@@ -550,11 +557,14 @@ export function mergeHistoryChainOfThought(
           if (!entry.subject && !entry.content) continue;
 
           if (entry.subject?.toLowerCase() === "journey source") {
+            const content = entry.content ?? "";
             pending.push({
               subject: "Source",
-              content: entry.content ?? "",
+              content,
               kind: "journey_source",
-            });
+              eventSource: entry?.content ?? undefined,
+              links: parseLinkContent(content),
+            } as (typeof pending)[number]);
           } else {
             pending.push({
               subject: entry.subject ?? "",
@@ -563,7 +573,45 @@ export function mergeHistoryChainOfThought(
           }
         }
       }
+      // Ensure a journey_source entry exists so Sources/Mode/Model render on
+      // history load. Enrich (or seed) it with mode/model from the API row.
+      if (raw.model_used) {
+        const mode =
+          raw.ask_mode === true
+            ? "Ask"
+            : raw.ask_mode === false
+              ? "Agent"
+              : undefined;
+        const existing = pending.find(
+          (e) => e.kind === "journey_source",
+        );
+        if (existing) {
+          existing.mode = existing.mode ?? mode;
+          existing.model = existing.model ?? raw.model_used ?? undefined;
+          existing.eventSource = existing.eventSource ?? raw.eventSource ?? undefined;
+          if (!existing.links?.length && existing.content) {
+            existing.links = parseLinkContent(existing.content);
+          }
+        } else {
+          pending.unshift({
+            subject: "Source",
+            content: "",
+            kind: "journey_source",
+            mode,
+            model: raw.model_used,
+            eventSource: raw.eventSource,
+          } as (typeof pending)[number]);
+        }
+      }
       if (pending.length > 0) {
+        // Mirror the live stream_end behaviour: append a synthetic "Done"
+        // entry as the terminating marker on the reasoning thread.
+        const hasDone = pending.some(
+          (e) => e.subject?.trim().toLowerCase() === "done",
+        );
+        if (!hasDone) {
+          pending.push({ subject: "Done", content: "" });
+        }
         threadByMsgId.set(raw.message_id, pending);
         pending = [];
       }
@@ -574,9 +622,77 @@ export function mergeHistoryChainOfThought(
 
   if (threadByMsgId.size === 0) return chatMessages;
 
+  // Trailing block of "- [label](url)" or "[label](url)" lines (blank lines
+  // allowed in between, may also start at beginning of the text) that backends
+  // sometimes append to the assistant text on history load. Extract & strip so
+  // they render as link cards inside the Sources panel instead of raw markdown
+  // in the bubble.
+  const TRAILING_LINK_BLOCK_RE =
+    /(?:(?:^|\n)[ \t]*(?:[-*]\s*)?\[[^\]]+\]\([^)]+\)[ \t]*|\n[ \t]*)+\s*$/;
+
   return chatMessages.map((msg) => {
     const thread = threadByMsgId.get(msg.id);
-    return thread ? { ...msg, reasoningThread: thread } : msg;
+    if (!thread) return msg;
+
+    // Find the journey_source entry to attach links to.
+    const sourceEntry = thread.find((e) => e.kind === "journey_source");
+    if (!sourceEntry) {
+      return { ...msg, reasoningThread: thread };
+    }
+
+    // Helper: extract trailing link block from a text, return {stripped, links}.
+    const extract = (text: string) => {
+      const m = text.match(TRAILING_LINK_BLOCK_RE);
+      if (!m) return { stripped: text, links: [] as LinkItem[] };
+      const links = parseLinkContent(m[0]);
+      if (links.length === 0) return { stripped: text, links: [] as LinkItem[] };
+      return { stripped: text.slice(0, m.index).trimEnd(), links };
+    };
+
+    let collected: LinkItem[] = [];
+    let nextContent = msg.content;
+    if (typeof nextContent === "string" && nextContent.trim()) {
+      const r = extract(nextContent);
+      collected = collected.concat(r.links);
+      nextContent = r.stripped;
+    }
+
+    let nextParts = msg.parts;
+    if (nextParts && nextParts.length > 0) {
+      nextParts = nextParts
+        .map((p) => {
+          if (p.type !== "text" || typeof p.value !== "string") return p;
+          const r = extract(p.value);
+          if (r.links.length === 0) return p;
+          collected = collected.concat(r.links);
+          return { ...p, value: r.stripped };
+        })
+        .filter((p) => p.type !== "text" || (p.value ?? "").trim().length > 0);
+    }
+
+    if (collected.length === 0) {
+      return { ...msg, reasoningThread: thread };
+    }
+
+    // Dedupe by URL and merge with any existing links on the source entry.
+    const seen = new Set<string>();
+    const merged: LinkItem[] = [];
+    for (const l of [...(sourceEntry.links ?? []), ...collected]) {
+      if (seen.has(l.url)) continue;
+      seen.add(l.url);
+      merged.push(l);
+    }
+
+    const nextThread = thread.map((e) =>
+      e === sourceEntry ? { ...e, links: merged } : e,
+    );
+
+    return {
+      ...msg,
+      content: nextContent,
+      ...(nextParts ? { parts: nextParts } : {}),
+      reasoningThread: nextThread,
+    };
   });
 }
 
@@ -648,10 +764,17 @@ export function mergeHistoryCanvasData(
   return chatMessages.map((msg) => {
     const cd = canvasDataByMsgId.get(msg.id);
     if (!cd || msg.canvasData) return msg; // Don't overwrite existing canvasData
+    // Avoid appending a duplicate journey_source entry when the reasoning
+    // thread already has one (otherwise the Sources dropdown renders twice).
+    const hasJourneySource = msg.reasoningThread?.some(
+      (e) => e.kind === "journey_source",
+    );
     return {
       ...msg,
       canvasData: cd,
-      reasoningThread: [...(msg.reasoningThread ?? []), sourceEntry],
+      reasoningThread: hasJourneySource
+        ? msg.reasoningThread
+        : [...(msg.reasoningThread ?? []), sourceEntry],
     };
   });
 }

@@ -58,7 +58,7 @@ import CopyIcon from "../icons/copy.svg";
 import DotsVerticalIcon from "../icons/dots-vertical.svg";
 import EditIcon from "../icons/edit-icon.svg";
 import FolderOpenIcon from "../icons/folder-green.svg";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
 import { MAX_UPLOAD_FILES, validateFiles } from "../utils/validation";

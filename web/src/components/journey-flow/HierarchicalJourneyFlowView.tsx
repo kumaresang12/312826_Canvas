@@ -67,6 +67,7 @@ import {
   useUpdateJourneyDraft,
   postHitlResponse,
 } from "@/api/session-api";
+import { authFetch } from "../../api/auth-fetch";
 
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
@@ -4585,7 +4586,7 @@ const HierarchicalJourneyFlowView: React.FC<
       // if (!token) {
       //   throw new Error("Missing access token");
       // }
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/journeys/execute/step`,
         {
           method: "POST",
@@ -4593,7 +4594,6 @@ const HierarchicalJourneyFlowView: React.FC<
             "Content-Type": "application/json",
             // Authorization: `Bearer ${token}`,
           },
-          credentials: 'include',
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
