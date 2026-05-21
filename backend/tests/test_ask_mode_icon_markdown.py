@@ -3,6 +3,10 @@ import unittest
 import app.helpers.streaming_event_handlers as streaming_event_handlers
 from app.helpers.streaming_event_handlers import _inject_icons_into_ask_mode_markdown
 from app.helpers.streaming_event_handlers import _build_ask_mode_links_markdown
+from app.helpers.streaming_event_handlers import (
+    _query_relevance_score,
+    _rank_ask_mode_links,
+)
 
 
 class AskModeIconMarkdownTest(unittest.TestCase):
@@ -125,6 +129,111 @@ Then markdown: [Example Docs](https://example.com/docs)
         )
 
         self.assertEqual(block, "")
+
+        def test_ranks_deep_link_above_additional_docs(self):
+            """deep_link type must score higher than additional_docs for the same confidence."""
+            candidates = [
+                {
+                    "label": "Extra Docs",
+                    "url": "https://example.com/docs",
+                    "link_type": "additional_docs",
+                    "entity_confidence": 90.0,
+                    "entity_name": "My Product",
+                },
+                {
+                    "label": "Deep Link",
+                    "url": "https://example.com/deeplink",
+                    "link_type": "deep_link",
+                    "entity_confidence": 50.0,
+                    "entity_name": "My Product",
+                },
+            ]
+            ranked = _rank_ask_mode_links(candidates, ih_content="", user_question="")
+            # deep_link (+3) + 50% confidence (+1) = 4  beats  additional_docs (+0) + 90% confidence (+1.8) = 1.8
+            self.assertEqual(ranked[0][1], "https://example.com/deeplink")
+            self.assertEqual(ranked[1][1], "https://example.com/docs")
+
+        def test_ih_citation_bonus_promotes_link(self):
+            """A URL that appears in the IH text must get the +3 citation bonus."""
+            ih_content = "See https://example.com/cited for details."
+            candidates = [
+                {
+                    "label": "Not Cited",
+                    "url": "https://example.com/other",
+                    "link_type": "deep_link",
+                    "entity_confidence": 100.0,
+                    "entity_name": "",
+                },
+                {
+                    "label": "Cited Link",
+                    "url": "https://example.com/cited",
+                    "link_type": "additional_docs",
+                    "entity_confidence": 0.0,
+                    "entity_name": "",
+                },
+            ]
+            ranked = _rank_ask_mode_links(candidates, ih_content=ih_content, user_question="")
+            # "Not Cited": deep_link(3) + confidence(2) = 5
+            # "Cited":     ih_bonus(3) + additional_docs(0) = 3
+            # Not Cited wins
+            self.assertEqual(ranked[0][1], "https://example.com/other")
+            # But if confidence is 0 for Not Cited:
+            candidates[0]["entity_confidence"] = 0.0
+            ranked2 = _rank_ask_mode_links(candidates, ih_content=ih_content, user_question="")
+            # "Not Cited": deep_link(3) + confidence(0) = 3
+            # "Cited":     ih_bonus(3) + additional_docs(0) = 3  => tie => insertion order (Not Cited first)
+            self.assertEqual(ranked2[0][1], "https://example.com/other")
+
+        def test_max_three_links_returned(self):
+            """_build_ask_mode_links_markdown must return at most 3 links by default."""
+            ih_text = (
+                "https://a.com/1 "
+                "https://b.com/2 "
+                "https://c.com/3 "
+                "https://d.com/4 "
+                "https://e.com/5"
+            )
+            block = _build_ask_mode_links_markdown(ih_text)
+            urls_found = [line for line in block.splitlines() if "http" in line]
+            self.assertLessEqual(len(urls_found), 3)
+
+        def test_query_relevance_boosts_matching_label(self):
+            """A link whose label overlaps the user question scores above a generic one."""
+            candidates = [
+                {
+                    "label": "Retail Analytics Dashboard",
+                    "url": "https://example.com/retail",
+                    "link_type": "direct",
+                    "entity_confidence": 50.0,
+                    "entity_name": "Retail Analytics",
+                },
+                {
+                    "label": "Unrelated Platform",
+                    "url": "https://example.com/other",
+                    "link_type": "direct",
+                    "entity_confidence": 50.0,
+                    "entity_name": "Other Platform",
+                },
+            ]
+            ranked = _rank_ask_mode_links(
+                candidates, ih_content="", user_question="retail analytics dashboard"
+            )
+            self.assertEqual(ranked[0][1], "https://example.com/retail")
+
+        def test_query_relevance_score_empty_question(self):
+            self.assertEqual(_query_relevance_score("", "Some Label", "Entity"), 0.0)
+
+        def test_query_relevance_score_full_overlap(self):
+            score = _query_relevance_score("retail analytics", "Retail Analytics", "Platform")
+            self.assertAlmostEqual(score, 2.0)
+
+        def test_user_question_passed_into_build(self):
+            """_build_ask_mode_links_markdown should accept user_question without error."""
+            ih_text = "Check https://example.com/product for the retail analytics platform."
+            block = _build_ask_mode_links_markdown(
+                ih_text, user_question="retail analytics platform"
+            )
+            self.assertIn("example.com", block)
 
 
 if __name__ == "__main__":

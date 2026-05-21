@@ -1479,6 +1479,7 @@ Extract all relevant detail from the retrieved information."""
         links_block = _build_ask_mode_links_markdown(
             ih_content=ih_content,
             ask_mode_context_data=ask_mode_context_data,
+            user_question=user_question,
             exclude_text="".join(streamed_chat_parts),
         )
         if links_block:
@@ -1710,7 +1711,7 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
         key = clean_url.lower()
         if key in seen:
             return
-        clean_label = label.strip() or _url_label_from_url(clean_url)
+        clean_label = label.strip() if _is_meaningful_label(label) else _url_label_from_url(clean_url)
         links.append((clean_label, clean_url))
         seen.add(key)
 
@@ -1748,8 +1749,109 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
     return links
 
 
-def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] | None) -> List[Tuple[str, str]]:
-    """Extract link components from ask_mode_context event payload."""
+# ---------------------------------------------------------------------------
+# Link relevance ranking helpers
+# ---------------------------------------------------------------------------
+
+_LINK_TYPE_SCORE: Dict[str, float] = {
+    "deep_link": 3.0,
+    "demo_videos": 2.0,
+    "microsite": 2.0,
+    "direct": 1.0,
+    "product_roadmap": 1.0,
+    "additional_docs": 0.0,
+    "ih_text": 2.0,  # URL cited directly inside the IH chat response
+}
+
+
+def _is_meaningful_label(label: str) -> bool:
+    """Return True only if *label* contains at least one alphanumeric character."""
+    return any(c.isalnum() for c in str(label or ""))
+
+
+def _query_relevance_score(user_question: str, label: str, entity_name: str) -> float:
+    """Return 0–2 based on word overlap between *user_question* and label/entity name.
+
+    Uses a simple linear character-class split — no regex backtracking risk.
+    """
+    if not user_question.strip():
+        return 0.0
+
+    def _words(text: str) -> set:
+        result: set = set()
+        for word in text.lower().split():
+            clean = "".join(c for c in word if c.isalnum())
+            if clean:
+                result.add(clean)
+        return result
+
+    query_words = _words(user_question)
+    candidate_words = _words(label + " " + entity_name)
+    if not query_words or not candidate_words:
+        return 0.0
+    overlap = len(query_words & candidate_words)
+    return min(2.0, overlap / len(query_words) * 2.0)
+
+
+def _rank_ask_mode_links(
+    candidates: List[Dict[str, Any]],
+    ih_content: str,
+    user_question: str,
+    max_links: int = 3,
+) -> List[Tuple[str, str]]:
+    """Score every link candidate and return the top *max_links* as (label, url) pairs.
+
+    Scoring (max ~9):
+      +3    IH citation     — URL already appears in the IH chat response text
+      +0–3  Link type       — deep_link > demo_videos/microsite > direct/roadmap > docs
+      +0–2  Confidence      — entity.confidence / 100 × 2  (IH's own RAG score)
+      +0–2  Query relevance — word overlap between user question and label + entity name
+
+    Ties are broken by original insertion order so context links are preferred over
+    plain IH-text links when scores are equal.
+    """
+    ih_lower = str(ih_content or "").lower()
+    scored: List[Tuple[float, int, str, str]] = []  # (score, order, label, url)
+    seen_urls: set = set()
+
+    for order, candidate in enumerate(candidates):
+        url = str(candidate.get("url") or "").strip()
+        if not url:
+            continue
+        url_key = url.lower()
+        if url_key in seen_urls:
+            continue
+        seen_urls.add(url_key)
+
+        label = str(candidate.get("label") or "").strip()
+        if not _is_meaningful_label(label):
+            label = _url_label_from_url(url)
+
+        link_type = str(candidate.get("link_type") or "direct").strip().lower()
+        entity_confidence = float(candidate.get("entity_confidence") or 0.0)
+        entity_name = str(candidate.get("entity_name") or "").strip()
+
+        ih_bonus = 3.0 if url_key in ih_lower else 0.0
+        type_score = _LINK_TYPE_SCORE.get(link_type, 0.0)
+        confidence_score = min(2.0, entity_confidence / 100.0 * 2.0)
+        relevance_score = _query_relevance_score(user_question, label, entity_name)
+
+        total = ih_bonus + type_score + confidence_score + relevance_score
+        scored.append((total, order, label, url))
+
+    # Descending by score; stable tie-break by original insertion order
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [(label, url) for _, _, label, url in scored[:max_links]]
+
+
+def _extract_links_from_ask_mode_context(
+    ask_mode_context_data: Dict[str, Any] | None,
+) -> List[Dict[str, Any]]:
+    """Extract link components from the ask_mode_context event payload.
+
+    Returns a list of candidate dicts carrying the metadata needed for ranking:
+    ``label``, ``url``, ``link_type``, ``entity_confidence``, ``entity_name``.
+    """
     if not isinstance(ask_mode_context_data, dict):
         return []
 
@@ -1761,11 +1863,13 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
     if not isinstance(entities, list):
         return []
 
-    links: List[Tuple[str, str]] = []
-    seen: set[str] = set()
+    results: List[Dict[str, Any]] = []
+    seen: set = set()
     for entity in entities:
         if not isinstance(entity, dict):
             continue
+        entity_name = str(entity.get("name") or "").strip()
+        entity_confidence = float(entity.get("confidence") or 0.0)
         components = entity.get("components")
         if not isinstance(components, list):
             continue
@@ -1780,6 +1884,7 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
             key = url.lower()
             if key in seen:
                 continue
+            seen.add(key)
             label = str(component.get("label") or "").strip() or _url_label_from_url(url)
             asset_name = str(component.get("asset") or "").strip()
             if asset_name and label.strip().lower() in {
@@ -1791,53 +1896,79 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
                 "view in console",
             }:
                 label = f"{label} ({asset_name})"
-            links.append((label, url))
-            seen.add(key)
+            link_type = str(component.get("link_type") or "direct").strip().lower()
+            results.append(
+                {
+                    "label": label,
+                    "url": url,
+                    "link_type": link_type,
+                    "entity_confidence": entity_confidence,
+                    "entity_name": entity_name,
+                }
+            )
 
-    return links
+    return results
 
 
 def _build_ask_mode_links_markdown(
     ih_content: str,
     ask_mode_context_data: Dict[str, Any] | None = None,
     *,
+    user_question: str = "",
     exclude_text: str = "",
-    max_links: int = 8,
+    max_links: int = 3,
 ) -> str:
-    """Build a markdown links section for ask-mode chat without duplicating existing links."""
-    extracted: List[Tuple[str, str]] = []
-    # Prefer labels from ask_mode_context (Demo Video, Product Roadmap, etc.) over host fallbacks.
-    extracted.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
-    extracted.extend(_extract_links_from_ih_text(ih_content))
+    """Build a relevance-ranked markdown links block for ask-mode chat (top 3 by default).
 
-    if not extracted:
+    Candidates are gathered from two sources — ask_mode_context entity components
+    (which carry link_type, entity confidence and name) and plain/markdown URLs found
+    directly inside the IH chat response text.  The ranker then scores every candidate
+    on four signals and returns the *max_links* highest-scoring ones:
+
+    1. IH citation bonus (+3): URL already visible in the IH text
+    2. Link-type priority (+0–3): deep_link > demo/microsite > direct/roadmap > docs
+    3. Entity confidence (+0–2): IH's own RAG confidence score, normalised to 0–2
+    4. Query relevance (+0–2): word overlap between user question and label/entity name
+    """
+    candidates: List[Dict[str, Any]] = []
+
+    # 1. Context links — carry full metadata for ranking
+    candidates.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
+
+    # 2. IH-text links — IH cited them inline; they get the ih_bonus signal in the ranker
+    context_urls = {c["url"].lower() for c in candidates}
+    for label, url in _extract_links_from_ih_text(ih_content):
+        if url.lower() not in context_urls:
+            candidates.append(
+                {
+                    "label": label,
+                    "url": url,
+                    "link_type": "ih_text",
+                    "entity_confidence": 0.0,
+                    "entity_name": "",
+                }
+            )
+
+    if not candidates:
         return ""
 
-    deduped_by_url: Dict[str, Tuple[str, str]] = {}
-    url_order: List[str] = []
+    # Filter URLs that already appear in the streamed chat text
     lowered_exclude = str(exclude_text or "").lower()
-    for label, url in extracted:
-        key = str(url).lower()
-        if lowered_exclude and key in lowered_exclude:
-            continue
+    if lowered_exclude:
+        candidates = [c for c in candidates if str(c.get("url") or "").lower() not in lowered_exclude]
 
-        existing = deduped_by_url.get(key)
-        if existing is None:
-            deduped_by_url[key] = (label, url)
-            url_order.append(key)
-            continue
+    ranked = _rank_ask_mode_links(
+        candidates=candidates,
+        ih_content=ih_content,
+        user_question=user_question,
+        max_links=max_links,
+    )
 
-        existing_label, existing_url = existing
-        if _is_fallback_host_label(existing_label, existing_url) and not _is_fallback_host_label(label, url):
-            deduped_by_url[key] = (label, url)
-
-    deduped: List[Tuple[str, str]] = [deduped_by_url[key] for key in url_order[:max_links]]
-
-    if not deduped:
+    if not ranked:
         return ""
 
     lines: List[str] = []
-    for idx, (label, url) in enumerate(deduped):
+    for idx, (label, url) in enumerate(ranked):
         prefix = "" if idx == 0 else "- "
         lines.append(f"{prefix}[{label}]({url})")
     return "\n".join(lines)
