@@ -44,7 +44,7 @@ import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
-import { canArchiveProject, isOwnerRole } from "../utils/projectRbac";
+import { canArchiveProject, canEditProjectMetadata, isOwnerRole } from "../utils/projectRbac";
 import { getRoleByEmail } from "../utils/userRoles";
 import ClampedText from "./ClampedText";
 import AppTooltip from "./AppTooltip"
@@ -124,6 +124,29 @@ function canArchiveProjectFromListItem(
   if (!currentMember) return false;
 
   return canArchiveProject(currentMember.capabilities, currentMember.role);
+}
+
+function canEditProjectMetadataFromListItem(
+  project:
+    | {
+        team_members?: {
+          id?: string | null;
+          role?: string | null;
+          capabilities?: { edit_metadata?: boolean | null } | null;
+        }[];
+      }
+    | undefined,
+  userId: string | null | undefined,
+): boolean {
+  const normalizedUserId = (userId ?? "").trim();
+  if (!normalizedUserId || !project?.team_members?.length) return false;
+
+  const currentMember = project.team_members.find(
+    (member) => (member.id ?? "").trim() === normalizedUserId,
+  );
+  if (!currentMember) return false;
+
+  return canEditProjectMetadata(currentMember.capabilities, currentMember.role);
 }
 
 type ChatRenameSource = "project" | "recent";
@@ -1186,6 +1209,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (sidebarContextMenu?.kind !== "project") return true;
     const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
     return canArchiveProjectFromListItem(project, user?.id);
+  })();
+
+  const canContextMenuEditProjectMetadata = (() => {
+    if (sidebarContextMenu?.kind !== "project") return true;
+    const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
+    return canEditProjectMetadataFromListItem(project, user?.id);
   })();
 
   // Restore is owner-only: check team_members role for archived projects.
@@ -2504,7 +2533,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {(
               [
-                { label: "Rename" },
+                {
+                  label: "Rename",
+                  disabled: sidebarContextMenu.kind === "project" && !canContextMenuEditProjectMetadata,
+                  muted: sidebarContextMenu.kind === "project" && !canContextMenuEditProjectMetadata,
+                },
                 { label: "Share", muted: true, disabled: true },
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
