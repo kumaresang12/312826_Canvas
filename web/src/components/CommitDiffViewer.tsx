@@ -227,7 +227,9 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         return CONTENT_CACHE.get(contentCacheKey) ?? null;
       }
       if (CONTENT_REQUEST_CACHE.has(contentCacheKey)) {
-        return CONTENT_REQUEST_CACHE.get(contentCacheKey) ?? Promise.resolve(null);
+        return (
+          CONTENT_REQUEST_CACHE.get(contentCacheKey) ?? Promise.resolve(null)
+        );
       }
 
       const params = new URLSearchParams({ ref: ref });
@@ -364,13 +366,13 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           isAdded
             ? ""
             : (baseContent ??
-              `// Base: ${basePath}\n// File not present in this commit.`),
+                `// Base: ${basePath}\n// File not present in this commit.`),
         );
         setDiffModifiedContent(
           isRemoved
             ? ""
             : (headContent ??
-              `// Head: ${headPath}\n// File not present in this commit.`),
+                `// Head: ${headPath}\n// File not present in this commit.`),
         );
       } catch (err) {
         setDiffError(
@@ -398,14 +400,11 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
       try {
         if (!commitShas.previous_commit_sha) {
-          setDiffError(
-            "Base commit SHA is not available for comparison.",
-          );
+          setDiffError("Base commit SHA is not available for comparison.");
           return;
         }
 
-        const hasVisualizationCompareFiles =
-          normalizedCompareFiles.length > 0;
+        const hasVisualizationCompareFiles = normalizedCompareFiles.length > 0;
 
         if (hasVisualizationCompareFiles) {
           const mergedFiles: DiffSidebarFile[] = normalizedCompareFiles.filter(
@@ -585,7 +584,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     },
     [journeyId, repoName, repoOwner, stepId],
   );
-  
+
   const handleCompareCommitsRef = React.useRef(handleCompareCommits);
   useEffect(() => {
     handleCompareCommitsRef.current = handleCompareCommits;
@@ -622,11 +621,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         err instanceof Error ? err.message : "Failed to load diff details.",
       );
     }
-  }, [
-    baseBranchName,
-    branchName,
-    fetchBranchCommitShas,
-  ]);
+  }, [baseBranchName, branchName, fetchBranchCommitShas]);
 
   useEffect(() => {
     if (autoLoad) void handleLoad();
@@ -648,14 +643,26 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
               onClick={() => toggleDiffFolder(node.fullPath)}
             >
               {isExpanded ? (
-                <MdKeyboardArrowDown className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden />
+                <MdKeyboardArrowDown
+                  className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]"
+                  aria-hidden
+                />
               ) : (
-                <MdKeyboardArrowRight className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden />
+                <MdKeyboardArrowRight
+                  className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]"
+                  aria-hidden
+                />
               )}
               {isExpanded ? (
-                <MdFolderOpen className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+                <MdFolderOpen
+                  className="h-4 w-4 shrink-0 text-amber-500"
+                  aria-hidden
+                />
               ) : (
-                <MdFolder className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+                <MdFolder
+                  className="h-4 w-4 shrink-0 text-amber-500"
+                  aria-hidden
+                />
               )}
               <span className="truncate font-medium">{node.name}</span>
             </button>
@@ -688,7 +695,10 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
             }}
             onClick={() => void handleSelectDiffFile(file.filename)}
           >
-            <MdInsertDriveFile className="h-4 w-4 shrink-0 text-sky-500" aria-hidden />
+            <MdInsertDriveFile
+              className="h-4 w-4 shrink-0 text-sky-500"
+              aria-hidden
+            />
             <span className="truncate flex-1 text-xs">{node.name}</span>
             <span
               className="text-[10px] font-semibold shrink-0"
@@ -731,57 +741,65 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       )}
 
       {/* File tree + Monaco diff */}
-      <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
-        {/* Left: source-tree sidebar */}
-        <div className="w-64 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
-          {diffFileTree.length > 0 ? (
-            <ul className="py-1 px-1">{renderTree(diffFileTree)}</ul>
-          ) : (
-            <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
-              Changed files will appear here after comparing commits.
-            </div>
-          )}
-        </div>
+      <div
+        className="flex-1 overflow-x-auto overflow-y-hidden"
+        style={{ minHeight: 0 }}
+      >
+        <div className="flex h-full min-w-[640px]" style={{ minHeight: 0 }}>
+          {/* Left: source-tree sidebar */}
+          <div className="w-[clamp(140px,20vw,240px)] min-w-[140px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+            {diffFileTree.length > 0 ? (
+              <ul className="py-1 px-1">{renderTree(diffFileTree)}</ul>
+            ) : (
+              <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
+                Changed files will appear here after comparing commits.
+              </div>
+            )}
+          </div>
 
-        {/* Right: diff editor */}
-        <div className="flex-1" style={{ minHeight: 0 }}>
-          {diffOriginalContent !== null && diffModifiedContent !== null ? (
-            <DiffEditor
-              height="100%"
-              language="plaintext"
-              original={diffOriginalContent}
-              modified={diffModifiedContent}
-              options={{
-                readOnly: true,
-                renderSideBySide: true,
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                fontSize: 13,
-                wordWrap: "on",
-              }}
-            />
-          ) : isLoadingDiffFile || isComparingCommits ? (
-            <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
-              Loading diff…
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
-              <svg
-                width="40"
-                height="40"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-              </svg>
-              <span className="text-sm">No diff loaded.</span>
-            </div>
-          )}
+          {/* Right: diff editor */}
+          <div className="min-w-[420px] flex-1" style={{ minHeight: 0 }}>
+            {diffOriginalContent !== null && diffModifiedContent !== null ? (
+              <DiffEditor
+                height="100%"
+                language="plaintext"
+                original={diffOriginalContent}
+                modified={diffModifiedContent}
+                options={{
+                  readOnly: true,
+                  renderSideBySide: true,
+                  renderSideBySideInlineBreakpoint: 0,
+                  useInlineViewWhenSpaceIsLimited: false,
+                  automaticLayout: true,
+                  minimap: { enabled: false },
+                  scrollBeyondLastLine: false,
+                  fontSize: 13,
+                  wordWrap: "on",
+                }}
+              />
+            ) : isLoadingDiffFile || isComparingCommits ? (
+              <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
+                Loading diff…
+              </div>
+            ) : (
+              <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                <svg
+                  width="40"
+                  height="40"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+                <span className="text-sm">No diff loaded.</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

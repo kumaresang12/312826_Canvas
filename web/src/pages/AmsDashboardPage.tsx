@@ -11,15 +11,14 @@ const AmsDashboardPage: React.FC = () => {
   const [activeAmsChatId, setActiveAmsChatId] = useState<string | undefined>(
     undefined,
   );
-  const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
-    "dashboard",
-  );
+  const [isSideChatOpen, setIsSideChatOpen] = useState(false);
   const { chatSessionId, isNewRequest } = useAmsHydrationRequest();
   const postCustomChatMessage = usePostCustomChatMessage();
 
   useEffect(() => {
     if (!isNewRequest || !chatSessionId) return;
     setActiveAmsChatId(chatSessionId);
+    setIsSideChatOpen(true);
   }, [isNewRequest, chatSessionId]);
 
   const session = useSession({
@@ -28,7 +27,7 @@ const AmsDashboardPage: React.FC = () => {
   });
 
   const messages = session.session?.messages ?? [];
-  const shouldShowSideChat = activeTab === "ask-ai";
+  const shouldShowSideChat = isSideChatOpen;
 
   const postCustomMessage = useCallback(
     async (message: string, options?: { addToChat?: boolean }) => {
@@ -54,8 +53,13 @@ const AmsDashboardPage: React.FC = () => {
                 const normalized = chatSessionId.trim();
                 if (!normalized) return;
                 setActiveAmsChatId(normalized);
+                setIsSideChatOpen(true);
               }}
-              onActiveTabChange={setActiveTab}
+              onActiveTabChange={(nextTab) => {
+                if (nextTab === "ask-ai") {
+                  setIsSideChatOpen(true);
+                }
+              }}
             />
           </div>
           {shouldShowSideChat ? (
@@ -79,6 +83,7 @@ const AmsDashboardPage: React.FC = () => {
                   onAppendPPTArtifact={session.appendPPTArtifactMessage}
                   onAddUserMessageOnly={session.addUserMessageOnly}
                   onAddAssistantMessageOnly={session.addAssistantMessageOnly}
+                  onCloseChat={() => setIsSideChatOpen(false)}
                 />
               ) : (
                 <div className="flex h-full items-center justify-center px-6 text-sm text-text-secondary">
