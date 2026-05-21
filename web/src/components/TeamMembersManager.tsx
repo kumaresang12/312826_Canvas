@@ -55,9 +55,9 @@ const BASE_AVATAR_STYLES: Record<string, string> = {
 const CURRENT_USER_AVATAR_STYLE = 'bg-blue-100/30 outline-blue-400';
 
 const DEFAULT_PROJECT_ROLE_OPTIONS: DropdownOption[] = [
-  { id: 'project-owner', label: 'Project Owner', value: 'Project Owner' },
-  { id: 'project-editor', label: 'Project Editor', value: 'Project Editor' },
-  { id: 'project-member', label: 'Project Member', value: 'Project Member' },
+  { id: 'project-owner', label: 'Owner', value: 'Owner' },
+  { id: 'project-editor', label: 'Editor', value: 'Editor' },
+  { id: 'project-member', label: 'Member', value: 'Member' },
 ];
 
 function mapRoleOptionsToDropdown(options: GetProjectRoleOption[]): DropdownOption[] {
@@ -213,7 +213,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       first_name: firstName,
       last_name: lastName,
       email: currentUser?.email,
-      role: 'Project Owner',
+      role: 'Owner',
     };
 
     return [owner];
@@ -273,9 +273,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     const nonOwnerRoleValues = filterAssignableProjectRoles(
       projectRoleOptions.map((option) => option.value as TeamMemberRole)
     );
-    const defaultRole = (nonOwnerRoleValues.find((role) => role === 'Project Member') ??
+    const defaultRole = (nonOwnerRoleValues.find((role) => role === 'Member') ??
       nonOwnerRoleValues[0] ??
-      'Project Member') as TeamMemberRole;
+      'Member') as TeamMemberRole;
     const defaultRoleId =
       projectRoleOptions.find((option) => option.value === defaultRole)?.id ?? null;
 
@@ -365,7 +365,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
       {isProjectVariant && (
         <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold text-text-primary">Project Owner</div>
+          <div className="text-xs font-semibold text-text-primary">Owner</div>
           {ownerMembers.map((member) => (
             <div
               key={member.id}
@@ -392,7 +392,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 <Dropdown
                   options={ownerRoleOption ? [ownerRoleOption] : []}
                   size="sm"
-                  value={member.role || 'Project Owner'}
+                  value={member.role || 'Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
@@ -561,7 +561,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     <div className="min-w-[120px]">
                       <Dropdown
                         options={nonOwnerRoleOptions}
-                        value={member.role || 'Project Member'}
+                        value={member.role || 'Member'}
                         onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                         className="w-full"
                         placeholder="Select role"
@@ -739,7 +739,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               <div className="min-w-[140px]">
                 <Dropdown
                   options={ownerRoleOption ? [ownerRoleOption] : []}
-                  value={member.role || 'Project Owner'}
+                  value={member.role || 'Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"

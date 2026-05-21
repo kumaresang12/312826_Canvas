@@ -1,4 +1,4 @@
-export type ProjectRoleName = "Project Owner" | "Project Editor" | "Project Member";
+export type ProjectRoleName = "Owner" | "Editor" | "Member";
 
 export interface ProjectCapabilities {
   project_id?: string;
@@ -10,36 +10,40 @@ export interface ProjectCapabilities {
 }
 
 const LEGACY_ROLE_MAP: Record<string, ProjectRoleName> = {
-  Owner: "Project Owner",
-  Editor: "Project Editor",
-  Contributor: "Project Member",
-  Viewer: "Project Member",
-  "Sub Journey Owner": "Project Owner",
-  "Journey Orchestrator": "Project Editor",
-  "Step Owner": "Project Editor",
-  "Step Executor": "Project Editor",
-  Reviewer: "Project Member",
+  Owner: "Owner",
+  Editor: "Editor",
+  Member: "Member",
+  "Project Owner": "Owner",
+  "Project Editor": "Editor",
+  "Project Member": "Member",
+  Contributor: "Member",
+  Viewer: "Member",
+  "Sub Journey Owner": "Owner",
+  "Journey Orchestrator": "Editor",
+  "Step Owner": "Editor",
+  "Step Executor": "Editor",
+  Reviewer: "Member",
 };
 
 export function normalizeProjectRole(role: string | null | undefined): ProjectRoleName | undefined {
   const raw = (role ?? "").trim();
   if (!raw) return undefined;
-  if (raw === "Project Owner" || raw === "Project Editor" || raw === "Project Member") {
+  if (raw === "Owner" || raw === "Editor" || raw === "Member") {
     return raw;
   }
   return LEGACY_ROLE_MAP[raw];
 }
 
 export function isOwnerRole(role: string | null | undefined): boolean {
-  return normalizeProjectRole(role) === "Project Owner";
+  return normalizeProjectRole(role) === "Owner";
 }
 
 export function isEditorRole(role: string | null | undefined): boolean {
-  return normalizeProjectRole(role) === "Project Editor";
+  return normalizeProjectRole(role) === "Editor";
 }
 
 export function isMemberRole(role: string | null | undefined): boolean {
-  return normalizeProjectRole(role) === "Project Member";
+  return normalizeProjectRole(role) === "Member";
 }
 
 export function canManageProjectMembers(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
@@ -47,7 +51,7 @@ export function canManageProjectMembers(capabilities?: ProjectCapabilities | nul
     return capabilities.manage_members;
   }
   const normalized = normalizeProjectRole(role);
-  return normalized === "Project Owner" || normalized === "Project Editor";
+  return normalized === "Owner" || normalized === "Editor";
 }
 
 export function canEditProjectMetadata(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
@@ -55,9 +59,9 @@ export function canEditProjectMetadata(capabilities?: ProjectCapabilities | null
     return capabilities.edit_metadata;
   }
   const normalized = normalizeProjectRole(role);
-  return normalized === "Project Owner" || normalized === "Project Editor";
+  return normalized === "Owner" || normalized === "Editor";
 }
 
 export function filterAssignableProjectRoles(roles: ProjectRoleName[]): ProjectRoleName[] {
-  return roles.filter((role) => role !== "Project Owner");
+  return roles.filter((role) => role !== "Owner");
 }

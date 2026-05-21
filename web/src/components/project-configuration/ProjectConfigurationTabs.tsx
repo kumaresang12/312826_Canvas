@@ -441,7 +441,7 @@ function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
   return normalizeProjectRole(value);
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Project Owner";
+const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
   const raw = (user.name || "").trim();
