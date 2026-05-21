@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LuBell, LuLink, LuX } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { createBrief, getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import ChatPanel from '../components/brief/ChatPanel';
 import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
@@ -10,15 +10,12 @@ import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
 
-// RIAI-4161 — flip to true to drive brief creation via the AG-UI
-// streaming endpoint (POST /v1/briefs:stream) instead of the synchronous
-// POST /v1/briefs. Same Postgres-backed Brief comes back; the difference
-// is the chat panel hydrates from a real STATE_DELTA stream instead of
-// the fake GEN_TIMELINE shimmer.
-const AGUI_BRIEF_ENABLED = import.meta.env.VITE_AGUI_BRIEF === 'true';
-// Seeded by Sheel's seed_being_demo_data Alembic migration.
+// AG-UI streaming is the only brief-creation path. Brief is created and
+// enriched via POST /v1/briefs:stream; per-block shimmer hydrates as
+// STATE_DELTA events arrive from intent_extractor → audience_matcher →
+// competitor_searcher → kpi_recommender. Seeded by the seed_being_demo_data
+// Alembic migration.
 const AGUI_TENANT_SLUG = 'being-global';
-
 
 type Phase =
   | 'generating'
@@ -31,72 +28,32 @@ type Phase =
   | 'complete'
   | 'submitted';
 
-const GEN_TIMELINE: { step: number; delay: number }[] = [
-  { step: 1, delay: 2000 },
-  { step: 2, delay: 3200 },
-  { step: 3, delay: 4400 },
-  { step: 4, delay: 5500 },
-  { step: 5, delay: 7000 },
-];
-
-// Maps genStep → which agents are visible and at what progress.
-// Pipeline order: intent_extractor → audience_matcher → competitor_searcher → kpi_recommender
 const AGENT_DEFS = [
-  { id: 'intent_extractor',   letter: 'I', name: 'Intent Extractor',   color: 'bg-violet-200' },
-  { id: 'audience_matcher',   letter: 'A', name: 'Audience Matcher',   color: 'bg-emerald-200' },
-  { id: 'competitor_searcher',letter: 'C', name: 'Competitor Search',  color: 'bg-rose-200' },
-  { id: 'kpi_recommender',    letter: 'K', name: 'KPI Recommender',    color: 'bg-amber-200' },
+  { id: 'intent_extractor',    letter: 'I', name: 'Intent Extractor',   color: 'bg-violet-200' },
+  { id: 'audience_matcher',    letter: 'A', name: 'Audience Matcher',   color: 'bg-emerald-200' },
+  { id: 'competitor_searcher', letter: 'C', name: 'Competitor Search',  color: 'bg-rose-200' },
+  { id: 'kpi_recommender',     letter: 'K', name: 'KPI Recommender',    color: 'bg-amber-200' },
 ];
 
-function buildAgents(step: number): AgentInfo[] {
-  // step 0: intent running at 20%
-  // step 1 (2s): intent running at 65%
-  // step 2 (3.2s): intent done, audience running 40%
-  // step 3 (4.4s): audience done, competitor running 55%
-  // step 4 (5.5s): competitor done, kpi running 70%
-  // step 5 (7s): all done
-  const states: Record<string, { status: AgentInfo['status']; progress: number; detail: string }> = {
-    intent_extractor:    { status: 'queued', progress: 0,   detail: 'queued' },
-    audience_matcher:    { status: 'queued', progress: 0,   detail: 'queued' },
-    competitor_searcher: { status: 'queued', progress: 0,   detail: 'queued' },
-    kpi_recommender:     { status: 'queued', progress: 0,   detail: 'queued' },
-  };
-  if (step === 0) {
-    states.intent_extractor = { status: 'running', progress: 20, detail: 'extracting intent…' };
-  } else if (step === 1) {
-    states.intent_extractor = { status: 'running', progress: 65, detail: 'calling LLM…' };
-  } else if (step === 2) {
-    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
-    states.audience_matcher    = { status: 'running', progress: 40,  detail: 'matching segments…' };
-  } else if (step === 3) {
-    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
-    states.audience_matcher    = { status: 'done',    progress: 100, detail: 'done' };
-    states.competitor_searcher = { status: 'running', progress: 55,  detail: 'searching…' };
-  } else if (step === 4) {
-    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
-    states.audience_matcher    = { status: 'done',    progress: 100, detail: 'done' };
-    states.competitor_searcher = { status: 'done',    progress: 100, detail: 'done' };
-    states.kpi_recommender     = { status: 'running', progress: 70,  detail: 'ranking KPIs…' };
-  } else {
-    AGENT_DEFS.forEach(a => { states[a.id] = { status: 'done', progress: 100, detail: 'done' }; });
-  }
-  return AGENT_DEFS.map(a => ({ ...a, ...states[a.id] }));
-}
-
-function SkeletonRow({ tall }: { tall?: boolean }) {
-  return (
-    <div className={`grid grid-cols-[140px_1fr] gap-8 ${tall ? 'min-h-[120px]' : ''}`}>
-      <div className="space-y-2 pt-2">
-        <div className="h-2 w-16 shimmer rounded" />
-        <div className="h-2 w-24 shimmer rounded" />
-      </div>
-      <div className="space-y-2 pt-2">
-        <div className="h-3 w-full shimmer rounded" />
-        <div className="h-3 w-3/4 shimmer rounded" />
-        {tall && <div className="h-3 w-1/2 shimmer rounded" />}
-      </div>
-    </div>
-  );
+// Derive agent progress from orchestrationLog rather than a fake clock.
+// While the stream is running, agents without a log entry render as queued.
+function agentsFromBrief(brief: Brief | null, streamRunning: boolean): AgentInfo[] {
+  const log = brief?.orchestrationLog ?? [];
+  return AGENT_DEFS.map((a) => {
+    const entry = log.find((e) => e.step_name === a.id);
+    if (entry?.status === 'completed') {
+      return { ...a, status: 'done' as const, progress: 100, detail: 'done' };
+    }
+    if (entry?.status === 'running') {
+      return { ...a, status: 'running' as const, progress: 60, detail: 'working…' };
+    }
+    return {
+      ...a,
+      status: 'queued' as const,
+      progress: 0,
+      detail: streamRunning ? 'queued' : 'idle',
+    };
+  });
 }
 
 export default function UmpBriefEditPage() {
@@ -107,8 +64,6 @@ export default function UmpBriefEditPage() {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('generating');
-  const [genStep, setGenStep] = useState(0);
-  const [animDone, setAnimDone] = useState(false); // animation finished; wait for brief data before transitioning
   const [selectedAudience, setSelectedAudience] = useState<string | undefined>();
   const [competitiveContext, setCompetitiveContext] = useState('');
   const [messaging, setMessaging] = useState('');
@@ -127,48 +82,25 @@ export default function UmpBriefEditPage() {
 
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
-  // AG-UI streaming hook — always instantiated (rules of hooks). Only
-  // engaged when AGUI_BRIEF_ENABLED + briefId === 'pending' (see effect below).
   const briefStream = useBriefStream({
     url: '/v1/briefs:stream',
     projectId: projectId ?? '',
     tenantId: AGUI_TENANT_SLUG,
   });
 
-  // If briefId === 'pending', we arrived from UmpBriefNewPage before the API call was made.
-  // Fire createBrief now so the API call runs during the shimmer — navigation was instant.
+  // If briefId === 'pending' we arrived from UmpBriefNewPage before the API
+  // call was made — start the stream now. Otherwise hydrate from getBrief.
   useEffect(() => {
     if (!projectId) return;
     if (briefId === 'pending') {
       const prompt = searchParams.get('prompt') || '';
-      if (AGUI_BRIEF_ENABLED) {
-        // Streamed creation — sync to local state happens in the effect
-        // that watches briefStream.brief.id below. Fire-and-forget here;
-        // errors surface via briefStream.error.
-        void briefStream.run(prompt);
-        return;
-      }
-      createBrief(prompt, projectId)
-        .then((b) => {
-          setBrief(b);
-          setLoadError(null);
-          // Replace the pending URL with the real brief ID so back/refresh work correctly
-          navigate(
-            `/home/projects/${projectId}/brief/${b.id}?prompt=${encodeURIComponent(prompt)}`,
-            { replace: true },
-          );
-        })
-        .catch((err: unknown) => {
-          setLoadError(err instanceof Error ? err.message : 'Failed to create brief. Is the UMP API running on :8002?');
-        });
+      void briefStream.run(prompt);
       return;
     }
     if (!briefId) return;
-    // When AG-UI streaming has just hydrated brief into local state and
-    // replaced the URL from /pending → /<real-id>, skip the redundant
-    // getBrief — we already have it. (Without this guard the toast
-    // briefly flashes a stale "Couldn't load brief data" message.)
-    if (AGUI_BRIEF_ENABLED && brief && brief.id === briefId) return;
+    // Stream may have already hydrated the brief and navigated /pending → /<id>;
+    // skip the redundant getBrief to avoid a stale "Couldn't load brief" toast.
+    if (brief && brief.id === briefId) return;
     getBrief(briefId)
       .then((b) => {
         setBrief(b);
@@ -185,64 +117,38 @@ export default function UmpBriefEditPage() {
       });
   }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Staggered reveal during generation — always plays on landing so it
-  // feels like agents are working. Real brief data (loaded fast from the API)
-  // fills each section as genStep increments.
+  // Mirror streamed brief into local state on every STATE_DELTA so per-block
+  // shimmer flips to data as soon as each field lands.
   useEffect(() => {
-    if (phase !== 'generating') return;
-    const timers = GEN_TIMELINE.map(({ step, delay }) => setTimeout(() => setGenStep(step), delay));
-    // Mark animation done at 7.2s — phase transitions only once brief data is also ready
-    const final = setTimeout(() => setAnimDone(true), 7200);
-    return () => { timers.forEach(clearTimeout); clearTimeout(final); };
-  }, [phase]);
-
-  // AG-UI: sync streamed brief into local state on EVERY delta, not just
-  // the first id assignment. Each STATE_DELTA produces a new
-  // briefStream.brief object with one more field populated; mirroring
-  // that into local state is what lets per-block shimmer flip to data
-  // progressively as deltas arrive instead of waiting on GEN_TIMELINE.
-  useEffect(() => {
-    if (!AGUI_BRIEF_ENABLED) return;
     const streamed = briefStream.brief;
     if (!streamed.id) return;
-    // Only mirror when this stream's brief matches what the URL points
-    // to (or we're still on /pending mid-create about to navigate).
     if (briefId !== 'pending' && briefId !== streamed.id) return;
     setBrief(streamed as unknown as Brief);
     setLoadError(null);
   }, [briefStream.brief, briefId]);
 
-  // One-shot navigate from /pending → /<real-id> on first id arrival.
+  // First id from the stream → replace /pending in the URL with the real id.
   useEffect(() => {
-    if (!AGUI_BRIEF_ENABLED) return;
     if (!projectId || briefId !== 'pending') return;
     if (!briefStream.brief.id) return;
     const prompt = searchParams.get('prompt') || '';
     navigate(
-      `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}&agui=1`,
+      `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}`,
       { replace: true },
     );
   }, [briefStream.brief.id, briefId, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Stream finish short-circuits the 7.2s GEN_TIMELINE clock so phase
-  // transitions out of 'generating' as soon as the deltas have landed
-  // — no fake wait when the real wait is over.
-  useEffect(() => {
-    if (!AGUI_BRIEF_ENABLED) return;
-    if (briefStream.isRunning) return;
-    if (!briefStream.brief.id) return;
-    setAnimDone(true);
-  }, [briefStream.isRunning, briefStream.brief.id]);
 
   // Bubble streaming errors into the page's existing loadError banner.
   useEffect(() => {
     if (briefStream.error) setLoadError(briefStream.error);
   }, [briefStream.error]);
 
-  // Transition to selectAudience once BOTH the animation has finished AND the API response arrived
+  // Transition out of generating once the stream has finished AND the brief
+  // is in local state. No fake timer — the wait is the real wait.
   useEffect(() => {
-    if (animDone && brief !== null && phase === 'generating') setPhase('selectAudience');
-  }, [animDone, brief, phase]);
+    if (briefStream.isRunning) return;
+    if (brief !== null && phase === 'generating') setPhase('selectAudience');
+  }, [briefStream.isRunning, brief, phase]);
 
   const completeness = useMemo(() => {
     let n = 0;
@@ -263,20 +169,6 @@ export default function UmpBriefEditPage() {
     setSelectedAudience(id);
     if (briefId) void patchBrief(briefId, { selectedAudience: id });
     setPhase('competitive');
-  }
-
-  function commitCompetitive() {
-    if (competitiveContext.trim().length > 10) {
-      if (briefId) void patchBrief(briefId, { competitiveContext });
-      setPhase('messaging');
-    }
-  }
-
-  function commitMessaging() {
-    if (messaging.trim().length > 10) {
-      if (briefId) void patchBrief(briefId, { messaging });
-      setPhase('channels');
-    }
   }
 
   function toggleChannel(id: string) {
@@ -324,9 +216,8 @@ export default function UmpBriefEditPage() {
     if (submitting || !briefId) return;
     setSubmitting(true);
     await submitBrief(briefId);
-    // Mark project brief as In Review so homepage + project page can show the badge
     if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
-    // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
+    // SC-6: brief is no longer a recoverable draft
     localStorage.removeItem('ump_draft_brief_id');
     localStorage.removeItem('ump_draft_project_id');
     setPhase('submitted');
@@ -335,55 +226,44 @@ export default function UmpBriefEditPage() {
 
   const messages: ChatMessage[] = useMemo(() => {
     const m: ChatMessage[] = [];
-    // Show the user's original prompt as a chat bubble (matches prototype UX)
     if (initialPrompt) m.push({ from: 'user', text: initialPrompt });
     m.push({ text: 'This looks like a Campaign Brief, right?', action: { label: 'Continue with this Brief', icon: '✓' } });
 
+    const log = brief?.orchestrationLog ?? [];
+    const completedSteps = log.filter((e) => e.status === 'completed').map((e) => e.step_name);
+    const objectiveStr = getObjective(brief);
+
     if (phase === 'generating') {
-      // Agent progress widget — always visible during generation, updates with genStep
-      m.push({ text: 'Your brief is generating…', agentTask: buildAgents(genStep) });
-      // Progressive text reveals as agents complete (only once brief data is loaded)
-      if (brief) {
-        if (genStep >= 2) {
-          const obj = getObjective(brief);
-          m.push({
-            text: obj
-              ? `Objective extracted: "${obj.slice(0, 100)}${obj.length > 100 ? '…' : ''}"`
-              : 'Objective extracted from your prompt.',
-          });
+      m.push({
+        text: 'Your brief is generating…',
+        agentTask: agentsFromBrief(brief, briefStream.isRunning),
+      });
+      if (completedSteps.includes('intent_extractor') && objectiveStr) {
+        m.push({
+          text: `Objective extracted: "${objectiveStr.slice(0, 100)}${objectiveStr.length > 100 ? '…' : ''}"`,
+        });
+      }
+      if (completedSteps.includes('intent_extractor')) {
+        const { amount, currency } = getBudget(brief);
+        if (amount) {
+          m.push({ text: `Budget identified: ${currency} £${amount.toLocaleString()} — within annual envelope.` });
         }
-        if (genStep >= 3) {
-          const { amount: amt, currency: cur } = getBudget(brief);
-          m.push({
-            text: amt
-              ? `Budget identified: ${cur} £${amt.toLocaleString()} — within annual envelope.`
-              : 'Budget identified — within annual envelope.',
-          });
-        }
-        if (genStep >= 4) m.push({ text: 'Analysing audience segments via AI…' });
-        if (genStep >= 5) {
-          const count = brief.audienceOptions?.length ?? 3;
-          const regions = getRegions(brief);
-          const reg = regions.length ? regions[0] : 'UK';
-          m.push({ text: `Found ${count} ${reg} audience segments.` });
-        }
-      } else if (animDone) {
-        // Animation finished but API still running — reassure the user
-        m.push({ text: 'Agents are still working — this may take a few more seconds…' });
+      }
+      if (completedSteps.includes('audience_matcher')) {
+        const count = brief?.audienceOptions?.length ?? 0;
+        const regions = getRegions(brief);
+        const reg = regions.length ? regions[0] : 'UK';
+        m.push({ text: `Found ${count} ${reg} audience segments.` });
       }
       return m;
     }
 
-    // Use real orchestration log steps if available
-    const log = brief?.orchestrationLog ?? [];
-    const objectiveStr = getObjective(brief);
     const stepLabel: Record<string, string> = {
       intent_extractor: `Objective extracted from your prompt${objectiveStr ? `: "${objectiveStr.slice(0, 80)}${objectiveStr.length > 80 ? '…' : ''}"` : '.'}`,
       audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments via AI.`,
       competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
       kpi_recommender: `KPI suggestions ready.`,
     };
-    const completedSteps = log.filter((e) => e.status === 'completed').map((e) => e.step_name);
     if (completedSteps.length > 0) {
       completedSteps.forEach((step) => {
         if (stepLabel[step]) m.push({ text: stepLabel[step] });
@@ -392,25 +272,31 @@ export default function UmpBriefEditPage() {
       m.push({ text: 'Brief created.' });
     }
 
-    if (phase === 'selectAudience') { m.push({ text: 'Select an audience segment.' }); }
-    else { m.push({ text: 'Select an audience segment.', action: { label: 'Audience segment selected', icon: '✓', done: true } }); }
-
-    if (['competitive','messaging','channels','kpi','timeline','complete','submitted'].includes(phase)) {
-      const compCount = brief?.competitorRefs?.length ?? 2;
-      m.push({ text: `${compCount} relevant competitor campaign${compCount !== 1 ? 's' : ''} were found. What's the competitive context?`, action: phase === 'competitive' ? { label: 'I need some help' } : undefined });
+    if (phase === 'selectAudience') {
+      m.push({ text: 'Select an audience segment.' });
+    } else {
+      m.push({ text: 'Select an audience segment.', action: { label: 'Audience segment selected', icon: '✓', done: true } });
     }
-    if (['messaging','channels','kpi','timeline','complete','submitted'].includes(phase)) {
+
+    if (['competitive', 'messaging', 'channels', 'kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
+      const compCount = brief?.competitorRefs?.length ?? 2;
+      m.push({
+        text: `${compCount} relevant competitor campaign${compCount !== 1 ? 's' : ''} were found. What's the competitive context?`,
+        action: phase === 'competitive' ? { label: 'I need some help' } : undefined,
+      });
+    }
+    if (['messaging', 'channels', 'kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
       m.push({ text: 'Describe the messaging architecture for this campaign.' });
     }
-    if (['channels','kpi','timeline','complete','submitted'].includes(phase)) {
+    if (['channels', 'kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
       m.push({ text: 'Select channels. Below is last year\'s performance data.', referenceCard: { label: 'Channel performance' } });
     }
-    if (['kpi','timeline','complete','submitted'].includes(phase)) {
+    if (['kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
       m.push({ text: 'Pick KPIs that match your objective. Add your own if needed.' });
     }
     if (customKpiUserMessage) m.push({ from: 'user', text: customKpiUserMessage });
     if (customKpi.trim()) m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
-    if (['timeline','complete','submitted'].includes(phase)) {
+    if (['timeline', 'complete', 'submitted'].includes(phase)) {
       const launch = brief?.timeline?.launch;
       const launchLabel = launch
         ? new Date(launch).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -419,54 +305,31 @@ export default function UmpBriefEditPage() {
     }
     if (phase === 'complete' || phase === 'submitted') {
       const inFlight = submitting || phase === 'submitted';
-      m.push({ text: 'Your brief is completed! Do you want to submit it?', action: { label: inFlight ? 'Submitting…' : 'Yes, I want to submit', icon: '▷', onClick: inFlight ? undefined : () => void handleSubmit() } });
+      m.push({
+        text: 'Your brief is completed! Do you want to submit it?',
+        action: { label: inFlight ? 'Submitting…' : 'Yes, I want to submit', icon: '▷', onClick: inFlight ? undefined : () => void handleSubmit() },
+      });
     }
-    if (phase === 'submitted') { m.push({ text: 'Submitted. The approver has been notified.' }); }
+    if (phase === 'submitted') m.push({ text: 'Submitted. The approver has been notified.' });
     return m;
-  }, [phase, genStep, animDone, brief, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, brief, briefStream.isRunning, customKpi, customKpiUserMessage, submitting, initialPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGenerating = phase === 'generating';
+  const isStreaming = briefStream.isRunning;
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
-  // Per-field readiness — under AGUI_BRIEF_ENABLED each brief panel
-  // block flips from shimmer → data the moment its STATE_DELTA lands
-  // (not at the 7.2s GEN_TIMELINE mark). Under the legacy flow the
-  // existing genStep/phase gates win unchanged.
-  const aguiStreamRunning = AGUI_BRIEF_ENABLED && briefStream.isRunning;
-  const aguiStreamStarted = AGUI_BRIEF_ENABLED && !!briefStream.brief.id;
-  const audienceReady = AGUI_BRIEF_ENABLED
-    ? (brief?.audienceOptions?.length ?? 0) > 0
-    : !isGenerating || genStep >= 5;
-  const audienceShimmer = AGUI_BRIEF_ENABLED
-    ? aguiStreamRunning && !audienceReady
-    : isGenerating && genStep < 5;
-  const competitorReady = AGUI_BRIEF_ENABLED
-    ? (brief?.competitorRefs?.length ?? 0) > 0
-    : !isGenerating && !!selectedAudience;
-  const competitorShimmer = AGUI_BRIEF_ENABLED && aguiStreamRunning && !competitorReady;
-  const channelsReady = AGUI_BRIEF_ENABLED
-    ? (brief?.channels?.length ?? 0) > 0
-    : !isGenerating && messaging.length > 0;
-  const channelsShimmer = AGUI_BRIEF_ENABLED && aguiStreamRunning && !channelsReady;
-  const kpisReady = AGUI_BRIEF_ENABLED
-    ? (brief?.kpiSuggestions?.length ?? 0) > 0
-    : !isGenerating && messaging.length > 0;
-  const kpisShimmer = AGUI_BRIEF_ENABLED && aguiStreamRunning && !kpisReady;
-  // Block-container visibility — block frames appear as soon as the
-  // stream starts (so shimmer has a place to live), or per the legacy
-  // genStep/phase rules when AGUI is off.
-  const showAudienceBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating || genStep >= 4;
-  const showCompetitorBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating && !!selectedAudience;
-  const showChannelsBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating && messaging.length > 0;
-  const showKpisBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating && messaging.length > 0;
+  // Per-block readiness — flips from shimmer → data the moment the relevant
+  // STATE_DELTA lands. Blocks appear as soon as the brief id exists so
+  // shimmer has a place to live.
+  const hasBriefShell = !!brief?.id;
+  const audienceReady = (brief?.audienceOptions?.length ?? 0) > 0;
+  const competitorReady = (brief?.competitorRefs?.length ?? 0) > 0;
+  const channelsReady = (brief?.channels?.length ?? 0) > 0;
+  const kpisReady = (brief?.kpiSuggestions?.length ?? 0) > 0;
+  const audienceShimmer = isStreaming && !audienceReady;
+  const competitorShimmer = isStreaming && !competitorReady;
+  const channelsShimmer = isStreaming && !channelsReady;
+  const kpisShimmer = isStreaming && !kpisReady;
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-50" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -486,12 +349,23 @@ export default function UmpBriefEditPage() {
       {loadError && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-rose-600 text-white rounded-full text-xs shadow-lg">
           <span>Couldn&apos;t load brief data.</span>
-          <button onClick={() => { setLoadError(null); if (briefId && briefId !== 'pending') getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.')); }} className="underline underline-offset-2">Retry</button>
-          <button onClick={() => setLoadError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
+          <button
+            onClick={() => {
+              setLoadError(null);
+              if (briefId && briefId !== 'pending') {
+                getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.'));
+              }
+            }}
+            className="underline underline-offset-2"
+          >
+            Retry
+          </button>
+          <button onClick={() => setLoadError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">
+            <LuX size={14} />
+          </button>
         </div>
       )}
 
-      {/* Canon degraded banner */}
       {brief && brief.typeConfidence < 0.70 && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 rounded-full text-xs border border-amber-300 shadow">
           ⚠ Low confidence ({Math.round(brief.typeConfidence * 100)}%) · NLP-only pre-population
@@ -502,7 +376,9 @@ export default function UmpBriefEditPage() {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-ink-900 text-white rounded-full text-xs shadow-lg">
           <LuBell size={14} strokeWidth={1.75} />
           <span>Your brief is completed! You can now submit it.</span>
-          <button onClick={() => setBannerDismissed(true)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
+          <button onClick={() => setBannerDismissed(true)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">
+            <LuX size={14} />
+          </button>
         </div>
       )}
 
@@ -524,7 +400,7 @@ export default function UmpBriefEditPage() {
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
             {/* Title block */}
-            {!isGenerating || genStep >= 1 ? (
+            {hasBriefShell ? (
               <div>
                 <div className="flex items-start justify-between mb-1">
                   <div className="text-[10px] text-ink-400 font-medium uppercase tracking-wider">v{brief?.version ?? '1.0.0'}</div>
@@ -534,7 +410,6 @@ export default function UmpBriefEditPage() {
                   {brief ? `${brief.type} · ${brief.projectId}` : 'Brand 1 Campaign Brief'}
                 </h1>
                 <div className="text-[11px] text-ink-500 mt-1">Brief ID: {briefId}</div>
-                {/* NLP confidence + pre-population bar */}
                 {brief && !isGenerating && (
                   <div className="flex items-center gap-3 mt-2">
                     <div className="flex items-center gap-1.5 text-[11px] text-ink-500">
@@ -548,22 +423,27 @@ export default function UmpBriefEditPage() {
                     </div>
                     <span className="text-ink-300">·</span>
                     <span className="text-[11px] text-ink-500">
-                      {brief.orchestrationLog?.filter(e => e.status === 'completed').length ?? 0} of 4 agents completed
+                      {brief.orchestrationLog?.filter((e) => e.status === 'completed').length ?? 0} of 4 agents completed
                     </span>
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="h-3 w-20 shimmer rounded" />
-                <div className="h-9 w-2/3 shimmer rounded-lg" />
-                <div className="h-3 w-40 shimmer rounded" />
-              </div>
-            )}
+            ) : null}
 
             {/* Objective */}
-            {(!isGenerating || genStep >= 2) ? (() => {
+            {hasBriefShell && (() => {
               const objective = getObjective(brief);
+              if (!objective && isStreaming) {
+                return (
+                  <div className="grid grid-cols-[140px_1fr] gap-8">
+                    <SectionLabel label="Objective" status="active" source="nlp_extracted" hint="Extracting…" />
+                    <div className="space-y-2">
+                      <div className="h-3 w-full shimmer rounded" />
+                      <div className="h-3 w-3/4 shimmer rounded" />
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div className="grid grid-cols-[140px_1fr] gap-8">
                   <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
@@ -572,11 +452,22 @@ export default function UmpBriefEditPage() {
                   </p>
                 </div>
               );
-            })() : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}
+            })()}
 
             {/* Budget */}
-            {(!isGenerating || genStep >= 3) ? (() => {
+            {hasBriefShell && (() => {
               const { amount, currency, envelope } = getBudget(brief);
+              if (!amount && isStreaming) {
+                return (
+                  <div className="grid grid-cols-[140px_1fr] gap-8">
+                    <SectionLabel label="Budget" status="active" source="nlp_extracted" hint="Extracting…" />
+                    <div className="space-y-2">
+                      <div className="h-5 w-32 shimmer rounded" />
+                      <div className="h-1.5 w-full shimmer rounded-full" />
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div className="grid grid-cols-[140px_1fr] gap-8">
                   <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
@@ -596,11 +487,11 @@ export default function UmpBriefEditPage() {
                   </div>
                 </div>
               );
-            })() : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
+            })()}
 
-            {/* Brand context — Canon-enriched fields (RIAI-4147). Renders only
-                when canonAvailable AND at least one brand-pack field is present. */}
-            {(!isGenerating || genStep >= 3) ? (() => {
+            {/* Brand context — Canon-enriched (RIAI-4147). Renders only when
+                canonAvailable AND at least one brand-pack field is present. */}
+            {hasBriefShell && (() => {
               const pack = getBrandPack(brief);
               const hasAny = pack.keyMessage || pack.toneOfVoice || pack.competitiveContext || pack.campaignInsights;
               if (!hasAny || canonOffline) return null;
@@ -640,15 +531,24 @@ export default function UmpBriefEditPage() {
                   </div>
                 </div>
               );
-            })() : null}
+            })()}
 
             {/* Audience */}
-            {showAudienceBlock ? (
+            {hasBriefShell && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Audience" status={audienceShimmer ? 'active' : selectedAudience ? 'complete' : 'active'} hint={audienceShimmer ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} source={canonOffline ? 'nlp_extracted' : 'canon_enriched'} />
+                <SectionLabel
+                  label="Audience"
+                  status={audienceShimmer ? 'active' : selectedAudience ? 'complete' : 'active'}
+                  hint={audienceShimmer ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 0} segments found`}
+                  source={canonOffline ? 'nlp_extracted' : 'canon_enriched'}
+                />
                 <div className="space-y-2">
                   {audienceShimmer ? (
-                    <><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /></>
+                    <>
+                      <div className="h-16 shimmer rounded-xl" />
+                      <div className="h-16 shimmer rounded-xl" />
+                      <div className="h-16 shimmer rounded-xl" />
+                    </>
                   ) : (
                     <>
                       <div className="text-xs text-ink-500 mb-2">Select audience(s).</div>
@@ -660,7 +560,11 @@ export default function UmpBriefEditPage() {
                               <div className="text-sm font-medium text-ink-900">{a.name}</div>
                               <div className="text-[11px] text-ink-500 mt-0.5">Engagement rate {a.engagementRate}% · {a.source}</div>
                             </div>
-                            <button onClick={() => selectAudience(a.id)} disabled={isGenerating} className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${sel ? 'bg-ink-900 text-white' : 'bg-white text-ink-900 border border-ink-200 hover:bg-ink-100'} disabled:opacity-50`}>
+                            <button
+                              onClick={() => selectAudience(a.id)}
+                              disabled={isGenerating}
+                              className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${sel ? 'bg-ink-900 text-white' : 'bg-white text-ink-900 border border-ink-200 hover:bg-ink-100'} disabled:opacity-50`}
+                            >
                               {sel ? 'Selected' : 'Select'}
                             </button>
                           </div>
@@ -670,10 +574,10 @@ export default function UmpBriefEditPage() {
                   )}
                 </div>
               </div>
-            ) : isGenerating && genStep >= 3 ? <SkeletonRow tall /> : null}
+            )}
 
             {/* Competitor refs */}
-            {showCompetitorBlock && (
+            {hasBriefShell && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
                 <SectionLabel label="Competitor References" status={competitorShimmer ? 'active' : 'complete'} hint={competitorShimmer ? 'Searching…' : undefined} />
                 {competitorShimmer ? (
@@ -702,11 +606,17 @@ export default function UmpBriefEditPage() {
             {/* Competitive Context */}
             {!isGenerating && selectedAudience && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Competitive Context" status={competitiveContext.length > 0 ? 'complete' : 'active'} hint={competitiveContext.length > 0 ? undefined : 'Reply in the chat →'} />
+                <SectionLabel
+                  label="Competitive Context"
+                  status={competitiveContext.length > 0 ? 'complete' : 'active'}
+                  hint={competitiveContext.length > 0 ? undefined : 'Reply in the chat →'}
+                />
                 {competitiveContext.length > 0 ? (
                   <p className="text-sm text-ink-700 leading-relaxed">{competitiveContext}</p>
                 ) : (
-                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">Awaiting your reply in the chat…</div>
+                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">
+                    Awaiting your reply in the chat…
+                  </div>
                 )}
               </div>
             )}
@@ -714,17 +624,23 @@ export default function UmpBriefEditPage() {
             {/* Messaging */}
             {!isGenerating && competitiveContext.length > 0 && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Messaging" status={messaging.length > 0 ? 'complete' : 'active'} hint={messaging.length > 0 ? `${brief?.competitorRefs?.length ?? 2} competitor campaigns found` : 'Reply in the chat →'} />
+                <SectionLabel
+                  label="Messaging"
+                  status={messaging.length > 0 ? 'complete' : 'active'}
+                  hint={messaging.length > 0 ? `${brief?.competitorRefs?.length ?? 2} competitor campaigns found` : 'Reply in the chat →'}
+                />
                 {messaging.length > 0 ? (
                   <p className="text-sm text-ink-700 leading-relaxed">{messaging}</p>
                 ) : (
-                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">Awaiting your reply in the chat…</div>
+                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">
+                    Awaiting your reply in the chat…
+                  </div>
                 )}
               </div>
             )}
 
             {/* Channels */}
-            {showChannelsBlock && (
+            {hasBriefShell && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
                 <SectionLabel label="Channels" status={channelsShimmer ? 'active' : selectedChannels.length > 0 ? 'complete' : 'active'} hint={channelsShimmer ? 'Ranking…' : undefined} />
                 {channelsShimmer ? (
@@ -738,7 +654,11 @@ export default function UmpBriefEditPage() {
                     {(brief?.channels ?? []).map((ch) => {
                       const sel = selectedChannels.includes(ch.id);
                       return (
-                        <button key={ch.id} onClick={() => toggleChannel(ch.id)} className={`w-full flex items-center justify-between bg-cream-50 border rounded-xl px-4 py-3 transition text-left ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}>
+                        <button
+                          key={ch.id}
+                          onClick={() => toggleChannel(ch.id)}
+                          className={`w-full flex items-center justify-between bg-cream-50 border rounded-xl px-4 py-3 transition text-left ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}
+                        >
                           <div>
                             <div className="text-sm font-medium text-ink-900">{ch.name}</div>
                             <div className="text-[11px] text-ink-500">Engagement rate {ch.engagementRate}%</div>
@@ -753,9 +673,14 @@ export default function UmpBriefEditPage() {
             )}
 
             {/* KPIs */}
-            {showKpisBlock && (
+            {hasBriefShell && (
               <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="KPI" status={kpisShimmer ? 'active' : selectedKpis.length >= 2 ? 'complete' : 'active'} hint={kpisShimmer ? 'Ranking…' : 'Suggested from your stated objective'} source="nlp_extracted" />
+                <SectionLabel
+                  label="KPI"
+                  status={kpisShimmer ? 'active' : selectedKpis.length >= 2 ? 'complete' : 'active'}
+                  hint={kpisShimmer ? 'Ranking…' : 'Suggested from your stated objective'}
+                  source="nlp_extracted"
+                />
                 <div>
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -764,18 +689,22 @@ export default function UmpBriefEditPage() {
                       <div className="h-20 shimmer rounded-xl" />
                     </div>
                   ) : (
-                  <div className="grid grid-cols-3 gap-3">
-                    {(brief?.kpiSuggestions ?? []).map((k) => {
-                      const sel = selectedKpis.includes(k.id);
-                      return (
-                        <button key={k.id} onClick={() => toggleKpi(k.id)} className={`text-left bg-cream-50 border rounded-xl px-3 py-3 transition ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}>
-                          <div className="text-[11px] text-ink-500 mb-0.5">{k.name}</div>
-                          <div className="text-sm font-medium text-ink-900">{k.target}</div>
-                          {sel && <div className="mt-2 text-[10px] text-emerald-600 font-medium">✓ Selected</div>}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      {(brief?.kpiSuggestions ?? []).map((k) => {
+                        const sel = selectedKpis.includes(k.id);
+                        return (
+                          <button
+                            key={k.id}
+                            onClick={() => toggleKpi(k.id)}
+                            className={`text-left bg-cream-50 border rounded-xl px-3 py-3 transition ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}
+                          >
+                            <div className="text-[11px] text-ink-500 mb-0.5">{k.name}</div>
+                            <div className="text-sm font-medium text-ink-900">{k.target}</div>
+                            {sel && <div className="mt-2 text-[10px] text-emerald-600 font-medium">✓ Selected</div>}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                   {customKpi && (
                     <div className="mt-3 inline-flex items-center gap-2 px-3 py-2 bg-cream-50 border border-ink-200 rounded-xl text-xs text-ink-900">
@@ -798,7 +727,13 @@ export default function UmpBriefEditPage() {
                     ))}
                   </div>
                   <div className="flex items-center gap-2">
-                    <input value={regionDraft} onChange={(e) => setRegionDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRegion(); } }} placeholder="Add region…" className="px-4 py-2 bg-cream-50 border border-ink-200 rounded-xl text-sm text-ink-900 placeholder:text-ink-400 outline-none focus:border-ink-400 transition" />
+                    <input
+                      value={regionDraft}
+                      onChange={(e) => setRegionDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRegion(); } }}
+                      placeholder="Add region…"
+                      className="px-4 py-2 bg-cream-50 border border-ink-200 rounded-xl text-sm text-ink-900 placeholder:text-ink-400 outline-none focus:border-ink-400 transition"
+                    />
                     <button onClick={commitRegion} className="px-4 py-2 bg-ink-900 text-white rounded-xl text-xs hover:bg-ink-700 transition">Add</button>
                   </div>
                 </div>
@@ -815,7 +750,11 @@ export default function UmpBriefEditPage() {
                   <span className="text-xs text-ink-500">{completeness}% complete</span>
                 </div>
                 {phase === 'complete' && (
-                  <button onClick={() => void handleSubmit()} disabled={submitting} className="px-5 py-2 bg-ink-900 text-white rounded-full text-sm font-medium hover:bg-ink-700 disabled:opacity-50 transition">
+                  <button
+                    onClick={() => void handleSubmit()}
+                    disabled={submitting}
+                    className="px-5 py-2 bg-ink-900 text-white rounded-full text-sm font-medium hover:bg-ink-700 disabled:opacity-50 transition"
+                  >
                     {submitting ? 'Submitting…' : 'Submit for Review'}
                   </button>
                 )}
@@ -824,8 +763,6 @@ export default function UmpBriefEditPage() {
           </div>
         </div>
       </div>
-
-
     </div>
   );
 }
