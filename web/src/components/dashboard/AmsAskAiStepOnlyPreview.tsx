@@ -623,9 +623,12 @@ export function AmsAskAiStepOnlyPreview({
                   `}
                 >
                   <span
-                    className={`flex shrink-0 items-center justify-center rounded-full ${
-                      isActive ? "h-4 w-4 bg-[#10b981]/20" : "h-4 w-4"
-                    }`}
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                    style={{
+                      backgroundColor: isActive
+                        ? `color-mix(in srgb, ${dotColor} 20%, transparent)`
+                        : "transparent",
+                    }}
                     aria-hidden
                   >
                     <span
