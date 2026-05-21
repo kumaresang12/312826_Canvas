@@ -261,11 +261,13 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const [incidentActionStateByKey, setIncidentActionStateByKey] = useState<
     Record<string, IncidentActionState>
   >({});
+  const { showChat } = useRightPanel();
 
   const summaryRequestRef = useRef<unknown>(null);
   const mttrRequestRef = useRef<unknown>(null);
   const priorityRequestRef = useRef<unknown>(null);
   const ticketsRequestRef = useRef<unknown>(null);
+  const autoActivatedJourneyByIncidentRef = useRef<Record<string, string>>({});
 
   const refreshTickets = useCallback(async () => {
     try {
@@ -301,130 +303,6 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       setIsTicketsLoading(false);
     }
   }, [getServiceNowDashboardTickets]);
-
-  const handleRemediate = useCallback(
-    async (row: ServiceNowDashboardTicketItem) => {
-      const incidentId = row.id;
-      if (!incidentId || remediatingIncidents[incidentId]) return;
-      setRemediatingIncidents((prev) => ({ ...prev, [incidentId]: true }));
-      try {
-        await remediateIncident(incidentId, {
-          onOpen: (meta) => {
-            setDashboardTickets((tickets) =>
-              tickets.map((t) =>
-                t.id === incidentId
-                  ? {
-                      ...t,
-                      chat_id: meta.chat_id ?? t.chat_id,
-                      journey_id: t.journey_id ?? null,
-                      journey_status: t.journey_status ?? "DRAFT",
-                    }
-                  : t,
-              ),
-            );
-            setRemediateToast({
-              title: "Remediation started",
-              message: `Journey kicked off for ${incidentId}.`,
-              variant: "success",
-            });
-          },
-          onEvent: (data) => {
-            let evt: {
-              type?: string;
-              metadata?: {
-                event?: string;
-                journey_id?: string;
-                eventStatus?: string;
-              };
-            };
-            try {
-              evt = JSON.parse(data);
-            } catch {
-              return;
-            }
-            if (!evt || typeof evt !== "object") return;
-            const meta = evt.metadata;
-            if (!meta) return;
-
-            if (
-              evt.type === "system_generated" &&
-              meta.event === "journey_created" &&
-              typeof meta.journey_id === "string"
-            ) {
-              const newJourneyId = meta.journey_id;
-              setDashboardTickets((tickets) =>
-                tickets.map((t) =>
-                  t.id === incidentId
-                    ? { ...t, journey_id: newJourneyId }
-                    : t,
-                ),
-              );
-              setRemediatingIncidents((prev) => {
-                const next = { ...prev };
-                delete next[incidentId];
-                return next;
-              });
-              return;
-            }
-
-            if (
-              evt.type === "system_generated" &&
-              meta.event === "agent_activity" &&
-              meta.eventStatus === "Awaiting Review"
-            ) {
-              setDashboardTickets((tickets) =>
-                tickets.map((t) =>
-                  t.id === incidentId
-                    ? { ...t, journey_status: "APPROVED" }
-                    : t,
-                ),
-              );
-              return;
-            }
-
-            if (evt.type === "system_generated" && meta.event) {
-              const statusMap: Record<string, string> = {
-                journey_run_started: "execution_started",
-                journey_run_completed: "execution_completed",
-                journey_run_failed: "execution_failed",
-              };
-              const mapped = statusMap[meta.event];
-              if (mapped) {
-                setDashboardTickets((tickets) =>
-                  tickets.map((t) =>
-                    t.id === incidentId ? { ...t, journey_status: mapped } : t,
-                  ),
-                );
-              }
-            }
-          },
-          onComplete: () => {
-            void refreshTickets();
-          },
-        });
-      } catch (error) {
-        console.error(
-          "[AmsIncidentDashboard] Remediate failed for %s",
-          incidentId,
-          error,
-        );
-        const message =
-          error instanceof Error ? error.message : "Failed to start remediation";
-        setRemediateToast({
-          title: "Unable to start remediation",
-          message,
-          variant: "error",
-        });
-      } finally {
-        setRemediatingIncidents((prev) => {
-          const next = { ...prev };
-          delete next[incidentId];
-          return next;
-        });
-      }
-    },
-    [remediateIncident, remediatingIncidents, refreshTickets],
-  );
 
   const handleExecute = useCallback(
     async (
@@ -577,19 +455,13 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     );
   };
 
-  const { showChat } = useRightPanel();
-
-  const openHydratedIncidentSession = async (
+  const hydrateIncidentSessionState = useCallback(async (
     incident: ServiceNowDashboardTicketItem,
     index: number,
     actionState: IncidentActionState,
   ) => {
-    setSelectedIncident(incident);
-    setActiveTab("ask-ai");
-    showChat();
-
     if (!actionState.chatSessionId) {
-      return;
+      return actionState;
     }
 
     let resolvedState = actionState;
@@ -637,12 +509,47 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       }
     }
 
-    const hydratedChatSessionId = resolvedState.chatSessionId;
-    if (!hydratedChatSessionId) {
-      return;
+    return resolvedState;
+  }, [getChatSessionById]);
+
+  const activateAskAiForIncident = useCallback(async (
+    incident: ServiceNowDashboardTicketItem,
+    index: number,
+    actionState: IncidentActionState,
+    options?: {
+      openChatPanel?: boolean;
+      selectChatSession?: boolean;
+      switchToAskAiTab?: boolean;
+    },
+  ) => {
+    const {
+      openChatPanel = true,
+      selectChatSession = true,
+      switchToAskAiTab = true,
+    } = options ?? {};
+
+    setSelectedIncident(incident);
+    if (switchToAskAiTab) {
+      setActiveTab("ask-ai");
+    }
+    if (openChatPanel) {
+      showChat();
     }
 
-    onSelectChatSession?.(hydratedChatSessionId);
+    const resolvedState = await hydrateIncidentSessionState(
+      incident,
+      index,
+      actionState,
+    );
+
+    const hydratedChatSessionId = resolvedState.chatSessionId;
+    if (!hydratedChatSessionId) {
+      return resolvedState;
+    }
+
+    if (selectChatSession) {
+      onSelectChatSession?.(hydratedChatSessionId);
+    }
 
     requestSessionHydration({
       chatSessionId: hydratedChatSessionId,
@@ -650,7 +557,214 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       projectId: null,
       journeyStepStatuses: resolvedState.journeyStepStatuses,
     });
-  };
+    return resolvedState;
+  }, [
+    hydrateIncidentSessionState,
+    onSelectChatSession,
+    requestSessionHydration,
+    showChat,
+  ]);
+
+  const openHydratedIncidentSession = useCallback(async (
+    incident: ServiceNowDashboardTicketItem,
+    index: number,
+    actionState: IncidentActionState,
+  ) => {
+    await activateAskAiForIncident(incident, index, actionState);
+  }, [activateAskAiForIncident]);
+
+  const handleRemediate = useCallback(
+    async (row: ServiceNowDashboardTicketItem, index: number) => {
+      const incidentId = row.id;
+      if (!incidentId || remediatingIncidents[incidentId]) return;
+      const incidentKey = getIncidentKey(row);
+      let remediatedChatSessionIdForFlow = normalizeLinkedId(row.chat_id);
+      setRemediatingIncidents((prev) => ({ ...prev, [incidentId]: true }));
+      try {
+        await remediateIncident(incidentId, {
+          onOpen: (meta) => {
+            const remediatedChatSessionId = normalizeLinkedId(meta.chat_id);
+            remediatedChatSessionIdForFlow = remediatedChatSessionId;
+            setDashboardTickets((tickets) =>
+              tickets.map((t) =>
+                t.id === incidentId
+                  ? {
+                      ...t,
+                      chat_id: remediatedChatSessionId ?? t.chat_id,
+                      journey_id: t.journey_id ?? null,
+                      journey_status: t.journey_status ?? "DRAFT",
+                    }
+                  : t,
+              ),
+            );
+
+            if (incidentKey && remediatedChatSessionId) {
+              setIncidentActionStateByKey((prev) => ({
+                ...prev,
+                [incidentKey]: {
+                  ...(prev[incidentKey] ??
+                    createInitialIncidentActionState(row, index)),
+                  chatSessionId: remediatedChatSessionId,
+                  isHydrationEnabled: true,
+                },
+              }));
+
+              showChat();
+              onSelectChatSession?.(remediatedChatSessionId);
+            }
+
+            setRemediateToast({
+              title: "Remediation started",
+              message: `Journey kicked off for ${incidentId}.`,
+              variant: "success",
+            });
+          },
+          onEvent: (data) => {
+            let evt: {
+              type?: string;
+              metadata?: {
+                event?: string;
+                journey_id?: string;
+                eventStatus?: string;
+              };
+            };
+            try {
+              evt = JSON.parse(data);
+            } catch {
+              return;
+            }
+            if (!evt || typeof evt !== "object") return;
+            const meta = evt.metadata;
+            if (!meta) return;
+
+            if (
+              evt.type === "system_generated" &&
+              meta.event === "journey_created" &&
+              typeof meta.journey_id === "string"
+            ) {
+              const newJourneyId = meta.journey_id;
+              const targetIncident = {
+                ...row,
+                chat_id: remediatedChatSessionIdForFlow ?? row.chat_id,
+                journey_id: newJourneyId,
+              };
+              setDashboardTickets((tickets) =>
+                tickets.map((t) =>
+                  t.id === incidentId
+                    ? { ...t, journey_id: newJourneyId }
+                    : t,
+                ),
+              );
+              if (incidentKey) {
+                setIncidentActionStateByKey((prev) => {
+                  const baseState =
+                    prev[incidentKey] ??
+                    createInitialIncidentActionState(row, index);
+                  return {
+                    ...prev,
+                    [incidentKey]: {
+                      ...baseState,
+                      journeyId: newJourneyId,
+                      isHydrationEnabled: true,
+                    },
+                  };
+                });
+              }
+              const nextActionState = {
+                ...(incidentKey
+                  ? (incidentActionStateByKey[incidentKey] ??
+                    createInitialIncidentActionState(row, index))
+                  : createInitialIncidentActionState(row, index)),
+                chatSessionId: remediatedChatSessionIdForFlow,
+                journeyId: newJourneyId,
+                isHydrationEnabled: true,
+              };
+              const autoActivationKey = incidentKey ?? incidentId;
+              if (
+                autoActivatedJourneyByIncidentRef.current[autoActivationKey] !==
+                newJourneyId
+              ) {
+                autoActivatedJourneyByIncidentRef.current[autoActivationKey] =
+                  newJourneyId;
+                void activateAskAiForIncident(targetIncident, index, nextActionState, {
+                  openChatPanel: false,
+                  selectChatSession: false,
+                });
+              }
+              setRemediatingIncidents((prev) => {
+                const next = { ...prev };
+                delete next[incidentId];
+                return next;
+              });
+              return;
+            }
+
+            if (
+              evt.type === "system_generated" &&
+              meta.event === "agent_activity" &&
+              meta.eventStatus === "Awaiting Review"
+            ) {
+              setDashboardTickets((tickets) =>
+                tickets.map((t) =>
+                  t.id === incidentId
+                    ? { ...t, journey_status: "APPROVED" }
+                    : t,
+                ),
+              );
+              return;
+            }
+
+            if (evt.type === "system_generated" && meta.event) {
+              const statusMap: Record<string, string> = {
+                journey_run_started: "execution_started",
+                journey_run_completed: "execution_completed",
+                journey_run_failed: "execution_failed",
+              };
+              const mapped = statusMap[meta.event];
+              if (mapped) {
+                setDashboardTickets((tickets) =>
+                  tickets.map((t) =>
+                    t.id === incidentId ? { ...t, journey_status: mapped } : t,
+                  ),
+                );
+              }
+            }
+          },
+          onComplete: () => {
+            void refreshTickets();
+          },
+        });
+      } catch (error) {
+        console.error(
+          "[AmsIncidentDashboard] Remediate failed for %s",
+          incidentId,
+          error,
+        );
+        const message =
+          error instanceof Error ? error.message : "Failed to start remediation";
+        setRemediateToast({
+          title: "Unable to start remediation",
+          message,
+          variant: "error",
+        });
+      } finally {
+        setRemediatingIncidents((prev) => {
+          const next = { ...prev };
+          delete next[incidentId];
+          return next;
+        });
+      }
+    },
+    [
+      activateAskAiForIncident,
+      incidentActionStateByKey,
+      onSelectChatSession,
+      remediateIncident,
+      remediatingIncidents,
+      refreshTickets,
+      showChat,
+    ],
+  );
 
   const hydrateStandaloneChatSession = useCallback(
     async (chatSessionId: string) => {
@@ -1582,7 +1696,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                     : !row.chat_id;
                                 const onClick =
                                   kind === "remediate"
-                                    ? () => handleRemediate(row)
+                                    ? () => handleRemediate(row, index)
                                     : kind === "execute"
                                       ? () => {
                                           void handleExecute(
