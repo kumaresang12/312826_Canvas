@@ -156,6 +156,22 @@ class ProjectAuthorizationService:
                 user_id=user_id,
             )
 
+        # For MEMBER_MANAGE during rollout: if RBAC permission is not assigned to the role
+        # but the user is owner or editor, allow via legacy mapping. This supports team
+        # management workflows while RBAC configuration is being completed.
+        if (
+            permission == ProjectPermission.MEMBER_MANAGE
+            and reason == "permission_not_in_assigned_roles"
+        ):
+            legacy_context = cls._resolve_access_context(
+                session=session,
+                tenant_id=tenant_id,
+                project_id=project_id,
+                user_id=user_id,
+            )
+            if legacy_context.role in {cls._OWNER_ROLE, cls._EDITOR_ROLE}:
+                return legacy_context
+
         # Permission key is configured and denied: decide 404 vs 403 using READ visibility.
         can_read, _read_roles, read_reason = RbacService.evaluate_permission(
             session,
