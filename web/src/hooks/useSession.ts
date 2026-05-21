@@ -1837,7 +1837,7 @@ export const useSession = (
            deepFind(details, ["eventSource", "event_source", "eventName"]);
 
           // Debug: log the raw payload so we can verify the field path.
-          // eslint-disable-next-line no-console
+           
           console.debug("[journey_source] details:", details, {
             mode: finalFlow,
             model: finalModel,
