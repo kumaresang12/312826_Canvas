@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LuBell, LuChevronDown, LuMenu, LuPanelRight, LuX } from 'react-icons/lu';
+import {
+  FaFacebook,
+  FaInstagram,
+  FaLinkedin,
+  FaPinterest,
+  FaSnapchat,
+  FaTiktok,
+} from 'react-icons/fa';
+import { LuBell, LuChevronDown, LuMenu, LuPanelRight, LuSparkles, LuX } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
@@ -9,6 +17,24 @@ import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
+
+// Curated channel catalogue used by the Channels block. Backend may return
+// a subset under `brief.channels`; this mapping pulls brand iconography in
+// + flags the two AI-recommended primaries with the violet sparkle. The
+// order matches Figma "Delivery V0.1" Flow row 8 (Selects channels).
+const CHANNEL_CATALOGUE: {
+  id: string;
+  name: string;
+  Icon: typeof FaInstagram;
+  primary?: boolean;
+}[] = [
+  { id: 'instagram', name: 'Instagram', Icon: FaInstagram, primary: true },
+  { id: 'tiktok', name: 'TikTok', Icon: FaTiktok, primary: true },
+  { id: 'snapchat', name: 'Snapchat', Icon: FaSnapchat },
+  { id: 'facebook', name: 'Facebook', Icon: FaFacebook },
+  { id: 'pinterest', name: 'Pinterest', Icon: FaPinterest },
+  { id: 'linkedin', name: 'LinkedIn', Icon: FaLinkedin },
+];
 
 // AG-UI streaming is the only brief-creation path. Brief is created and
 // enriched via POST /v1/briefs:stream; per-block shimmer hydrates as
@@ -78,6 +104,7 @@ export default function UmpBriefEditPage() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   const [editSectionsOpen, setEditSectionsOpen] = useState(false);
+  const [channelsEditing, setChannelsEditing] = useState(false);
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
   // a transient PATCH error keeps the last successful "saved at" so the
@@ -766,42 +793,102 @@ export default function UmpBriefEditPage() {
               );
             })()}
 
-            {/* Channels */}
+            {/* Channels — Figma row 8. Two modes:
+                - Editing (default until a selection is made + on re-edit):
+                  3×2 grid of the curated catalogue with a sparkle on the
+                  AI-recommended primaries, Cancel/Submit footer.
+                - Done: condensed vertical list of selected channels only.
+                Single-select / multi-select handled by toggleChannel +
+                autoSave on every click; the explicit Cancel/Submit chrome
+                is presentational for now (TODO RIAI-3656: pending-edits
+                model + Regenerate action). */}
             {hasBriefShell && (() => {
-              const channels = brief?.channels ?? [];
+              const channelRefs = brief?.channels?.length ?? 0;
               const done = selectedChannels.length > 0;
+              const showGrid = channelsEditing || !done;
+              const sel = (id: string) => selectedChannels.includes(id);
               return (
                 <SectionCard
                   label="Channels"
                   status={channelsShimmer ? 'editing' : done ? 'done' : 'required'}
-                  meta={channelsShimmer ? 'Ranking…' : undefined}
-                  saved={done && !!autoSavedAt}
+                  source="canon"
+                  meta={
+                    channelsShimmer
+                      ? 'Ranking…'
+                      : channelRefs > 0
+                        ? `${channelRefs} Channel reference${channelRefs === 1 ? '' : 's'} found`
+                        : undefined
+                  }
+                  saved={done && !channelsEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setChannelsEditing(true)}
                 >
                   {channelsShimmer ? (
-                    <div className="space-y-2">
-                      <div className="h-12 shimmer rounded-xl" />
-                      <div className="h-12 shimmer rounded-xl" />
-                      <div className="h-12 shimmer rounded-xl" />
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
                     </div>
-                  ) : channels.length === 0 ? (
-                    <WaitingForInput />
+                  ) : showGrid ? (
+                    <>
+                      <p className="text-xs text-ink-500 mb-3">Select channel(s).</p>
+                      <div className="grid grid-cols-3 gap-3">
+                        {CHANNEL_CATALOGUE.map((ch) => {
+                          const isSelected = sel(ch.id);
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => toggleChannel(ch.id)}
+                              className={`flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 rounded-xl text-sm font-medium text-ink-900 transition ${isSelected ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                            >
+                              <ch.Icon size={16} className="text-ink-900" />
+                              <span>{ch.name}</span>
+                              {ch.primary && (
+                                <LuSparkles size={12} className="text-violet-500" strokeWidth={2} />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between mt-5">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          {selectedChannels.length}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setChannelsEditing(false)}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChannelsEditing(false)}
+                            disabled={selectedChannels.length === 0}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </>
                   ) : (
                     <div className="space-y-2">
-                      {channels.map((ch) => {
-                        const sel = selectedChannels.includes(ch.id);
+                      {selectedChannels.map((id) => {
+                        const ch = CHANNEL_CATALOGUE.find((c) => c.id === id);
+                        if (!ch) return null;
                         return (
-                          <button
-                            key={ch.id}
-                            type="button"
-                            onClick={() => toggleChannel(ch.id)}
-                            className={`w-full flex items-center justify-between bg-white border rounded-xl px-4 py-3 transition text-left ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                          <div
+                            key={id}
+                            className="flex items-center gap-3 bg-white border border-ink-100 rounded-xl px-4 py-3"
                           >
-                            <div>
-                              <div className="text-sm font-medium text-ink-900">{ch.name}</div>
-                              <div className="text-[11px] text-ink-500">Engagement rate {ch.engagementRate}%</div>
-                            </div>
-                            <div className={`w-4 h-4 rounded-full border-2 ${sel ? 'bg-ink-900 border-ink-900' : 'border-ink-300'}`} />
-                          </button>
+                            <ch.Icon size={16} className="text-ink-900" />
+                            <span className="text-sm font-medium text-ink-900">{ch.name}</span>
+                          </div>
                         );
                       })}
                     </div>
