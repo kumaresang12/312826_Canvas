@@ -35,8 +35,7 @@ rails:
       - prompt_classifier
       - prompt_safety
       - prompt_injection
-      # Heuristic flows disabled - require spaCy model installation in Docker
-      # - prompt_heuristic_pii
-      # - prompt_heuristic_jailbreak
-      # - prompt_heuristic_injection
+      - prompt_heuristic_pii
+      - prompt_heuristic_jailbreak
+      - prompt_heuristic_injection
     parallel: true
