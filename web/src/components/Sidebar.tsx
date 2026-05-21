@@ -1681,6 +1681,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                         const projectMenuOpen =
                           sidebarContextMenu?.kind === "project" &&
                           sidebarContextMenu.projectId === project.project_id;
+                        const canOpenProjectMenu =
+                          canEditProjectMetadataFromListItem(project, user?.id) ||
+                          canArchiveProjectFromListItem(project, user?.id);
 
                         return (
                           <div
@@ -1776,12 +1779,18 @@ const Sidebar: React.FC<SidebarProps> = ({
                               <button
                                 type="button"
                                 className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
-                                  projectMenuOpen
+                                  !canOpenProjectMenu
+                                    ? "opacity-0 pointer-events-none"
+                                    : projectMenuOpen
                                     ? "opacity-100"
                                     : "opacity-0 group-hover/project-item:opacity-100"
                                 }`}
+                                disabled={!canOpenProjectMenu}
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  if (!canOpenProjectMenu) {
+                                    return;
+                                  }
                                   openSidebarContextMenuFromButton(e, {
                                     kind: "project",
                                     projectId: project.project_id,

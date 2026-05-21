@@ -2712,13 +2712,6 @@ function ChatSessionsList({
                   alt={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 />
               </button>
-              <button
-                type="button"
-                className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted"
-                aria-label="More options"
-              >
-                <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
-              </button>
               </>)}
               <button
                 type="button"

@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy import update
 from sqlmodel import Session, desc, select
 
-from app.api.exceptions import AppException, DatabaseError, ValidationError
+from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, JourneyCollaborator
@@ -48,6 +48,7 @@ from app.helpers.response_formatter import (
 from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import append_chain_of_thought
+from app.services.project_authorization_service import ProjectAuthorizationService, ProjectPermission
 from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
@@ -1203,6 +1204,65 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         )
         raise DatabaseError(
             message="Failed to retrieve chat_session", details=str(e)
+        ) from e
+
+
+def get_chat_session_by_id_for_read_access(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
+    """Retrieve chat session for owner or project member read access.
+
+    Ownership checks are preserved by default. If the session belongs to another
+    user but is project-linked, project READ permission grants read-only visibility.
+    """
+    owner_scoped_session = get_chat_session_by_id(chat_id, tenant_id, user_id)
+    if owner_scoped_session:
+        return owner_scoped_session
+
+    try:
+        chat_uuid = UUID(chat_id)
+    except Exception:
+        return None
+
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == chat_uuid)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.is_deleted == False)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+
+            if not chat_session or not chat_session.project_id:
+                return None
+
+            try:
+                project_id = chat_session.project_id
+                project_uuid = project_id if isinstance(project_id, UUID) else UUID(str(project_id))
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=project_uuid,
+                    user_id=user_id,
+                    permission=ProjectPermission.READ,
+                )
+            except (ForbiddenError, NotFoundError, ValueError):
+                return None
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+            return row
+    except Exception as e:
+        logger.error(
+            "Error retrieving read-access chat_session %s for tenant %s and user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat_session",
+            details=str(e),
         ) from e
 
 
