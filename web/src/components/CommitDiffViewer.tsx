@@ -1,5 +1,12 @@
 import { DiffEditor } from "@monaco-editor/react";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  MdFolder,
+  MdFolderOpen,
+  MdInsertDriveFile,
+  MdKeyboardArrowDown,
+  MdKeyboardArrowRight,
+} from "react-icons/md";
 
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
 
@@ -120,10 +127,6 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   const normalizedCompareFiles = useMemo(
     () => JSON.parse(compareFilesSignature) as DiffSidebarFile[],
     [compareFilesSignature],
-  );
-  const isCombinedPrMode = useMemo(
-    () => normalizedCompareFiles.length > 0,
-    [normalizedCompareFiles],
   );
 
   const diffFileTree = useMemo<DiffTreeNode[]>(() => {
@@ -633,7 +636,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   // Tree renderer
   // -------------------------------------------------------------------------
 
-  const renderTree = (nodes: DiffTreeNode[], depth: number): React.ReactNode =>
+  const renderTree = (nodes: DiffTreeNode[]): React.ReactNode =>
     nodes.map((node) => {
       if (!node.isFile) {
         const isExpanded = expandedFolderPaths.has(node.fullPath);
@@ -641,23 +644,25 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           <li key={node.fullPath}>
             <button
               type="button"
-              className="w-full text-left py-1.5 pr-3 text-xs hover:bg-[var(--color-bg-subtle)] transition-colors"
-              style={{
-                paddingLeft: `${8 + depth * 14}px`,
-                color: "var(--color-text-muted)",
-              }}
+              className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)] transition-colors"
               onClick={() => toggleDiffFolder(node.fullPath)}
             >
-              <div className="flex items-center gap-1.5">
-                <span className="inline-block w-3 text-center text-[10px]">
-                  {isExpanded ? "▾" : "▸"}
-                </span>
-                <span className="inline-block w-3 text-center">📁</span>
-                <span className="truncate font-medium">{node.name}</span>
-              </div>
+              {isExpanded ? (
+                <MdKeyboardArrowDown className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden />
+              ) : (
+                <MdKeyboardArrowRight className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden />
+              )}
+              {isExpanded ? (
+                <MdFolderOpen className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+              ) : (
+                <MdFolder className="h-4 w-4 shrink-0 text-amber-500" aria-hidden />
+              )}
+              <span className="truncate font-medium">{node.name}</span>
             </button>
             {isExpanded && node.children.length > 0 && (
-              <ul>{renderTree(node.children, depth + 1)}</ul>
+              <div className="ml-4 border-l border-[var(--color-border-default)] pl-1">
+                <ul>{renderTree(node.children)}</ul>
+              </div>
             )}
           </li>
         );
@@ -673,29 +678,24 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         <li key={node.fullPath}>
           <button
             type="button"
-            className="w-full text-left py-1.5 pr-2 text-xs border-l-2 transition-colors"
+            className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors hover:bg-[var(--color-bg-muted)] ${
+              isSelected
+                ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                : "text-[var(--color-text-secondary)]"
+            }`}
             style={{
-              paddingLeft: `${22 + depth * 14}px`,
-              borderLeftColor: isSelected ? "#46AFB8" : "transparent",
-              backgroundColor: isSelected
-                ? "rgba(70, 175, 184, 0.08)"
-                : "transparent",
-              color: "var(--color-text-default)",
+              boxShadow: isSelected ? "inset 2px 0 0 #46AFB8" : "none",
             }}
             onClick={() => void handleSelectDiffFile(file.filename)}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="inline-block w-3 text-center text-[10px]">
-                📄
-              </span>
-              <span className="truncate flex-1">{node.name}</span>
-              <span
-                className="text-[10px] font-semibold"
-                style={{ color: statusBadge.color }}
-              >
-                {statusBadge.label}
-              </span>
-            </div>
+            <MdInsertDriveFile className="h-4 w-4 shrink-0 text-sky-500" aria-hidden />
+            <span className="truncate flex-1 text-xs">{node.name}</span>
+            <span
+              className="text-[10px] font-semibold shrink-0"
+              style={{ color: statusBadge.color }}
+            >
+              {statusBadge.label}
+            </span>
           </button>
         </li>
       );
@@ -733,17 +733,15 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       {/* File tree + Monaco diff */}
       <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
         {/* Left: source-tree sidebar */}
-        {!isCombinedPrMode && (
-          <div className="w-72 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
-            {diffFileTree.length > 0 ? (
-              <ul className="py-1">{renderTree(diffFileTree, 0)}</ul>
-            ) : (
-              <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
-                Changed files will appear here after comparing commits.
-              </div>
-            )}
-          </div>
-        )}
+        <div className="w-64 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+          {diffFileTree.length > 0 ? (
+            <ul className="py-1 px-1">{renderTree(diffFileTree)}</ul>
+          ) : (
+            <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
+              Changed files will appear here after comparing commits.
+            </div>
+          )}
+        </div>
 
         {/* Right: diff editor */}
         <div className="flex-1" style={{ minHeight: 0 }}>
