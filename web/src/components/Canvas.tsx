@@ -25,7 +25,6 @@ import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
 import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
-import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import {
   useCanvasSessionStore,
   useConversationTitleStore,
@@ -129,6 +128,9 @@ type DocTab = {
   isFavorites?: boolean;
   isDashboard?: boolean;
   isAmsDashboard?: boolean;
+  amsForceAskAi?: boolean;
+  amsDisableDashboardTab?: boolean;
+  amsInitialChatSessionId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
 };
@@ -271,6 +273,21 @@ const Canvas: React.FC<CanvasProps> = ({
     const routeState = (
       window.history.state as { usr?: Record<string, unknown> } | null
     )?.usr;
+    const queryParams = new URLSearchParams(window.location.search);
+    const isQueryAmsRemediateIntent =
+      queryParams.get("openAmsRemediateChat") === "1";
+    const queryAmsChatSessionId =
+      queryParams.get("amsChatSessionId")?.trim() ?? "";
+    const stateAmsChatSessionId =
+      typeof routeState?.amsChatSessionId === "string"
+        ? routeState.amsChatSessionId.trim()
+        : "";
+    const bootstrapAmsChatSessionId =
+      stateAmsChatSessionId || queryAmsChatSessionId;
+    const isAmsRemediateBootstrap =
+      (routeState?.openAmsRemediateChat === true ||
+        isQueryAmsRemediateIntent) &&
+      bootstrapAmsChatSessionId.length > 0;
     const shouldResumeAgentCreation =
       sessionStorage.getItem("agentCreationActive") === "true";
     const isAgentCreation =
@@ -290,6 +307,20 @@ const Canvas: React.FC<CanvasProps> = ({
         },
       ];
     }
+
+    if (isAmsRemediateBootstrap) {
+      return [
+        {
+          id: "default",
+          title: "AMS Dashboard",
+          isAmsDashboard: true,
+          chatSessionId: bootstrapAmsChatSessionId,
+          amsInitialChatSessionId: bootstrapAmsChatSessionId,
+          amsForceAskAi: true,
+        },
+      ];
+    }
+
     return [
       {
         id: "default",
@@ -474,6 +505,9 @@ const Canvas: React.FC<CanvasProps> = ({
     project_id?: string;
     isReadOnly?: boolean;
     chatType?: string;
+    openAmsRemediateChat?: boolean;
+    amsChatSessionId?: string;
+    openAmsDashboard?: boolean;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const isCollabChatFromNavigation =
@@ -488,6 +522,7 @@ const Canvas: React.FC<CanvasProps> = ({
           "collab-chat"
         : false),
   );
+        const isAmsRemediateIntent = locationState?.openAmsRemediateChat === true;
   const requestedSidebarChatId = locationState?.sessionId;
 
   // Check if location state targets the active chat session
@@ -520,6 +555,14 @@ const Canvas: React.FC<CanvasProps> = ({
     : undefined;
   const locationStateTargetsActiveChat =
     !requestedSidebarChatId || requestedSidebarChatId === activeChatSessionId;
+  const handledAmsRemediateLocationKeyRef = useRef<string | null>(null);
+  const handledAmsDashboardLocationKeyRef = useRef<string | null>(null);
+  // Stores the intent-consume navigate so it fires AFTER the setDocTabs update
+  // commits. Calling navigate() in the same effect tick as setDocTabs() causes
+  // React Router to re-render before docTabs reflects the new AMS tab, which
+  // tricks the activeChatSessionId sync effect into creating a spurious normal
+  // journey tab for the AMS session id.
+  const pendingAmsConsumeNavigateRef = useRef<(() => void) | null>(null);
 
   // Derive the active tab's own chatSessionId FIRST so we can gate journey
   // resolution on it. A pending new "+" tab has no chatSessionId yet — in that
@@ -727,7 +770,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (lastSyncedTitleRef.current === defaultTitle) return;
     lastSyncedTitleRef.current = defaultTitle;
     setDocTabs((prev) => {
-      if (prev.length === 1 && prev[0].id === "default") {
+      if (prev.length === 1 && prev[0].id === "default" && !prev[0].isAmsDashboard) {
         return [
           {
             id: "default",
@@ -744,6 +787,148 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     docTabsRef.current = docTabs;
   }, [docTabs]);
+
+  // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
+  // See pendingAmsConsumeNavigateRef for the full explanation.
+  useEffect(() => {
+    if (!pendingAmsConsumeNavigateRef.current) return;
+    const fn = pendingAmsConsumeNavigateRef.current;
+    pendingAmsConsumeNavigateRef.current = null;
+    fn();
+  }, [docTabs]);
+
+  const openAmsDashboardTab = useCallback(
+    (detail: {
+      tabId: string;
+      chatSessionId?: string;
+      forceNew?: boolean;
+      forceAskAi?: boolean;
+      disableDashboardTab?: boolean;
+      replaceDefaultIfOnlyTab?: boolean;
+    }) => {
+      const tabId = detail.tabId;
+      const chatSessionId = detail.chatSessionId;
+      const forceNew = detail.forceNew === true;
+      const forceAskAi = detail.forceAskAi === true;
+      const replaceDefaultIfOnlyTab = detail.replaceDefaultIfOnlyTab === true;
+      const activateAmsTab = (tabIdToActivate: string, sessionId?: string) => {
+        setActiveDocTabId(tabIdToActivate);
+        if (sessionId) {
+          onSelectChatTab?.(sessionId);
+        }
+      };
+
+      const existingAmsTabForChat =
+        chatSessionId != null
+          ? docTabsRef.current.find(
+              (tab) =>
+                tab.isAmsDashboard && tab.chatSessionId === chatSessionId,
+            )
+          : undefined;
+      if (existingAmsTabForChat) {
+        activateAmsTab(existingAmsTabForChat.id, chatSessionId);
+        return;
+      }
+
+      const defaultTabCandidate = docTabsRef.current.find(
+        (tab) => tab.id === "default",
+      );
+      const canReplaceDefaultTab =
+        replaceDefaultIfOnlyTab &&
+        forceNew &&
+        docTabsRef.current.length === 1 &&
+        defaultTabCandidate != null &&
+        defaultTabCandidate.chatSessionId == null &&
+        defaultTabCandidate.isAmsDashboard !== true &&
+        defaultTabCandidate.isDashboard !== true &&
+        defaultTabCandidate.isMarketplace !== true &&
+        defaultTabCandidate.isProjects !== true &&
+        defaultTabCandidate.isWorklist !== true &&
+        defaultTabCandidate.isFavorites !== true &&
+        defaultTabCandidate.isAgentCreation !== true &&
+        defaultTabCandidate.isAgents !== true;
+
+      if (canReplaceDefaultTab) {
+        const shouldDisableDashboardTab =
+          detail.disableDashboardTab ?? false;
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default"
+              ? {
+                  ...tab,
+                  title: "AMS Dashboard",
+                  isAmsDashboard: true,
+                  chatSessionId,
+                  amsInitialChatSessionId: chatSessionId,
+                  amsForceAskAi: forceAskAi,
+                  amsDisableDashboardTab: shouldDisableDashboardTab,
+                }
+              : tab,
+          ),
+        );
+        activateAmsTab("default", chatSessionId);
+        return;
+      }
+
+      const existingAmsDashboardTab = docTabsRef.current.find(
+        (tab) => tab.isAmsDashboard,
+      );
+      if (existingAmsDashboardTab && !forceNew) {
+        activateAmsTab(existingAmsDashboardTab.id, existingAmsDashboardTab.chatSessionId);
+        return;
+      }
+
+      const hasExistingAmsDashboardTab = Boolean(existingAmsDashboardTab);
+      const shouldDisableDashboardTab =
+        detail.disableDashboardTab ??
+        (forceNew && hasExistingAmsDashboardTab);
+
+      setDocTabs((prev) => {
+        if (prev.some((tab) => tab.id === tabId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            id: tabId,
+            title: "AMS Dashboard",
+            isAmsDashboard: true,
+            chatSessionId,
+            amsInitialChatSessionId: chatSessionId,
+            amsForceAskAi: forceAskAi,
+            amsDisableDashboardTab: shouldDisableDashboardTab,
+          },
+        ];
+      });
+      activateAmsTab(tabId, chatSessionId);
+    },
+    [onSelectChatTab],
+  );
+
+  const handleAmsIncidentChatSessionChange = useCallback(
+    (chatSessionId: string) => {
+      const normalizedChatSessionId = chatSessionId.trim();
+      if (!normalizedChatSessionId) return;
+
+      const activeTab = docTabsRef.current.find((tab) => tab.id === activeDocTabId);
+      if (!activeTab?.isAmsDashboard) return;
+
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === activeDocTabId
+            ? {
+                ...tab,
+                chatSessionId: normalizedChatSessionId,
+                amsInitialChatSessionId: normalizedChatSessionId,
+              }
+            : tab,
+        ),
+      );
+
+      onSelectChatTab?.(normalizedChatSessionId);
+    },
+    [activeDocTabId, onSelectChatTab],
+  );
 
   // Open agent creation tab if openAgentCreation flag is set in location state
   useEffect(() => {
@@ -783,8 +968,125 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [docTabs, location, locationState?.openAgentCreation, navigate]);
 
   useEffect(() => {
+    const shouldOpenAmsDashboard =
+      locationState?.openAmsDashboard === true ||
+      searchParams.get("openAmsDashboard") === "1";
+
+    if (!shouldOpenAmsDashboard) {
+      return;
+    }
+
+    const handledKey = `${location.key}:openAmsDashboard`;
+    if (handledAmsDashboardLocationKeyRef.current === handledKey) {
+      return;
+    }
+    handledAmsDashboardLocationKeyRef.current = handledKey;
+
+    openAmsDashboardTab({
+      tabId: `ams-dashboard-${Date.now()}`,
+    });
+
+    const nextState = { ...(location.state as Record<string, unknown> | null) };
+    if (nextState) {
+      delete nextState.openAmsDashboard;
+    }
+
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete("openAmsDashboard");
+    const nextSearch = nextSearchParams.toString();
+
+    navigate(
+      `${location.pathname}${nextSearch.length > 0 ? `?${nextSearch}` : ""}`,
+      {
+        replace: true,
+        state: nextState,
+      },
+    );
+  }, [
+    location,
+    locationState?.openAmsDashboard,
+    navigate,
+    openAmsDashboardTab,
+    searchParams,
+  ]);
+
+  useEffect(() => {
+    const isQueryAmsRemediateIntent =
+      searchParams.get("openAmsRemediateChat") === "1";
+    const queryAmsChatSessionId =
+      searchParams.get("amsChatSessionId")?.trim() ?? "";
+    const routeConversationTitle =
+      typeof locationState?.conversationTitle === "string"
+        ? locationState.conversationTitle.trim()
+        : "";
+    const resolvedAmsChatSessionId =
+      typeof locationState?.amsChatSessionId === "string"
+        ? locationState.amsChatSessionId.trim()
+        : queryAmsChatSessionId;
+
+    const shouldOpenAmsRemediate =
+      (locationState?.openAmsRemediateChat === true ||
+        isQueryAmsRemediateIntent) &&
+      resolvedAmsChatSessionId.length > 0;
+    if (!shouldOpenAmsRemediate) return;
+    const handledKey = location.key;
+    if (handledAmsRemediateLocationKeyRef.current === handledKey) {
+      return;
+    }
+    handledAmsRemediateLocationKeyRef.current = handledKey;
+
+    if (routeConversationTitle.length > 0) {
+      setConversationTitle(routeConversationTitle, resolvedAmsChatSessionId);
+    }
+
+    openAmsDashboardTab({
+      tabId: `ams-dashboard-${resolvedAmsChatSessionId}`,
+      chatSessionId: resolvedAmsChatSessionId,
+      forceNew: true,
+      forceAskAi: true,
+      replaceDefaultIfOnlyTab: true,
+    });
+
+    // Defer the intent-consuming navigate until AFTER the setDocTabs update from
+    // openAmsDashboardTab commits (handled in a separate docTabs useEffect below).
+    // If we call navigate() here in the same tick, React Router re-renders with
+    // the cleared location before docTabs reflects the AMS tab, causing the
+    // activeChatSessionId sync effect to see stale tabs and create a spurious
+    // normal journey tab for the same session id.
+    const capturedPathname = location.pathname;
+    const capturedNextState = {
+      ...(location.state as Record<string, unknown> | null),
+    };
+    delete capturedNextState.openAmsRemediateChat;
+    delete capturedNextState.amsChatSessionId;
+    const capturedNextSearchParams = new URLSearchParams(searchParams);
+    capturedNextSearchParams.delete("openAmsRemediateChat");
+    capturedNextSearchParams.delete("amsChatSessionId");
+    const capturedNextSearch = capturedNextSearchParams.toString();
+    pendingAmsConsumeNavigateRef.current = () => {
+      navigate(
+        `${capturedPathname}${capturedNextSearch ? `?${capturedNextSearch}` : ""}`,
+        { replace: true, state: capturedNextState },
+      );
+    };
+  }, [
+    location,
+    locationState?.amsChatSessionId,
+    locationState?.conversationTitle,
+    locationState?.openAmsRemediateChat,
+    navigate,
+    openAmsDashboardTab,
+    searchParams,
+    setConversationTitle,
+  ]);
+
+  useEffect(() => {
     if (!activeChatSessionId) {
       lastActiveChatSessionIdRef.current = undefined;
+      return;
+    }
+
+    if (isAmsRemediateIntent) {
       return;
     }
 
@@ -795,6 +1097,10 @@ const Canvas: React.FC<CanvasProps> = ({
     const isSpecialTabActive =
       currentActiveTab !== undefined &&
       currentActiveTab.chatSessionId === undefined;
+
+    if (currentActiveTab?.isAmsDashboard) {
+      return;
+    }
 
     // Never auto-switch away from a special tab (agent creation, marketplace, etc.)
     // that was intentionally opened via navigation state.
@@ -936,6 +1242,7 @@ const Canvas: React.FC<CanvasProps> = ({
     activeDocTabId,
     docTabs,
     getConversationTitle,
+    isAmsRemediateIntent,
     locationState,
     requestedSidebarChatId,
   ]);
@@ -943,6 +1250,10 @@ const Canvas: React.FC<CanvasProps> = ({
   // Sidebar recent-session clicks should resolve to a tab action exactly once per navigation.
   // This prevents close-tab flicker caused by repeatedly replaying the same location.state intent.
   useEffect(() => {
+    if (isAmsRemediateIntent) {
+      return;
+    }
+
     if (handledSidebarIntentLocationKeyRef.current === location.key) {
       return;
     }
@@ -994,6 +1305,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   }, [
     location.key,
+    isAmsRemediateIntent,
     locationState?.sessionId,
     locationState?.conversationTitle,
     docTabs,
@@ -2339,26 +2651,14 @@ const Canvas: React.FC<CanvasProps> = ({
     };
 
     const handleOpenAmsDashboard = (e: Event) => {
-      const customEvent = e as CustomEvent<{ tabId: string }>;
-      const tabId = customEvent.detail.tabId;
-
-      const existingAmsDashboardTab = docTabsRef.current.find(
-        (tab) => tab.isAmsDashboard,
-      );
-      if (existingAmsDashboardTab) {
-        setActiveDocTabId(existingAmsDashboardTab.id);
-        return;
-      }
-
-      setDocTabs((prev) => [
-        ...prev,
-        {
-          id: tabId,
-          title: "AMS Dashboard",
-          isAmsDashboard: true,
-        },
-      ]);
-      setActiveDocTabId(tabId);
+      const customEvent = e as CustomEvent<{
+        tabId: string;
+        chatSessionId?: string;
+        forceNew?: boolean;
+        forceAskAi?: boolean;
+        disableDashboardTab?: boolean;
+      }>;
+      openAmsDashboardTab(customEvent.detail);
     };
 
     const handleOpenCanvasMcpTab = (e: Event) => {
@@ -2436,42 +2736,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
     };
-  }, []);
-
-  const { chatSessionId: amsHydratedChatId, isNewRequest } =
-    useAmsHydrationRequest();
-
-  useEffect(() => {
-    if (!isNewRequest || !amsHydratedChatId) return;
-
-    const existingAmsDashboardTab = docTabsRef.current.find(
-      (tab) => tab.isAmsDashboard,
-    );
-
-    if (existingAmsDashboardTab) {
-      setDocTabs((prev) =>
-        prev.map((tab) =>
-          tab.id === existingAmsDashboardTab.id
-            ? { ...tab, chatSessionId: amsHydratedChatId }
-            : tab,
-        ),
-      );
-      setActiveDocTabId(existingAmsDashboardTab.id);
-      return;
-    }
-
-    const tabId = `ams-dashboard-${amsHydratedChatId}`;
-    setDocTabs((prev) => [
-      ...prev,
-      {
-        id: tabId,
-        title: "AMS Dashboard",
-        isAmsDashboard: true,
-        chatSessionId: amsHydratedChatId,
-      },
-    ]);
-    setActiveDocTabId(tabId);
-  }, [isNewRequest, amsHydratedChatId]);
+  }, [openAmsDashboardTab]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
@@ -2485,7 +2750,8 @@ const Canvas: React.FC<CanvasProps> = ({
   })();
 
   useEffect(() => {
-    const isJourneyTab = !!activeTab?.chatSessionId;
+    const isJourneyTab =
+      !!activeTab?.chatSessionId || activeTab?.isAmsDashboard === true;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, onActiveTabChange]);
@@ -2522,7 +2788,10 @@ const Canvas: React.FC<CanvasProps> = ({
                     tabConversationTitle != null && tabConversationTitle !== ""
                       ? tabConversationTitle
                       : null;
-                  const tabDisplayTitle = conversationTitle ?? tab.title;
+                  const tabDisplayTitle =
+                    tab.isAmsDashboard === true
+                      ? tab.title
+                      : conversationTitle ?? tab.title;
                   return (
                     <div
                       key={tab.id}
@@ -2666,7 +2935,13 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <AmsIncidentDashboard />
+              <AmsIncidentDashboard
+                key={activeTab?.id}
+                initialChatSessionId={activeTab?.amsInitialChatSessionId}
+                forceAskAiTab={activeTab?.amsForceAskAi}
+                disableDashboardTab={activeTab?.amsDisableDashboardTab}
+                onSelectChatSession={handleAmsIncidentChatSessionChange}
+              />
             </div>
           ) : isAgentsActive ? (
             <div

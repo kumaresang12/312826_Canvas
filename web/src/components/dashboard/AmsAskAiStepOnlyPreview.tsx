@@ -50,6 +50,27 @@ interface PullRequestCompareFile {
   status: "added" | "removed" | "modified";
 }
 
+const getStepSelectionKey = (step: AmsIncidentJourneyStep): string =>
+  step.stepId || step.id;
+
+const getVisualizationRequestIds = (step: AmsIncidentJourneyStep): string[] => {
+  const primary = step.id.trim();
+  const secondary = step.stepId.trim();
+  return Array.from(new Set([primary, secondary])).filter(
+    (value) => value.length > 0,
+  );
+};
+
+const isVisualizationNotFoundMessage = (message: string): boolean => {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("visualizations not found") ||
+    normalized.includes("not found for the given step_id") ||
+    normalized.includes("no markdown visualization") ||
+    normalized.includes("http error 404")
+  );
+};
+
 const normalizeStepStatus = (value: unknown): string =>
   typeof value === "string" ? value.trim().toLowerCase() : "";
 
@@ -58,6 +79,7 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
 
   if (
     normalized === "completed" ||
+    normalized === "execution_completed" ||
     normalized === "resolved" ||
     normalized === "success" ||
     normalized === "done"
@@ -75,7 +97,11 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
     return "in_progress";
   }
 
-  if (normalized === "failed" || normalized === "error") {
+  if (
+    normalized === "failed" ||
+    normalized === "error" ||
+    normalized === "execution_failed"
+  ) {
     return "error";
   }
 
@@ -260,6 +286,8 @@ export function AmsAskAiStepOnlyPreview({
   const [hasNoVisualization, setHasNoVisualization] = useState(false);
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const { checkAndUpdateStatus } = useJourneyStatusSync(journeyId);
+  const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
+  const selectedStepIdRef = useRef<string | null>(null);
   const visualizationCacheRef = useRef<
     Map<
       string,
@@ -276,13 +304,16 @@ export function AmsAskAiStepOnlyPreview({
 
     return [...source]
       .map((step) => ({
-        id: String(step.step_uuid ?? "").trim(),
+        id: String(step.step_uuid ?? step.step_id ?? "").trim(),
         title: String(step.step_name ?? "").trim(),
         stepId: String(step.step_id ?? "").trim(),
         stepIndex: Number(step.step_index ?? 0),
         status: String(step.status ?? "").trim(),
       }))
-      .filter((step) => step.id.length > 0 && step.title.length > 0)
+      .filter(
+        (step) =>
+          getStepSelectionKey(step).length > 0 && step.title.length > 0,
+      )
       .sort((left, right) => left.stepIndex - right.stepIndex);
   }, [stepStatuses]);
 
@@ -299,25 +330,39 @@ export function AmsAskAiStepOnlyPreview({
   const selectedStep = useMemo(() => {
     if (!selectedStepId) return defaultSelectableStep;
     return (
-      orderedSteps.find((step) => step.id === selectedStepId) ??
+      orderedSteps.find(
+        (step) => getStepSelectionKey(step) === selectedStepId,
+      ) ??
       defaultSelectableStep
     );
   }, [orderedSteps, selectedStepId, defaultSelectableStep]);
+
+  useEffect(() => {
+    getAllVisualizationsByStepIdRef.current = getAllVisualizationsByStepId;
+  }, [getAllVisualizationsByStepId]);
+
+  useEffect(() => {
+    selectedStepIdRef.current =
+      selectedStep != null ? getStepSelectionKey(selectedStep) : null;
+  }, [selectedStep]);
 
   // Sync selectedStepId when the steps list changes
   useEffect(() => {
     if (!selectedStep && selectedStepId !== null) {
       setSelectedStepId(null);
     } else if (selectedStep && !selectedStepId) {
-      setSelectedStepId(selectedStep.id);
+      setSelectedStepId(getStepSelectionKey(selectedStep));
     }
   }, [selectedStep, selectedStepId]);
 
   // Fetch visualization only for selectable (completed/error) steps
   useEffect(() => {
-    const canFetch = selectedStep && isStepSelectable(selectedStep.status);
+    const selectedId =
+      selectedStep != null ? getStepSelectionKey(selectedStep) : null;
+    const selectedStatus = selectedStep?.status ?? "";
+    const canFetch = Boolean(selectedId && isStepSelectable(selectedStatus));
 
-    if (!canFetch) {
+    if (!canFetch || !selectedId) {
       setSelectedVisualization(null);
       setHasNoVisualization(false);
       setVisualizationError(null);
@@ -325,8 +370,18 @@ export function AmsAskAiStepOnlyPreview({
       return;
     }
 
-    const stepId = selectedStep.id;
-    const cached = visualizationCacheRef.current.get(stepId);
+    const cacheKey = selectedId;
+    const requestIds =
+      selectedStep != null ? getVisualizationRequestIds(selectedStep) : [];
+    if (requestIds.length === 0) {
+      setSelectedVisualization(null);
+      setHasNoVisualization(true);
+      setVisualizationError(null);
+      setIsVisualizationLoading(false);
+      return;
+    }
+
+    const cached = visualizationCacheRef.current.get(cacheKey);
     if (cached) {
       setSelectedVisualization(cached.visualization);
       setHasNoVisualization(cached.hasNoVisualization);
@@ -335,12 +390,13 @@ export function AmsAskAiStepOnlyPreview({
       return;
     }
 
-    if (visualizationInFlightRef.current.has(stepId)) {
+    if (visualizationInFlightRef.current.has(cacheKey)) {
+      setIsVisualizationLoading(true);
       return;
     }
 
     let cancelled = false;
-    visualizationInFlightRef.current.add(stepId);
+    visualizationInFlightRef.current.add(cacheKey);
 
     const loadVisualization = async () => {
       try {
@@ -349,37 +405,84 @@ export function AmsAskAiStepOnlyPreview({
         setHasNoVisualization(false);
         setSelectedVisualization(null);
 
-        const response = await getAllVisualizationsByStepId(stepId);
-        if (cancelled) return;
+        let resolved: VisualizationApiResponse | null = null;
+        let lastFetchError: Error | null = null;
 
-        const vizList = response.visualizations ?? [];
+        for (const requestId of requestIds) {
+          try {
+            const response =
+              await getAllVisualizationsByStepIdRef.current(requestId);
+            if (cancelled && selectedStepIdRef.current !== cacheKey) {
+              return;
+            }
 
-        // Priority: amsticketdetails > markdown > source-code > app-url / html
-        const mcpUiViz =
-          vizList.find(
-            (v) =>
-              normalizeVisualizationType(v.visualization_type) === "amsticketdetails",
-          ) ?? null;
-        const mdViz =
-          vizList.find(
-            (v) =>
-              normalizeVisualizationType(v.visualization_type) === "markdown",
-          ) ?? null;
-        const scViz =
-          vizList.find(
-            (v) =>
-              normalizeVisualizationType(v.visualization_type) ===
-              "source-code",
-          ) ?? null;
-        const otherViz =
-          vizList.find((v) => {
-            const t = normalizeVisualizationType(v.visualization_type);
-            return t === "app-url" || t === "html";
-          }) ?? null;
+            const vizList = response.visualizations ?? [];
 
-        const resolved = mcpUiViz ?? mdViz ?? scViz ?? otherViz ?? null;
+            const mcpUiViz =
+              vizList.find(
+                (v) =>
+                  normalizeVisualizationType(v.visualization_type) ===
+                  "amsticketdetails",
+              ) ?? null;
+            const mdViz =
+              vizList.find(
+                (v) =>
+                  normalizeVisualizationType(v.visualization_type) ===
+                  "markdown",
+              ) ?? null;
+            const scViz =
+              vizList.find(
+                (v) =>
+                  normalizeVisualizationType(v.visualization_type) ===
+                  "source-code",
+              ) ?? null;
+            const otherViz =
+              vizList.find((v) => {
+                const t = normalizeVisualizationType(v.visualization_type);
+                return t === "app-url" || t === "html";
+              }) ?? null;
+
+            const fallbackViz = vizList.length > 0 ? vizList[0] : null;
+            const candidate =
+              mcpUiViz ?? mdViz ?? scViz ?? otherViz ?? fallbackViz;
+            if (!candidate) {
+              continue;
+            }
+
+            const isMcpUi =
+              normalizeVisualizationType(candidate.visualization_type) ===
+              "amsticketdetails";
+            const content = isMcpUi
+              ? "__mcp-ui__"
+              : getVisualizationContent(candidate);
+            if (!content || content.trim().length === 0) {
+              continue;
+            }
+
+            resolved = candidate;
+            break;
+          } catch (error) {
+            if (cancelled && selectedStepIdRef.current !== cacheKey) {
+              return;
+            }
+            const message =
+              error instanceof Error ? error.message : "Failed to load visualization";
+            if (isVisualizationNotFoundMessage(message)) {
+              continue;
+            }
+            lastFetchError =
+              error instanceof Error
+                ? error
+                : new Error("Failed to load visualization");
+            break;
+          }
+        }
+
         if (!resolved) {
-          visualizationCacheRef.current.set(stepId, {
+          if (lastFetchError) {
+            throw lastFetchError;
+          }
+          visualizationCacheRef.current.set(cacheKey, {
             visualization: null,
             hasNoVisualization: true,
           });
@@ -387,36 +490,19 @@ export function AmsAskAiStepOnlyPreview({
           return;
         }
 
-        // amsticketdetails rows have structured data, not a string content field
-        const isMcpUi =
-          normalizeVisualizationType(resolved.visualization_type) === "amsticketdetails";
-        const content = isMcpUi ? "__mcp-ui__" : getVisualizationContent(resolved);
-        if (!content || content.trim().length === 0) {
-          visualizationCacheRef.current.set(stepId, {
-            visualization: null,
-            hasNoVisualization: true,
-          });
-          setHasNoVisualization(true);
-          return;
-        }
-
-        visualizationCacheRef.current.set(stepId, {
+        visualizationCacheRef.current.set(cacheKey, {
           visualization: resolved,
           hasNoVisualization: false,
         });
         setSelectedVisualization(resolved);
       } catch (error) {
-        if (cancelled) return;
+        if (cancelled && selectedStepIdRef.current !== cacheKey) {
+          return;
+        }
         const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to load visualization";
-        if (
-          message.toLowerCase().includes("visualizations not found") ||
-          message.toLowerCase().includes("not found for the given step_id") ||
-          message.toLowerCase().includes("no markdown visualization")
-        ) {
-          visualizationCacheRef.current.set(stepId, {
+          error instanceof Error ? error.message : "Failed to load visualization";
+        if (isVisualizationNotFoundMessage(message)) {
+          visualizationCacheRef.current.set(cacheKey, {
             visualization: null,
             hasNoVisualization: true,
           });
@@ -426,8 +512,10 @@ export function AmsAskAiStepOnlyPreview({
           setVisualizationError(message);
         }
       } finally {
-        visualizationInFlightRef.current.delete(stepId);
-        if (!cancelled) setIsVisualizationLoading(false);
+        visualizationInFlightRef.current.delete(cacheKey);
+        if (!cancelled || selectedStepIdRef.current === cacheKey) {
+          setIsVisualizationLoading(false);
+        }
       }
     };
 
@@ -435,7 +523,7 @@ export function AmsAskAiStepOnlyPreview({
     return () => {
       cancelled = true;
     };
-  }, [selectedStep, getAllVisualizationsByStepId]);
+  }, [selectedStep?.id, selectedStep?.stepId, selectedStep?.status]);
 
   useEffect(() => {
     setStepStatuses(initialStepStatuses);
@@ -487,7 +575,8 @@ export function AmsAskAiStepOnlyPreview({
   }, [selectedStep?.id]);
 
   const handleStepClick = async (step: AmsIncidentJourneyStep) => {
-    setSelectedStepId(step.id);
+    const selectionKey = getStepSelectionKey(step);
+    setSelectedStepId(selectionKey);
     const statusNorm = toPreviewStepStatus(step.status);
     if (statusNorm === "default" && journeyId && stepStatuses) {
       await checkAndUpdateStatus(stepStatuses);
@@ -496,7 +585,9 @@ export function AmsAskAiStepOnlyPreview({
       } catch (_e) {
         // ignore errors
       }
-      const idx = orderedSteps.findIndex((s) => s.id === step.id);
+      const idx = orderedSteps.findIndex(
+        (s) => getStepSelectionKey(s) === selectionKey,
+      );
       if (idx >= 0) {
         const stepsToCheck = orderedSteps.slice(0, idx + 1);
         for (const s of stepsToCheck) {

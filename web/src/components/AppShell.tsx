@@ -649,14 +649,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const { request, chatSessionId, isNewRequest } = useAmsHydrationRequest();
 
   useEffect(() => {
+    // AMS hydration requests come from AmsIncidentDashboard when it loads a
+    // remediate chat inside its own DocTab. We store per-tab journey data in the
+    // content store keyed by chatSessionId, but we must NOT change
+    // currentChatIDState here. Doing so would:
+    //   1. Spawn a new SessionWorker → cascade of API calls
+    //   2. Overwrite the normal-chat session in the chat panel
+    //   3. Force tab focus to jump to the AMS tab on every hydration
+    // Tab selection (and therefore currentChatIDState updates) happen through
+    // Canvas → onSelectChatTab → handleSelectChatTab when the user clicks a tab.
     if (!isNewRequest || !chatSessionId) return;
 
-    setKnownChatIds((prev) =>
-      prev.includes(chatSessionId) ? prev : [...prev, chatSessionId],
-    );
-    setCurrentChatIDState(chatSessionId);
     setIsChatPanelCollapsed(false);
-    setIsJourneyTabActive(true);
 
     const statuses = request?.journeyStepStatuses;
     if (statuses && statuses.length > 0) {
@@ -672,15 +676,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       useStepProgressStore
         .getState()
         .setProgressFromJourneyStepStatuses(mappedStatuses, chatSessionId);
-    }
-
-    if (request?.journeyId || request?.projectId) {
-      useCanvasSessionStore.getState().setSessionIds({
-        projectId: request?.projectId ?? null,
-        chatId: chatSessionId,
-        journeyId: request?.journeyId ?? null,
-        journeyIds: request?.journeyId ? [request.journeyId] : [],
-      });
     }
   }, [isNewRequest, chatSessionId, request]);
 

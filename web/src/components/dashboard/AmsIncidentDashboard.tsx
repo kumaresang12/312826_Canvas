@@ -22,6 +22,7 @@ import {
   useRemediateServiceNowIncident,
 } from "../../api/session-api";
 import { useAmsSessionHydrationStore } from "../../stores/useAmsSessionHydrationStore";
+import { useRightPanel } from "../../stores";
 
 function normalizeLinkedId(value: string | null | undefined): string | null {
   if (typeof value !== "string") {
@@ -56,38 +57,22 @@ type IncidentActionState = {
   isExecuteLoading: boolean;
 };
 
-const MOCK_LINKED_INCIDENT_INDEX = 0;
-const MOCK_LINKED_CHAT_SESSION_ID = "651fb20b-0852-4260-b7ff-d599f7cec40e";
-const MOCK_LINKED_JOURNEY_ID = "9a51c2d4-f9cd-4c8e-94b8-58401e231068";
-
 function getIncidentKey(incident: ServiceNowDashboardTicketItem): string {
   return (incident.sys_id || incident.id || "").trim();
 }
 
 function createInitialIncidentActionState(
   incident: ServiceNowDashboardTicketItem,
-  index: number,
+  _index: number,
 ): IncidentActionState {
   const linkage = getIncidentLinkage(incident);
-  const shouldUseMockLinkedSession =
-    index === MOCK_LINKED_INCIDENT_INDEX &&
-    !linkage.chatSessionId &&
-    !linkage.journeyId;
-
-  const chatSessionId = shouldUseMockLinkedSession
-    ? MOCK_LINKED_CHAT_SESSION_ID
-    : linkage.chatSessionId;
-  const journeyId = shouldUseMockLinkedSession
-    ? MOCK_LINKED_JOURNEY_ID
-    : linkage.journeyId;
 
   return {
-    chatSessionId,
-    journeyId,
+    chatSessionId: linkage.chatSessionId,
+    journeyId: linkage.journeyId,
     journeyStepStatuses: null,
     canExecute: false,
-    isHydrationEnabled:
-      linkage.hasLinkedSessionAndJourney || shouldUseMockLinkedSession,
+    isHydrationEnabled: linkage.hasLinkedSessionAndJourney,
     isRemediateLoading: false,
     isExecuteLoading: false,
   };
@@ -104,7 +89,7 @@ const EXECUTED_OR_RUNNING_STATUSES = new Set([
 function getActionKind(
   row: ServiceNowDashboardTicketItem,
 ): ActionButtonKind {
-  if (!row.journey_id) return "remediate";
+  if (!row.chat_id || !row.journey_id) return "remediate";
   const normalized = (row.journey_status ?? "").toLowerCase();
   if (EXECUTED_OR_RUNNING_STATUSES.has(normalized)) return "view";
   return "execute";
@@ -232,10 +217,28 @@ function splitLastUpdated(value: string): { time: string; date: string } {
   };
 }
 
-export const AmsIncidentDashboard: React.FC = () => {
+type AmsIncidentDashboardProps = {
+  initialChatSessionId?: string;
+  forceAskAiTab?: boolean;
+  disableDashboardTab?: boolean;
+  onSelectChatSession?: (chatSessionId: string) => void;
+  onActiveTabChange?: (tab: "dashboard" | "ask-ai") => void;
+};
+
+export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
+  initialChatSessionId,
+  forceAskAiTab = false,
+  disableDashboardTab = false,
+  onSelectChatSession,
+  onActiveTabChange,
+}) => {
   const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
-    "dashboard",
+    forceAskAiTab ? "ask-ai" : "dashboard",
   );
+
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
   const getChatSessionById = useGetChatSessionById();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
@@ -470,7 +473,7 @@ export const AmsIncidentDashboard: React.FC = () => {
         ),
       );
 
-      void openHydratedIncidentSession(row, index, {
+      await openHydratedIncidentSession(row, index, {
         ...actionState,
         journeyStepStatuses: optimisticStepStatuses,
         isHydrationEnabled: true,
@@ -509,12 +512,10 @@ export const AmsIncidentDashboard: React.FC = () => {
         }
       }
       if (stepIds.length === 0) {
-        setRemediateToast({
-          title: "Unable to execute plan",
-          message: "No executable steps found on this journey.",
-          variant: "error",
-        });
-        return;
+        console.info(
+          "[AmsIncidentDashboard] journey_step_statuses empty; executing journey without explicit step list",
+          { chatId, journeyId, incidentId: row.id },
+        );
       }
 
       try {
@@ -550,6 +551,14 @@ export const AmsIncidentDashboard: React.FC = () => {
   const [isPriorityLoading, setIsPriorityLoading] = useState(true);
   const [selectedIncident, setSelectedIncident] =
     useState<ServiceNowDashboardTicketItem | null>(null);
+  const handledInitialChatHydrationRef = useRef<string | null>(null);
+  const [isInitialAskAiHydrationResolved, setIsInitialAskAiHydrationResolved] =
+    useState(false);
+  const [initialHydratedJourneyId, setInitialHydratedJourneyId] = useState<
+    string | null
+  >(null);
+  const [initialHydratedStepStatuses, setInitialHydratedStepStatuses] =
+    useState<JourneyStepStatusFromApi[] | null>(null);
   const requestSessionHydration = useAmsSessionHydrationStore(
     (state) => state.requestSessionHydration,
   );
@@ -568,6 +577,8 @@ export const AmsIncidentDashboard: React.FC = () => {
     );
   };
 
+  const { showChat } = useRightPanel();
+
   const openHydratedIncidentSession = async (
     incident: ServiceNowDashboardTicketItem,
     index: number,
@@ -575,8 +586,9 @@ export const AmsIncidentDashboard: React.FC = () => {
   ) => {
     setSelectedIncident(incident);
     setActiveTab("ask-ai");
+    showChat();
 
-    if (!actionState.chatSessionId || !actionState.journeyId) {
+    if (!actionState.chatSessionId) {
       return;
     }
 
@@ -600,7 +612,10 @@ export const AmsIncidentDashboard: React.FC = () => {
         resolvedState = {
           ...resolvedState,
           journeyId: fetchedJourneyId,
-          journeyStepStatuses: fetchedStepStatuses,
+          journeyStepStatuses:
+            fetchedStepStatuses && fetchedStepStatuses.length > 0
+              ? fetchedStepStatuses
+              : resolvedState.journeyStepStatuses,
         };
 
         if (incidentKey) {
@@ -627,6 +642,8 @@ export const AmsIncidentDashboard: React.FC = () => {
       return;
     }
 
+    onSelectChatSession?.(hydratedChatSessionId);
+
     requestSessionHydration({
       chatSessionId: hydratedChatSessionId,
       journeyId: resolvedState.journeyId,
@@ -634,6 +651,42 @@ export const AmsIncidentDashboard: React.FC = () => {
       journeyStepStatuses: resolvedState.journeyStepStatuses,
     });
   };
+
+  const hydrateStandaloneChatSession = useCallback(
+    async (chatSessionId: string) => {
+      const normalizedChatSessionId = normalizeLinkedId(chatSessionId);
+      if (!normalizedChatSessionId) {
+        return null;
+      }
+
+      try {
+        const sessionResponse = await getChatSessionById(normalizedChatSessionId);
+        const journeyId = normalizeLinkedId(sessionResponse.journey_ids?.[0]);
+        const journeyStepStatuses = Array.isArray(sessionResponse.journey_step_statuses)
+          ? sessionResponse.journey_step_statuses
+          : null;
+
+        requestSessionHydration({
+          chatSessionId: normalizedChatSessionId,
+          journeyId,
+          projectId: null,
+          journeyStepStatuses,
+        });
+
+        return {
+          journeyId,
+          journeyStepStatuses,
+        };
+      } catch (error) {
+        console.warn(
+          "[AmsIncidentDashboard] Failed to hydrate standalone AMS chat session",
+          error,
+        );
+        return null;
+      }
+    },
+    [getChatSessionById, requestSessionHydration],
+  );
 
   const handleIncidentRowClick = (
     incident: ServiceNowDashboardTicketItem,
@@ -753,6 +806,150 @@ export const AmsIncidentDashboard: React.FC = () => {
   }, [refreshTickets]);
 
   useEffect(() => {
+    if (forceAskAiTab) {
+      setActiveTab("ask-ai");
+    }
+  }, [forceAskAiTab]);
+
+  useEffect(() => {
+    const normalizedInitialChatSessionId = normalizeLinkedId(initialChatSessionId);
+    if (!normalizedInitialChatSessionId || isTicketsLoading) {
+      return;
+    }
+
+    if (handledInitialChatHydrationRef.current === normalizedInitialChatSessionId) {
+      return;
+    }
+    handledInitialChatHydrationRef.current = normalizedInitialChatSessionId;
+    setIsInitialAskAiHydrationResolved(false);
+    setInitialHydratedJourneyId(null);
+    setInitialHydratedStepStatuses(null);
+
+    setActiveTab("ask-ai");
+
+    let isCancelled = false;
+    const hydrateInitialAskAiContext = async () => {
+      try {
+        const matchedIncidentIndex = dashboardTickets.findIndex(
+          (ticket) =>
+            normalizeLinkedId(ticket.chat_id) === normalizedInitialChatSessionId,
+        );
+
+        if (matchedIncidentIndex >= 0) {
+          const matchedIncident = dashboardTickets[matchedIncidentIndex];
+          setSelectedIncident(matchedIncident);
+          const actionState = getIncidentActionState(
+            matchedIncident,
+            matchedIncidentIndex,
+          );
+          setInitialHydratedJourneyId(
+            actionState.journeyId ?? normalizeLinkedId(matchedIncident.journey_id),
+          );
+          setInitialHydratedStepStatuses(actionState.journeyStepStatuses);
+          await openHydratedIncidentSession(matchedIncident, matchedIncidentIndex, {
+            ...actionState,
+            chatSessionId: normalizedInitialChatSessionId,
+            journeyId:
+              actionState.journeyId ??
+              normalizeLinkedId(matchedIncident.journey_id),
+            isHydrationEnabled: true,
+          });
+          return;
+        }
+
+        const hydratedContext = await hydrateStandaloneChatSession(
+          normalizedInitialChatSessionId,
+        );
+        const hydratedJourneyId = hydratedContext?.journeyId ?? null;
+        const hydratedStepStatuses = hydratedContext?.journeyStepStatuses ?? null;
+        setInitialHydratedJourneyId(hydratedJourneyId);
+        setInitialHydratedStepStatuses(hydratedStepStatuses);
+
+        if (hydratedJourneyId) {
+          const matchedByJourneyIndex = dashboardTickets.findIndex(
+            (ticket) => normalizeLinkedId(ticket.journey_id) === hydratedJourneyId,
+          );
+
+          if (matchedByJourneyIndex >= 0) {
+            const matchedIncident = dashboardTickets[matchedByJourneyIndex];
+            setSelectedIncident(matchedIncident);
+
+            const incidentKey = getIncidentKey(matchedIncident);
+            if (incidentKey) {
+              setIncidentActionStateByKey((prev) => ({
+                ...prev,
+                [incidentKey]: {
+                  ...(prev[incidentKey] ??
+                    createInitialIncidentActionState(
+                      matchedIncident,
+                      matchedByJourneyIndex,
+                    )),
+                  chatSessionId: normalizedInitialChatSessionId,
+                  journeyId: hydratedJourneyId,
+                  journeyStepStatuses: hydratedStepStatuses,
+                  isHydrationEnabled: true,
+                },
+              }));
+            }
+          }
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsInitialAskAiHydrationResolved(true);
+        }
+      }
+    };
+
+    void hydrateInitialAskAiContext();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    dashboardTickets,
+    hydrateStandaloneChatSession,
+    initialChatSessionId,
+    isTicketsLoading,
+  ]);
+
+  useEffect(() => {
+    const normalizedInitialChatSessionId = normalizeLinkedId(initialChatSessionId);
+    if (!normalizedInitialChatSessionId || dashboardTickets.length === 0) {
+      return;
+    }
+
+    const matchedIncident =
+      dashboardTickets.find(
+        (ticket) => normalizeLinkedId(ticket.chat_id) === normalizedInitialChatSessionId,
+      ) ??
+      (initialHydratedJourneyId
+        ? dashboardTickets.find(
+            (ticket) =>
+              normalizeLinkedId(ticket.journey_id) === initialHydratedJourneyId,
+          )
+        : undefined);
+
+    if (!matchedIncident) {
+      return;
+    }
+
+    if (
+      selectedIncident &&
+      (selectedIncident.sys_id === matchedIncident.sys_id ||
+        selectedIncident.id === matchedIncident.id)
+    ) {
+      return;
+    }
+
+    setSelectedIncident(matchedIncident);
+  }, [
+    dashboardTickets,
+    initialChatSessionId,
+    initialHydratedJourneyId,
+    selectedIncident,
+  ]);
+
+  useEffect(() => {
     if (dashboardTickets.length === 0) {
       if (selectedIncident) {
         setSelectedIncident(null);
@@ -769,9 +966,14 @@ export const AmsIncidentDashboard: React.FC = () => {
       : false;
 
     if (!hasSelectedIncident) {
+      const shouldWaitForAmsIncidentBinding =
+        forceAskAiTab && Boolean(normalizeLinkedId(initialChatSessionId));
+      if (shouldWaitForAmsIncidentBinding) {
+        return;
+      }
       setSelectedIncident(dashboardTickets[0]);
     }
-  }, [dashboardTickets, selectedIncident]);
+  }, [dashboardTickets, forceAskAiTab, initialChatSessionId, selectedIncident]);
 
   const selectedIncidentActionState = useMemo(() => {
     if (!selectedIncident) {
@@ -866,6 +1068,51 @@ export const AmsIncidentDashboard: React.FC = () => {
       ? "N/A vs last week"
       : `${mttrDeltaPct.toFixed(1)}% vs last week`;
   const resolvedPriorityTotal = priorityTotal ?? 0;
+  const isAskAiInitialLoading =
+    forceAskAiTab &&
+    (isTicketsLoading ||
+      (Boolean(normalizeLinkedId(initialChatSessionId)) &&
+        !isInitialAskAiHydrationResolved));
+
+  const resolvedIncidentForAskAi = useMemo<ServiceNowDashboardTicketItem | null>(() => {
+    if (selectedIncident) {
+      return selectedIncident;
+    }
+
+    const normalizedInitialChatSessionId = normalizeLinkedId(initialChatSessionId);
+    const hasHydratedContext =
+      Boolean(normalizedInitialChatSessionId) &&
+      (initialHydratedJourneyId != null ||
+        (Array.isArray(initialHydratedStepStatuses) &&
+          initialHydratedStepStatuses.length > 0));
+
+    if (!forceAskAiTab || !hasHydratedContext || !normalizedInitialChatSessionId) {
+      return null;
+    }
+
+    return {
+      id: "AMS Remediate",
+      sys_id: initialHydratedJourneyId ?? normalizedInitialChatSessionId,
+      summary: "",
+      status: "In Progress",
+      application: "ServiceNow",
+      application_category: "",
+      assigned_to_name: "",
+      assigned_to_title: "",
+      priority: "-",
+      completion_pct: 0,
+      last_updated: new Date().toISOString(),
+      chat_id: normalizedInitialChatSessionId,
+      journey_id: initialHydratedJourneyId,
+      journey_status: null,
+    };
+  }, [
+    selectedIncident,
+    initialChatSessionId,
+    forceAskAiTab,
+    initialHydratedJourneyId,
+    initialHydratedStepStatuses,
+  ]);
 
   return (
     <section className="h-full min-h-0 w-full overflow-auto p-5 md:p-6">
@@ -1374,12 +1621,24 @@ export const AmsIncidentDashboard: React.FC = () => {
           </>
         ) : (
           <section className="min-h-[420px]">
-            {selectedIncident ? (
+            {isAskAiInitialLoading ? (
+              <div className="flex min-h-[420px] items-center justify-center px-6 text-sm text-text-secondary">
+                Loading incident context for Ask AI...
+              </div>
+            ) : resolvedIncidentForAskAi ? (
               <div className="h-full min-h-[420px]">
                 <AmsAskAiStepOnlyPreview
-                  incident={selectedIncident}
-                  stepStatuses={selectedIncidentActionState?.journeyStepStatuses ?? undefined}
-                  journeyId={selectedIncidentActionState?.journeyId ?? undefined}
+                  incident={resolvedIncidentForAskAi}
+                  stepStatuses={
+                    selectedIncidentActionState?.journeyStepStatuses ??
+                    initialHydratedStepStatuses ??
+                    undefined
+                  }
+                  journeyId={
+                    selectedIncidentActionState?.journeyId ??
+                    initialHydratedJourneyId ??
+                    undefined
+                  }
                 />
               </div>
             ) : (
