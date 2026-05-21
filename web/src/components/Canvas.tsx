@@ -801,6 +801,7 @@ const Canvas: React.FC<CanvasProps> = ({
     (detail: {
       tabId: string;
       chatSessionId?: string;
+      chatTitle?: string;
       forceNew?: boolean;
       forceAskAi?: boolean;
       disableDashboardTab?: boolean;
@@ -808,9 +809,13 @@ const Canvas: React.FC<CanvasProps> = ({
     }) => {
       const tabId = detail.tabId;
       const chatSessionId = detail.chatSessionId;
+      const normalizedChatTitle = detail.chatTitle?.trim();
       const forceNew = detail.forceNew === true;
       const forceAskAi = detail.forceAskAi === true;
       const replaceDefaultIfOnlyTab = detail.replaceDefaultIfOnlyTab === true;
+      const tabTitle = normalizedChatTitle
+        ? `AMS - ${normalizedChatTitle}`
+        : "AMS Dashboard";
       const activateAmsTab = (tabIdToActivate: string, sessionId?: string) => {
         setActiveDocTabId(tabIdToActivate);
         if (sessionId) {
@@ -856,7 +861,7 @@ const Canvas: React.FC<CanvasProps> = ({
             tab.id === "default"
               ? {
                   ...tab,
-                  title: "AMS Dashboard",
+                  title: tabTitle,
                   isAmsDashboard: true,
                   chatSessionId,
                   amsInitialChatSessionId: chatSessionId,
@@ -891,7 +896,7 @@ const Canvas: React.FC<CanvasProps> = ({
           ...prev,
           {
             id: tabId,
-            title: "AMS Dashboard",
+            title: tabTitle,
             isAmsDashboard: true,
             chatSessionId,
             amsInitialChatSessionId: chatSessionId,
@@ -913,11 +918,19 @@ const Canvas: React.FC<CanvasProps> = ({
       const activeTab = docTabsRef.current.find((tab) => tab.id === activeDocTabId);
       if (!activeTab?.isAmsDashboard) return;
 
+      const resolvedChatTitle = getConversationTitle(normalizedChatSessionId)?.trim();
+      const nextTitle = resolvedChatTitle
+        ? `AMS - ${resolvedChatTitle}`
+        : activeTab.title?.startsWith("AMS -")
+          ? activeTab.title
+          : "AMS Dashboard";
+
       setDocTabs((prev) =>
         prev.map((tab) =>
           tab.id === activeDocTabId
             ? {
                 ...tab,
+                title: nextTitle,
                 chatSessionId: normalizedChatSessionId,
                 amsInitialChatSessionId: normalizedChatSessionId,
               }
@@ -1042,6 +1055,7 @@ const Canvas: React.FC<CanvasProps> = ({
     openAmsDashboardTab({
       tabId: `ams-dashboard-${resolvedAmsChatSessionId}`,
       chatSessionId: resolvedAmsChatSessionId,
+      chatTitle: getConversationTitle(resolvedAmsChatSessionId)?.trim(),
       forceNew: true,
       forceAskAi: true,
       replaceDefaultIfOnlyTab: true,

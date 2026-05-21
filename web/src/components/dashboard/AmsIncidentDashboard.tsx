@@ -701,6 +701,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   };
 
   useEffect(() => {
+    if (activeTab !== "dashboard") return;
     if (summaryRequestRef.current === getServiceNowIncidentsSummary) {
       return;
     }
@@ -733,9 +734,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     };
 
     void loadSummary();
-  }, [getServiceNowIncidentsSummary]);
+  }, [activeTab, getServiceNowIncidentsSummary]);
 
   useEffect(() => {
+    if (activeTab !== "dashboard") return;
     if (mttrRequestRef.current === getServiceNowIncidentsMttr) {
       return;
     }
@@ -763,9 +765,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     };
 
     void loadMttr();
-  }, [getServiceNowIncidentsMttr]);
+  }, [activeTab, getServiceNowIncidentsMttr]);
 
   useEffect(() => {
+    if (activeTab !== "dashboard") return;
     if (priorityRequestRef.current === getServiceNowIncidentsByPriority) {
       return;
     }
@@ -795,7 +798,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     };
 
     void loadPriority();
-  }, [getServiceNowIncidentsByPriority]);
+  }, [activeTab, getServiceNowIncidentsByPriority]);
 
   useEffect(() => {
     if (ticketsRequestRef.current === refreshTickets) {
