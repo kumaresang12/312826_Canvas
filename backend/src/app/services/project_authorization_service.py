@@ -65,6 +65,7 @@ class ProjectAuthorizationService:
     }
 
     _RBAC_NOT_DEFINED_REASON = "permission_not_defined_or_inactive"
+    _RBAC_PERMISSION_MISSING_REASON = "permission_not_in_assigned_roles"
 
     @classmethod
     def require_permission(
@@ -132,7 +133,7 @@ class ProjectAuthorizationService:
         )
 
         if allowed:
-            role = matched_role_keys[0] if matched_role_keys else None
+            role = cls._normalize_role(matched_role_keys[0]) if matched_role_keys else None
             return ProjectAccessContext(
                 tenant_id=tenant_id,
                 project_id=project_id,
@@ -150,6 +151,19 @@ class ProjectAuthorizationService:
                 project_id=project_id,
                 user_id=user_id,
             )
+
+        # Transitional safeguard: if RBAC assignment exists but is missing a project-level
+        # permission, allow legacy role mapping for MEMBER_MANAGE so Owner/Editor workflows
+        # continue to function until role-permission mappings are fully aligned.
+        if reason == cls._RBAC_PERMISSION_MISSING_REASON and permission == ProjectPermission.MEMBER_MANAGE:
+            context = cls._resolve_access_context(
+                session=session,
+                tenant_id=tenant_id,
+                project_id=project_id,
+                user_id=user_id,
+            )
+            if permission in cls._PERMISSIONS_BY_ROLE.get(context.role, set()):
+                return context
 
         # Permission key is configured and denied: decide 404 vs 403 using READ visibility.
         can_read, _read_roles, read_reason = RbacService.evaluate_permission(
