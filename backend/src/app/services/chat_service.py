@@ -2249,7 +2249,7 @@ async def stream_and_log_chat_completion(
             "type": "error",
             "metadata": {
                 "event": "integration_hub_error",
-                "message": f"Integration Hub returned error: {str(e)}",
+                "message": "An internal error occurred while streaming the response.",
                 "status_code": e.response.status_code if hasattr(e, 'response') else None,
             }
         }
@@ -2273,7 +2273,7 @@ async def stream_and_log_chat_completion(
             "type": "error",
             "metadata": {
                 "event": "integration_hub_error",
-                "message": f"Integration Hub returned error: {str(e)}",
+                "message": "An internal error occurred while streaming the response.",
             }
         }
         try:
