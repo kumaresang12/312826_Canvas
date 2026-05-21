@@ -9,6 +9,8 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from fastapi import HTTPException, status
@@ -295,8 +297,10 @@ class ToolsService:
                     detail=f"Tool '{settings.tools_name}' not found in MCP server",
                 )
 
-            # Generate trace/idempotency keys as required in the MCP execution context
-            trace_id = f"trace-canvas-ppt-{uuid.uuid4()}"
+            # Use the live OpenTelemetry trace_id so the MCP execution context
+            # joins the same distributed trace as the Canvas request. No UUID
+            # fallback — if no active span, trace_id stays None.
+            trace_id = current_otel_trace_hex()
             idempotency_key = f"canvas-ppt-{uuid.uuid4()}"
 
             # Build ExecutionContext

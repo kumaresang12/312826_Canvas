@@ -36,6 +36,8 @@ from typing import Any
 
 import httpx
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 logger = logging.getLogger(__name__)
 
 _TOPIC = "canvas"
@@ -118,7 +120,7 @@ class Event:
         self.user_id = user_id
         self.actor_type = actor_type
         self.status = status
-        self.trace_id = trace_id or str(uuid.uuid4())
+        self.trace_id = trace_id or current_otel_trace_hex()
         self.run_id = run_id or str(uuid.uuid4())
         self.payload = payload or {}
         self.headers = headers or {"x-source": _SOURCE_PRODUCT}

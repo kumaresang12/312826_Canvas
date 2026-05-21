@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import HTTPException, status
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 from app.core.config import settings
 from sqlmodel import Session, select
 from app.db.engine import engine
@@ -278,10 +280,10 @@ class ArtifactService:
         # Decide whether to use a fixed delay or poll EM for readiness based
         # on the localized in-file config above. Keep behavior localized
         # so it can be toggled quickly during testing.
-        em_trace_id = None
+        # OTel-only policy: ignore the trace_id returned by EM and use the
+        # live OpenTelemetry trace_id when propagating to downstream calls.
+        em_trace_id = current_otel_trace_hex()
         em_access_token = None
-        if isinstance(em_response, dict):
-            em_trace_id = em_response.get("metadata", {}).get("trace_id")
         if access_token:
             try:
                 em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
