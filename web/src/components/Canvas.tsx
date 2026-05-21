@@ -55,7 +55,6 @@ import { McpVideoRenderer } from "../mcp/components/McpVideoRenderer";
 import type { VideoItem } from "../mcp/components/McpVideoRenderer";
 import { McpImageRenderer } from "../mcp/components/McpImageRenderer";
 import type { ImageItem } from "../mcp/components/McpImageRenderer";
-import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
@@ -65,12 +64,13 @@ import JourneyFlowEmptyState from "./journey-flow/JourneyFlowEmptyState";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
+import MarketplaceCatalog from "./MarketplaceCatalog";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
 import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
 import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
 import StepsList from "./StepsList";
-import Worklist from "./WorklistView";
+import Worklist from "./Worklist";
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -2066,7 +2066,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   }, [createJourneyVersion, draftId, resolvedJourneyId]);
 
-  const handleCloseMarketplaceTab = useCallback(() => {
+  const _handleCloseMarketplaceTab = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
     if (marketplaceTab) {
       const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
@@ -2523,12 +2523,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <AgentMarketplacePanel
-                onBack={handleCloseMarketplaceTab}
-                embedded={true}
-                showHeader={false}
-                headerVariant="compact"
-              />
+              <MarketplaceCatalog />
             </div>
           ) : isCollectionsActive ? (
             <div

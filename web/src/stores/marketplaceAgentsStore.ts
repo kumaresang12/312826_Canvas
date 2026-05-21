@@ -23,7 +23,13 @@ export type MarketplaceAgentRecord = {
   catalogPolicies: {
     metaData?: {
       summary?: string;
-    }
+    };
+    media?: {
+      coverImage?: string;
+      galleryImages?: string[];
+      demoVideo?: string;
+      architecturalDiagram?: string;
+    };
   };
   capabilities?: string[];
   useCases?: string[];
@@ -70,6 +76,16 @@ export type MarketplaceAgentRecord = {
     pricing?: {
       pricePerRun?: string;
       basePrice?: string;
+    };
+    roi?: {
+      monthlyCostSaved?: string;
+      hoursSavedPerMonth?: string;
+      errorReduction?: string;
+      paybackPeriod?: string;
+      adoptionRate?: string;
+      satisfaction?: string;
+      roiImpactSummary?: string;
+      calculatedRoi?: string;
     };
   };
   runtime?: {

@@ -74,6 +74,7 @@ const SuccessToastExample = lazy(() => import('../components/successToastExample
 const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
 const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
 const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
+const MarketplaceAgentDetailsPage = lazy(() => import('../pages/MarketplaceAgentDetailsPage'));
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
@@ -125,6 +126,7 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
+      { path: 'marketplace/:agentIndex', element: <MarketplaceAgentDetailsPage /> },
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },

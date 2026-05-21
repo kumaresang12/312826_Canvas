@@ -100,7 +100,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     setIsUserMenuOpen(false);
   };
 
-  const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+  const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace') || pathname.includes('/marketplace/');
   const isCollectionsRoute = pathname.endsWith('/collections');
   const isProjectsRoute =
     pathname === ROUTE_PATHS.PROJECTS ||
