@@ -57,6 +57,16 @@ prompts:
       • If context_switch_detected = true, out_of_scope MUST be false.
         A context switch is handled via the confirmation dialog, never as a
         hard policy block.
+      • If "Conversation so far" is NOT empty and the user message is
+        consistent with the direction already established in the recent
+        conversation history, set context_switch_detected = false — even
+        if that direction differs from the original "Workflow / project
+        context". Once the conversation has organically shifted, follow-up
+        messages on the new topic are NOT a context switch.
+      • If the user message is relevant to the "Workflow / project context"
+        (i.e. relevant_to_workflow = true), set context_switch_detected =
+        false. A user returning to the original project topic is never a
+        context switch, regardless of what the conversation history contains.
 
       Definitions for the scope / brand fields:
       • political_topic        — elections, parties, politicians, partisan

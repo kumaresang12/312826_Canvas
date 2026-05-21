@@ -908,13 +908,35 @@ async def stream_chat_handler(
         except Exception:
             logger.exception("Failed to build conversation history context for guardrails")
 
+        # Build a human-readable workflow context for guardrails so the LLM
+        # understands what the project is actually about (name + description).
+        # A bare "project_id=<uuid>" gives the classifier no signal.
+        guardrail_workflow_context = ""
+        if project_id:
+            try:
+                proj_ctx = get_project_context_for_ih(project_id, str(tenant_id))
+                parts = []
+                if proj_ctx.get("project_name"):
+                    parts.append(f"Project: {proj_ctx['project_name']}")
+                if proj_ctx.get("project_description"):
+                    parts.append(f"Description: {proj_ctx['project_description']}")
+                if proj_ctx.get("client"):
+                    parts.append(f"Client: {proj_ctx['client']}")
+                if proj_ctx.get("industry"):
+                    industry_str = ", ".join(proj_ctx["industry"]) if isinstance(proj_ctx["industry"], list) else str(proj_ctx["industry"])
+                    parts.append(f"Industry: {industry_str}")
+                guardrail_workflow_context = " | ".join(parts) if parts else f"project_id={project_id}"
+            except Exception:
+                logger.exception("Failed to build workflow context for guardrails; falling back to project_id")
+                guardrail_workflow_context = f"project_id={project_id}"
+
         # Run input guardrails before we touch IH.
         # In shadow mode the decision is only logged. In enforce mode (or when
         # the violated rule is in ``guardrails_enforced_rules``), reply with a
         # single SSE ``policy_reject`` event and skip the IH call entirely.
         rail_decision = await check_user_prompt(
             message=payload.message,
-            workflow_context=f"project_id={project_id}" if project_id else "",
+            workflow_context=guardrail_workflow_context,
             uploaded_documents=uploaded_document_names,
             conversation_history=conversation_history_text,
             chat_id=str(chat_id),
