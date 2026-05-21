@@ -523,23 +523,36 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeDocTabChatSessionId = docTabs.find(
     (tab) => tab.id === activeDocTabId,
   )?.chatSessionId;
-  const activeDocTabSessionSnapshot = activeDocTabChatSessionId
-    ? getCachedSessionSnapshot(activeDocTabChatSessionId)
+  const isPendingBindingActiveTab =
+    pendingChatBindingTabRef.current === activeDocTabId &&
+    activeDocTabChatSessionId == null;
+  const effectiveJourneyContextChatSessionId =
+    activeDocTabChatSessionId ??
+    (isPendingBindingActiveTab ? undefined : activeChatSessionId);
+  const activeDocTabSessionSnapshot = effectiveJourneyContextChatSessionId
+    ? getCachedSessionSnapshot(effectiveJourneyContextChatSessionId)
     : null;
   const hasActiveDocTabSessionSnapshot = activeDocTabSessionSnapshot !== null;
+  const canUseSessionFallback =
+    effectiveJourneyContextChatSessionId != null &&
+    effectiveJourneyContextChatSessionId === activeChatSessionId;
 
   // Only resolve a journeyId when the active tab actually owns a chat session.
   // If activeDocTabChatSessionId is undefined (new/pending tab) we pass
   // undefined so useHierarchicalJourneyFlow shows an empty canvas immediately.
-  const resolvedJourneyId = activeDocTabChatSessionId
-    ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyId ?? undefined)
-      : (sessionJourneyId ?? undefined)
+  const resolvedJourneyId = effectiveJourneyContextChatSessionId
+    ? (activeDocTabSessionSnapshot?.journeyId ??
+      (canUseSessionFallback ? sessionJourneyId : undefined) ??
+      undefined)
     : undefined;
-  const resolvedJourneyStatusForActiveTab = activeDocTabChatSessionId
+  const resolvedJourneyStatusForActiveTab = effectiveJourneyContextChatSessionId
     ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyStatus ?? journeyStatus ?? undefined)
-      : journeyStatus
+      ? (activeDocTabSessionSnapshot.journeyStatus ??
+        (canUseSessionFallback ? journeyStatus : undefined) ??
+        undefined)
+      : canUseSessionFallback
+        ? journeyStatus
+        : undefined
     : undefined;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
@@ -565,7 +578,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
     useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
-      contextKey: activeDocTabChatSessionId,
+      contextKey: effectiveJourneyContextChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
@@ -802,23 +815,6 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
-    // Avoid forcing selection back to the previous active chat in that brief transition.
-    if (
-      requestedSidebarChatId &&
-      requestedSidebarChatId !== activeChatSessionId
-    ) {
-      return;
-    }
-
-    // Clear close-transition guard once parent active chat has switched away.
-    if (
-      closingActiveChatSessionIdRef.current != null &&
-      closingActiveChatSessionIdRef.current !== activeChatSessionId
-    ) {
-      closingActiveChatSessionIdRef.current = null;
-    }
-
     // While a new tab is pending, keep it selected and do not bind it to the
     // currently active chat if that chat is still owned by another tab.
     const pendingTabId = pendingChatBindingTabRef.current;
@@ -859,6 +855,23 @@ const Canvas: React.FC<CanvasProps> = ({
         pendingChatBindingTabRef.current = null;
       }
       return;
+    }
+
+    // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
+    // Avoid forcing selection back to the previous active chat in that brief transition.
+    if (
+      requestedSidebarChatId &&
+      requestedSidebarChatId !== activeChatSessionId
+    ) {
+      return;
+    }
+
+    // Clear close-transition guard once parent active chat has switched away.
+    if (
+      closingActiveChatSessionIdRef.current != null &&
+      closingActiveChatSessionIdRef.current !== activeChatSessionId
+    ) {
+      closingActiveChatSessionIdRef.current = null;
     }
 
     const existingTab =
@@ -1812,7 +1825,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? null)
+      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
       : (sessionJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
@@ -2481,7 +2494,6 @@ const Canvas: React.FC<CanvasProps> = ({
     if (currentTitle.toLowerCase() === "new tab") return "Your Journey Plan";
     return currentTitle;
   })();
-
   useEffect(() => {
     const isJourneyTab = !!activeTab?.chatSessionId;
     const isAgentCreation = activeTab?.isAgentCreation === true;
@@ -2808,7 +2820,13 @@ const Canvas: React.FC<CanvasProps> = ({
                             </div>
                           </div>
                         )}
-                        {pendingChatBindingTabRef.current ? null : hierarchicalDocument ? (
+                        {isPendingBindingActiveTab ? (
+                          <div className="flex min-h-0 flex-1 items-center justify-center">
+                            <Typography color="secondary">
+                              Loading journey flow...
+                            </Typography>
+                          </div>
+                        ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
                             document={hierarchicalDocument}
