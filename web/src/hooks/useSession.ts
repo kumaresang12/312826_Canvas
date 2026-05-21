@@ -141,12 +141,14 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{
+    id: string;
     subject: string;
     content: string;
     kind?: "journey_source";
     mode?: string;
     model?: string;
     links?: LinkItem[];
+    eventSource: string | null;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -1828,12 +1830,15 @@ export const useSession = (
             flowNameRaw ?? deepFind(details, ["flow_name", "mode"]);
           const finalModel =
             modelRaw ?? deepFind(details, ["model", "model_name"]);
+          const finalEventSource =
+           deepFind(details, ["eventSource", "event_source", "eventName"]);
 
           // Debug: log the raw payload so we can verify the field path.
           // eslint-disable-next-line no-console
           console.debug("[journey_source] details:", details, {
             mode: finalFlow,
             model: finalModel,
+            eventSource: finalEventSource,
           });
 
           const mode: "Ask" | "Agent" | undefined =
@@ -1843,6 +1848,7 @@ export const useSession = (
                 : "Agent"
               : undefined;
           const model = finalModel;
+          const eventSource = finalEventSource;
           setSession((prev) => {
             if (!prev) return prev;
             const idx = prev.messages.findIndex((m) => m.id === msgId);
@@ -1850,8 +1856,8 @@ export const useSession = (
             const msg = prev.messages[idx];
             const existingThread = msg.reasoningThread ?? [];
             // If a journey_source entry already exists (seeded at send time),
-            // update it with the latest mode/model from the SSE event so the
-            // Sources/Model info stays in sync. Otherwise append a new entry.
+            // update it with the latest mode/model/eventSource from the SSE event so the
+            // Sources/Model/Journey Origin info stays in sync. Otherwise append a new entry.
             let existingIdx = -1;
             for (let i = existingThread.length - 1; i >= 0; i--) {
               if (existingThread[i].kind === "journey_source") {
@@ -1867,6 +1873,7 @@ export const useSession = (
                 ...existing,
                 mode: mode ?? existing.mode,
                 model: model ?? existing.model,
+                eventSource: eventSource ?? existing.eventSource,
               };
             } else {
               nextThread = [
@@ -1877,6 +1884,7 @@ export const useSession = (
                   kind: "journey_source" as const,
                   mode,
                   model,
+                  eventSource,
                   links: [],
                 },
               ];
