@@ -516,7 +516,7 @@ async def api_create_journey(
             chat_id=request.chat_id,
             flow_json=request.flow_json,
             tenant_id=tenant_id,
-            source_type="gitlab",
+            source_type=None,
             repo_config=None
         )
 

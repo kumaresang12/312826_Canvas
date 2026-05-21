@@ -619,6 +619,14 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
     )
+    execution_started_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
+    )
+    execution_ended_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,
@@ -783,6 +791,37 @@ class JourneyVersion(SQLModel, table=True):
         )
     )
     journey: Optional["Journey"] = Relationship(back_populates="versions")
+
+
+class JourneyStepExecution(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_step_execution"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
+    )
+    step_id: uuid.UUID = Field(
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=False)
+    )
+    status: str = Field(max_length=50, nullable=False)
+    execution_started_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    execution_ended_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    step_metadata: Optional[dict] = Field(
+        default=None,
+        sa_column=Column("metadata", JSONB, nullable=True),
+    )
 
 
 # --------------------

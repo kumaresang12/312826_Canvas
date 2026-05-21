@@ -20,6 +20,7 @@ import rowsIcon from '../../icons/rows-01.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import AppTooltip from '../AppTooltip';
 import { img } from '../../utils/assets';
+import type { JourneyExecutionTimingResponse } from '../../api/session-api';
 import type {
 	StrategyFlowDocumentV3,
 	StrategyFlowPhase,
@@ -70,6 +71,8 @@ function rectanglesIntersect(
 
 interface HierarchicalJourneyFlowModeProps {
 	document: StrategyFlowDocumentV3;
+	journeyId?: string;
+	journeyTiming?: JourneyExecutionTimingResponse | null;
 	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
 	onAddStep?: (
@@ -606,6 +609,8 @@ const HierarchyPhaseToPhaseEdge: React.FC<{ rowRef: React.RefObject<HTMLDivEleme
 interface JourneyInfoCardProps {
 	title: string;
 	description?: string;
+	journeyId?: string;
+	journeyTiming?: JourneyExecutionTimingResponse | null;
 	stats: Array<{ icon: string; text: string; alt: string }>;
 	color: string;
 	labelPrefix: 'Phase' | 'Sub Phase' | 'Activity';
@@ -625,6 +630,8 @@ interface JourneyInfoCardProps {
 const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	title,
 	description,
+	journeyId,
+	journeyTiming: _journeyTiming,
 	stats,
 	color,
 	labelPrefix,
@@ -928,10 +935,12 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 
 			</button>
 
+
+
 			{labelPrefix === 'Activity' ? (
 				<div
 					ref={addMenuRef}
-					className="absolute bottom-0 right-4 z-20 translate-y-1/2"
+					className={`absolute bottom-0 z-20 translate-y-1/2 ${journeyId ? 'right-44' : 'right-4'}`}
 					style={{
 						opacity: isHovered || isAddMenuOpen || isSelected ? 1 : 0,
 					}}
@@ -1000,6 +1009,8 @@ interface ActivitySelectionGroup {
 interface SubPhaseLaneProps {
 	phase: StrategyFlowPhase;
 	subPhase: StrategyFlowSubPhase;
+	journeyId?: string;
+	journeyTiming?: JourneyExecutionTimingResponse | null;
 	color: string;
 	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
 	onSubStepClick?: (subStep: StrategyFlowSubStep, step: StrategyFlowStep) => void;
@@ -1099,6 +1110,8 @@ const NewActivityDraftCard: React.FC<{
 const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	phase,
 	subPhase,
+	journeyId,
+	journeyTiming,
 	color,
 	onStepClick,
 	onSubStepClick,
@@ -1383,6 +1396,8 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 											<JourneyInfoCard
 												title={activity.title}
 												description={activity.description}
+												journeyId={journeyId}
+												journeyTiming={journeyTiming}
 												color={color}
 												variant="sub"
 												labelPrefix="Activity"
@@ -1427,6 +1442,8 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 								(subPhase.steps?.[0]?.['step_description'] as string | undefined) ||
 								subPhase.steps?.[0]?.description
 							}
+							journeyId={journeyId}
+							journeyTiming={journeyTiming}
 							color={color}
 							variant="sub"
 							labelPrefix="Activity"
@@ -1459,6 +1476,8 @@ interface PhaseRowProps {
 	phase: StrategyFlowPhase;
 	phaseIndex: number;
 	totalPhases: number;
+	journeyId?: string;
+	journeyTiming?: JourneyExecutionTimingResponse | null;
 	color: string;
 	isCollapsedAll: boolean;
 	onStepClick?: (step: StrategyFlowStep, subPhase: StrategyFlowSubPhase, phase: StrategyFlowPhase) => void;
@@ -1476,7 +1495,7 @@ interface PhaseRowProps {
 	onSelectionChange?: (subPhaseId: string, selectedIds: Set<string>) => void;
 }
 
-const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, color, isCollapsedAll, onStepClick, onSubStepClick, onAddStep, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById, onSelectionChange }) => {
+const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, journeyId, journeyTiming, color, isCollapsedAll, onStepClick, onSubStepClick, onAddStep, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById, onSelectionChange }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -1573,6 +1592,8 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 									key={subPhase.id}
 									phase={phase}
 									subPhase={subPhase}
+									journeyId={journeyId}
+									journeyTiming={journeyTiming}
 									color={color}
 									onStepClick={onStepClick}
 									onSubStepClick={onSubStepClick}
@@ -1613,6 +1634,8 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, col
 
 const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = ({
 	document,
+	journeyId,
+	journeyTiming,
 	onStepClick,
 	onSubStepClick,
 	onAddStep,
@@ -1934,6 +1957,8 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 								phase={phase}
 								phaseIndex={phaseIndex}
 								totalPhases={phases.length}
+								journeyId={journeyId}
+								journeyTiming={journeyTiming}
 								color={getPhaseColor(phaseIndex)}
 								isCollapsedAll={isCollapsedAll}
 								onStepClick={onStepClick}
@@ -1955,7 +1980,6 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 					/>
 				) : null}
 			</div>
-
 		</div>
 	);
 };
