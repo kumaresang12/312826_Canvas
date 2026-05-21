@@ -55,6 +55,7 @@ import { ROUTE_PATHS } from '../router/paths';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import {
+  canArchiveProject as canArchiveProjectByRole,
   canEditProjectMetadata,
   canManageProjectMembers,
   isOwnerRole,
@@ -769,12 +770,10 @@ export default function ProjectDetailPage() {
     [currentUserCapabilities, currentUserTeamMember?.role]
   );
 
-  const canArchiveProject = useMemo(() => {
-    if (typeof currentUserCapabilities?.archive_project === 'boolean') {
-      return currentUserCapabilities.archive_project;
-    }
-    return isOwnerRole(currentUserTeamMember?.role);
-  }, [currentUserCapabilities, currentUserTeamMember?.role]);
+  const canArchiveProject = useMemo(
+    () => canArchiveProjectByRole(currentUserCapabilities, currentUserTeamMember?.role),
+    [currentUserCapabilities, currentUserTeamMember?.role]
+  );
 
   const isCurrentUserProjectOwner = useMemo(() => {
     return isOwnerRole(currentUserTeamMember?.role);

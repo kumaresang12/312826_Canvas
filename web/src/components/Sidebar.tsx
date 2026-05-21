@@ -44,7 +44,7 @@ import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
-import { isOwnerRole } from "../utils/projectRbac";
+import { canArchiveProject, isOwnerRole } from "../utils/projectRbac";
 import { getRoleByEmail } from "../utils/userRoles";
 import ClampedText from "./ClampedText";
 import AppTooltip from "./AppTooltip"
@@ -123,11 +123,7 @@ function canArchiveProjectFromListItem(
   );
   if (!currentMember) return false;
 
-  if (typeof currentMember.capabilities?.archive_project === "boolean") {
-    return currentMember.capabilities.archive_project;
-  }
-
-  return isOwnerRole(currentMember.role);
+  return canArchiveProject(currentMember.capabilities, currentMember.role);
 }
 
 type ChatRenameSource = "project" | "recent";

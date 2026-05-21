@@ -62,6 +62,26 @@ export function canEditProjectMetadata(capabilities?: ProjectCapabilities | null
   return normalized === "Owner" || normalized === "Editor";
 }
 
+export function canArchiveProject(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
+  if (!isOwnerRole(role)) {
+    return false;
+  }
+  if (capabilities && typeof capabilities.archive_project === "boolean") {
+    return capabilities.archive_project;
+  }
+  return true;
+}
+
+export function canDeleteProject(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
+  if (!isOwnerRole(role)) {
+    return false;
+  }
+  if (capabilities && typeof capabilities.delete_project === "boolean") {
+    return capabilities.delete_project;
+  }
+  return true;
+}
+
 export function filterAssignableProjectRoles(roles: ProjectRoleName[]): ProjectRoleName[] {
   return roles.filter((role) => role !== "Owner");
 }
