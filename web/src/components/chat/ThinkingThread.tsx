@@ -84,11 +84,11 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
               {isExpanded && hasExpanded && (
                 <div className="thinking-thread__sources-panel">
                   {/* Mode / Model / Reason rows */}
-                  {hasMeta && (
+                  {(hasMeta || entry.eventSource) && (
                     <>
                       <div className="thinking-thread__sources-divider" />
                       <div className="thinking-thread__source-meta">
-                        {(entry.mode || entry.eventSource || entry.model) && (
+                        {(entry.mode || entry.model) && (
                           <div className="thinking-thread__meta-row">
                             {entry.mode && (
                               <div className="thinking-thread__meta-item">
@@ -106,11 +106,12 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                 </span>
                               </div>
                             )}
-                            {entry.eventSource && (
-                              <div className="thinking-thread__meta-item">
-                                <strong>Journey Origin:</strong> {entry.eventSource}
-                              </div>
-                            )}
+
+                          </div>
+                        )}
+                        {entry.eventSource && (
+                          <div className="thinking-thread__meta-item" style={{ lineHeight: '10px' }}>
+                            <strong>Journey Origin:</strong> {entry.eventSource}
                           </div>
                         )}
                         {entry.reason && (
