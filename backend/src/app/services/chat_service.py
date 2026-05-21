@@ -1722,6 +1722,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    reset_context: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1758,25 +1759,29 @@ async def stream_and_log_chat_completion(
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
     # Build messages array from conversation history with robust fallbacks.
+    # ``reset_context`` skips replay so the turn runs as a fresh context.
     messages = []
+    if reset_context:
+        messages = [{"role": "user", "content": message}]
 
     # 1) Prefer raw history for this authenticated user only.
     # This avoids mixing messages from other users in shared chat sessions.
-    try:
-        history_records = get_conversation_history_with_raw_content(
-            str(chat_id),
-            tenant_id,
-            user_id=user_id,
-        )
-        if history_records:
-            for msg in history_records:
-                if not should_include_in_ih_replay(msg):
-                    continue
-                role = (msg.get("role") or "").lower()
-                content = msg.get("raw_content") or msg.get("content") or ""
-                messages.append({"role": role, "content": content})
-    except Exception as e:
-        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+    if not reset_context:
+        try:
+            history_records = get_conversation_history_with_raw_content(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
+            if history_records:
+                for msg in history_records:
+                    if not should_include_in_ih_replay(msg):
+                        continue
+                    role = (msg.get("role") or "").lower()
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
     # 2) If no messages from raw history, try formatted helper which also appends current message
     if not messages:
@@ -2162,6 +2167,15 @@ async def stream_and_log_chat_completion(
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
+                                            journey_created_for_persist = (
+                                                False
+                                                if ask_mode
+                                                else _stream_state.get(
+                                                    "journey_created_event_received",
+                                                    False,
+                                                )
+                                            )
+
                                             journey_id, journey_message_id = await handleIHResponse(
                                                 chatResponse=chat_response_for_persist,
                                                 journeyJson=_stream_state.get("journeyJson", ""),
@@ -2172,7 +2186,7 @@ async def stream_and_log_chat_completion(
                                                 tenant_id=tenant_id,
                                                 user_id=user_id,
                                                 model_used=_stream_state.get("model_used"),
-                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                journey_created_event_received=journey_created_for_persist,
                                                 journey_persisted=_stream_state.get("journey_persisted", False),
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
@@ -2191,7 +2205,7 @@ async def stream_and_log_chat_completion(
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                                             )
 
-                                            if journey_id:
+                                            if journey_id and not ask_mode:
                                                 system_event = {
                                                     "type": "system_generated",
                                                     "metadata": {
@@ -2235,7 +2249,7 @@ async def stream_and_log_chat_completion(
             "type": "error",
             "metadata": {
                 "event": "integration_hub_error",
-                "message": f"Integration Hub returned error: {str(e)}",
+                "message": "An internal error occurred while streaming the response.",
                 "status_code": e.response.status_code if hasattr(e, 'response') else None,
             }
         }
@@ -2259,7 +2273,7 @@ async def stream_and_log_chat_completion(
             "type": "error",
             "metadata": {
                 "event": "integration_hub_error",
-                "message": f"Integration Hub returned error: {str(e)}",
+                "message": "An internal error occurred while streaming the response.",
             }
         }
         try:
@@ -2357,6 +2371,12 @@ async def stream_and_log_chat_completion(
 
                     _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
+                    journey_created_for_persist = (
+                        False
+                        if ask_mode
+                        else _stream_state.get("journey_created_event_received", False)
+                    )
+
                     journey_id, journey_message_id = await handleIHResponse(
                         chatResponse=chat_response_for_persist,
                         journeyJson=_stream_state.get("journeyJson", ""),
@@ -2367,7 +2387,7 @@ async def stream_and_log_chat_completion(
                         tenant_id=tenant_id,
                         user_id=user_id,
                         model_used=_stream_state.get("model_used"),
-                        journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                        journey_created_event_received=journey_created_for_persist,
                         journey_persisted=_stream_state.get("journey_persisted", False),
                         minio_bucket_name=minio_bucket_name,
                         document_path=document_path,
@@ -2385,7 +2405,7 @@ async def stream_and_log_chat_completion(
                     )
 
                     # If a journey was created, emit a system event to the client
-                    if journey_id:
+                    if journey_id and not ask_mode:
                         system_event = {
                             "type": "system_generated",
                             "metadata": {
