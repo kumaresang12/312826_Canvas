@@ -546,6 +546,26 @@ export function createHandleSSEMessage(
       return;
     }
 
+    if (sseMessage.type === "link" && sseMessage.content && streamingMessageIdRef.current) {
+      const links = parseLinkContent(sseMessage.content);
+      if (links.length > 0) {
+        streamingPartsRef.current.push({ type: "link", value: links });
+        const messageId = streamingMessageIdRef.current;
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === messageId);
+          if (idx === -1) return prev;
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            parts: [...streamingPartsRef.current],
+          };
+          return { ...prev, messages: updatedMessages };
+        });
+      }
+      return;
+    }
+
     if (sseMessage.type === "content" && sseMessage.content) {
       if (isFirstStreamRef.current) {
         firstStreamChunksRef.current.push(sseMessage.content);
