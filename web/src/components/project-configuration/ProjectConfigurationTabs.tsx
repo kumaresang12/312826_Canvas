@@ -47,6 +47,7 @@ import type { ProjectPropertiesData } from "./ProjectProperties";
 import ProjectProperties from "./ProjectProperties";
 import ProjectTeamMembers from "./ProjectTeamMembers";
 import { emitCustomChatMessage } from "@/utils/customMessageUtils";
+import { normalizeProjectRole } from "../../utils/projectRbac";
 
 type TabId =
   | "general"
@@ -287,7 +288,9 @@ function resolveTeamMembersFromProject(
               first_name: firstName,
               last_name: lastName,
               role: normalizeTeamMemberRole(member.role),
+              role_id: (member as { role_id?: string | null }).role_id ?? null,
               email: member.email,
+              capabilities: (member as { capabilities?: TeamMember['capabilities'] }).capabilities ?? null,
             } as TeamMember;
           })
           .filter((member) => {
@@ -433,22 +436,12 @@ function buildUniqueProjectName(
   return candidate;
 }
 
-const VALID_TEAM_MEMBER_ROLES = new Set([
-  "Sub Journey Owner",
-  "Journey Orchestrator",
-  "Step Owner",
-  "Step Executor",
-  "Reviewer",
-]);
-
 function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
   if (typeof value !== "string") return undefined;
-  const role = value.trim();
-  if (!VALID_TEAM_MEMBER_ROLES.has(role)) return undefined;
-  return role as TeamMember["role"];
+  return normalizeProjectRole(value);
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Sub Journey Owner";
+const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Project Owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
   const raw = (user.name || "").trim();
@@ -481,6 +474,7 @@ type TeamMemberApiPayload = {
   first_name: string;
   last_name: string;
   role: string;
+  role_id?: string | null;
   email: string;
 };
 
@@ -995,6 +989,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       first_name: member.first_name,
       last_name: member.last_name,
       role: member.role ?? "",
+      role_id: member.role_id ?? null,
       email: member.email ?? "",
     }));
     const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
@@ -1144,6 +1139,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             first_name: m.first_name,
             last_name: m.last_name,
             role: m.role,
+            role_id: m.role_id ?? null,
             email: m.email,
           })),
           models: modelsArray.length > 0 ? modelsArray : null,
@@ -1293,6 +1289,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             first_name: m.first_name,
             last_name: m.last_name,
             role: m.role,
+            role_id: m.role_id ?? null,
             email: m.email,
           })),
           models:

@@ -54,6 +54,13 @@ import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/paths';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
+import {
+  canEditProjectMetadata,
+  canManageProjectMembers,
+  isOwnerRole,
+  normalizeProjectRole,
+  type ProjectCapabilities,
+} from '../utils/projectRbac';
 import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 import { useCanvasSessionStore } from '@/stores';
@@ -508,34 +515,16 @@ function getInitials(firstName: string, lastName: string): string {
   return first + last;
 }
 
-const LEGACY_ROLE_MAP: Record<string, TeamMember['role']> = {
-  Owner: 'Sub Journey Owner',
-  Editor: 'Step Executor',
-  Contributor: 'Step Owner',
-  Viewer: 'Reviewer',
-};
-
 function apiTeamMembersToTeamMemberFormat(
   members: GetProjectTeamMember[] | undefined
 ): TeamMember[] {
   if (!members || members.length === 0) return [];
-  const validRoles = new Set<TeamMember['role']>([
-    'Sub Journey Owner',
-    'Journey Orchestrator',
-    'Step Owner',
-    'Step Executor',
-    'Reviewer',
-  ]);
   return members.map((m) => {
     const firstName = m.first_name ?? '';
     const lastName = m.last_name ?? '';
     const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
-    const rawRole = m.role?.trim();
+    const role = normalizeProjectRole(m.role);
     const email = m.email?.trim() || undefined;
-    const role =
-      (validRoles.has(rawRole as TeamMember['role'])
-        ? (rawRole as TeamMember['role'])
-        : LEGACY_ROLE_MAP[rawRole ?? '']) ?? undefined;
     const memberId = (m.id ?? m.user_id ?? '').trim();
     return {
       id: memberId,
@@ -544,6 +533,8 @@ function apiTeamMembersToTeamMemberFormat(
       name,
       email: email,
       role,
+      role_id: m.role_id ?? null,
+      capabilities: (m.capabilities as ProjectCapabilities | null) ?? null,
     };
   });
 }
@@ -757,13 +748,37 @@ export default function ProjectDetailPage() {
   const isReadOnlyArchive = location.pathname.includes('/archive/');
   const locationState = (location as unknown as { state?: ProjectDetailLocationState | null })
     .state;
-  const isCurrentUserProjectOwner = useMemo(() => {
+  const currentUserTeamMember = useMemo(() => {
     const currentUserId = (user?.id ?? '').trim();
-    if (!currentUserId) return false;
-    return teamMembers.some(
-      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
-    );
+    if (!currentUserId) return undefined;
+    return teamMembers.find((member) => (member.id ?? '').trim() === currentUserId);
   }, [teamMembers, user?.id]);
+
+  const currentUserCapabilities = useMemo(
+    () => currentUserTeamMember?.capabilities ?? null,
+    [currentUserTeamMember]
+  );
+
+  const canEditMetadata = useMemo(
+    () => canEditProjectMetadata(currentUserCapabilities, currentUserTeamMember?.role),
+    [currentUserCapabilities, currentUserTeamMember?.role]
+  );
+
+  const canManageMembers = useMemo(
+    () => canManageProjectMembers(currentUserCapabilities, currentUserTeamMember?.role),
+    [currentUserCapabilities, currentUserTeamMember?.role]
+  );
+
+  const canArchiveProject = useMemo(() => {
+    if (typeof currentUserCapabilities?.archive_project === 'boolean') {
+      return currentUserCapabilities.archive_project;
+    }
+    return isOwnerRole(currentUserTeamMember?.role);
+  }, [currentUserCapabilities, currentUserTeamMember?.role]);
+
+  const isCurrentUserProjectOwner = useMemo(() => {
+    return isOwnerRole(currentUserTeamMember?.role);
+  }, [currentUserTeamMember?.role]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const closeAddContextModal = useCallback(() => {
@@ -1280,6 +1295,14 @@ export default function ProjectDetailPage() {
 
   const handleEditClick = useCallback(() => {
     if (!project) return;
+    if (!canEditMetadata) {
+      setFavoriteToast({
+        title: 'You do not have permission to edit this project.',
+        variant: 'error',
+      });
+      closeMenu();
+      return;
+    }
     const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? '',
@@ -1301,10 +1324,14 @@ export default function ProjectDetailPage() {
     }));
     setIsGeneralEditing(true);
     closeMenu();
-  }, [project, teamMembers, closeMenu]);
+  }, [project, canEditMetadata, teamMembers, closeMenu]);
 
   const handleSaveEdits = useCallback(async () => {
     if (!projectId || !project || isSaving) return;
+    if (!canEditMetadata) {
+      setSaveError('You do not have permission to edit this project.');
+      return;
+    }
 
     const baseline =
       editFormBaselineRef.current ?? {
@@ -1402,6 +1429,7 @@ export default function ProjectDetailPage() {
         first_name: member.first_name ?? '',
         last_name: member.last_name ?? '',
         role: member.role ?? '',
+        role_id: member.role_id ?? null,
         email: member.email ?? '',
       }));
     }
@@ -1464,6 +1492,7 @@ export default function ProjectDetailPage() {
     projectId,
     project,
     editForm,
+    canEditMetadata,
     teamMembers,
     updateProject,
     markProjectUpdated,
@@ -1579,6 +1608,13 @@ export default function ProjectDetailPage() {
 
   const performProjectArchive = useCallback(
     async ({ projectId: targetProjectId }: { projectId: string }) => {
+      if (!canArchiveProject) {
+        setFavoriteToast({
+          title: 'You do not have permission to archive this project.',
+          variant: 'error',
+        });
+        return;
+      }
       try {
         await archiveProject(targetProjectId);
         syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
@@ -1602,7 +1638,7 @@ export default function ProjectDetailPage() {
         throw err;
       }
     },
-    [archiveProject, navigate, project]
+    [archiveProject, canArchiveProject, navigate, project]
   );
 
   const {
@@ -1637,6 +1673,8 @@ export default function ProjectDetailPage() {
       </div>
     );
   }
+  const hasProjectActions = canEditMetadata || canArchiveProject;
+
   return (
     <>
       <div
@@ -1713,10 +1751,11 @@ export default function ProjectDetailPage() {
               <button
                 ref={menuButtonRef}
                 type="button"
-                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
+                className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                 aria-label="More options"
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
+                disabled={!hasProjectActions}
                 onClick={(e) => {
                   e.stopPropagation();
                   setIsMenuOpen((prev) => !prev);
@@ -1729,6 +1768,7 @@ export default function ProjectDetailPage() {
             </div>
           </div>
           {isMenuOpen &&
+            hasProjectActions &&
             !isReadOnlyArchive &&
             menuButtonRef.current &&
             createPortal(
@@ -1750,10 +1790,18 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    disabled={isGeneralEditing}
+                    disabled={isGeneralEditing || !canEditMetadata}
                     className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!canEditMetadata) {
+                        setFavoriteToast({
+                          title: 'You do not have permission to edit this project.',
+                          variant: 'error',
+                        });
+                        closeMenu();
+                        return;
+                      }
                       if (!isGeneralEditing) {
                         handleEditClick();
                       }
@@ -1764,9 +1812,18 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
+                    disabled={!canArchiveProject}
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!canArchiveProject) {
+                        setFavoriteToast({
+                          title: 'You do not have permission to archive this project.',
+                          variant: 'error',
+                        });
+                        closeMenu();
+                        return;
+                      }
                       closeMenu();
                       requestProjectArchiveConfirmation({
                         projectId,
@@ -2349,6 +2406,7 @@ export default function ProjectDetailPage() {
                               <ProjectTeamMembers
                                 teamMembers={teamMembers}
                                 onTeamMembersChange={setTeamMembers}
+                                canManageMembers={canManageMembers}
                               />
                             ) : (
                               <div className="grid grid-cols-1 gap-3">

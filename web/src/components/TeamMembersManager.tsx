@@ -4,23 +4,28 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
+import { useGetProjectRoles, type GetProjectRoleOption } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
+import {
+  filterAssignableProjectRoles,
+  isOwnerRole,
+  normalizeProjectRole,
+  type ProjectCapabilities,
+  type ProjectRoleName,
+} from '../utils/projectRbac';
 
-export type TeamMemberRole =
-  | 'Sub Journey Owner'
-  | 'Journey Orchestrator'
-  | 'Step Owner'
-  | 'Step Executor'
-  | 'Reviewer';
+export type TeamMemberRole = ProjectRoleName;
 
 export interface TeamMember extends StrategyFlowStepUser {
   first_name: string;
   last_name: string;
   role?: TeamMemberRole;
+  role_id?: string | null;
   email?: string;
+  capabilities?: ProjectCapabilities | null;
 }
 
 // API response interface for /v1/users
@@ -49,18 +54,31 @@ const BASE_AVATAR_STYLES: Record<string, string> = {
 
 const CURRENT_USER_AVATAR_STYLE = 'bg-blue-100/30 outline-blue-400';
 
-// Role options for dropdowns
-const PROJECT_ROLE_OPTIONS: DropdownOption[] = [
-  { id: 'sub-journey-owner', label: 'Sub Journey Owner', value: 'Sub Journey Owner' },
-  { id: 'journey-orchestrator', label: 'Journey Orchestrator', value: 'Journey Orchestrator' },
-  { id: 'step-owner', label: 'Step Owner', value: 'Step Owner' },
-  { id: 'step-executor', label: 'Step Executor', value: 'Step Executor' },
-  { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
+const DEFAULT_PROJECT_ROLE_OPTIONS: DropdownOption[] = [
+  { id: 'project-owner', label: 'Project Owner', value: 'Project Owner' },
+  { id: 'project-editor', label: 'Project Editor', value: 'Project Editor' },
+  { id: 'project-member', label: 'Project Member', value: 'Project Member' },
 ];
 
-const OWNER_ROLE_OPTION: DropdownOption = PROJECT_ROLE_OPTIONS[0];
+function mapRoleOptionsToDropdown(options: GetProjectRoleOption[]): DropdownOption[] {
+  const mapped: DropdownOption[] = [];
+  const seen = new Set<string>();
 
-const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = PROJECT_ROLE_OPTIONS;
+  options.forEach((option) => {
+    const normalized = normalizeProjectRole(option.role_name);
+    if (!normalized) return;
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    mapped.push({
+      id: option.role_id || key,
+      label: normalized,
+      value: normalized,
+    });
+  });
+
+  return mapped;
+}
 
 const getInitials = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -79,18 +97,46 @@ interface TeamMembersManagerProps {
   initialMembers?: TeamMember[];
   onMembersChange?: (members: TeamMember[]) => void;
   variant?: 'default' | 'project';
+  canManageMembers?: boolean;
 }
 
 const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   initialMembers,
   onMembersChange,
   variant = 'default',
+  canManageMembers = true,
 }) => {
   const { user: currentUser } = useAuth();
+  const getProjectRoles = useGetProjectRoles();
 
   const [availableUsers, setAvailableUsers] = useState<TeamMember[]>([]);
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
   const [availableUsersError, setAvailableUsersError] = useState<string | null>(null);
+  const [projectRoleOptions, setProjectRoleOptions] = useState<DropdownOption[]>(
+    DEFAULT_PROJECT_ROLE_OPTIONS
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getProjectRoles()
+      .then((roles) => {
+        if (cancelled) return;
+        const mapped = mapRoleOptionsToDropdown(roles);
+        if (mapped.length > 0) {
+          setProjectRoleOptions(mapped);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          console.warn('[TeamMembersManager] Failed to fetch project roles, using defaults', error);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getProjectRoles]);
 
   // Fetch available users from API
   useEffect(() => {
@@ -167,7 +213,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       first_name: firstName,
       last_name: lastName,
       email: currentUser?.email,
-      role: 'Sub Journey Owner',
+      role: 'Project Owner',
     };
 
     return [owner];
@@ -197,20 +243,42 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [query, teamMembers, availableUsers]);
 
   const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
-    // Prevent changing the owner's role
+    if (!canManageMembers) return;
+    // Ownership transfer is handled explicitly outside inline member edits.
+    if (isOwnerRole(newRole)) return;
+
     const member = teamMembers.find((m) => m.id === memberId);
-    if (member?.role === 'Sub Journey Owner') {
+    if (isOwnerRole(member?.role)) {
       return;
     }
 
     const updated = teamMembers.map((existingMember) =>
-      existingMember.id === memberId ? { ...existingMember, role: newRole } : existingMember
+      existingMember.id === memberId
+        ? {
+            ...existingMember,
+            role: newRole,
+            role_id:
+              projectRoleOptions.find((option) => option.value === newRole)?.id ??
+              existingMember.role_id ??
+              null,
+          }
+        : existingMember
     );
     setTeamMembers(updated);
     onMembersChange?.(updated);
   };
 
   const handleAddSelectedUsers = () => {
+    if (!canManageMembers) return;
+    const nonOwnerRoleValues = filterAssignableProjectRoles(
+      projectRoleOptions.map((option) => option.value as TeamMemberRole)
+    );
+    const defaultRole = (nonOwnerRoleValues.find((role) => role === 'Project Member') ??
+      nonOwnerRoleValues[0] ??
+      'Project Member') as TeamMemberRole;
+    const defaultRoleId =
+      projectRoleOptions.find((option) => option.value === defaultRole)?.id ?? null;
+
     const usersToAdd: TeamMember[] = availableUsers.filter((u) =>
       selectedUserIds.includes(u.id)
     ).map((u) => ({
@@ -219,7 +287,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       first_name: u.first_name,
       last_name: u.last_name,
       email: u.email,
-      role: 'Reviewer' as TeamMemberRole,
+      role: defaultRole,
+      role_id: defaultRoleId,
     }));
 
     const updated = [...teamMembers, ...usersToAdd];
@@ -243,6 +312,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleRemoveMember = (memberId: string) => {
+    if (!canManageMembers) return;
     const updated = teamMembers.filter((member) => member.id !== memberId);
     setTeamMembers(updated);
     onMembersChange?.(updated);
@@ -275,8 +345,10 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
   const isProjectVariant = variant === 'project';
   const visibleMembers = teamMembers;
-  const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
-  const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
+  const ownerMembers = visibleMembers.filter((m) => isOwnerRole(m.role));
+  const nonOwnerMembers = visibleMembers.filter((m) => !isOwnerRole(m.role));
+  const ownerRoleOption = projectRoleOptions.find((option) => isOwnerRole(option.value));
+  const nonOwnerRoleOptions = projectRoleOptions.filter((option) => !isOwnerRole(option.value));
 
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
@@ -318,9 +390,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               </div>
               <div className="min-w-[120px] shrink-0">
                 <Dropdown
-                  options={[OWNER_ROLE_OPTION]}
+                  options={ownerRoleOption ? [ownerRoleOption] : []}
                   size="sm"
-                  value={member.role || 'Sub Journey Owner'}
+                  value={member.role || 'Project Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
@@ -365,6 +437,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 placeholder="Search by name or email"
                 aria-label="Add email or names"
                 className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
+                disabled={!canManageMembers}
               />
             </div>
           </>
@@ -390,6 +463,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 aria-label="Add email or names"
                 startIcon={<FiSearch className="h-4 w-4" />}
                 className="w-full h-10 py-0 focus:ring-offset-0"
+                disabled={!canManageMembers}
               />
             </div>
             <IconButton
@@ -438,12 +512,13 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     <div className="flex shrink-0 items-center gap-4">
                       <div className="min-w-[120px]">
                         <Dropdown
-                          options={PROJECT_ROLE_OPTIONS}
+                          options={nonOwnerRoleOptions}
                           size="sm"
                           value={member.role ?? ''}
                           onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                           className="w-full"
                           placeholder="Select role"
+                          disabled={!canManageMembers}
                         />
                       </div>
                       <button
@@ -457,7 +532,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                         type="button"
                         onClick={() => handleRemoveMember(member.id)}
                         aria-label={`Remove ${member.name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626] disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled={!canManageMembers}
                       >
                         <FiTrash2 className="h-4 w-4" />
                       </button>
@@ -484,18 +560,20 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   <div className="flex items-center gap-spacing-sm">
                     <div className="min-w-[120px]">
                       <Dropdown
-                        options={NON_OWNER_ROLE_OPTIONS}
-                        value={member.role || 'Reviewer'}
+                        options={nonOwnerRoleOptions}
+                        value={member.role || 'Project Member'}
                         onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                         className="w-full"
                         placeholder="Select role"
+                        disabled={!canManageMembers}
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => handleRemoveMember(member.id)}
-                      className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
+                      className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none disabled:opacity-50 disabled:cursor-not-allowed"
                       aria-label={`Remove ${member.name}`}
+                      disabled={!canManageMembers}
                     >
                       ×
                     </button>
@@ -507,7 +585,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         )}
 
         {/* Available Users to Add */}
-        {showAddUsers && (
+        {showAddUsers && canManageMembers && (
           <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-lg overflow-hidden">
             <div
               className={
@@ -660,8 +738,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               </div>
               <div className="min-w-[140px]">
                 <Dropdown
-                  options={[OWNER_ROLE_OPTION]}
-                  value={member.role || 'Sub Journey Owner'}
+                  options={ownerRoleOption ? [ownerRoleOption] : []}
+                  value={member.role || 'Project Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"

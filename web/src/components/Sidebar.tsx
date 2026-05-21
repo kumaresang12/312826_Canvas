@@ -44,6 +44,7 @@ import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
+import { isOwnerRole } from "../utils/projectRbac";
 import { getRoleByEmail } from "../utils/userRoles";
 import ClampedText from "./ClampedText";
 import AppTooltip from "./AppTooltip"
@@ -1172,7 +1173,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
     return (
       project?.team_members?.some(
-        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
+        (m) => m.id === user?.id && isOwnerRole(m.role),
       ) ?? false
     );
   })();

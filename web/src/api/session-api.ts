@@ -1205,6 +1205,7 @@ export interface CreateProjectCreateTeamMember {
   first_name: string;
   last_name: string;
   role: string;
+  role_id?: string | null;
 }
 
 export interface CreateProjectCreateRequest {
@@ -2239,7 +2240,59 @@ export interface GetProjectTeamMember {
   first_name: string;
   last_name: string;
   role?: string | null;
+  role_id?: string | null;
   email?: string | null;
+  capabilities?: {
+    project_id?: string;
+    view_metadata?: boolean;
+    edit_metadata?: boolean;
+    manage_members?: boolean;
+    archive_project?: boolean;
+    delete_project?: boolean;
+  } | null;
+}
+
+export interface GetProjectRoleOption {
+  role_id: string;
+  role_name: string;
+  description?: string | null;
+}
+
+/**
+ * Get project-level role options.
+ * GET /v1/projects/roles
+ */
+export function useGetProjectRoles() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<GetProjectRoleOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/roles`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = (await response.json()) as Record<string, unknown>;
+        const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
+        errorMessage = raw != null ? String(raw) : errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return (await response.json()) as GetProjectRoleOption[];
+  }, [user]);
 }
 
 export interface GetProjectResponse {
@@ -2345,6 +2398,7 @@ export interface UpdateProjectRequest {
     first_name: string;
     last_name: string;
     role: string;
+    role_id?: string | null;
   }[];
   context?: ProjectContextPayloadItem[];
   models?: string[] | null;
