@@ -429,7 +429,7 @@ def list_favorites(
                     ChatSession.tenant_id == tenant_id,
                     ChatSession.user_id == user_id,
                     col(ChatSession.chat_id).in_(chat_session_ids),
-                    ChatSession.is_deleted == False,
+                    ChatSession.is_deleted.is_(False),
                 )
                 chat_rows = session.exec(chat_stmt).all()
                 chat_to_project = {
@@ -449,7 +449,7 @@ def list_favorites(
                 project_stmt = select(Project).where(
                     Project.tenant_id == tenant_id,
                     col(Project.project_id).in_(project_ids),
-                    Project.is_deleted == False,
+                    Project.is_deleted.is_(False),
                 )
                 project_rows = session.exec(project_stmt).all()
                 project_metadata = {
