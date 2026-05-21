@@ -12,12 +12,15 @@ import {
   type ServiceNowDashboardTicketItem,
   type VisualizationApiResponse,
 } from "../../api/session-api";
+import { useJourneyStatusSync } from "../../hooks/useJourneyStatusSync";
+import { backfillCompletedSteps } from "../../api/session-api";
 
 type StepVisualStatus = "completed" | "in_progress" | "error" | "default";
 
 interface AmsAskAiStepOnlyPreviewProps {
   incident: ServiceNowDashboardTicketItem;
   stepStatuses?: JourneyStepStatusFromApi[];
+  journeyId?: string;
 }
 
 interface AmsIncidentJourneyStep {
@@ -166,8 +169,10 @@ function formatDateTime(value: string): string {
 
 export function AmsAskAiStepOnlyPreview({
   incident,
-  stepStatuses,
+  stepStatuses: initialStepStatuses,
+  journeyId,
 }: AmsAskAiStepOnlyPreviewProps) {
+  const [stepStatuses, setStepStatuses] = useState(initialStepStatuses);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [selectedVisualization, setSelectedVisualization] =
     useState<VisualizationApiResponse | null>(null);
@@ -177,6 +182,7 @@ export function AmsAskAiStepOnlyPreview({
   );
   const [hasNoVisualization, setHasNoVisualization] = useState(false);
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
+  const { checkAndUpdateStatus } = useJourneyStatusSync(journeyId);
   const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
   const selectedStepIdRef = useRef<string | null>(null);
   const visualizationCacheRef = useRef<
@@ -413,6 +419,31 @@ export function AmsAskAiStepOnlyPreview({
     };
   }, [selectedStep?.id, selectedStep?.stepId, selectedStep?.status]);
 
+  useEffect(() => {
+    setStepStatuses(initialStepStatuses);
+  }, [initialStepStatuses]);
+
+  // Auto-check journey status on mount when journeyId is available.
+  useEffect(() => {
+    if (!journeyId || !stepStatuses) return;
+
+    const hasInProgressSteps = stepStatuses.some((s) => {
+      const normalized = normalizeStepStatus(s.status);
+      return normalized === "in_progress" || normalized === "not_started";
+    });
+
+    if (!hasInProgressSteps) return;
+
+    const checkStatus = async () => {
+      const result = await checkAndUpdateStatus(stepStatuses);
+      if (result.error) {
+        console.warn("Status check error:", result.error);
+      }
+    };
+
+    void checkStatus();
+  }, [journeyId, stepStatuses, checkAndUpdateStatus]);
+
   const visualizationContent = useMemo(
     () => getVisualizationContent(selectedVisualization),
     [selectedVisualization],
@@ -422,6 +453,33 @@ export function AmsAskAiStepOnlyPreview({
   const selectedStepStatus = selectedStep
     ? toPreviewStepStatus(selectedStep.status)
     : "default";
+
+  const handleStepClick = async (step: AmsIncidentJourneyStep) => {
+    setSelectedStepId(step.id);
+    const statusNorm = toPreviewStepStatus(step.status);
+    if (statusNorm === "default" && journeyId && stepStatuses) {
+      await checkAndUpdateStatus(stepStatuses);
+      try {
+        await backfillCompletedSteps(journeyId);
+      } catch (_e) {
+        // ignore errors
+      }
+      const idx = orderedSteps.findIndex((s) => s.id === step.id);
+      if (idx >= 0) {
+        const stepsToCheck = orderedSteps.slice(0, idx + 1);
+        for (const s of stepsToCheck) {
+          const sNorm = toPreviewStepStatus(s.status);
+          if (sNorm === "completed" || sNorm === "error") {
+            try {
+              await getAllVisualizationsByStepId(s.id);
+            } catch (_e) {
+              // ignore errors
+            }
+          }
+        }
+      }
+    }
+  };
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden rounded-xl border border-border-light bg-bg-white">
@@ -439,7 +497,9 @@ export function AmsAskAiStepOnlyPreview({
               <li key={step.id}>
                 <button
                   type="button"
-                  onClick={() => setSelectedStepId(selectionKey)}
+                  onClick={() => {
+                    void handleStepClick(step);
+                  }}
                   className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-bg-muted
                     ${isActive ? "bg-bg-muted" : ""}
                     ${!selectable ? "opacity-60" : ""}

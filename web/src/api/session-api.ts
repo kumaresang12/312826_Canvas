@@ -1292,9 +1292,9 @@ export async function fetchServiceNowDashboardTickets(
     priority: String(item?.priority ?? ""),
     completion_pct: Number(item?.completion_pct ?? 0),
     last_updated: String(item?.last_updated ?? ""),
-  chat_id: item?.chat_id ? String(item.chat_id) : null,
-  journey_id: item?.journey_id ? String(item.journey_id) : null,
-  journey_status: item?.journey_status ? String(item.journey_status) : null,
+    chat_id: item?.chat_id ? String(item.chat_id) : null,
+    journey_id: item?.journey_id ? String(item.journey_id) : null,
+    journey_status: item?.journey_status ? String(item.journey_status) : null,
   }));
 }
 
@@ -1985,8 +1985,7 @@ export function useCreateProjectCreate() {
   );
 }
 
-// â”€â”€ Project dropdown APIs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
+// â”€â”€ Project dropdown APIs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export interface ProjectClientOption {
   client_id: number;
   client_name: string;
@@ -5443,4 +5442,33 @@ export function useBackfillCompletedSteps() {
 
     return res.json() as Promise<BackfillCompletedStepsResponse>;
   };
+}
+
+// --- IH Journey Backfill ---
+export async function backfillCompletedSteps(journeyId: string) {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("Not authenticated");
+  }
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/${journeyId}/backfill-completed-steps`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+  return response.json();
 }
