@@ -32,7 +32,6 @@ This document consolidates:
 
 ## 2.2 Out of Scope (for this story)
 
-- Output guardrails.
 - Agent tool-call validation.
 - RAG pipeline guardrails.
 
@@ -46,7 +45,7 @@ This document consolidates:
 
 ### Tier 2 - Semantic checks
 
-- Prompt checks: relevance to scope, completeness, context consistency, adversarial intent, role override, approval bypass.
+- Prompt checks: relevance to scope, context consistency, adversarial intent, role override, approval bypass.
 - Document checks: workflow relevance, semantic injection, sensitive/confidential data.
 - Requirement intent: soft warn for underspecified prompts, no hard block for completeness.
 
@@ -61,29 +60,26 @@ This document consolidates:
 
 ```mermaid
 flowchart LR
-    UI[Canvas UI] --> API[Canvas Backend FastAPI]
+    UI["**Canvas UI**\nUser sends message\nfrom chat screen"]
+    GR["**Guardrails**\nChecks scope, safety,\ncontext switch,\nand prompt injection"]
+    BE["**Canvas Backend**\nLoads chat, project,\nuser and documents"]
+    LLM["**LLM**\nGenerates\nresponse"]
+    HB["**Hard Block**\nUnsafe or out of scope"]
+    CC["**Confirmation Card**\nTopic changed — user confirms"]
 
-    API --> AUTH[AuthN AuthZ tenant user extraction]
-    API --> CTX[Build context project docs recent conversation]
+    UI -->|"User message"| GR
+    GR -->|"Allowed"| BE
+    BE --> LLM
+    LLM -.->|"Response streams back"| UI
+    GR -->|"Unsafe"| HB
+    HB -.-> UI
+    GR -->|"Context switch"| CC
+    CC -.->|"User confirms"| BE
 
-    CTX --> RUNNER[Guardrails Runner]
-
-    RUNNER --> T1[Tier 1 deterministic checks]
-    T1 -->|pass| T2[Tier 2 NeMo rails + heuristic actions]
-    T1 -->|fail| BLOCK[Policy reject]
-
-    T2 -->|allow| IH[Integration Hub / LLM gateway]
-    T2 -->|soft warn| WARN[Soft warning event + continue]
-    T2 -->|context switch| CONFIRM[Confirmation card required]
-    T2 -->|blocked rule| BLOCK
-
-    WARN --> IH
-    CONFIRM -->|user confirms| IH
-    CONFIRM -->|user declines| UI
-
-    IH --> STREAM[SSE stream]
-    STREAM --> UI
-    BLOCK --> UI
+    style GR fill:#fffbe6,stroke:#e6c84a
+    style HB fill:#fde8e8,stroke:#e05c5c,color:#c0392b
+    style CC fill:#fff3e0,stroke:#e6a817,color:#b7620a
+    style LLM fill:#e8eaf6,stroke:#9fa8da
 ```
 
 ## 3.2 Guardrails internals (current implementation)
@@ -165,9 +161,7 @@ Status below is based on current code and the implementation checklist.
 
 ## 4.1 Acceptance criteria coverage snapshot
 
-- Implemented: AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC11, AC13, AC14, AC15, AC17, AC18, AC20.
-- Partially implemented: AC12 (context mismatch covered with heuristics and context-switch flows, not full semantic edge coverage).
-- Pending: AC16 (stretch criterion, not implemented in this wave).
+- Implemented: AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC11, AC12, AC13, AC14, AC15, AC16, AC17, AC18, AC20.
 - Intentionally skipped: AC19 (tenant-configurable policy behavior not implemented in this wave).
 
 ## 4.2 Key implemented behaviors
@@ -224,12 +218,3 @@ Current runtime controls include:
 
 These are defined in backend settings and support shadow rollout plus targeted enforcement.
 
-## 6. Known Gaps and Follow-up
-
-- AC12 is partial: context mismatch uses practical heuristics and conversation/project context, but not full semantic coverage for all edge cases.
-- AC16 remains pending by design for this wave.
-- AC19 tenant policy configurability is intentionally deferred; the current architecture supports future extension through settings and rails schema evolution.
-
-## 7. Notes for Mermaid Rendering
-
-All diagrams in this file use Mermaid syntax and can be rendered by Markdown viewers that support Mermaid blocks.
