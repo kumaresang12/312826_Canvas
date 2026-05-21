@@ -95,11 +95,6 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                 <strong>Mode:</strong> {entry.mode}
                               </div>
                             )}
-                            {entry.eventSource && (
-                              <div className="thinking-thread__meta-item">
-                                <strong>Journey Origin:</strong> {entry.eventSource}
-                              </div>
-                            )}
                             {entry.model && (
                               <div
                                 className="thinking-thread__meta-item thinking-thread__meta-item--model"
@@ -109,6 +104,11 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                 <span className="thinking-thread__meta-value thinking-thread__meta-value--truncate">
                                   {entry.model}
                                 </span>
+                              </div>
+                            )}
+                            {entry.eventSource && (
+                              <div className="thinking-thread__meta-item">
+                                <strong>Journey Origin:</strong> {entry.eventSource}
                               </div>
                             )}
                           </div>
