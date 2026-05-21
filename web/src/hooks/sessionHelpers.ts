@@ -439,6 +439,7 @@ export function mergeHistoryChainOfThought(
     mode?: string;
     model?: string;
     links?: LinkItem[];
+    eventSource?: string;
   };
   const threadByMsgId = new Map<string, ReasoningEntry[]>();
   let pending: ReasoningEntry[] = [];
@@ -461,6 +462,7 @@ export function mergeHistoryChainOfThought(
             subject: "Source",
             content,
             kind: "journey_source",
+            eventSource: entry?.content ?? undefined,
             links: parseLinkContent(content),
           } as (typeof pending)[number]);
         } else {
@@ -482,6 +484,7 @@ export function mergeHistoryChainOfThought(
               subject: "Source",
               content,
               kind: "journey_source",
+              eventSource: entry?.content ?? undefined,
               links: parseLinkContent(content),
             } as (typeof pending)[number]);
           } else {
@@ -507,6 +510,7 @@ export function mergeHistoryChainOfThought(
         if (existing) {
           existing.mode = existing.mode ?? mode;
           existing.model = existing.model ?? raw.model_used ?? undefined;
+          existing.eventSource = existing.eventSource ?? raw.eventSource ?? undefined;
           if (!existing.links?.length && existing.content) {
             existing.links = parseLinkContent(existing.content);
           }
@@ -517,6 +521,7 @@ export function mergeHistoryChainOfThought(
             kind: "journey_source",
             mode,
             model: raw.model_used,
+            eventSource: raw.eventSource,
           } as (typeof pending)[number]);
         }
       }

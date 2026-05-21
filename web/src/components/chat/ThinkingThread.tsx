@@ -15,6 +15,7 @@ export interface ReasoningEntry {
   model?: string;
   reason?: string;
   links?: LinkItem[];
+  eventSource?: string;
 }
 
 interface ThinkingThreadProps {
@@ -87,15 +88,20 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                     <>
                       <div className="thinking-thread__sources-divider" />
                       <div className="thinking-thread__source-meta">
-                        {(entry.mode || entry.model) && (
+                        {(entry.mode || entry.eventSource || entry.model) && (
                           <div className="thinking-thread__meta-row">
                             {entry.mode && (
-                              <span className="thinking-thread__meta-item">
+                              <div className="thinking-thread__meta-item">
                                 <strong>Mode:</strong> {entry.mode}
-                              </span>
+                              </div>
+                            )}
+                            {entry.eventSource && (
+                              <div className="thinking-thread__meta-item">
+                                <strong>Journey Origin:</strong> {entry.eventSource}
+                              </div>
                             )}
                             {entry.model && (
-                              <span
+                              <div
                                 className="thinking-thread__meta-item thinking-thread__meta-item--model"
                                 title={entry.model}
                               >
@@ -103,15 +109,15 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                 <span className="thinking-thread__meta-value thinking-thread__meta-value--truncate">
                                   {entry.model}
                                 </span>
-                              </span>
+                              </div>
                             )}
                           </div>
                         )}
                         {entry.reason && (
                           <div className="thinking-thread__meta-row">
-                            <span className="thinking-thread__meta-item">
+                            <div className="thinking-thread__meta-item">
                               <strong>Reason:</strong> {entry.reason}
-                            </span>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -123,78 +129,80 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                   {/* Links section — bullet-thread item that expands to show link list */}
                   {hasLinks && (
                     <div className="thinking-thread__sources-items">
-                        {(() => {
-                          const innerKey = `links-${index}`;
-                          const linksOpen = innerExpanded.has(innerKey);
-                          return (
-                            <div className="thinking-thread__sources-item">
-                              <div className="thinking-thread__sources-item-icon-col">
-                                <span className="thinking-thread__sources-bullet" aria-hidden="true" />
-                                <div className="thinking-thread__sources-item-connector" />
-                              </div>
-                              <div className="thinking-thread__sources-item-body">
-                                <button
-                                  type="button"
-                                  className="thinking-thread__sources-item-header"
-                                  onClick={() => toggleInner(innerKey)}
-                                  aria-expanded={linksOpen}
-                                >
-                                  <span className="thinking-thread__sources-item-text">
-                                    Searched the internal repositories: {links.length} Sources
-                                  </span>
-                                  <BsChevronDown
-                                    className={`thinking-thread__chevron ${linksOpen ? 'thinking-thread__chevron--open' : ''}`}
-                                  />
-                                </button>
-                                {linksOpen && (
-                                  <ul className="thinking-thread__link-cards">
-                                    {links.map((link, li) => (
-                                      <li key={li}>
-                                        <a
-                                          href={link.url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="thinking-thread__link-card"
-                                          aria-label={link.label || link.url}
-                                          title={link.label || link.url}
-                                        >
-                                          <span
-                                            className="thinking-thread__link-card-bullet"
-                                            aria-hidden="true"
-                                          />
-                                          <div className="thinking-thread__link-card-body">
-                                            <div className="thinking-thread__link-card-title-row">
-                                              <span className="thinking-thread__link-card-title" title={link.label || link.url}>
-                                                {link.label || link.url}
+                      {(() => {
+                        const innerKey = `links-${index}`;
+                        const linksOpen = innerExpanded.has(innerKey);
+                        return (
+                          <div className="thinking-thread__sources-item">
+                            <div className="thinking-thread__sources-item-icon-col">
+                              <span className="thinking-thread__sources-bullet" aria-hidden="true" />
+                              <div className="thinking-thread__sources-item-connector" />
+                            </div>
+                            <div className="thinking-thread__sources-item-body">
+                              <button
+                                type="button"
+                                className="thinking-thread__sources-item-header"
+                                onClick={() => toggleInner(innerKey)}
+                                aria-expanded={linksOpen}
+                              >
+                                <span className="thinking-thread__sources-item-text">
+                                  {entry.eventSource === "LLM"
+                                    ? "Web"
+                                    : "Searched the internal repositories:"} {links.length} Sources
+                                </span>
+                                <BsChevronDown
+                                  className={`thinking-thread__chevron ${linksOpen ? 'thinking-thread__chevron--open' : ''}`}
+                                />
+                              </button>
+                              {linksOpen && (
+                                <ul className="thinking-thread__link-cards">
+                                  {links.map((link, li) => (
+                                    <li key={li}>
+                                      <a
+                                        href={link.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="thinking-thread__link-card"
+                                        aria-label={link.label || link.url}
+                                        title={link.label || link.url}
+                                      >
+                                        <span
+                                          className="thinking-thread__link-card-bullet"
+                                          aria-hidden="true"
+                                        />
+                                        <div className="thinking-thread__link-card-body">
+                                          <div className="thinking-thread__link-card-title-row">
+                                            <span className="thinking-thread__link-card-title" title={link.label || link.url}>
+                                              {link.label || link.url}
+                                            </span>
+                                            {link.badge && (
+                                              <span className="thinking-thread__link-card-badge">
+                                                {link.badge}
                                               </span>
-                                              {link.badge && (
-                                                <span className="thinking-thread__link-card-badge">
-                                                  {link.badge}
-                                                </span>
-                                              )}
-                                            </div>
-                                            {link.description && (
-                                              <p className="thinking-thread__link-card-desc">
-                                                {link.description}
-                                              </p>
                                             )}
                                           </div>
-                                          <span
-                                            className="thinking-thread__link-card-arrow"
-                                            aria-hidden="true"
-                                          >
-                                            <BsArrowUpRight />
-                                          </span>
-                                        </a>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
-                              </div>
+                                          {link.description && (
+                                            <p className="thinking-thread__link-card-desc">
+                                              {link.description}
+                                            </p>
+                                          )}
+                                        </div>
+                                        <span
+                                          className="thinking-thread__link-card-arrow"
+                                          aria-hidden="true"
+                                        >
+                                          <BsArrowUpRight />
+                                        </span>
+                                      </a>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
                             </div>
-                          );
-                        })()}
-                      </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   )}
                 </div>
               )}
@@ -228,9 +236,8 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
             {/* Icon column with vertical connector line */}
             <div className="thinking-thread__icon-col">
               <div
-                className={`thinking-thread__icon-box ${
-                  isDone ? 'thinking-thread__icon-box--done' : ''
-                }`}
+                className={`thinking-thread__icon-box ${isDone ? 'thinking-thread__icon-box--done' : ''
+                  }`}
               >
                 {isDone ? (
                   <BsCheckCircle className="thinking-thread__icon thinking-thread__icon--done" />

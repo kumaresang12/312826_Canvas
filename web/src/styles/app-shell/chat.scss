@@ -769,7 +769,7 @@
 }
 
 .thinking-thread__meta-row {
-  display: flex;
+  // display: flex;
   align-items: center;
   gap: 24px;
   flex-wrap: nowrap;
@@ -783,6 +783,7 @@
   color: #74777A;
   line-height: 20px;
   min-width: 0;
+  line-height: 30px;
 
   &--model,
   &--mode {
