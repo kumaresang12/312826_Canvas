@@ -19,6 +19,8 @@ interface UseBriefStreamArgs {
   url: string;
   /** Authoring project id — forms the AG-UI threadId. */
   projectId: string;
+  /** UMP tenant slug — sent as the X-Tenant-ID header on every run. */
+  tenantId: string;
 }
 
 interface UseBriefStreamReturn {
@@ -63,7 +65,11 @@ function projectState(state: State | undefined): BriefState {
   };
 }
 
-export function useBriefStream({ url, projectId }: UseBriefStreamArgs): UseBriefStreamReturn {
+export function useBriefStream({
+  url,
+  projectId,
+  tenantId,
+}: UseBriefStreamArgs): UseBriefStreamReturn {
   const [brief, setBrief] = useState<BriefState>(EMPTY_BRIEF);
   const [events, setEvents] = useState<AGUIEventLogEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
@@ -103,6 +109,7 @@ export function useBriefStream({ url, projectId }: UseBriefStreamArgs): UseBrief
         threadId: projectId,
         projectId,
         prompt,
+        headers: { 'X-Tenant-ID': tenantId },
       });
       agentRef.current = agent;
 

@@ -200,13 +200,12 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   // RIAI-4161 — feature-flagged AG-UI spike (gated by VITE_AGUI_PREVIEW).
+  // Auth bypassed when VITE_AGUI_PREVIEW=true so the spike UI is reviewable without Keycloak.
   {
     path: ROUTE_PATHS.AGUI_PREVIEW,
-    element: (
-      <ProtectedRoute>
-        <AGUIPreviewPage />
-      </ProtectedRoute>
-    ),
+    element: import.meta.env.VITE_AGUI_PREVIEW === 'true'
+      ? <AGUIPreviewPage />
+      : <ProtectedRoute><AGUIPreviewPage /></ProtectedRoute>,
     handle: { bypassLayout: true },
   },
   { path: '*', element: <NotFoundPage /> },

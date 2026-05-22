@@ -20,9 +20,9 @@ interface ChatStreamPanelProps {
 const TYPE_COLOR: Record<string, string> = {
   RUN_STARTED: 'text-sky-600 bg-sky-50',
   STATE_SNAPSHOT: 'text-violet-700 bg-violet-50',
-  STATE_DELTA: 'text-emerald-700 bg-emerald-50',
-  RUN_FINISHED: 'text-ink-600 bg-ink-50',
-  RUN_ERROR: 'text-rose-700 bg-rose-50',
+  STATE_DELTA: 'text-success-text bg-success-light',
+  RUN_FINISHED: 'text-text-secondary bg-bg-muted',
+  RUN_ERROR: 'text-danger-text bg-danger-light',
 };
 
 export function ChatStreamPanel({ events, isRunning, onSubmit }: ChatStreamPanelProps) {
@@ -34,17 +34,17 @@ export function ChatStreamPanel({ events, isRunning, onSubmit }: ChatStreamPanel
   };
 
   return (
-    <aside className="flex flex-col h-full bg-ink-50/40 border-r border-ink-100">
-      <header className="px-4 py-3 border-b border-ink-100 flex items-center justify-between">
+    <aside className="flex flex-col h-full bg-bg-muted/40 border-r border-border-default">
+      <header className="px-4 py-3 border-b border-border-default flex items-center justify-between">
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-ink-400 font-semibold">
+          <div className="text-[10px] uppercase tracking-wider text-text-caption font-semibold">
             AG-UI preview
           </div>
-          <h2 className="text-sm font-semibold text-ink-900">Chat</h2>
+          <h2 className="text-sm font-semibold text-text-primary">Chat</h2>
         </div>
         <span
           className={`text-[11px] px-2 py-0.5 rounded-full ${
-            isRunning ? 'bg-amber-50 text-amber-700' : 'bg-ink-100 text-ink-500'
+            isRunning ? 'bg-warning-light text-warning-text' : 'bg-bg-muted-alt text-text-secondary'
           }`}
         >
           {isRunning ? 'streaming' : 'idle'}
@@ -53,7 +53,7 @@ export function ChatStreamPanel({ events, isRunning, onSubmit }: ChatStreamPanel
 
       <ol className="flex-1 overflow-y-auto p-3 space-y-2">
         {events.length === 0 && (
-          <li className="text-[12px] text-ink-400 text-center py-8">
+          <li className="text-[12px] text-text-caption text-center py-8">
             No events yet — send a prompt to start the run.
           </li>
         )}
@@ -61,18 +61,18 @@ export function ChatStreamPanel({ events, isRunning, onSubmit }: ChatStreamPanel
           <li key={e.id} className="flex items-start gap-2">
             <span
               className={`text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase tracking-wider flex-shrink-0 ${
-                TYPE_COLOR[e.type] ?? 'bg-ink-50 text-ink-500'
+                TYPE_COLOR[e.type] ?? 'bg-bg-muted text-text-secondary'
               }`}
             >
               {e.type.replace('RUN_', '').replace('STATE_', '').toLowerCase()}
             </span>
-            <span className="text-[12px] text-ink-700 leading-snug">{e.summary}</span>
+            <span className="text-[12px] text-text-secondary leading-snug">{e.summary}</span>
           </li>
         ))}
       </ol>
 
       <form
-        className="p-3 border-t border-ink-100 flex gap-2"
+        className="p-3 border-t border-border-default flex gap-2"
         onSubmit={(ev) => {
           ev.preventDefault();
           handleSend();
@@ -85,13 +85,13 @@ export function ChatStreamPanel({ events, isRunning, onSubmit }: ChatStreamPanel
             pendingPrompt = ev.target.value;
           }}
           disabled={isRunning}
-          className="flex-1 text-[13px] px-3 py-2 rounded-lg border border-ink-200 bg-white focus:outline-none focus:ring-2 focus:ring-ink-300 disabled:opacity-50"
+          className="flex-1 text-[13px] px-3 py-2 rounded-lg border border-border-default-alt bg-bg-white focus:outline-none focus:ring-2 focus:ring-border-focus disabled:opacity-50"
           placeholder="Describe the brief…"
         />
         <button
           type="submit"
           disabled={isRunning}
-          className="text-[12px] font-medium px-3 py-2 rounded-lg bg-ink-900 text-white hover:bg-ink-700 disabled:opacity-40"
+          className="text-[12px] font-medium px-3 py-2 rounded-lg bg-primary text-text-inverse hover:bg-primary-hover disabled:opacity-40"
         >
           Send
         </button>

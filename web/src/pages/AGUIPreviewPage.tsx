@@ -16,6 +16,8 @@ import { ChatStreamPanel } from '../features/agui-preview/ChatStreamPanel';
 import { useBriefStream } from '../features/agui-preview/useBriefStream';
 
 const STREAM_URL = '/v1/briefs:stream';
+// Seeded by Sheel's seed_being_demo_data Alembic migration (RIAI-4030).
+const DEMO_TENANT = 'being-global';
 
 export default function AGUIPreviewPage() {
   // Vite envs are baked at build time — undefined when the flag is off.
@@ -26,6 +28,7 @@ export default function AGUIPreviewPage() {
   const { brief, events, isRunning, error, run } = useBriefStream({
     url: STREAM_URL,
     projectId: 'agui-preview',
+    tenantId: DEMO_TENANT,
   });
 
   const showLoadingBlock = isRunning && brief.audienceOptions.length === 0;
@@ -34,16 +37,16 @@ export default function AGUIPreviewPage() {
     <div className="grid grid-cols-[360px_1fr] h-[calc(100vh-64px)] bg-white">
       <ChatStreamPanel events={events} isRunning={isRunning} onSubmit={run} />
 
-      <main className="overflow-y-auto p-6 lg:p-8 bg-ink-50/30">
+      <main className="overflow-y-auto p-6 lg:p-8 bg-bg-muted/30">
         <header className="mb-6">
-          <div className="text-[10px] uppercase tracking-wider text-ink-400 font-semibold">
+          <div className="text-[10px] uppercase tracking-wider text-text-caption font-semibold">
             Brief Panel
           </div>
-          <h1 className="text-xl font-semibold text-ink-900 mt-0.5">
+          <h1 className="text-xl font-semibold text-text-primary mt-0.5">
             {brief.id ? `Draft brief · ${brief.id}` : 'Untitled brief'}
           </h1>
           {brief.prompt && (
-            <p className="text-[13px] text-ink-500 mt-1 line-clamp-2 max-w-2xl">{brief.prompt}</p>
+            <p className="text-[13px] text-text-secondary mt-1 line-clamp-2 max-w-2xl">{brief.prompt}</p>
           )}
         </header>
 
