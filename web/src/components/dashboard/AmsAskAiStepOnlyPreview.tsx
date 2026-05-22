@@ -735,7 +735,7 @@ export function AmsAskAiStepOnlyPreview({
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
-      <aside className="w-[280px] shrink-0 border-r border-border-light px-2 py-8">
+      <aside className="w-[280px] shrink-0 border-r border-border-light px-2 py-2">
         <ul>
           {orderedSteps.map((step) => {
             const isActive = selectedStep?.id === step.id;
@@ -801,7 +801,7 @@ export function AmsAskAiStepOnlyPreview({
         </ul>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-auto px-10 py-8">
+      <main className="min-w-0 flex-1 overflow-auto px-4 py-2">
         {/* Non-selectable step selected: pending or in-progress */}
         {selectedStep && !isStepSelectable(selectedStep.status) ? (
           <div className="flex h-full flex-col items-center justify-center p-8">
@@ -937,7 +937,7 @@ export function AmsAskAiStepOnlyPreview({
             </p>
 
             {!isPrDiffOpen ? (
-              <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
+              <section className="rounded-md border border-border-light bg-bg-white px-4 py-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-base font-semibold text-text-primary">
                     Pull Request Ready
@@ -1017,7 +1017,7 @@ export function AmsAskAiStepOnlyPreview({
                 ) : null}
               </section>
             ) : pullRequestRepoInfo && pullRequestInfo.branch ? (
-              <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
+              <section className="rounded-md border border-border-light bg-bg-white p-3">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-base font-semibold text-text-primary">
                     Diff Editor
@@ -1031,7 +1031,7 @@ export function AmsAskAiStepOnlyPreview({
                   </button>
                 </div>
 
-                <div className="h-[520px] overflow-hidden rounded-md border border-border-light">
+                <div className="h-full overflow-hidden rounded-md border border-border-light">
                   <CommitDiffViewer
                     key={`${pullRequestRepoInfo.owner}/${pullRequestRepoInfo.repo}:${pullRequestInfo.base_branch ?? ""}->${pullRequestInfo.branch}`}
                     repoOwner={pullRequestRepoInfo.owner}
@@ -1084,7 +1084,7 @@ export function AmsAskAiStepOnlyPreview({
             </p>
 
             {/* Visualization output rendered with ReactMarkdown (B flow only) */}
-            <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
+            <section className="rounded-md border border-border-light bg-bg-white px-4 py-5">
               <div className="markdown-body ams-step-preview-markdown min-w-0 overflow-auto text-sm">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
