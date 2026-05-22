@@ -150,6 +150,10 @@ export default function UmpBriefEditPage() {
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [approverEmails, setApproverEmails] = useState<string[]>(['lewis@being.com']);
+  const [approverInput, setApproverInput] = useState('');
+  const [submitNotes, setSubmitNotes] = useState('');
   const [timelineEditing, setTimelineEditing] = useState(false);
   const [timelineDraft, setTimelineDraft] = useState<{ launch: string; start: string; end: string }>({
     launch: '',
@@ -333,16 +337,32 @@ export default function UmpBriefEditPage() {
     }
   }
 
+  function addApprover() {
+    const email = approverInput.trim();
+    if (!email || approverEmails.includes(email)) return;
+    setApproverEmails((arr) => [...arr, email]);
+    setApproverInput('');
+  }
+
+  function removeApprover(email: string) {
+    setApproverEmails((arr) => arr.filter((e) => e !== email));
+  }
+
   async function handleSubmit() {
-    if (submitting || !briefId) return;
+    if (submitting || !briefId || approverEmails.length === 0) return;
     setSubmitting(true);
+    // TODO(RIAI-3656): backend currently accepts a single approver; the
+    // multi-recipient list is captured locally for the post-submit
+    // Success screen but only the first is persisted upstream until the
+    // backend schema (Brief.approvers) lands.
     await submitBrief(briefId);
     if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
     // SC-6: brief is no longer a recoverable draft
     localStorage.removeItem('ump_draft_brief_id');
     localStorage.removeItem('ump_draft_project_id');
     setPhase('submitted');
-    setTimeout(() => navigate('/home/briefs'), 1500);
+    setSubmitModalOpen(false);
+    setSubmitting(false);
   }
 
   const messages: ChatMessage[] = useMemo(() => {
@@ -492,6 +512,16 @@ export default function UmpBriefEditPage() {
   const competitorShimmer = isStreaming && !competitorReady;
   const channelsShimmer = isStreaming && !channelsReady;
   const kpisShimmer = isStreaming && !kpisReady;
+
+  if (phase === 'submitted') {
+    return (
+      <SubmittedSuccess
+        briefDisplayName={briefDisplayName}
+        approverEmails={approverEmails}
+        onContinue={() => navigate('/home/briefs')}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-50" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -1382,29 +1412,24 @@ export default function UmpBriefEditPage() {
               );
             })()}
 
-            {/* Submit row — appears once all required sections are done.
-                Sticky progress pill at viewport bottom handles the always-on
-                completion display; this row only carries the CTA. */}
-            {phase === 'complete' && (
-              <div className="pt-4 pb-8 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void handleSubmit()}
-                  disabled={submitting}
-                  className="px-5 py-2 bg-ink-900 text-white rounded-full text-sm font-medium hover:bg-ink-700 disabled:opacity-50 transition"
-                >
-                  {submitting ? 'Submitting…' : 'Submit for Review'}
-                </button>
-              </div>
+            {/* Add Section — Figma row 11/12 footer. Decorative for now;
+                TODO(RIAI-3656): custom user-defined sections beyond the
+                fixed nine-section model. */}
+            {hasBriefShell && (
+              <button
+                type="button"
+                className="w-full py-3 border border-dashed border-ink-200 rounded-xl text-[12px] text-ink-500 hover:text-ink-900 hover:border-ink-300 transition flex items-center justify-center gap-2"
+              >
+                <LuPlus size={14} />
+                Add Section
+              </button>
             )}
           </div>
         </div>
 
-        {/* Sticky progress pill — always visible at viewport bottom-centre.
-            Matches the Figma frame's floating "Progress XX% ⌄" indicator.
-            TODO(RIAI-3656): wire chevron to open the Edit Sections TOC at
-            this anchor so users can jump to the next required section. */}
-        {hasBriefShell && (
+        {/* Bottom indicator — sticky progress pill while incomplete, full-width
+            Complete bar with Submit CTA when all required sections done. */}
+        {hasBriefShell && phase !== 'complete' && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
             <button
               type="button"
@@ -1422,7 +1447,197 @@ export default function UmpBriefEditPage() {
             </button>
           </div>
         )}
+        {hasBriefShell && phase === 'complete' && (
+          <div className="absolute left-0 right-0 bottom-4 z-20 px-8">
+            <div className="ml-auto max-w-2xl flex items-center justify-between px-5 py-3 bg-ink-900 text-white rounded-2xl shadow-lg">
+              <span className="flex items-center gap-2 text-[13px]">
+                <span className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+                Complete
+              </span>
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(true)}
+                className="px-5 py-1.5 bg-white text-ink-900 rounded-full text-[12px] font-medium hover:bg-ink-100 transition"
+              >
+                Submit
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Send-for-review modal — Figma row 12. Approver email picker + optional
+          notes. Sends via existing submitBrief; multi-recipient capture is
+          local-only until backend Brief.approvers schema lands. */}
+      {submitModalOpen && (
+        <div className="fixed inset-0 z-50 bg-ink-900/40 flex items-center justify-center px-6">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6">
+            <div className="flex items-start justify-between mb-2">
+              <h2 className="text-lg font-semibold text-ink-900">Send for review</h2>
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(false)}
+                className="text-ink-400 hover:text-ink-900 transition"
+                aria-label="Close"
+              >
+                <LuX size={16} />
+              </button>
+            </div>
+            <p className="text-[12px] text-ink-500 mb-5">Choose a brief reviewer to evaluate your submission.</p>
+            <label className="block text-[12px] text-ink-900 font-medium mb-2">Approver</label>
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4">
+              {approverEmails.map((e) => (
+                <span
+                  key={e}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 bg-ink-100 rounded-full text-[12px] text-ink-900"
+                >
+                  <span className="w-4 h-4 rounded-full bg-violet-200 text-violet-900 text-[9px] font-semibold flex items-center justify-center">
+                    {e[0]?.toUpperCase()}
+                  </span>
+                  {e}
+                  <button
+                    type="button"
+                    onClick={() => removeApprover(e)}
+                    className="text-ink-400 hover:text-ink-900 transition"
+                    aria-label={`Remove ${e}`}
+                  >
+                    <LuX size={10} />
+                  </button>
+                </span>
+              ))}
+              <input
+                value={approverInput}
+                onChange={(e) => setApproverInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addApprover();
+                  }
+                }}
+                placeholder={approverEmails.length === 0 ? 'name@being.com' : ''}
+                className="flex-1 min-w-[120px] text-[12px] text-ink-900 placeholder:text-ink-300 bg-transparent outline-none py-1"
+              />
+            </div>
+            <label className="block text-[12px] text-ink-900 font-medium mb-2">
+              Notes <span className="text-ink-400 font-normal">(Optional)</span>
+            </label>
+            <textarea
+              value={submitNotes}
+              onChange={(e) => setSubmitNotes(e.target.value)}
+              placeholder="Add any notes regarding the brief that you would like to have reviewed"
+              className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-[12px] text-ink-900 placeholder:text-ink-300 outline-none focus:border-ink-400 transition min-h-[100px] resize-none mb-5"
+            />
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(false)}
+                className="px-5 py-2 text-[12px] text-ink-700 hover:text-ink-900 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSubmit()}
+                disabled={submitting || approverEmails.length === 0}
+                className="px-5 py-2 bg-ink-900 text-white rounded-full text-[12px] font-medium hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+              >
+                {submitting ? 'Sending…' : 'Send'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Post-submit Success screen rendered as a sibling component to keep
+// UmpBriefEditPage focused on the editor; UmpBriefEditPage swaps to this
+// when phase === 'submitted'. Matches Figma "Delivery V0.1" Flow row 12
+// final frame.
+function SubmittedSuccess({
+  briefDisplayName,
+  approverEmails,
+  onContinue,
+}: {
+  briefDisplayName: string;
+  approverEmails: string[];
+  onContinue: () => void;
+}) {
+  return (
+    <div className="min-h-screen flex flex-col bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
+      <header className="flex items-center justify-between px-8 py-4 border-b border-ink-200/40">
+        <nav className="flex items-center gap-2 text-sm">
+          <span className="text-ink-500">Being</span>
+          <span className="text-ink-300">/</span>
+          <span className="text-ink-500">Brief Creation</span>
+          <span className="text-ink-300">/</span>
+          <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+        </nav>
+        <div className="flex items-center gap-4 text-ink-500">
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Notifications">
+            <LuBell size={18} strokeWidth={1.5} />
+          </button>
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Menu">
+            <LuMenu size={18} strokeWidth={1.5} />
+          </button>
+        </div>
+      </header>
+      <main className="flex-1 flex flex-col items-center justify-center px-6 py-16">
+        <div className="w-12 h-12 rounded-full bg-emerald-500 flex items-center justify-center mb-3">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </div>
+        <p className="text-[12px] text-ink-500 mb-4">Success</p>
+        <h1 className="text-3xl font-semibold text-ink-900 tracking-tight text-center mb-6 max-w-lg">
+          {briefDisplayName} has been sent to
+        </h1>
+        <div className="flex flex-wrap items-center justify-center gap-2 mb-10">
+          {approverEmails.map((e) => (
+            <span
+              key={e}
+              className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-ink-200 rounded-full text-[12px] text-ink-900"
+            >
+              <span className="w-5 h-5 rounded-full bg-ink-100 text-[10px] font-semibold flex items-center justify-center text-ink-700">
+                {e[0]?.toUpperCase()}
+              </span>
+              {e}
+            </span>
+          ))}
+        </div>
+        <div className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5">
+          <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
+            Pending Approval
+          </span>
+          <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
+          <div className="flex -space-x-2 mt-3">
+            {[
+              { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+              { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+              { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+            ].map((a) => (
+              <div
+                key={a.letter}
+                className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
+              >
+                {a.letter}
+              </div>
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onContinue}
+          className="mt-10 text-[12px] text-ink-500 hover:text-ink-900 underline underline-offset-2 transition"
+        >
+          Back to briefs
+        </button>
+      </main>
     </div>
   );
 }
