@@ -18,6 +18,14 @@ interface SectionCardProps {
   status: Status;
   source?: 'canon' | 'nlp';
   meta?: ReactNode;
+  /**
+   * RIAI-5033 — secondary meta line shown after the main `meta`,
+   * separated by a bullet. Used for "Last edited by …" attribution
+   * on done-state cards. TODO(RIAI-3656): replace the hardcoded
+   * "Last edited by Amara O." callers with `brief.lastEditedBy`
+   * once the backend emits it.
+   */
+  attribution?: string;
   saved?: boolean;
   onMenuClick?: () => void;
   /**
@@ -41,6 +49,7 @@ export default function SectionCard({
   status,
   source,
   meta,
+  attribution,
   saved,
   onMenuClick,
   onFocus,
@@ -65,6 +74,16 @@ export default function SectionCard({
           )}
           {meta && (
             <span className="ml-1 text-ink-400 text-[11px] truncate">{meta}</span>
+          )}
+          {attribution && (
+            <>
+              {meta && (
+                <span className="ml-1 text-ink-400 text-[11px]" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              <span className="ml-1 text-ink-400 text-[11px] truncate">{attribution}</span>
+            </>
           )}
         </div>
         <div className="flex items-center gap-3 flex-shrink-0">

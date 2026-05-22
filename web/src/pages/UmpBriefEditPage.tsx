@@ -688,11 +688,25 @@ export default function UmpBriefEditPage() {
   const isStreaming = briefStream.isRunning;
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
-  // Display name for the title bar + breadcrumb. Prefer an explicit
-  // brief name field if/when it lands; fall back to a humanised project
-  // slug for now (e.g. "spring-2025" → "Spring 2025"). The streamed brief
-  // hasn't necessarily landed on first paint, so guard on optional chaining.
+  // Display name for the title bar + breadcrumb. Resolution order
+  // (RIAI-5033):
+  //   1. `brief.name` — explicit human-readable field. TODO(RIAI-3656):
+  //      UMP API PR #20 follow-up to emit this; absent today.
+  //   2. `extractedFields.campaign_name` — intent_extractor sometimes
+  //      surfaces a campaign label inline with the other NLP fields.
+  //   3. Fallback — humanise the project slug
+  //      (e.g. "spring-2025" → "Spring 2025"). The streamed brief
+  //      hasn't necessarily landed on first paint, so guard via optional
+  //      chaining.
   const briefDisplayName = useMemo(() => {
+    if (brief?.name && brief.name.trim().length > 0) return brief.name;
+    const ef = (brief as unknown as {
+      extractedFields?: Record<string, { value?: unknown }>;
+    })?.extractedFields;
+    const campaignName = ef?.campaign_name?.value;
+    if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
+      return campaignName;
+    }
     const slug = brief?.projectId ?? projectId ?? '';
     if (!slug) return '…';
     return slug
@@ -700,7 +714,7 @@ export default function UmpBriefEditPage() {
       .filter(Boolean)
       .map((w) => w[0]?.toUpperCase() + w.slice(1))
       .join(' ');
-  }, [brief?.projectId, projectId]);
+  }, [brief, projectId]);
 
   // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
   // Each row mirrors a block on the canvas; status is derived from the same
@@ -1339,6 +1353,9 @@ export default function UmpBriefEditPage() {
                   status={competitorShimmer || competitorEditing ? 'editing' : done ? 'done' : 'required'}
                   source="canon"
                   meta={competitorShimmer ? 'Searching…' : refsCount > 0 ? `${refsCount} Competitor references found` : undefined}
+                  // RIAI-5033 — hardcoded attribution for the demo.
+                  // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
+                  attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
                   onFocus={() => setFocusedBlock('competitor')}
@@ -1446,6 +1463,8 @@ export default function UmpBriefEditPage() {
                 <SectionCard
                   label="Messaging Architecture"
                   status={messagingEditing ? 'editing' : done ? 'done' : 'required'}
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
                   onFocus={() => setFocusedBlock('messaging')}
@@ -1662,6 +1681,8 @@ export default function UmpBriefEditPage() {
                         ? `${metricRefs} Metric reference${metricRefs === 1 ? '' : 's'} found`
                         : undefined
                   }
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
                   onMenuClick={() => done && setKpiEditing(true)}
                 >
@@ -1827,6 +1848,8 @@ export default function UmpBriefEditPage() {
                   status={timelineEditing ? 'editing' : done ? 'done' : 'required'}
                   source="canon"
                   meta={done ? '1 Scheduling reference found' : undefined}
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
                   onMenuClick={() => done && setTimelineEditing(true)}
                   onFocus={() => setFocusedBlock('timeline')}
@@ -1979,6 +2002,8 @@ export default function UmpBriefEditPage() {
                   status={regionEditing || !done ? (done ? 'editing' : 'required') : 'done'}
                   source="canon"
                   meta={done ? '1 Regional reference found' : undefined}
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
                   onMenuClick={() => done && setRegionEditing(true)}
                   onFocus={() => setFocusedBlock('region')}

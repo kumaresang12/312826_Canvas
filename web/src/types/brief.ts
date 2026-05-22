@@ -40,6 +40,13 @@ export interface ChannelOption {
 export interface Brief {
   id: string;
   projectId: string;
+  /**
+   * Human-readable brief name (e.g. "Brand 1 Spring Skincare Campaign").
+   * TODO(RIAI-3656): UMP API PR #20 follow-up — backend doesn't emit this
+   * field yet. Optional so the slot is in place; when absent UI falls back
+   * to extractedFields.campaign_name and then a humanised projectId.
+   */
+  name?: string;
   type: 'Campaign Brief' | 'Creative Brief' | 'Media Brief';
   typeConfidence: number;
   version: string;
