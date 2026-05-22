@@ -64,20 +64,23 @@ export function isMemberRole(role: string | null | undefined): boolean {
 }
 
 export function canManageProjectMembers(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
+  if (capabilities && typeof capabilities.manage_members === "boolean") {
+    return capabilities.manage_members;
+  }
   const normalized = normalizeProjectRole(role);
   if (normalized === "Owner" || normalized === "Editor") {
     return true;
   }
   if (normalized === "Member") {
     return false;
-  }
-  if (capabilities && typeof capabilities.manage_members === "boolean") {
-    return capabilities.manage_members;
   }
   return false;
 }
 
 export function canEditProjectMetadata(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
+  if (capabilities && typeof capabilities.edit_metadata === "boolean") {
+    return capabilities.edit_metadata;
+  }
   const normalized = normalizeProjectRole(role);
   if (normalized === "Owner" || normalized === "Editor") {
     return true;
@@ -85,36 +88,33 @@ export function canEditProjectMetadata(capabilities?: ProjectCapabilities | null
   if (normalized === "Member") {
     return false;
   }
-  if (capabilities && typeof capabilities.edit_metadata === "boolean") {
-    return capabilities.edit_metadata;
-  }
   return false;
 }
 
 export function canArchiveProject(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
+  if (capabilities && typeof capabilities.archive_project === "boolean") {
+    return capabilities.archive_project;
+  }
   const normalized = normalizeProjectRole(role);
   if (normalized === "Owner") {
     return true;
   }
   if (normalized === "Editor" || normalized === "Member") {
     return false;
-  }
-  if (capabilities && typeof capabilities.archive_project === "boolean") {
-    return capabilities.archive_project;
   }
   return false;
 }
 
 export function canDeleteProject(capabilities?: ProjectCapabilities | null, role?: string | null): boolean {
+  if (capabilities && typeof capabilities.delete_project === "boolean") {
+    return capabilities.delete_project;
+  }
   const normalized = normalizeProjectRole(role);
   if (normalized === "Owner") {
     return true;
   }
   if (normalized === "Editor" || normalized === "Member") {
     return false;
-  }
-  if (capabilities && typeof capabilities.delete_project === "boolean") {
-    return capabilities.delete_project;
   }
   return false;
 }

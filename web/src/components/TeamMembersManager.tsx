@@ -100,16 +100,52 @@ interface TeamMembersManagerProps {
   onMembersChange?: (members: TeamMember[]) => void;
   variant?: 'default' | 'project';
   canManageMembers?: boolean;
+    userRole?: ProjectRoleName;
 }
+
+  export type MemberManagementPermission = 'owner' | 'editor' | 'member' | 'none';
 
 const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   initialMembers,
   onMembersChange,
   variant = 'default',
   canManageMembers = true,
+  userRole = 'Member',
 }) => {
   const { user: currentUser } = useAuth();
   const getProjectRoles = useGetProjectRoles();
+
+  /**
+   * Determine user's permission level for team member management
+   * - Owner: Full control
+   * - Editor: Can manage others except themselves
+   * - Member/undefined: Read-only view
+   */
+  const getPermissionLevel = (): MemberManagementPermission => {
+    if (!canManageMembers) return 'none';
+    const normalized = normalizeProjectRole(userRole);
+    if (isOwnerRole(normalized)) return 'owner';
+    if (normalized === 'Editor') return 'editor';
+    if (!normalized && canManageMembers) return 'editor';
+    return 'member';
+  };
+
+  const permissionLevel = getPermissionLevel();
+  const canAddMembers = permissionLevel === 'owner' || permissionLevel === 'editor';
+  const canRemoveMembers = permissionLevel === 'owner' || permissionLevel === 'editor';
+  const canModifyRoles = permissionLevel === 'owner' || permissionLevel === 'editor';
+  const isReadOnly = permissionLevel === 'member' || permissionLevel === 'none';
+
+  /**
+   * Check if user can modify a specific member
+   * - Owners can modify anyone
+   * - Editors cannot modify themselves
+   */
+  const canModifyMember = (memberId: string): boolean => {
+    if (permissionLevel === 'owner') return true;
+    if (permissionLevel === 'editor') return memberId !== currentUser?.id;
+    return false;
+  };
 
   const [availableUsers, setAvailableUsers] = useState<TeamMember[]>([]);
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
@@ -263,7 +299,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [query, normalizedTeamMembers, availableUsers]);
 
   const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
-    if (!canManageMembers) return;
+     if (!canModifyRoles || !canModifyMember(memberId)) return;
     // Ownership transfer is handled explicitly outside inline member edits.
     if (isOwnerRole(newRole)) return;
 
@@ -301,7 +337,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleAddSelectedUsers = () => {
-    if (!canManageMembers) return;
+     if (!canAddMembers) return;
     const nonOwnerRoleValues = filterAssignableProjectRoles(
       projectRoleOptions.map((option) => option.value as TeamMemberRole)
     );
@@ -343,7 +379,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleRemoveMember = (memberId: string) => {
-    if (!canManageMembers) return;
+     if (!canRemoveMembers || !canModifyMember(memberId)) return;
     const updated = normalizedTeamMembers.filter((member) => member.id !== memberId);
     setTeamMembers(updated);
     onMembersChange?.(updated);
@@ -389,7 +425,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
             Team Members ({visibleMembers.length})
           </h3>
           <p className="text-xs text-[color:var(--color-text-secondary)]">
-            List of team members to review and collaborate in this project
+              {isReadOnly
+                ? 'View team members collaborating in this project'
+                : 'List of team members to review and collaborate in this project'}
           </p>
         </div>
       )}
@@ -427,7 +465,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
-                  disabled={true}
+                   disabled={isReadOnly}
                 />
               </div>
             </div>
@@ -468,7 +506,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 placeholder="Search by name or email"
                 aria-label="Add email or names"
                 className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
-                disabled={!canManageMembers}
+                  disabled={!canAddMembers}
               />
             </div>
           </>
@@ -494,7 +532,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 aria-label="Add email or names"
                 startIcon={<FiSearch className="h-4 w-4" />}
                 className="w-full h-10 py-0 focus:ring-offset-0"
-                disabled={!canManageMembers}
+                  disabled={!canAddMembers}
               />
             </div>
             <IconButton
@@ -549,7 +587,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                           onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                           className="w-full"
                           placeholder="Select role"
-                          disabled={!canManageMembers}
+                           disabled={!canModifyRoles || !canModifyMember(member.id)}
                         />
                       </div>
                       <button
@@ -564,7 +602,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                         onClick={() => handleRemoveMember(member.id)}
                         aria-label={`Remove ${member.name}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626] disabled:opacity-50 disabled:cursor-not-allowed"
-                        disabled={!canManageMembers}
+                         disabled={!canRemoveMembers || !canModifyMember(member.id)}
                       >
                         <FiTrash2 className="h-4 w-4" />
                       </button>
@@ -596,7 +634,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                         onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                         className="w-full"
                         placeholder="Select role"
-                        disabled={!canManageMembers}
+                         disabled={!canModifyRoles || !canModifyMember(member.id)}
                       />
                     </div>
                     <button
@@ -604,7 +642,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       onClick={() => handleRemoveMember(member.id)}
                       className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none disabled:opacity-50 disabled:cursor-not-allowed"
                       aria-label={`Remove ${member.name}`}
-                      disabled={!canManageMembers}
+                       disabled={!canRemoveMembers || !canModifyMember(member.id)}
                     >
                       ×
                     </button>
@@ -616,7 +654,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         )}
 
         {/* Available Users to Add */}
-        {showAddUsers && canManageMembers && (
+          {showAddUsers && canAddMembers && (
           <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-lg overflow-hidden">
             <div
               className={

@@ -149,6 +149,14 @@ class ProjectAuthorizationService:
         if context.role not in {cls._OWNER_ROLE, cls._EDITOR_ROLE}:
             raise ForbiddenError("You do not have permission to perform this action.")
 
+        if context.role == cls._EDITOR_ROLE:
+            previous_self = cls._extract_member_state(previous_team_members, context.user_id)
+            incoming_self = cls._extract_member_state(incoming_team_members, context.user_id)
+            if previous_self != incoming_self:
+                raise ForbiddenError(
+                    "Editors cannot modify their own membership or role."
+                )
+
         previous_owner_ids = cls._extract_owner_ids(previous_team_members)
         incoming_owner_ids = cls._extract_owner_ids(incoming_team_members)
 
@@ -209,3 +217,32 @@ class ProjectAuthorizationService:
             owner_ids.add(str(member_user_id))
 
         return owner_ids
+
+    @classmethod
+    def _extract_member_state(cls, members: object, user_id: str) -> dict[str, str | None] | None:
+        """Return normalized state for a specific member by user id."""
+        if not isinstance(members, list):
+            return None
+
+        target_user_id = (user_id or "").strip()
+        if not target_user_id:
+            return None
+
+        for member in members:
+            if not isinstance(member, dict):
+                continue
+            member_user_id = member.get("user_id") or member.get("id")
+            if member_user_id is None:
+                continue
+            if str(member_user_id).strip() != target_user_id:
+                continue
+
+            role = cls._normalize_role(member.get("role"))
+            role_id = member.get("role_id")
+            return {
+                "user_id": target_user_id,
+                "role": role,
+                "role_id": str(role_id).strip() if role_id is not None else None,
+            }
+
+        return None

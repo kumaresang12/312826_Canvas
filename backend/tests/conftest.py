@@ -48,6 +48,17 @@ def _install_fake_config() -> None:
         llm_proxy_api_key = "test-key"
         llm_model_name = "test-model"
 
+        db_host = "localhost"
+        db_port = 5432
+        db_name = "canvas"
+        db_user = "canvas"
+        db_password = "canvas"
+        db_sslmode = "prefer"
+        debug = False
+
+        def __getattr__(self, _name: str):
+            return None
+
     module.settings = _FakeSettings()  # type: ignore[attr-defined]
     sys.modules["app.core.config"] = module
 

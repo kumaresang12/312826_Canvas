@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MdCheck } from "react-icons/md";
 
 import {
@@ -620,6 +620,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+  const currentUserProjectRole = useMemo(() => {
+    const currentUserId = (user?.id ?? "").trim();
+    if (!currentUserId) return undefined;
+    const member = teamMembers.find(
+      (candidate) => (candidate.id ?? "").trim() === currentUserId,
+    );
+    return normalizeProjectRole(member?.role);
+  }, [teamMembers, user?.id]);
 
   // --- Duplicate name modal state ---
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
@@ -1664,6 +1672,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               <ProjectTeamMembers
                 teamMembers={teamMembers}
                 onTeamMembersChange={setTeamMembers}
+                userRole={currentUserProjectRole ?? (!isEditMode ? "Owner" : undefined)}
               />
             )}
             {activeTab === "properties" && (

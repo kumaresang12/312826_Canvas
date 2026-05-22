@@ -2430,6 +2430,7 @@ export default function ProjectDetailPage() {
                                 teamMembers={teamMembers}
                                 onTeamMembersChange={setTeamMembers}
                                 canManageMembers={canManageMembers}
+                                userRole={normalizeProjectRole(currentUserTeamMember?.role)}
                               />
                             ) : (
                               <div className="grid grid-cols-1 gap-3">
