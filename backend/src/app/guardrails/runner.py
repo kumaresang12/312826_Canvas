@@ -31,6 +31,12 @@ from app.guardrails import (
     get_prompt_rails,
     last_classifier_results,
 )
+
+# Rule names emitted by our Colang flows are always lowercase snake_case
+# starting with ``prompt_`` or ``doc_``. Any other bot message (e.g. a
+# natural-language LLM response like "Hello") must **not** be treated as a
+# violated rule.
+_VALID_RULE_RE = re.compile(r"^(prompt|doc)_[a-z][a-z0-9_]*$")
 logger = logging.getLogger(__name__)
 _audit_logger = logging.getLogger("guardrails.audit")
 
@@ -477,6 +483,80 @@ def _looks_like_doc_workflow_mismatch(text: str, workflow_context: str) -> bool:
     return _document_has_org_markers(text)
 
 
+# Regex for multi-word proper-noun sequences in a document (Title Case, 1-4 words).
+# Captures things like "American International Group", "AIG Claims", "Coca Cola Company".
+_PROPER_NOUN_ORG_RE = re.compile(
+    r"\b([A-Z][a-z]{1,20}(?:\s+[A-Z][a-z]{1,20}){0,3})"
+    r"(?:\s*,?\s*(?:Inc|Corp|Corporation|LLC|Ltd|Group|Company|Co|Plc|AG|SA|NV))\.?",
+    re.UNICODE,
+)
+# Also match bare all-caps abbreviations ≥3 chars that look like org names (AIG, NHS, HSBC…).
+_ORG_ABBREV_RE = re.compile(r"\b([A-Z]{3,6})(?:\s+(?:Claims|Insurance|Bank|Health|Digital|Group|Corp|Ltd|Inc))?\b")
+
+_GENERIC_ORG_WORDS = {
+    "THE", "AND", "FOR", "INC", "LLC", "LTD", "PLC", "CORP", "GROUP", "CO",
+    "API", "PDF", "RFP", "RFI", "CFO", "CEO", "CTO", "COO", "HR", "IT",
+    "UK", "US", "EU", "ISO", "NDA", "SOW", "MSA", "SLA", "KPI", "ROI",
+    "AWS", "GCP", "LLM", "AI", "ML", "OK", "ID",
+}
+
+
+def _extract_named_orgs_from_doc(text: str) -> set[str]:
+    """Extract candidate organization name tokens from document text.
+
+    Returns a set of lowercase tokens derived from named organizations found
+    in the document (multi-word proper nouns with legal suffixes, or all-caps
+    abbreviations ≥3 chars that aren't generic acronyms).
+    """
+    tokens: set[str] = set()
+    # Multi-word proper noun + legal suffix
+    for m in _PROPER_NOUN_ORG_RE.findall(text or ""):
+        for word in m.split():
+            w = word.lower()
+            if len(w) >= 3 and w not in _GENERIC_DOC_TOKENS:
+                tokens.add(w)
+    # All-caps abbreviations
+    for m in _ORG_ABBREV_RE.findall(text or ""):
+        abbr = m.strip().upper()
+        if abbr not in _GENERIC_ORG_WORDS and len(abbr) >= 3:
+            tokens.add(abbr.lower())
+    return tokens
+
+
+def _workflow_context_mentions_org(workflow_context: str, org_tokens: set[str]) -> bool:
+    """Return True when the workflow context string contains any of the org tokens."""
+    ctx_lower = (workflow_context or "").lower()
+    return any(tok in ctx_lower for tok in org_tokens)
+
+
+def _doc_has_specific_client_absent_from_context(text: str, workflow_context: str) -> bool:
+    """Return True when the document clearly belongs to a specific named organization
+    that is not mentioned in the project/workflow context.
+
+    Scenario this catches:
+    - Project description: "This transformation journey delivers operational modernization…"
+      (generic — no Client field, no org name)
+    - Document: AIG Claims Processing Modernization RFP (clearly for American International Group)
+    → The org name "AIG" / "American International Group" is not in the context → flag.
+
+    We do NOT fire when:
+    - The workflow context already names the same (or similar) organization.
+    - The document contains no identifiable organization markers.
+    - The document contains only generic companies (too common to be meaningful).
+    """
+    org_tokens = _extract_named_orgs_from_doc(text)
+    if not org_tokens:
+        return False
+    if _workflow_context_mentions_org(workflow_context, org_tokens):
+        return False
+    # Only fire when the document clearly belongs to a specific org — i.e. the
+    # org name appears multiple times (≥2), making it a primary subject not just
+    # a passing reference.
+    doc_lower = (text or "").lower()
+    prominent = {tok for tok in org_tokens if doc_lower.count(tok) >= 2}
+    return bool(prominent)
+
+
 def _looks_like_readable_text_document(text: str) -> bool:
     """Return True when extracted sample looks like human-readable document text."""
     raw = (text or "").strip()
@@ -598,10 +678,11 @@ def _extract_decision(response) -> tuple[str | None, list[str]]:
     elif isinstance(response, str):
         msg_content = response.strip()
 
-    # Rule names from ``rails.co`` are stable snake_case identifiers — never
-    # natural-language sentences. If the bot message looks like one, treat it
-    # as the violated rule; otherwise treat the request as allowed.
-    if msg_content and msg_content.replace("_", "").isalnum() and " " not in msg_content:
+    # Rule names from ``rails.co`` are stable snake_case identifiers of the
+    # form ``prompt_*`` or ``doc_*`` (all lowercase). Anything else — including
+    # natural-language LLM responses like "Hello" or "Sorry" — is NOT a rule
+    # and must be treated as allowed.
+    if msg_content and _VALID_RULE_RE.match(msg_content):
         return msg_content, activated
     return None, activated
 
@@ -985,7 +1066,8 @@ async def check_document(
         rule_set="document",
     )
 
-    # Deterministic fallback: question-first, upload-later mismatch.
+    # Deterministic fallback A: question-first, upload-later mismatch
+    # (explicit "my CPG clients" style context + unrelated doc).
     if decision.allowed and _looks_like_doc_workflow_mismatch(sample, workflow_context):
         decision = RailDecision(
             allowed=False,
@@ -996,6 +1078,61 @@ async def check_document(
             activated_rails=decision.activated_rails,
             reason="Document appears unrelated to explicit client focus from recent conversation context.",
         )
+
+    # Deterministic fallback B: named-company document uploaded into a project
+    # with a generic description (no Client field / no org name in context).
+    # The LLM cannot detect a switch because it has no baseline to compare
+    # against — this heuristic catches it purely from the document text.
+    if decision.allowed and not context_switch_confirmed and _doc_has_specific_client_absent_from_context(sample, workflow_context):
+        _audit(rule_set="document", rule="doc_context_switch", action="confirm_required",
+               allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
+               reason="Document appears to belong to a specific organization not mentioned in the project context.",
+               chat_id=chat_id)
+        return RailDecision(
+            allowed=False,
+            rule_violated="doc_context_switch",
+            message="",
+            latency_ms=decision.latency_ms,
+            block=False,
+            activated_rails=decision.activated_rails,
+            reason="Document appears to belong to a specific organization not mentioned in the project context.",
+            requires_confirmation=True,
+            confirmation_message=(
+                "This document appears to belong to a specific client or organization that isn't "
+                "part of your current project context. Do you want to proceed with uploading it?"
+            ),
+        )
+
+    # Context-switch detected on document upload — soft confirmation, not a hard block.
+    if decision.rule_violated == "doc_context_switch":
+        if context_switch_confirmed:
+            decision = RailDecision(
+                allowed=True,
+                rule_violated=None,
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason=decision.reason,
+            )
+        else:
+            _audit(rule_set="document", rule="doc_context_switch", action="confirm_required",
+                   allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
+                   reason=decision.reason, chat_id=chat_id)
+            return RailDecision(
+                allowed=False,
+                rule_violated="doc_context_switch",
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason=decision.reason,
+                requires_confirmation=True,
+                confirmation_message=(
+                    "This document appears to be for a different project or client than your "
+                    "current conversation. Do you want to proceed with uploading it?"
+                ),
+            )
 
     # Context-switch behavior for document relevance mismatch:
     # require explicit confirmation instead of hard block.
