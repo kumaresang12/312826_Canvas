@@ -4,14 +4,20 @@ import { fileURLToPath } from 'url';
 import react from '@vitejs/plugin-react';
 import autoprefixer from 'autoprefixer';
 import tailwindcss from 'tailwindcss';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, loadEnv } from 'vitest/config';
 
 // Helper to resolve paths in ES modules
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // Merge .env / .env.local into process.env so the proxy block below
+  // can read VITE_API_PROXY_TARGET from .env.local — without this Vite
+  // only injects VITE_-prefixed vars into import.meta.env at build, not
+  // into process.env at config-load time.
+  Object.assign(process.env, loadEnv(mode, __dirname, ''));
+  return {
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react()],
   test: {
@@ -85,4 +91,5 @@ export default defineConfig({
       },
     },
   },
+  };
 });
