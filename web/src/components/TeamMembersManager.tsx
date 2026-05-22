@@ -83,7 +83,7 @@ interface TeamMembersManagerProps {
   initialMembers?: TeamMember[];
   onMembersChange?: (members: TeamMember[]) => void;
   variant?: 'default' | 'project';
-  /** Available RBAC role options fetched from /v1/rbac/roles/options (project variant). */
+  /** Available RBAC role options fetched from /v1/projects/roles (project variant). */
   rbacRoleOptions?: RbacRoleOption[];
   /** Current user's RBAC role on this project. Controls add/remove/role-change permissions. */
   currentUserProjectRole?: ProjectRbacRole | null;
