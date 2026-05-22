@@ -156,6 +156,30 @@ const getAbout = (record: MarketplaceAgentRecord): string => {
   return getDescription(record);
 };
 
+const getRatingDisplay = (record: MarketplaceAgentRecord): string => {
+  const recordData = record as Record<string, unknown>;
+  const usage = asRecord(recordData.usage);
+  const usageRating = usage?.rating;
+
+  if (typeof usageRating === 'string' && usageRating.trim().length > 0) {
+    return usageRating.trim();
+  }
+  if (typeof usageRating === 'number' && Number.isFinite(usageRating)) {
+    return `${usageRating.toFixed(1)}/5.0`;
+  }
+
+  if (typeof record.rating === 'number' && Number.isFinite(record.rating)) {
+    return `${record.rating.toFixed(1)}/5.0`;
+  }
+  const directRating = recordData.rating;
+  if (typeof directRating === 'string' && directRating.trim().length > 0) {
+    const normalized = directRating.trim();
+    return normalized.includes('/') ? normalized : `${normalized}/5.0`;
+  }
+
+  return '4.0/5.0';
+};
+
 const MarketplaceAgentDetails: FC = () => {
   const { agentIndex } = useParams<{ agentIndex: string }>();
   const navigate = useNavigate();
@@ -191,12 +215,7 @@ const MarketplaceAgentDetails: FC = () => {
     typeof record.version === 'string' && record.version.trim().length > 0
       ? record.version.trim()
       : 'v1.2';
-  const rating =
-    typeof record.rating === 'number'
-      ? record.rating
-      : typeof record.usage?.rating === 'number'
-        ? record.usage.rating
-        : 4;
+  const ratingDisplay = getRatingDisplay(record);
 
   const integrationsRaw = Array.isArray(record.integrations)
     ? record.integrations
@@ -425,7 +444,7 @@ const MarketplaceAgentDetails: FC = () => {
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <IoStar className="h-4 w-4 text-[#F4C54A]" aria-hidden="true" />
-                  <span className="text-base font-normal text-text-primary">{rating.toFixed(1)}</span>
+                  <span className="text-base font-normal text-text-primary">{ratingDisplay}</span>
                 </span>
                 <span className="text-base font-normal text-text-primary">{provider} · {version.startsWith('v') ? version : `v${version}`}</span>
                 <span className="inline-flex items-center gap-1 text-base font-normal text-[#1E8E6A]">
