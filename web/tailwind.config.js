@@ -25,7 +25,16 @@ export default {
       // These tokens are scoped to the brief pages (bypassLayout: true) and
       // do not affect the main Canvas design system.
       colors: {
-        cream: { 50: '#FAF8F3', 100: '#F5F1E8', 200: '#EDE6D5' },
+        // Surface scale for the UMP brief authoring pages. Aligned to the
+        // Figma source ("Delivery - May 18th - V0.1" / page Flow `2:52`)
+        // which uses cool light-neutral page surfaces against pure-white
+        // section cards — see design references in
+        // `312826_ump-productmanagement/design-references/RIAI-4963-brief-flow/`.
+        // Token name retained as `cream` for component-API stability
+        // (consumed by `UmpBriefEditPage.tsx`, `ChatPanel.tsx`, etc.).
+        // Figma API was rate-limited during extraction; values picked to
+        // match the screenshot bg vs. white-card contrast.
+        cream: { 50: '#F4F5F7', 100: '#EEF0F3', 200: '#E5E8ED' },
         // Aligned to Figma design system (file TOPXfvGf5IBw7JRnX5nkx9
         // "UMP - White Label" variable collection, Light mode):
         // Content/Primary #1D1D1F, Content/Secondary #5A5D6E,
