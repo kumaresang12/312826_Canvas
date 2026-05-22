@@ -2438,65 +2438,35 @@ async def stream_and_log_chat_completion(
                             )
                             yield _ev
 
-                        _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                    _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
-                        journey_created_for_persist = (
-                            False
-                            if ask_mode
-                            else _stream_state.get("journey_created_event_received", False)
-                        )
+                    journey_created_for_persist = (
+                        False
+                        if ask_mode
+                        else _stream_state.get("journey_created_event_received", False)
+                    )
 
-                        journey_id, journey_message_id = await handleIHResponse(
-                            chatResponse=chat_response_for_persist,
-                            journeyJson=_stream_state.get("journeyJson", ""),
-                            raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
-                            journey_run_content=_stream_state.get("journey_run_content", ""),
-                            chat_id=chat_id,
-                            project_id=project_id,
-                            tenant_id=tenant_id,
-                            user_id=user_id,
-                            model_used=_stream_state.get("model_used"),
-                            journey_created_event_received=journey_created_for_persist,
-                            journey_persisted=_stream_state.get("journey_persisted", False),
-                            minio_bucket_name=minio_bucket_name,
-                            document_path=document_path,
-                            workflow_event=_stream_state.get("workflow_step_generation_complete"),
-                            formattedChatResponse=formatted_chat_response,
-                            rawChatResponse=chat_response_for_persist,
-                            draft_update_context=_stream_context.get("draft_update_context"),
-                            mcp_ui_content=_stream_state.get("mcp_ui_content"),
-                            time_taken_ms=_elapsed_ms,
-                            pending_chain_events=_stream_state.get("pending_chain_events"),
-                            ask_mode=_effective_ask_mode,
-                            journey_description=_stream_state.get("journey_description"),
-                            journey_title=_stream_state.get("journey_title"),
-                            ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                            flow_name=flow_name,
-                        )
-                    else:
-                        # Mode changed: persist confirmation MCP UI with detected mode; do not stream content
-                        _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
-                        await handleIHResponse(
-                            chatResponse="",
-                            journeyJson="",
-                            raw_journeyJson="",
-                            journey_run_content="",
-                            chat_id=chat_id,
-                            project_id=project_id,
-                            tenant_id=tenant_id,
-                            user_id=user_id,
-                            model_used=_stream_state.get("model_used"),
-                            journey_created_event_received=False,
-                            journey_persisted=True,
-                            minio_bucket_name=minio_bucket_name,
-                            document_path=document_path,
-                            mcp_ui_content=_stream_state.get("mcp_ui_content"),
-                            time_taken_ms=_elapsed_ms,
-                            pending_chain_events=None,
-                            ask_mode=_effective_ask_mode,
-                            flow_name=flow_name,
-                            external_ref=_stream_context.get("external_ref"),
-                        )
+                    await handleIHResponse(
+                        chatResponse="",
+                        journeyJson="",
+                        raw_journeyJson="",
+                        journey_run_content="",
+                        chat_id=chat_id,
+                        project_id=project_id,
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        model_used=_stream_state.get("model_used"),
+                        journey_created_event_received=False,
+                        journey_persisted=True,
+                        minio_bucket_name=minio_bucket_name,
+                        document_path=document_path,
+                        mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                        time_taken_ms=_elapsed_ms,
+                        pending_chain_events=None,
+                        ask_mode=_effective_ask_mode,
+                        flow_name=flow_name,
+                        external_ref=_stream_context.get("external_ref"),
+                    )
 
                     try:
                         flush_deferred_chat_mcp_ui(
