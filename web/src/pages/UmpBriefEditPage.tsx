@@ -359,18 +359,25 @@ export default function UmpBriefEditPage() {
   async function handleSubmit() {
     if (submitting || !briefId || approverEmails.length === 0) return;
     setSubmitting(true);
-    // TODO(RIAI-3656): backend currently accepts a single approver; the
-    // multi-recipient list is captured locally for the post-submit
-    // Success screen but only the first is persisted upstream until the
-    // backend schema (Brief.approvers) lands.
-    await submitBrief(briefId);
-    if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
-    // SC-6: brief is no longer a recoverable draft
-    localStorage.removeItem('ump_draft_brief_id');
-    localStorage.removeItem('ump_draft_project_id');
-    setPhase('submitted');
-    setSubmitModalOpen(false);
-    setSubmitting(false);
+    setLoadError(null);
+    try {
+      // TODO(RIAI-3656): backend currently accepts a single approver; the
+      // multi-recipient list is captured locally for the post-submit
+      // Success screen but only the first is persisted upstream until the
+      // backend schema (Brief.approvers) lands.
+      await submitBrief(briefId);
+      if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
+      // SC-6: brief is no longer a recoverable draft
+      localStorage.removeItem('ump_draft_brief_id');
+      localStorage.removeItem('ump_draft_project_id');
+      setPhase('submitted');
+      setSubmitModalOpen(false);
+    } catch (e) {
+      // Surface the failure instead of leaving the "Sending…" button stuck.
+      setLoadError(e instanceof Error ? e.message : 'Failed to send for review');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const messages: ChatMessage[] = useMemo(() => {

@@ -55,11 +55,31 @@ export function umpAuthHeaders(): Record<string, string> {
   return authHeaders();
 }
 
+// Tenant header — UMP API REST routes 404 silently when this is missing
+// because `_resolve_tenant` falls back to "demo" and the brief is owned
+// by a different tenant. The AG-UI stream hook already pins this to
+// 'being-global'; mirror that here so getBrief / patchBrief / submitBrief
+// resolve the same row.
+// TODO(RIAI-3656): drive from active client once tenant selection is real.
+const DEFAULT_TENANT = 'being-global';
+
+// AG-UI stream emits brief ids as `brief-<32hex no dashes>` (see
+// agui_routes.py snapshot serialization), but REST endpoints lookup by
+// `brief-<uuid with dashes>`. Reformat at the API-client seam so callers
+// don't have to think about it.
+function normaliseBriefId(id: string): string {
+  const m = id.match(/^brief-([0-9a-f]{32})$/i);
+  if (!m) return id;
+  const h = m[1];
+  return `brief-${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(`${umpBase()}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      'X-Tenant-ID': DEFAULT_TENANT,
       ...authHeaders(),
       ...(init?.headers ?? {}),
     },
@@ -80,12 +100,12 @@ export async function createBrief(prompt: string, projectId: string): Promise<Br
 }
 
 export async function getBrief(id: string): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}`);
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}`);
   return res.json() as Promise<Brief>;
 }
 
 export async function patchBrief(id: string, updates: Partial<Brief>): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}`, {
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(updates),
   });
@@ -93,7 +113,8 @@ export async function patchBrief(id: string, updates: Partial<Brief>): Promise<B
 }
 
 export async function submitBrief(id: string): Promise<{ id: string; state: 'InReview' }> {
-  const res = await umpFetch(`/v1/briefs/${id}/submit`, { method: 'POST' });
+  // AIP-136 colon-verb action endpoint.
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:submit`, { method: 'POST' });
   return res.json() as Promise<{ id: string; state: 'InReview' }>;
 }
 
@@ -118,7 +139,7 @@ export async function clarifyBrief(
   answer: string,
   selectedType: Brief['type'],
 ): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}:clarify`, {
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:clarify`, {
     method: 'POST',
     body: JSON.stringify({ answer, selectedType }),
   });
