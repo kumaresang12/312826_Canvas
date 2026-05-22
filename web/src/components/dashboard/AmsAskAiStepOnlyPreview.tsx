@@ -1,4 +1,5 @@
 import "github-markdown-css/github-markdown.css";
+import "../../styles/AmsAskAiStepOnlyPreview.scss";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
@@ -7,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
 import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
 import CommitDiffViewer from "../../components/CommitDiffViewer";
+import { tryConvertJsonToMarkdown } from "../../utils/jsonToMarkdown";
 import {
   type JourneyStepStatusFromApi,
   useGetAllVisualizationsByStepId,
@@ -553,6 +555,14 @@ export function AmsAskAiStepOnlyPreview({
     () => getVisualizationContent(selectedVisualization),
     [selectedVisualization],
   );
+  // Only convert JSON to markdown for "Generate Fix Plan" step.
+  // For all other steps and content types (plain markdown, raw strings) render as-is.
+  const visualizationContentForRender = useMemo(() => {
+    if (selectedStep?.title !== "Generate Fix Plan") {
+      return visualizationContent;
+    }
+    return tryConvertJsonToMarkdown(visualizationContent) ?? visualizationContent;
+  }, [selectedStep?.title, visualizationContent]);
   const pullRequestInfo = useMemo(
     () => getPullRequestInfoFromVisualization(selectedVisualization),
     [selectedVisualization],
@@ -859,7 +869,7 @@ export function AmsAskAiStepOnlyPreview({
                 </div>
 
                 {visualizationContent.trim().length > 0 ? (
-                  <div className="markdown-body min-w-0 overflow-auto text-sm">
+                  <div className="markdown-body ams-step-preview-markdown min-w-0 overflow-auto text-sm">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
                       rehypePlugins={[rehypeSanitize, rehypeSlug]}
@@ -935,15 +945,14 @@ export function AmsAskAiStepOnlyPreview({
               {selectedStep && selectedStep.title}
             </p>
 
-            {/* Visualization output rendered with ReactMarkdown – same as FullScreenMarkdownPreview */}
+            {/* Visualization output rendered with ReactMarkdown (B flow only) */}
             <section className="rounded-md border border-border-light bg-bg-white px-6 py-5">
-              <div className="mb-3 flex items-center justify-between"></div>
-              <div className="markdown-body min-w-0 overflow-auto text-sm">
+              <div className="markdown-body ams-step-preview-markdown min-w-0 overflow-auto text-sm">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   rehypePlugins={[rehypeSanitize, rehypeSlug]}
                 >
-                  {visualizationContent}
+                  {visualizationContentForRender}
                 </ReactMarkdown>
               </div>
             </section>
