@@ -17,6 +17,8 @@ from typing import Any, Dict
 import httpx
 import requests
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 logger = logging.getLogger(__name__)
 
 
@@ -73,8 +75,16 @@ async def wait_for_ingestion_ready_async(
     }
     if em_access_token:
         headers["authorization"] = f"Bearer {em_access_token}"
-    if trace_id:
-        headers["trace_id"] = trace_id
+    # OTel-only policy: ignore any caller-supplied trace_id and use the
+    # live OpenTelemetry trace_id as the outgoing correlation header.
+    otel_trace_id = current_otel_trace_hex()
+    if otel_trace_id:
+        headers["trace_id"] = otel_trace_id
+    logger.info(
+        "OTEL-TRACE site=em_poller ingestion_id=%s | outgoing_trace_id=%s",
+        ingestion_id,
+        otel_trace_id or "<none>",
+    )
 
     if start_delay and start_delay > 0:
         logger.info("Waiting %ds before first EM poll for ingestion %s", start_delay, ingestion_id)
@@ -160,8 +170,16 @@ def wait_for_ingestion_ready_sync(
         "Language": "en",
         "Tenant-ID": em_tenant_id,
     }
-    if trace_id:
-        headers["trace_id"] = trace_id
+    # OTel-only policy: ignore any caller-supplied trace_id and use the
+    # live OpenTelemetry trace_id as the outgoing correlation header.
+    otel_trace_id = current_otel_trace_hex()
+    if otel_trace_id:
+        headers["trace_id"] = otel_trace_id
+    logger.info(
+        "OTEL-TRACE site=em_poller ingestion_id=%s | outgoing_trace_id=%s",
+        ingestion_id,
+        otel_trace_id or "<none>",
+    )
 
     if start_delay and start_delay > 0:
         logger.info("Waiting %ds before first EM poll for ingestion %s", start_delay, ingestion_id)

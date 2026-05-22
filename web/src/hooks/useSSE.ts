@@ -276,7 +276,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle link chunks from Ask mode as normal markdown content
                   // so follow-up questions/links appear in the chat bubble.
                   if (data.type === 'link' && data.content) {
-                    onMessage?.({ ...data, type: 'content' });
+                    onMessage?.(data);
                     continue;
                   }
 
