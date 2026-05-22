@@ -1,25 +1,29 @@
 import { useCallback, useState } from "react";
 import {
-  useGetJourneyIHStatus,
+  useGetChatSessionById,
   useGetAllVisualizationsByStepId,
   type JourneyStepStatusFromApi,
 } from "../api/session-api";
 
+const COMPLETED_STATUSES = new Set(["completed", "resolved", "success", "done"]);
+
 /**
- * Hook to check journey execution status and preload visualizations for newly completed steps.
- * Call checkAndUpdateStatus() to check the journey's current progress and fetch vizs for any
- * steps that have completed since the last check.
+ * Hook to check journey step statuses and preload visualizations for newly completed steps.
+ * Uses GET /v1/chat-sessions/{chatSessionId} — the same endpoint already called for hydration —
+ * instead of the IH status endpoint.
+ *
+ * Call checkAndUpdateStatus(currentStepStatuses) to refresh progress and prefetch
+ * visualizations for any steps that transitioned to completed since the snapshot.
  */
-export function useJourneyStatusSync(journeyId: string | undefined) {
-  const [stepsCompleted, setStepsCompleted] = useState(0);
+export function useJourneyStatusSync(chatSessionId: string | undefined) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const getJourneyIHStatus = useGetJourneyIHStatus();
+  const getChatSessionById = useGetChatSessionById();
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
 
   const checkAndUpdateStatus = useCallback(
     async (currentStepStatuses: JourneyStepStatusFromApi[] | undefined) => {
-      if (!journeyId || !currentStepStatuses) {
+      if (!chatSessionId) {
         return { newlyCompletedCount: 0 };
       }
 
@@ -27,54 +31,53 @@ export function useJourneyStatusSync(journeyId: string | undefined) {
       setError(null);
 
       try {
-        const ihStatus = await getJourneyIHStatus(journeyId);
-        const newlyCompletedCount = ihStatus.steps_completed - stepsCompleted;
+        const session = await getChatSessionById(chatSessionId);
+        const freshStatuses: JourneyStepStatusFromApi[] = Array.isArray(
+          session.journey_step_statuses,
+        )
+          ? session.journey_step_statuses
+          : [];
 
-        if (newlyCompletedCount > 0) {
-          // Find all completed steps in order
-          const completedSteps = currentStepStatuses.filter((s) => {
-            const status = String(s.status ?? "").trim().toLowerCase();
-            return (
-              status === "completed" ||
-              status === "resolved" ||
-              status === "success" ||
-              status === "done"
+        // Build a map of previous statuses to detect transitions → completed.
+        const prevStatusByUuid = new Map(
+          (currentStepStatuses ?? []).map((s) => [
+            s.step_uuid,
+            String(s.status ?? "").trim().toLowerCase(),
+          ]),
+        );
+
+        // Steps that are now completed but weren't in the provided snapshot.
+        const newlyCompleted = freshStatuses.filter((s) => {
+          const nowStatus = String(s.status ?? "").trim().toLowerCase();
+          const prevStatus = prevStatusByUuid.get(s.step_uuid) ?? "";
+          return COMPLETED_STATUSES.has(nowStatus) && !COMPLETED_STATUSES.has(prevStatus);
+        });
+
+        // Preload visualizations one at a time — not all at once.
+        for (const step of newlyCompleted) {
+          try {
+            await getAllVisualizationsByStepId(step.step_uuid);
+          } catch (vizErr) {
+            console.warn(
+              `[useJourneyStatusSync] Could not preload viz for step ${step.step_uuid}:`,
+              vizErr,
             );
-          });
-
-          // Preload visualizations for the most recently completed steps
-          const stepsToPreload = completedSteps.slice(-newlyCompletedCount);
-          for (const step of stepsToPreload) {
-            try {
-              await getAllVisualizationsByStepId(step.step_uuid);
-            } catch (err) {
-              console.warn(
-                `Failed to preload visualization for step ${step.step_uuid}:`,
-                err
-              );
-              // Continue with other steps even if one fails
-            }
           }
-
-          setStepsCompleted(ihStatus.steps_completed);
         }
 
-        return {
-          newlyCompletedCount,
-          ihStatus,
-        };
+        return { newlyCompletedCount: newlyCompleted.length, freshStatuses };
       } catch (err) {
         const errorMsg =
           err instanceof Error ? err.message : "Failed to check journey status";
         setError(errorMsg);
-        console.error("Journey status check failed:", err);
+        console.error("[useJourneyStatusSync] Status check failed:", err);
         return { newlyCompletedCount: 0, error: errorMsg };
       } finally {
         setIsLoading(false);
       }
     },
-    [journeyId, stepsCompleted, getJourneyIHStatus, getAllVisualizationsByStepId]
+    [chatSessionId, getChatSessionById, getAllVisualizationsByStepId],
   );
 
-  return { checkAndUpdateStatus, stepsCompleted, isLoading, error };
+  return { checkAndUpdateStatus, isLoading, error };
 }

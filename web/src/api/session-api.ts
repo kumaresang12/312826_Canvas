@@ -950,9 +950,12 @@ export interface ServiceNowDashboardTicketItem {
   journey_status: string | null;
 }
 
-/** Headers from `POST /v1/servicenow/incidents/{id}/remediate`. */
+/** Response from `POST /v1/servicenow/incidents/{id}/remediate`. */
 export interface RemediateStreamMeta {
   chat_id: string | null;
+  project_id?: string | null;
+  incident_id?: string | null;
+  chat_title?: string | null;
 }
 
 export interface RemediateStreamHandlers {
@@ -1303,20 +1306,98 @@ export async function fetchServiceNowDashboardTickets(
  * the IH events back. Returns when the stream closes (or rejects on transport
  * failure / non-2xx response).
  *
- * POST /v1/servicenow/incidents/{incident_id}/remediate (text/event-stream)
+ * POST /v1/servicenow/incidents/{incident_id}/remediate → JSON (starts background task)
+ * GET  /v1/servicenow/chats/{chat_id}/remediate/stream  → SSE (live + replay buffer)
  */
 export async function remediateServiceNowIncidentStream(
   incidentId: string,
   handlers: RemediateStreamHandlers = {},
 ): Promise<RemediateStreamMeta> {
-  const { onOpen, onEvent, onComplete, onError, signal } = handlers;
+  const { onOpen, onError, signal } = handlers;
   const token = getAccessToken();
-  let response: Response;
+
+  // Step 1 — POST to start the background task and get chat_id immediately.
+  let postResponse: Response;
   try {
-    response = await authFetch(
+    postResponse = await authFetch(
       `${API_BASE_URL}/v1/servicenow/incidents/${encodeURIComponent(incidentId)}/remediate`,
       {
         method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      },
+    );
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    onError?.(error);
+    throw error;
+  }
+
+  if (!postResponse.ok) {
+    let errorMessage = `HTTP error ${postResponse.status}`;
+    try {
+      const errorData = await postResponse.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = postResponse.statusText || errorMessage;
+    }
+    const error = new Error(errorMessage);
+    onError?.(error);
+    throw error;
+  }
+
+  let responseData: Record<string, unknown>;
+  try {
+    responseData = await postResponse.json();
+  } catch (err) {
+    const error = new Error("Failed to parse remediation response");
+    onError?.(error);
+    throw error;
+  }
+
+  const meta: RemediateStreamMeta = {
+    chat_id: (responseData.chat_id as string | null) ?? null,
+    project_id: (responseData.project_id as string | null) ?? null,
+    incident_id: (responseData.incident_id as string | null) ?? null,
+    chat_title: (responseData.chat_title as string | null) ?? null,
+  };
+  onOpen?.(meta);
+
+  if (!meta.chat_id) {
+    handlers.onComplete?.();
+    return meta;
+  }
+
+  // Step 2 — Connect to the SSE subscribe endpoint.
+  return subscribeRemediationStream(meta.chat_id, meta, handlers);
+}
+
+/**
+ * Subscribe to a remediation SSE stream for a known chat_id.
+ *
+ * Replays all buffered events first (so reconnects after a page refresh
+ * catch up instantly), then streams live events until the stream finishes.
+ * Heartbeat events are filtered out before calling onEvent.
+ *
+ * Safe to call multiple times — each call gets a fresh connection.
+ */
+export async function subscribeRemediationStream(
+  chatId: string,
+  meta: RemediateStreamMeta = { chat_id: chatId },
+  handlers: RemediateStreamHandlers = {},
+): Promise<RemediateStreamMeta> {
+  const { onEvent, onComplete, onError, signal } = handlers;
+  const token = getAccessToken();
+
+  let streamResponse: Response;
+  try {
+    streamResponse = await authFetch(
+      `${API_BASE_URL}/v1/servicenow/chats/${encodeURIComponent(chatId)}/remediate/stream`,
+      {
+        method: "GET",
         headers: {
           Accept: "text/event-stream",
           Authorization: `Bearer ${token}`,
@@ -1330,30 +1411,25 @@ export async function remediateServiceNowIncidentStream(
     throw error;
   }
 
-  if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
+  if (!streamResponse.ok) {
+    let errorMessage = `HTTP error ${streamResponse.status}`;
     try {
-      const errorData = await response.json();
+      const errorData = await streamResponse.json();
       errorMessage = errorData.detail || errorData.message || errorMessage;
     } catch {
-      errorMessage = response.statusText || errorMessage;
+      errorMessage = streamResponse.statusText || errorMessage;
     }
     const error = new Error(errorMessage);
     onError?.(error);
     throw error;
   }
 
-  const meta: RemediateStreamMeta = {
-    chat_id: response.headers.get("X-Chat-Id"),
-  };
-  onOpen?.(meta);
-
-  if (!response.body) {
+  if (!streamResponse.body) {
     onComplete?.();
     return meta;
   }
 
-  const reader = response.body.getReader();
+  const reader = streamResponse.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
@@ -1362,8 +1438,6 @@ export async function remediateServiceNowIncidentStream(
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      // SSE events are separated by a blank line. Each event may carry
-      // multiple `data:` lines that should be concatenated.
       let sepIdx: number;
       while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
         const rawEvent = buffer.slice(0, sepIdx);
@@ -1375,7 +1449,15 @@ export async function remediateServiceNowIncidentStream(
           }
         }
         if (dataLines.length > 0) {
-          onEvent?.(dataLines.join("\n"));
+          const data = dataLines.join("\n");
+          // Drop backend heartbeats — they are connection keep-alives only.
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed?.type === "heartbeat") continue;
+          } catch {
+            // not JSON, pass through
+          }
+          onEvent?.(data);
         }
       }
     }
@@ -1404,7 +1486,7 @@ export function useRemediateServiceNowIncident() {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
-      return remediateServiceNowIncidentStream(incidentId, handlers);
+      return remediateServiceNowIncidentStream(incidentId, handlers ?? {});
     },
     [user],
   );

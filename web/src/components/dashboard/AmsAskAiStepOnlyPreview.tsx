@@ -272,10 +272,14 @@ const parseGitHubRepoInfoFromPullRequestUrl = (
 };
 
 export function AmsAskAiStepOnlyPreview({
-  incident: _incident,
+  incident,
   stepStatuses: initialStepStatuses,
   journeyId,
 }: AmsAskAiStepOnlyPreviewProps) {
+  const chatSessionId =
+    typeof incident?.chat_id === "string" && incident.chat_id.trim()
+      ? incident.chat_id.trim()
+      : undefined;
   const [stepStatuses, setStepStatuses] = useState(initialStepStatuses);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [selectedVisualization, setSelectedVisualization] =
@@ -287,9 +291,10 @@ export function AmsAskAiStepOnlyPreview({
   );
   const [hasNoVisualization, setHasNoVisualization] = useState(false);
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
-  const { checkAndUpdateStatus } = useJourneyStatusSync(journeyId);
+  const { checkAndUpdateStatus } = useJourneyStatusSync(chatSessionId);
   const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
   const selectedStepIdRef = useRef<string | null>(null);
+  const prevStepStatusesRef = useRef<typeof initialStepStatuses>(undefined);
   const visualizationCacheRef = useRef<
     Map<
       string,
@@ -531,9 +536,37 @@ export function AmsAskAiStepOnlyPreview({
     setStepStatuses(initialStepStatuses);
   }, [initialStepStatuses]);
 
-  // Auto-check journey status on mount when journeyId is available
+  // Auto-select and fetch viz when a step transitions to completed in real-time.
   useEffect(() => {
-    if (!journeyId || !stepStatuses) return;
+    const prev = prevStepStatusesRef.current;
+    prevStepStatusesRef.current = stepStatuses ?? undefined;
+    if (!prev || !stepStatuses) return;
+
+    const newlyCompleted = stepStatuses.filter((curr) => {
+      const prevStep = prev.find((p) => p.step_index === curr.step_index);
+      return (
+        toPreviewStepStatus(curr.status) === "completed" &&
+        prevStep != null &&
+        toPreviewStepStatus(prevStep.status) !== "completed"
+      );
+    });
+    if (newlyCompleted.length === 0) return;
+
+    // Pick the highest-index step among those that just completed.
+    const target = newlyCompleted.reduce((a, b) =>
+      a.step_index > b.step_index ? a : b,
+    );
+    const stepId = String(target.step_uuid ?? target.step_id ?? "").trim();
+    if (!stepId) return;
+
+    // Evict the cache so we always fetch a fresh visualization.
+    visualizationCacheRef.current.delete(stepId);
+    setSelectedStepId(stepId);
+  }, [stepStatuses]);
+
+  // Auto-check journey status on mount when chatSessionId is available
+  useEffect(() => {
+    if (!chatSessionId || !stepStatuses) return;
 
     // Check if journey is still in progress
     const hasInProgressSteps = stepStatuses.some(
@@ -549,7 +582,7 @@ export function AmsAskAiStepOnlyPreview({
     };
 
     void checkStatus();
-  }, [journeyId, stepStatuses, checkAndUpdateStatus]);
+  }, [chatSessionId, stepStatuses, checkAndUpdateStatus]);
 
   const visualizationContent = useMemo(
     () => getVisualizationContent(selectedVisualization),
@@ -588,12 +621,14 @@ export function AmsAskAiStepOnlyPreview({
     const selectionKey = getStepSelectionKey(step);
     setSelectedStepId(selectionKey);
     const statusNorm = toPreviewStepStatus(step.status);
-    if (statusNorm === "default" && journeyId && stepStatuses) {
+    if (statusNorm === "default" && chatSessionId && stepStatuses) {
       await checkAndUpdateStatus(stepStatuses);
-      try {
-        await backfillCompletedSteps(journeyId);
-      } catch (_e) {
-        // ignore errors
+      if (journeyId) {
+        try {
+          await backfillCompletedSteps(journeyId);
+        } catch (_e) {
+          // ignore errors
+        }
       }
       const idx = orderedSteps.findIndex(
         (s) => getStepSelectionKey(s) === selectionKey,

@@ -15,6 +15,7 @@ import {
   type ServiceNowDashboardTicketItem,
   useGetChatSessionById,
   useExecuteJourneyAllSteps,
+  subscribeRemediationStream,
   useGetServiceNowIncidentsByPriority,
   useGetServiceNowDashboardTickets,
   useGetServiceNowIncidentsMttr,
@@ -22,6 +23,7 @@ import {
   useRemediateServiceNowIncident,
 } from "../../api/session-api";
 import { useAmsSessionHydrationStore } from "../../stores/useAmsSessionHydrationStore";
+import { useHitlStore } from "../../stores/useHitlStore";
 import { useRightPanel } from "../../stores";
 
 function normalizeLinkedId(value: string | null | undefined): string | null {
@@ -228,7 +230,7 @@ type AmsIncidentDashboardProps = {
 export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   initialChatSessionId,
   forceAskAiTab = false,
-  disableDashboardTab = false,
+  disableDashboardTab: _disableDashboardTab = false,
   onSelectChatSession,
   onActiveTabChange,
 }) => {
@@ -268,6 +270,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const priorityRequestRef = useRef<unknown>(null);
   const ticketsRequestRef = useRef<unknown>(null);
   const autoActivatedJourneyByIncidentRef = useRef<Record<string, string>>({});
+  const activeStreamAbortRef = useRef<AbortController | null>(null);
 
   const refreshTickets = useCallback(async () => {
     try {
@@ -481,13 +484,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           ? sessionResponse.journey_step_statuses
           : null;
 
+        const effectiveStepStatuses =
+          fetchedStepStatuses && fetchedStepStatuses.length > 0
+            ? fetchedStepStatuses
+            : resolvedState.journeyStepStatuses;
+
         resolvedState = {
           ...resolvedState,
           journeyId: fetchedJourneyId,
-          journeyStepStatuses:
-            fetchedStepStatuses && fetchedStepStatuses.length > 0
-              ? fetchedStepStatuses
-              : resolvedState.journeyStepStatuses,
+          journeyStepStatuses: effectiveStepStatuses,
         };
 
         if (incidentKey) {
@@ -557,13 +562,145 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       projectId: null,
       journeyStepStatuses: resolvedState.journeyStepStatuses,
     });
+
+    // Subscribe to the remediation SSE stream for real-time step updates.
+    // The stream replays buffered events first, so reconnects catch up instantly.
+    // Abort any previous subscription before opening a new one.
+    activeStreamAbortRef.current?.abort();
+    const streamAbort = new AbortController();
+    activeStreamAbortRef.current = streamAbort;
+    const streamIncidentKey = getIncidentKey(incident);
+    const streamIncidentId = incident.id;
+    const streamChatId = hydratedChatSessionId;
+    void subscribeRemediationStream(
+      streamChatId,
+      { chat_id: streamChatId },
+      {
+        signal: streamAbort.signal,
+        onEvent: (data) => {
+          let evt: {
+            type?: string;
+            metadata?: { event?: string; journey_id?: string; eventStatus?: string; [key: string]: unknown };
+            [key: string]: unknown;
+          };
+          try { evt = JSON.parse(data); } catch { return; }
+          if (!evt || typeof evt !== "object") return;
+
+          if (evt.type === "mcp-ui") {
+            const mcpContent = typeof evt.content === "string" ? evt.content : "";
+            if (mcpContent) {
+              let parsedContent: Record<string, unknown> | null = null;
+              try { parsedContent = JSON.parse(mcpContent) as Record<string, unknown>; } catch { /* ignore */ }
+              const hasHitl =
+                (parsedContent != null && "_hitl" in parsedContent) || evt.hitl === true;
+              if (hasHitl) {
+                useHitlStore.getState().setPending({
+                  request_id: typeof evt.request_id === "string" ? evt.request_id : "",
+                  message: typeof evt.message === "string" ? evt.message : "",
+                  options: Array.isArray(evt.options) ? (evt.options as string[]) : [],
+                  input_type: typeof evt.input_type === "string" ? evt.input_type : "",
+                  scenario: typeof evt.scenario === "string" ? evt.scenario : "",
+                  step_id: typeof evt.step_id === "string" ? evt.step_id : null,
+                  step_name: typeof evt.step_name === "string" ? evt.step_name : null,
+                  tool_name: typeof evt.tool_name === "string" ? evt.tool_name : null,
+                  workflow_id: typeof evt.workflow_id === "string" ? evt.workflow_id : null,
+                  mcpContent,
+                });
+                window.dispatchEvent(
+                  new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+                );
+              }
+            }
+            return;
+          }
+
+          const meta = evt.metadata;
+          if (!meta) return;
+
+          if (evt.type === "system_generated") {
+            window.dispatchEvent(
+              new CustomEvent("llm-system-event", {
+                detail: { ...meta, chatSessionId: streamChatId },
+              }),
+            );
+          }
+
+          if (evt.type === "system_generated" && meta.event) {
+            const statusMap: Record<string, string> = {
+              journey_run_started: "execution_started",
+              journey_run_completed: "execution_completed",
+              journey_run_failed: "execution_failed",
+            };
+            const mapped = statusMap[meta.event as string];
+            if (mapped) {
+              setDashboardTickets((tickets) =>
+                tickets.map((t) =>
+                  t.id === streamIncidentId ? { ...t, journey_status: mapped } : t,
+                ),
+              );
+            }
+
+            if (streamIncidentKey) {
+              const stepMatch = (meta.event as string).match(
+                /step\s*[:_]?\s*(\d+)\s*[:_\- ]?\s*(started|in_progress|completed|failed|blocked)/i,
+              );
+              if (stepMatch) {
+                const stepNumber = parseInt(stepMatch[1], 10);
+                const rawEventType = stepMatch[2].toLowerCase();
+                const newStatus =
+                  rawEventType === "completed"
+                    ? "completed"
+                    : rawEventType === "failed" || rawEventType === "blocked"
+                      ? "failed"
+                      : "in_progress";
+                const stepUuid =
+                  typeof meta.step_uuid === "string" ? meta.step_uuid
+                    : typeof meta.step_UUID === "string" ? meta.step_UUID
+                      : typeof meta.step_id === "string" ? meta.step_id
+                        : "";
+                const stepName =
+                  typeof meta.step_name === "string" ? meta.step_name : `Step ${stepNumber}`;
+                setIncidentActionStateByKey((prev) => {
+                  const existing = prev[streamIncidentKey];
+                  if (!existing) return prev;
+                  const currentStatuses = existing.journeyStepStatuses ?? [];
+                  const idx = currentStatuses.findIndex((s) => s.step_index === stepNumber);
+                  const updatedStatuses: JourneyStepStatusFromApi[] =
+                    idx >= 0
+                      ? currentStatuses.map((s, i) => i === idx ? { ...s, status: newStatus } : s)
+                      : [
+                          ...currentStatuses,
+                          { step_index: stepNumber, step_uuid: stepUuid, step_id: stepUuid, step_name: stepName, status: newStatus },
+                        ];
+                  return {
+                    ...prev,
+                    [streamIncidentKey]: { ...existing, journeyStepStatuses: updatedStatuses },
+                  };
+                });
+              }
+            }
+          }
+        },
+        onComplete: () => { void refreshTickets(); },
+      },
+    ).catch((err: unknown) => {
+      // Ignore AbortError (expected on incident switch / unmount).
+      if (err instanceof Error && err.name !== "AbortError") {
+        console.warn("[AmsIncidentDashboard] Remediation stream error", err);
+      }
+    });
+
     return resolvedState;
   }, [
     hydrateIncidentSessionState,
     onSelectChatSession,
+    refreshTickets,
     requestSessionHydration,
     showChat,
   ]);
+
+  // Abort active stream on unmount.
+  useEffect(() => () => { activeStreamAbortRef.current?.abort(); }, []);
 
   const openHydratedIncidentSession = useCallback(async (
     incident: ServiceNowDashboardTicketItem,
@@ -626,7 +763,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                 event?: string;
                 journey_id?: string;
                 eventStatus?: string;
+                [key: string]: unknown;
               };
+              [key: string]: unknown;
             };
             try {
               evt = JSON.parse(data);
@@ -634,8 +773,56 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               return;
             }
             if (!evt || typeof evt !== "object") return;
+
+            // ── HITL: mcp-ui events ──────────────────────────────────────────
+            if (evt.type === "mcp-ui") {
+              const mcpContent =
+                typeof evt.content === "string" ? evt.content : "";
+              if (mcpContent) {
+                let parsedContent: Record<string, unknown> | null = null;
+                try {
+                  parsedContent = JSON.parse(mcpContent) as Record<string, unknown>;
+                } catch { /* ignore */ }
+                const hasHitl =
+                  (parsedContent != null && "_hitl" in parsedContent) ||
+                  evt.hitl === true;
+                if (hasHitl) {
+                  useHitlStore.getState().setPending({
+                    request_id: typeof evt.request_id === "string" ? evt.request_id : "",
+                    message: typeof evt.message === "string" ? evt.message : "",
+                    options: Array.isArray(evt.options) ? (evt.options as string[]) : [],
+                    input_type: typeof evt.input_type === "string" ? evt.input_type : "",
+                    scenario: typeof evt.scenario === "string" ? evt.scenario : "",
+                    step_id: typeof evt.step_id === "string" ? evt.step_id : null,
+                    step_name: typeof evt.step_name === "string" ? evt.step_name : null,
+                    tool_name: typeof evt.tool_name === "string" ? evt.tool_name : null,
+                    workflow_id: typeof evt.workflow_id === "string" ? evt.workflow_id : null,
+                    mcpContent,
+                  });
+                  window.dispatchEvent(
+                    new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+                  );
+                }
+              }
+              return;
+            }
+
             const meta = evt.metadata;
             if (!meta) return;
+
+            // ── Broadcast all system_generated events as llm-system-event ───
+            // This feeds StepProgressEffects so step started/completed badges
+            // update in real-time on the journey diagram.
+            if (evt.type === "system_generated") {
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    ...meta,
+                    chatSessionId: remediatedChatSessionIdForFlow ?? undefined,
+                  },
+                }),
+              );
+            }
 
             if (
               evt.type === "system_generated" &&
@@ -720,13 +907,71 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                 journey_run_completed: "execution_completed",
                 journey_run_failed: "execution_failed",
               };
-              const mapped = statusMap[meta.event];
+              const mapped = statusMap[meta.event as string];
               if (mapped) {
                 setDashboardTickets((tickets) =>
                   tickets.map((t) =>
                     t.id === incidentId ? { ...t, journey_status: mapped } : t,
                   ),
                 );
+              }
+
+              if (incidentKey) {
+                const stepMatch = (meta.event as string).match(
+                  /step\s*[:_]?\s*(\d+)\s*[:_\- ]?\s*(started|in_progress|completed|failed|blocked)/i,
+                );
+                if (stepMatch) {
+                  const stepNumber = parseInt(stepMatch[1], 10);
+                  const rawEventType = stepMatch[2].toLowerCase();
+                  const newStatus =
+                    rawEventType === "completed"
+                      ? "completed"
+                      : rawEventType === "failed" || rawEventType === "blocked"
+                        ? "failed"
+                        : "in_progress";
+                  const stepUuid =
+                    typeof meta.step_uuid === "string"
+                      ? meta.step_uuid
+                      : typeof meta.step_UUID === "string"
+                        ? meta.step_UUID
+                        : typeof meta.step_id === "string"
+                          ? meta.step_id
+                          : "";
+                  const stepName =
+                    typeof meta.step_name === "string"
+                      ? meta.step_name
+                      : `Step ${stepNumber}`;
+                  setIncidentActionStateByKey((prev) => {
+                    const existing = prev[incidentKey];
+                    if (!existing) return prev;
+                    const currentStatuses = existing.journeyStepStatuses ?? [];
+                    const idx = currentStatuses.findIndex(
+                      (s) => s.step_index === stepNumber,
+                    );
+                    const updatedStatuses: JourneyStepStatusFromApi[] =
+                      idx >= 0
+                        ? currentStatuses.map((s, i) =>
+                            i === idx ? { ...s, status: newStatus } : s,
+                          )
+                        : [
+                            ...currentStatuses,
+                            {
+                              step_index: stepNumber,
+                              step_uuid: stepUuid,
+                              step_id: stepUuid,
+                              step_name: stepName,
+                              status: newStatus,
+                            },
+                          ];
+                    return {
+                      ...prev,
+                      [incidentKey]: {
+                        ...existing,
+                        journeyStepStatuses: updatedStatuses,
+                      },
+                    };
+                  });
+                }
               }
             }
           },

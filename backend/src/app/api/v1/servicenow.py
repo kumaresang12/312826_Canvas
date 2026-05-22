@@ -7,16 +7,20 @@ flow — lives in `app.services.servicenow_service`. Pure helpers
 `app.helpers.servicenow_helpers`.
 """
 
+import asyncio
+import json
 import logging
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from uuid import UUID
 
 from app.api.exceptions import NotFoundError
 from app.core.security import extract_tenant_user_and_info
 from app.helpers.servicenow_helpers import build_servicenow_client
+from app.services import remediation_events
 from app.services.servicenow_service import (
     get_incidents_by_priority,
     get_incidents_mttr,
@@ -24,7 +28,7 @@ from app.services.servicenow_service import (
     get_ticket_detail,
     list_dashboard_tickets,
     prepare_remediation,
-    start_remediation_stream,
+    run_remediation_background,
 )
 
 logger = logging.getLogger(__name__)
@@ -220,7 +224,7 @@ async def get_ticket(
     "/incidents/{incident_id}/remediate",
     summary="Kick off an ITSM remediation journey for a ServiceNow incident",
     responses={
-        200: {"description": "SSE stream of IH events for this remediation."},
+        200: {"description": "Remediation started; connect to /chats/{chat_id}/remediate/stream for events."},
         404: {"description": "Incident not found in ServiceNow."},
         412: {"description": "User has no ITSM project. Create one before remediating."},
         503: {"description": "ServiceNow integration is not configured."},
@@ -229,14 +233,13 @@ async def get_ticket(
 async def remediate_incident(
     incident_id: str = Path(..., description="ServiceNow incident number, e.g. INC0000051."),
     credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> StreamingResponse:
-    """Plan an ITSM remediation journey for the incident.
+) -> JSONResponse:
+    """Start an ITSM remediation journey for the incident.
 
-    Requires a user-owned `project_type='itsm'` project (412 otherwise); the
-    GitHub ProjectContext on that project feeds the IH PROJECT_CONTEXT block.
-    The IH consumer runs as a detached task so the run survives client
-    disconnect. `X-Chat-Id` is exposed on the response so the FE can update
-    its row before the first SSE event lands.
+    Launches the IH stream as a background task and returns the chat_id
+    immediately.  The frontend connects to
+    ``GET /chats/{chat_id}/remediate/stream`` to receive live SSE events
+    and can reconnect after a page refresh without losing any events.
     """
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
@@ -254,23 +257,88 @@ async def remediate_incident(
     except Exception as exc:
         raise _map_servicenow_errors(exc, f"remediate_incident({incident_id})") from exc
 
-    stream = start_remediation_stream(
-        message=prepared["message"],
-        access_token=credentials.credentials,
-        chat_id=prepared["chat_id"],
-        project_id=prepared["project_id"],
-        tenant_id=tenant_id,
-        user_id=user_id,
-        external_ref=prepared["external_ref"],
-        chat_title=prepared.get("chat_title"),
+    # Start the IH stream in the background — survives client disconnect.
+    asyncio.create_task(
+        run_remediation_background(
+            message=prepared["message"],
+            access_token=credentials.credentials,
+            chat_id=prepared["chat_id"],
+            project_id=prepared["project_id"],
+            tenant_id=tenant_id,
+            user_id=user_id,
+            external_ref=prepared["external_ref"],
+            chat_title=prepared.get("chat_title"),
+        )
     )
 
-    return StreamingResponse(
-        stream,
-        media_type="text/event-stream",
+    return JSONResponse(
+        content={
+            "chat_id": str(prepared["chat_id"]),
+            "project_id": str(prepared["project_id"]) if prepared["project_id"] else None,
+            "incident_id": incident_id,
+            "chat_title": prepared.get("chat_title"),
+            "template_id": prepared.get("template_id"),
+        },
         headers={
             "X-Chat-Id": str(prepared["chat_id"]),
             "Access-Control-Expose-Headers": "X-Chat-Id",
+        },
+    )
+
+
+@router.get(
+    "/chats/{chat_id}/remediate/stream",
+    summary="Subscribe to the live SSE event stream for a remediation",
+)
+async def remediate_stream(
+    chat_id: UUID = Path(..., description="Chat session UUID returned by the remediate POST."),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> StreamingResponse:
+    """SSE endpoint for real-time remediation events.
+
+    * **Replay on reconnect** — all events buffered since the stream started
+      are replayed immediately so a page refresh never loses history.
+    * **Multiple concurrent clients** — any number of browser tabs can
+      subscribe to the same ``chat_id`` simultaneously.
+    * **Heartbeat** — a ``{\"type\": \"heartbeat\"}`` event is sent every 25 s
+      to keep proxies from closing idle connections.
+    * **Auto-close** — the generator exits once the background task marks the
+      stream as done and all buffered events have been delivered.
+    """
+    try:
+        extract_tenant_user_and_info(credentials)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    chat_id_str = str(chat_id)
+
+    async def event_generator():
+        # 1. Replay all buffered events so reconnecting clients catch up.
+        for event in remediation_events.get_buffer(chat_id_str):
+            yield event
+
+        # 2. If the stream already finished, close immediately.
+        if remediation_events.is_done(chat_id_str):
+            return
+
+        # 3. Subscribe and stream live events.
+        q = remediation_events.subscribe(chat_id_str)
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(q.get(), timeout=25.0)
+                    if event is None:  # sentinel — stream finished
+                        return
+                    yield event
+                except asyncio.TimeoutError:
+                    yield "data: " + json.dumps({"type": "heartbeat"}) + "\n\n"
+        finally:
+            remediation_events.unsubscribe(chat_id_str, q)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
         },

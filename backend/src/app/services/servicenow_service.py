@@ -507,3 +507,45 @@ async def start_remediation_stream(
         _execution_started = True
 
 
+async def run_remediation_background(
+    *,
+    message: str,
+    access_token: str,
+    chat_id: UUID,
+    project_id: UUID | None,
+    tenant_id: str,
+    user_id: str,
+    external_ref: dict,
+    chat_title: str | None = None,
+) -> None:
+    """Run the remediation stream as a detached background task.
+
+    All SSE events are emitted to ``remediation_events`` so that any number of
+    SSE clients can subscribe (and reconnect) via the listen endpoint.
+    """
+    from app.services import remediation_events
+
+    chat_id_str = str(chat_id)
+    remediation_events.clear(chat_id_str)
+
+    try:
+        async for event in start_remediation_stream(
+            message=message,
+            access_token=access_token,
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            external_ref=external_ref,
+            chat_title=chat_title,
+        ):
+            remediation_events.emit(chat_id_str, event)
+    except Exception:
+        logger.exception(
+            "Background remediation stream failed for chat=%s", chat_id
+        )
+    finally:
+        remediation_events.mark_done(chat_id_str)
+
+
+
