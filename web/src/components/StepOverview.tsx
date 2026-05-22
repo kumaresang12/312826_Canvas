@@ -9,6 +9,7 @@ import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
+import clockStopwatchIcon from '../icons/clock-stopwatch.svg';
 
 import AppTooltip from './AppTooltip';
 
@@ -78,30 +79,51 @@ export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean
   return formData.stepName.trim().length > 0;
 };
 
+function formatExecutionDateTime(value?: string | null): string {
+  if (!value || typeof value !== 'string') {
+    return 'NA';
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'NA';
+  }
+
+  return parsed.toLocaleString(undefined, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
   step?: { mapStepId?: string | null; order?: number } | null;
+  stepExecutionStartedAt?: string | null;
 }
 
-const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [], step }) => {
-  const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
+const StepOverview: FC<StepOverviewProps> = ({
+  formData,
+  onFormChange,
+  steps = [],
+  step: _step,
+  stepExecutionStartedAt,
+}) => {
+  const { stepName, description, stepType, selectedFile } = formData;
   const execution_mode = formData.execution_mode ?? 'agent';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const hasNoExistingSteps = steps.length === 0;
-  const hasOneExistingStep = steps.length === 1;
-
-  const currentStepOrder = step?.order ?? null;
-  const isFirstStep = currentStepOrder === null || currentStepOrder <= 1;
-
-  useEffect(() => {
-    if (hasOneExistingStep && steps.length > 0 && !mappedStepId) {
-      onFormChange({ ...formData, mappedStepId: steps[0].id });
-    }
-  }, [hasOneExistingStep, steps, mappedStepId, formData, onFormChange]);
+  const executionStartDisplay = useMemo(
+    () => formatExecutionDateTime(stepExecutionStartedAt),
+    [stepExecutionStartedAt],
+  );
 
   const handleStepNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -123,33 +145,6 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
     },
     [formData, onFormChange]
   );
-
-  const handleMappedStepChange = useCallback(
-    (value: string, _option: DropdownOption) => {
-      onFormChange({ ...formData, mappedStepId: value });
-    },
-    [formData, onFormChange]
-  );
-
-  const mapStepOptions: DropdownOption[] = useMemo(() => {
-    // Eligible map steps are those with a defined numeric order less than the current step's order.
-    // If current step order is unknown (null), treat as no eligible map steps.
-    if (currentStepOrder === null) return [];
-
-    return steps
-      .filter((s) => typeof s.order === 'number' && s.order < currentStepOrder)
-      .map((s) => ({
-        id: s.id,
-        label: `Step ${String(s.order).padStart(2, '0')}`,
-        value: s.id,
-      }));
-  }, [steps, currentStepOrder]);
-
-  // Check if there are any available map step options
-  const hasAvailableMapSteps = mapStepOptions.length > 0;
-
-  // Determine whether Map Step control should show NA (not eligible)
-  const noMapStepId = isFirstStep || mapStepOptions.length === 0;
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -231,22 +226,20 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
         #step-overview-name-label,
         #step-overview-description-label,
         #step-overview-type-label,
-        #step-overview-map-step-label,
+        #step-overview-execution-date-time-label,
         #step-overview-document-label {
           font-size: var(--font-size-helper);
           line-height: var(--font-line-height-helper);
           font-weight: 500;
           color: var(--color-text-secondary);
         }
-        #step-overview-type [role="combobox"],
-        #step-overview-map-step [role="combobox"] {
+        #step-overview-type [role="combobox"] {
           font-size: var(--font-size-body-sm);
           line-height: var(--font-line-height-body-sm);
           font-weight: var(--font-weight-body-sm);
           color: var(--color-text-primary);
         }
-        [role="listbox"][aria-labelledby="step-overview-type"] [role="option"],
-        [role="listbox"][aria-labelledby="step-overview-map-step"] [role="option"] {
+        [role="listbox"][aria-labelledby="step-overview-type"] [role="option"] {
           font-size: var(--font-size-body-sm);
           line-height: var(--font-line-height-body-sm);
           font-weight: var(--font-weight-body-sm);
@@ -266,15 +259,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           outline: 1px solid var(--color-border-default);
           outline-offset: 1px;
         }
-        #step-overview-map-step [role="combobox"]:focus,
-        #step-overview-map-step [role="combobox"]:focus-visible {
-          border-color: var(--color-border-default);
-          box-shadow: 0 0 0 1px var(--color-border-default);
-          outline: 1px solid var(--color-border-default);
-          outline-offset: 1px;
-        }
-        #step-overview-type [role="combobox"][aria-expanded="true"],
-        #step-overview-map-step [role="combobox"][aria-expanded="true"] {
+        #step-overview-type [role="combobox"][aria-expanded="true"] {
           border-color: var(--color-border-default);
         }
         /* Execution mode radios should use primary text color when checked */
@@ -366,33 +351,16 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           )}
         </div>
         <div className="flex flex-col flex-1">
-          <label htmlFor="step-overview-map-step" className={fieldLabelClass}>
-            <span id="step-overview-map-step-label">Map Step</span>
+          <label htmlFor="step-overview-execution-date-time" className={fieldLabelClass}>
+            <span id="step-overview-execution-date-time-label">Execution Date & Time</span>
           </label>
-          {noMapStepId || hasNoExistingSteps || !hasAvailableMapSteps ? (
-            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-secondary flex items-center">
-              <span className="flex-1 truncate text-left">NA</span>
-            </div>
-          ) : hasOneExistingStep ? (
-            <Dropdown
-              id="step-overview-map-step"
-              options={mapStepOptions}
-              value={mappedStepId || steps[0]?.id}
-              placeholder=""
-              disabled={true}
-              onChange={handleMappedStepChange}
-              className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
-            />
-          ) : (
-            <Dropdown
-              id="step-overview-map-step"
-              options={mapStepOptions}
-              value={mappedStepId || step?.mapStepId || undefined}
-              placeholder=""
-              onChange={handleMappedStepChange}
-              className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
-            />
-          )}
+          <div
+            id="step-overview-execution-date-time"
+            className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-primary flex items-center gap-3"
+          >
+            <img src={clockStopwatchIcon} alt="" width={20} height={20} aria-hidden="true" />
+            <span className="flex-1 truncate text-left">{executionStartDisplay}</span>
+          </div>
         </div>
       </div>
 

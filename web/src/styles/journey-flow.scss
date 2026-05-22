@@ -1887,6 +1887,28 @@ $journey-flow-step-label-color: var(--color-text-primary);
   background-size: 20px 20px;
 }
 
+/* Ensure section phase nodes in ReactFlow use flex column layout so they stack sequentially */
+.journey-flow-react-flow--section .react-flow__nodes {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  position: relative !important;
+  transform: none !important;
+  padding: 24px !important;
+  height: auto !important;
+  width: 100% !important;
+}
+
+.journey-flow-react-flow--section .react-flow__node-sectionPhase {
+  position: relative !important;
+  transform: none !important;
+  left: auto !important;
+  top: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+  width: 1200px !important;
+}
+
 .dark .journey-dotted-surface {
   background-color: var(--color-bg-default);
 }
