@@ -54,6 +54,9 @@ importers:
       '@reinvention-ai/canvas-core':
         specifier: workspace:*
         version: link:library
+      '@tiptap/extension-underline':
+        specifier: ^3.23.6
+        version: 3.23.6(@tiptap/core@3.23.6(@tiptap/pm@3.23.6))
       '@tiptap/pm':
         specifier: ^3.23.6
         version: 3.23.6

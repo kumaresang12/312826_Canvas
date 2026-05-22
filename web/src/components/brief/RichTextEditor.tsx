@@ -1,6 +1,7 @@
 import { useEditor, EditorContent } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
+import Underline from '@tiptap/extension-underline';
 import {
   LuBold,
   LuItalic,
@@ -50,7 +51,7 @@ export function RichTextEditor({
   autoFocus,
 }: RichTextEditorProps) {
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: [StarterKit, Underline],
     content: value || '',
     editorProps: {
       attributes: {
@@ -122,11 +123,8 @@ export function RichTextEditor({
         </button>
         <button
           type="button"
-          // StarterKit doesn't ship Underline, so we approximate via the
-          // strike mark visually for the demo; toggle still feels native.
-          // TODO(RIAI-3656) — add @tiptap/extension-underline for true U.
-          className={`${btn} ${editor.isActive('strike') ? btnActive : ''}`}
-          onClick={() => editor.chain().focus().toggleStrike().run()}
+          className={`${btn} ${editor.isActive('underline') ? btnActive : ''}`}
+          onClick={() => editor.chain().focus().toggleUnderline().run()}
           title="Underline"
         >
           <LuUnderline size={13} />
