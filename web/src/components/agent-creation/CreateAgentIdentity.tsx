@@ -137,7 +137,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
                 onClick={() => handleIconSelect(icon)}
                 aria-pressed={selectedIcon === icon}
               >
-                <span className="agent-creation-identity__icon">{icon}</span>
+                <img src={icon} alt="Agent icon" className="agent-creation-identity__icon-img" />
               </button>
             ))}
           </div>

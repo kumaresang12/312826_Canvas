@@ -62,4 +62,11 @@ export const AGENT_CREATION_STEPS: Record<
   publish: { label: "Publish", order: 7 },
 };
 
-export const AGENT_ICONS = ["😊", "🤖", "❤️", "⚡", "📊", "⭐"];
+export const AGENT_ICONS = [
+  "/images/robo.svg",
+  "/images/brain.svg",
+  "/images/heart.svg",
+  "/images/thunder.svg",
+  "/images/graph.svg",
+  "/images/rain-cloud.svg",
+];

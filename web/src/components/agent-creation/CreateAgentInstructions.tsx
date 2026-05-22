@@ -176,7 +176,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
                   src={infoCircleIcon}
                   alt=""
                   aria-hidden="true"
-                  className="mt-0.5 h-3.5 w-3.5 brightness-1"
+                  className="h-5 w-5"
                 />
               </button>
               <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 h-16 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
