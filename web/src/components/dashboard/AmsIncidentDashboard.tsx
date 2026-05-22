@@ -1486,7 +1486,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   ]);
 
   return (
-    <section className="h-full min-h-0 w-full overflow-auto px-2 py-5 md:py-6 md:px-2">
+    <section className="h-full min-h-0 w-full overflow-auto py-5">
       <div className="flex flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -1499,7 +1499,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           </div>
           <button
             type="button"
-            className="inline-flex h-10 items-center gap-2 rounded-md border border-border-light bg-bg-white px-4 text-sm font-medium text-text-primary"
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-border-light bg-bg-white px-4 text-sm font-medium text-text-primary mr-2"
           >
             <FaExternalLinkAlt className="text-text-secondary" />
             Open in ServiceNow

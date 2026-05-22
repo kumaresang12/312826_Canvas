@@ -735,7 +735,7 @@ export function AmsAskAiStepOnlyPreview({
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
-      <aside className="w-[280px] shrink-0 border-r border-border-light px-2 py-2">
+      <aside className="w-[280px] shrink-0 border-r border-border-light py-2">
         <ul>
           {orderedSteps.map((step) => {
             const isActive = selectedStep?.id === step.id;

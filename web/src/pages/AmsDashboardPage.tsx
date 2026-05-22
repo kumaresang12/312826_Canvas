@@ -12,6 +12,9 @@ const AmsDashboardPage: React.FC = () => {
     undefined,
   );
   const [isSideChatOpen, setIsSideChatOpen] = useState(false);
+  const [activeDashboardTab, setActiveDashboardTab] = useState<
+    "dashboard" | "ask-ai"
+  >("dashboard");
   const { chatSessionId, isNewRequest } = useAmsHydrationRequest();
   const postCustomChatMessage = usePostCustomChatMessage();
 
@@ -27,7 +30,7 @@ const AmsDashboardPage: React.FC = () => {
   });
 
   const messages = session.session?.messages ?? [];
-  const shouldShowSideChat = isSideChatOpen;
+  const shouldShowSideChat = isSideChatOpen && activeDashboardTab === "ask-ai";
 
   const postCustomMessage = useCallback(
     async (message: string, options?: { addToChat?: boolean }) => {
@@ -56,6 +59,7 @@ const AmsDashboardPage: React.FC = () => {
                 setIsSideChatOpen(true);
               }}
               onActiveTabChange={(nextTab) => {
+                setActiveDashboardTab(nextTab);
                 if (nextTab === "ask-ai") {
                   setIsSideChatOpen(true);
                 }
