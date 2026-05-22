@@ -148,6 +148,8 @@ export interface CollaborativeMonacoEditorProps {
   style?: React.CSSProperties;
   /** Enable WebSocket/Yjs realtime sync only when the API says edit_mode is collab. */
   enableRealtime?: boolean;
+  /** Whether Save should mark visualization as final_submit. */
+  finalSubmitOnSave?: boolean;
 }
 
 const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
@@ -163,6 +165,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   className,
   style,
   enableRealtime = false,
+  finalSubmitOnSave = false,
 }) => {
   const { mode } = useTheme();
   const realtimeEnabled = !readOnly && enableRealtime;
@@ -178,6 +181,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     journeyId,
     messageId,
     getDocState: realtime.getSerializedState,
+    finalSubmitOnSave,
   });
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const bindingRef = useRef<MonacoBinding | null>(null);
