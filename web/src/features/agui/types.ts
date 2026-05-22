@@ -14,6 +14,13 @@ export interface AudienceSegment {
   name: string;
   size?: number;
   description?: string;
+  // RIAI-4741 — optional detail fields. Mirrors web/src/types/brief.ts.
+  // TODO(RIAI-3656): UMP API doesn't surface these yet; they are stubbed
+  // client-side from DEMO_AUDIENCE_DETAIL in UmpBriefEditPage.tsx.
+  imageUrl?: string;
+  ageRange?: string;
+  metrics?: Array<{ label: string; value: string }>;
+  primary?: boolean;
 }
 
 export interface CompetitorRef {

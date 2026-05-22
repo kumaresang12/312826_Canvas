@@ -80,6 +80,59 @@ const REGION_CATALOGUE: { id: string; name: string; primary?: boolean }[] = [
   { id: 'canada', name: 'Canada' },
 ];
 
+// Stub audience-segment detail keyed by segment name (UMP seed data uses
+// these three Being-tenant names). Pre-populates the photo / age / metrics
+// table per Figma frame 03 until Canon serves richer audience records.
+// TODO(RIAI-3656): replace with API-sourced fields when the audience
+// ontology extends. Keep ordering deterministic — 5 metric rows per Figma.
+const DEMO_AUDIENCE_DETAIL: Record<
+  string,
+  {
+    ageRange: string;
+    description: string;
+    metrics: Array<{ label: string; value: string }>;
+    primary?: boolean;
+  }
+> = {
+  'Preventative Skincare Seekers': {
+    ageRange: '20-30',
+    description:
+      'Early-career professionals starting a long-term skincare routine. They follow dermatologist creators on TikTok and Instagram, prefer minimal-ingredient products, and use Being primarily for SPF, retinoids, and barrier-repair serums.',
+    primary: true,
+    metrics: [
+      { label: 'Monthly Spend', value: '$45-80' },
+      { label: 'Science-Led', value: 'High' },
+      { label: 'Social Discovery', value: 'Very High' },
+      { label: 'Sustainable Packaging', value: 'Medium' },
+      { label: 'Pays for Simplicity', value: 'High' },
+    ],
+  },
+  'Sensitive Skin Minimalists': {
+    ageRange: '28-42',
+    description:
+      'Reactive-skin consumers who curate a short, fragrance-free routine. They trust dermatology endorsements and clinical claims, avoid trend-driven launches, and reach for Being’s barrier-repair and ceramide ranges.',
+    metrics: [
+      { label: 'Monthly Spend', value: '$60-110' },
+      { label: 'Science-Led', value: 'Very High' },
+      { label: 'Social Discovery', value: 'Low' },
+      { label: 'Sustainable Packaging', value: 'High' },
+      { label: 'Pays for Simplicity', value: 'Very High' },
+    ],
+  },
+  'Premium Wellness Consumers': {
+    ageRange: '35-55',
+    description:
+      'Affluent buyers who treat skincare as part of a broader wellness routine — pair Being with high-end supplements and treatments. Respond to provenance, sustainability credentials, and clinical efficacy data over price.',
+    metrics: [
+      { label: 'Monthly Spend', value: '$150-250' },
+      { label: 'Science-Led', value: 'High' },
+      { label: 'Social Discovery', value: 'Medium' },
+      { label: 'Sustainable Packaging', value: 'Very High' },
+      { label: 'Pays for Simplicity', value: 'High' },
+    ],
+  },
+};
+
 // AG-UI streaming is the only brief-creation path. Brief is created and
 // enriched via POST /v1/briefs:stream; per-block shimmer hydrates as
 // STATE_DELTA events arrive from intent_extractor → audience_matcher →
@@ -922,26 +975,85 @@ export default function UmpBriefEditPage() {
                     <div>
                       <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
                       <div className="grid grid-cols-3 gap-3">
-                        {segments.map((a) => {
-                          const sel = selectedAudience === a.id;
+                        {segments.map((seg) => {
+                          // Merge demo detail keyed by segment name. The UMP
+                          // audience_matcher returns id/name/engagementRate/
+                          // source today; the rest is stubbed here.
+                          // TODO(RIAI-3656): drop the merge once Canon serves
+                          // photo/age/description/metrics on the segment.
+                          const detail = DEMO_AUDIENCE_DETAIL[seg.name];
+                          const a = { ...seg, ...detail } as typeof seg & Partial<typeof detail>;
+                          const sel = selectedAudience === seg.id;
+                          // Truncate long descriptions defensively (Figma
+                          // frame 03 caps at ~3 lines / ~180 chars).
+                          const desc = a.description
+                            ? a.description.length > 180
+                              ? a.description.slice(0, 177).trimEnd() + '…'
+                              : a.description
+                            : null;
                           return (
                             <button
-                              key={a.id}
+                              key={seg.id}
                               type="button"
-                              onClick={() => selectAudience(a.id)}
+                              onClick={() => selectAudience(seg.id)}
                               disabled={isGenerating}
-                              className={`text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                              className={`flex flex-col text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
                             >
-                              {/* Photo placeholder — TODO(RIAI-3656): drive from
-                                  a.imageUrl once Canon serves audience imagery. */}
-                              <div className="h-24 bg-ink-100" />
-                              <div className="p-3">
-                                <div className="flex items-center gap-1 text-sm font-semibold text-ink-900">
-                                  {a.name}
+                              {/* Photo — TODO(RIAI-3656): use a.imageUrl
+                                  once Canon serves audience imagery; until
+                                  then keep grey placeholder (no hotlinking). */}
+                              {a.imageUrl ? (
+                                <img
+                                  src={a.imageUrl}
+                                  alt=""
+                                  className="h-32 w-full object-cover"
+                                />
+                              ) : (
+                                <div className="h-32 bg-ink-100" />
+                              )}
+                              <div className="p-3 flex flex-col gap-2 flex-1">
+                                <div>
+                                  <div className="flex items-center gap-1 text-sm font-semibold text-ink-900">
+                                    <span>{seg.name}</span>
+                                    {a.primary && (
+                                      <span
+                                        className="text-violet-600 text-xs"
+                                        aria-label="AI-recommended primary"
+                                        title="AI-recommended primary"
+                                      >
+                                        ✦
+                                      </span>
+                                    )}
+                                  </div>
+                                  {a.ageRange && (
+                                    <div className="text-[11px] text-ink-500 mt-0.5">
+                                      Age: {a.ageRange}
+                                    </div>
+                                  )}
                                 </div>
-                                <div className="text-[11px] text-ink-500 mt-0.5">
-                                  Engagement {a.engagementRate}% · {a.source}
-                                </div>
+                                {desc && (
+                                  <p className="text-[11px] text-ink-600 leading-snug line-clamp-3">
+                                    {desc}
+                                  </p>
+                                )}
+                                {a.metrics && a.metrics.length > 0 && (
+                                  <dl className="mt-auto pt-2 border-t border-ink-100 text-[11px]">
+                                    {a.metrics.map((m, i) => (
+                                      <div
+                                        key={m.label}
+                                        className={`flex justify-between py-1 ${i < (a.metrics?.length ?? 0) - 1 ? 'border-b border-ink-100' : ''}`}
+                                      >
+                                        <dt className="text-ink-500">{m.label}</dt>
+                                        <dd className="text-ink-900 font-medium">{m.value}</dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                )}
+                                {!a.metrics && (
+                                  <div className="text-[11px] text-ink-500 mt-0.5">
+                                    Engagement {seg.engagementRate}% · {seg.source}
+                                  </div>
+                                )}
                               </div>
                             </button>
                           );

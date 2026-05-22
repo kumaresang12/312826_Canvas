@@ -7,6 +7,15 @@ export interface AudienceSegment {
   name: string;
   engagementRate: number;
   source: string;
+  // RIAI-4741 — optional detail fields rendered in the 3-col audience card.
+  // Today (2026-05-22) stubbed client-side via DEMO_AUDIENCE_DETAIL in
+  // UmpBriefEditPage.tsx. TODO(RIAI-3656): wire from Canon when the
+  // audience ontology extends to carry imagery / description / metrics.
+  imageUrl?: string;
+  ageRange?: string;
+  description?: string;
+  metrics?: Array<{ label: string; value: string }>;
+  primary?: boolean;
 }
 
 export interface CompetitorRef {
