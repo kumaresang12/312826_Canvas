@@ -4,7 +4,8 @@ import { fileURLToPath } from 'url';
 import react from '@vitejs/plugin-react';
 import autoprefixer from 'autoprefixer';
 import tailwindcss from 'tailwindcss';
-import { defineConfig, loadEnv } from 'vitest/config';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // Helper to resolve paths in ES modules
 
