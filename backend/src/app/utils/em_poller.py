@@ -80,6 +80,11 @@ async def wait_for_ingestion_ready_async(
     otel_trace_id = current_otel_trace_hex()
     if otel_trace_id:
         headers["trace_id"] = otel_trace_id
+    logger.info(
+        "OTEL-TRACE site=em_poller ingestion_id=%s | outgoing_trace_id=%s",
+        ingestion_id,
+        otel_trace_id or "<none>",
+    )
 
     if start_delay and start_delay > 0:
         logger.info("Waiting %ds before first EM poll for ingestion %s", start_delay, ingestion_id)
@@ -170,6 +175,11 @@ def wait_for_ingestion_ready_sync(
     otel_trace_id = current_otel_trace_hex()
     if otel_trace_id:
         headers["trace_id"] = otel_trace_id
+    logger.info(
+        "OTEL-TRACE site=em_poller ingestion_id=%s | outgoing_trace_id=%s",
+        ingestion_id,
+        otel_trace_id or "<none>",
+    )
 
     if start_delay and start_delay > 0:
         logger.info("Waiting %ds before first EM poll for ingestion %s", start_delay, ingestion_id)

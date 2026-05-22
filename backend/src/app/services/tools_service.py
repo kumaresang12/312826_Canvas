@@ -302,6 +302,13 @@ class ToolsService:
             # fallback — if no active span, trace_id stays None.
             trace_id = current_otel_trace_hex()
             idempotency_key = f"canvas-ppt-{uuid.uuid4()}"
+            logger.info(
+                "OTEL-TRACE site=tools_service tool=%s | mcp_trace_id=%s | "
+                "idempotency_key=%s",
+                settings.tools_name,
+                trace_id or "<none>",
+                idempotency_key,
+            )
 
             # Build ExecutionContext
             execution_context = {

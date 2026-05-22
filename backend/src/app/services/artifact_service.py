@@ -283,6 +283,11 @@ class ArtifactService:
         # OTel-only policy: ignore the trace_id returned by EM and use the
         # live OpenTelemetry trace_id when propagating to downstream calls.
         em_trace_id = current_otel_trace_hex()
+        logger.info(
+            "OTEL-TRACE site=artifact_service ingestion_id=%s | em_trace_id=%s",
+            ingestion_id,
+            em_trace_id or "<none>",
+        )
         em_access_token = None
         if access_token:
             try:
