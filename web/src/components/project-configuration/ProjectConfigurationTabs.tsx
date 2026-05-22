@@ -36,7 +36,7 @@ import saveIcon from "../../icons/save-02.svg";
 import closeIcon from "../../icons/x.svg";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useEntitySyncStore } from "../../stores/useEntitySyncStore";
-import type { TeamMember, TeamMemberRole } from "../TeamMembersManager";
+import type { TeamMember } from "../TeamMembersManager";
 
 import ProjectActivityLog from "./ProjectActivityLog";
 import type {
