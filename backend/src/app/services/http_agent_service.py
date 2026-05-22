@@ -14,11 +14,11 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import Agent
+from app.db.models import Agent, Tenant, User
 from app.models.agent import AgentBuildRequest
 from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
@@ -30,6 +30,27 @@ from app.services.lambda_agent_service import (
 from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
+
+
+def _ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
+    """Create missing tenant/user records required by agent FK constraints."""
+    tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+    if tenant is None:
+        session.add(Tenant(tenant_id=tenant_id, name=tenant_id))
+        session.flush()
+
+    user = session.exec(
+        select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+    ).first()
+    if user is None:
+        session.add(
+            User(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                email=f"{user_id}@local.invalid",
+            )
+        )
+        session.flush()
 
 
 def _validate_forwarded_user_token(access_token: str | None) -> None:
@@ -1486,6 +1507,7 @@ def create_agent_http(
     }
 
     with Session(engine) as session:
+        _ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
