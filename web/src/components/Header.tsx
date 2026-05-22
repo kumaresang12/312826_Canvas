@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
@@ -24,12 +24,17 @@ const Header: React.FC<HeaderProps> = ({
   showRightActions = true,
 }) => {
   const { mode, setMode } = useTheme();
+  const navigate = useNavigate();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
   const togglePanel = useNotificationStore((s) => s.togglePanel);
   const location = useLocation();
 
   const handleToggleTheme = () => {
     setMode(mode === "dark" ? "light" : "dark");
+  };
+
+  const handleSupportClick = () => {
+    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`);
   };
 
   const handleLogoClick = () => {
@@ -118,6 +123,14 @@ const Header: React.FC<HeaderProps> = ({
                 width={20}
                 height={20}
               />
+            </button>
+            <button
+              type="button"
+              aria-label="Support"
+              className="text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[var(--font-size-body-sm)] font-medium"
+              onClick={handleSupportClick}
+            >
+              Support
             </button>
             <button
               type="button"

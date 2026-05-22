@@ -91,11 +91,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     console.info('Navigate to settings');
   };
 
-  const handleHelpSupport = () => {
-    setIsUserMenuOpen(false);
-    navigate(supportRoutePath);
-  };
-
   const handleCloseUserMenu = () => {
     setIsUserMenuOpen(false);
   };
@@ -182,7 +177,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
-          onHelpSupport={handleHelpSupport}
         />
       )}
     </div>
