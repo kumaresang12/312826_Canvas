@@ -1712,34 +1712,50 @@ export default function ProjectDetailPage() {
         className={`flex min-h-0 flex-col items-start pt-4 px-5 w-full ${isGeneralEditing ? 'pb-24' : 'pb-8'}`}
       >
         {/* Back link */}
-        <button
-          type="button"
-          onClick={handleBack}
-          className="flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-primary)] hover:text-primary mb-5"
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 14 14"
-            fill="none"
-            className="text-primary shrink-0"
+        <div className="flex items-center justify-between gap-3 mb-5 w-full">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-primary)] hover:text-primary"
           >
-              {canShowProjectOptionsMenu && (
-                <button
-                  ref={menuButtonRef}
-                  type="button"
-                  className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
-                  aria-label="More options"
-                  aria-expanded={isMenuOpen}
-                  aria-haspopup="menu"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsMenuOpen((prev) => !prev);
-                  }}
-                >
-                  <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
-                </button>
-              )}
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
+              className="text-primary shrink-0"
+            >
+              <path
+                d="M8.75 3.5L5.25 7L8.75 10.5"
+                stroke="currentColor"
+                strokeWidth="1.17"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            All Projects
+          </button>
+          {canShowProjectOptionsMenu && (
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted shrink-0"
+              aria-label="More options"
+              aria-expanded={isMenuOpen}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMenuOpen((prev) => !prev);
+              }}
+            >
+              <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
+            </button>
+          )}
+        </div>
+
+        {/* Card: px-6 py-6 (project header) */}
+        <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden px-6 py-6">
+          <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-4 min-w-0">
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-bg-muted)]">
                 <img src={FolderOpenIcon} className="w-5 h-5" alt="" />

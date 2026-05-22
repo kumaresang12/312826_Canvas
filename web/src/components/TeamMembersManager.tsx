@@ -324,7 +324,6 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     !isProjectVariant ||
     currentUserProjectRole === 'Owner' ||
     currentUserProjectRole === 'Editor';
-  const isReadOnly = isProjectVariant && currentUserProjectRole === 'Member';
 
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>

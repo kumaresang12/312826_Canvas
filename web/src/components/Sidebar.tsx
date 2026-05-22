@@ -24,6 +24,7 @@ import {
   useUpdateProject,
   type ChatSessionData,
 } from "../api/session-api";
+import { normalizeProjectRbacRole } from "../api/rbac-api";
 import { useAuth } from "../auth/hooks/useAuth";
 import { useProjects } from "../contexts/ProjectsContext";
 import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
@@ -1169,8 +1170,8 @@ const Sidebar: React.FC<SidebarProps> = ({
       (m) => (m.id ?? (m as { user_id?: string }).user_id) === user?.id,
     );
     if (member) {
-      const role = (member.role ?? '').trim().toLowerCase();
-      return role === 'owner' || role === 'project owner';
+      const role = normalizeProjectRbacRole(member.role);
+      return role === 'Owner';
     }
     // Fall back to createdByMe
     return createdByMeProjectIds.has(sidebarContextMenu.projectId);
@@ -1185,8 +1186,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     return (
       project?.team_members?.some((m) => {
         if (m.id !== user?.id) return false;
-        const role = (m.role ?? '').trim().toLowerCase();
-        return role === 'sub journey owner' || role === 'owner' || role === 'project owner';
+        const role = normalizeProjectRbacRole(m.role);
+        return role === 'Owner';
       }) ?? false
     );
   })();
@@ -1200,8 +1201,8 @@ const Sidebar: React.FC<SidebarProps> = ({
       (m) => (m.id ?? (m as { user_id?: string }).user_id) === user?.id,
     );
     if (member) {
-      const role = (member.role ?? '').trim().toLowerCase();
-      return role === 'owner' || role === 'project owner' || role === 'editor' || role === 'project editor' || role === 'sub journey owner';
+      const role = normalizeProjectRbacRole(member.role);
+      return role === 'Owner' || role === 'Editor';
     }
     return createdByMeProjectIds.has(sidebarContextMenu.projectId);
   })();

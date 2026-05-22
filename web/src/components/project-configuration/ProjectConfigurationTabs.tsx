@@ -1044,7 +1044,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       const roleIdForApi =
         member.role_id ??
         (isOwnerMember && ownerRoleId ? ownerRoleId : undefined) ??
-        rbacRoleOptions.find((r) => r.role_name === member.role)?.role_id;
+        rbacRoleOptions.find((r) => r.role_name === roleForApi)?.role_id;
       return {
         id: member.id,
         first_name: member.first_name,
