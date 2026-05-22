@@ -1428,7 +1428,8 @@ Reply with the chat response only, no section headers:
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
 Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
 Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
-Do NOT mention any canvas, panel, or document."""
+Do NOT mention any canvas, panel, or document.
+Do NOT include any URLs, hyperlinks, markdown links (e.g. [label](url)), tables, or "Relevant Resources" / "Official Documentation" / similar resource-link sections — those are shown separately in the Sources panel and Canvas."""
 
     canvas_prompt = f"""Given the retrieved information below, produce a comprehensive structured Markdown document.
 
@@ -1994,9 +1995,12 @@ def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
 
     Structure (all lines are dynamic):
       1. Yes/no answer  — first sentence of the IH response
-      2. Main link      — first URL found in the IH text (skipped if none)
-      3. Canvas hint    — references the subject extracted from line 1
-      4. Follow-up      — last question sentence from the IH response (skipped if none)
+      2. Follow-up      — numbered follow-up questions with intro label
+
+    NOTE: Resource links are intentionally NOT included here. They are emitted as a
+    separate ``link`` SSE event (rendered as Source cards in the Sources panel) and
+    are also present in the Canvas markdown, so embedding them inline in the chat
+    text would duplicate the same URLs in the chat bubble.
     """
     try:
         lines: List[str] = []
@@ -2005,16 +2009,7 @@ def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
         first_sentence = _extract_first_sentence(full_response)
         lines.append(first_sentence)
 
-        # 2 — links from IH content and ask_mode_context (if present)
-        links_block = _build_ask_mode_links_markdown(
-            ih_content=full_response,
-            ask_mode_context_data=(state or {}).get("ask_mode_context_data") if isinstance(state, dict) else None,
-            exclude_text="",
-        )
-        if links_block:
-            lines.append(links_block)
-
-        # 3 — numbered follow-up questions with intro label
+        # 2 — numbered follow-up questions with intro label
         subject = _extract_canvas_subject(first_sentence)
         q_subject = subject if subject else "this"
         lines.append(
