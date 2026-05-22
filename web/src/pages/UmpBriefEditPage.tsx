@@ -1329,13 +1329,17 @@ export default function UmpBriefEditPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              void autoSave({
-                                timeline: {
-                                  launch: timelineDraft.launch || undefined,
-                                  start: timelineDraft.start || undefined,
-                                  end: timelineDraft.end || undefined,
-                                },
-                              });
+                              // Mirror the saved value into local brief state so the
+                              // done view renders immediately; otherwise the block
+                              // re-renders against the stale brief.timeline and
+                              // snaps back to "Waiting for input".
+                              const nextTimeline = {
+                                launch: timelineDraft.launch,
+                                start: timelineDraft.start,
+                                end: timelineDraft.end,
+                              };
+                              setBrief((b) => (b ? { ...b, timeline: nextTimeline } : b));
+                              void autoSave({ timeline: nextTimeline });
                               setTimelineEditing(false);
                             }}
                             disabled={!timelineDraft.launch && !timelineDraft.start && !timelineDraft.end}
