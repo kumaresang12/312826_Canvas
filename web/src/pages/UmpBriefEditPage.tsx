@@ -20,10 +20,13 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
 import { RichTextEditor } from '../components/brief/RichTextEditor';
 import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
+import UmpSourceModal, { type UmpSourceRow } from '../components/brief/UmpSourceModal';
+import UploadPicker, { type UploadSource } from '../components/brief/UploadPicker';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
@@ -227,6 +230,102 @@ export default function UmpBriefEditPage() {
     end: '',
   });
   const [regionEditing, setRegionEditing] = useState(false);
+
+  // RIAI-3656 (Stream D) — Document upload UI. Attachments are persisted
+  // to localStorage per (briefId, blockKey). The UploadPicker is anchored
+  // to whichever block opened it. TODO(RIAI-3656): swap localStorage for
+  // a real attachments API on the brief.
+  type AttachBlock = 'competitiveContext' | 'messaging';
+  const [attachments, setAttachments] = useState<Record<AttachBlock, Attachment[]>>({
+    competitiveContext: [],
+    messaging: [],
+  });
+  const [pickerOpenFor, setPickerOpenFor] = useState<AttachBlock | null>(null);
+  const [sourceModalFor, setSourceModalFor] = useState<AttachBlock | null>(null);
+  const [deviceDropFor, setDeviceDropFor] = useState<AttachBlock | null>(null);
+
+  const attachmentsKey = (block: AttachBlock) =>
+    `ump:attachments:${briefId ?? 'pending'}:${block}`;
+
+  // Hydrate attachments from localStorage when brief id is known.
+  useEffect(() => {
+    if (!briefId || briefId === 'pending') return;
+    const next: Record<AttachBlock, Attachment[]> = {
+      competitiveContext: [],
+      messaging: [],
+    };
+    (['competitiveContext', 'messaging'] as AttachBlock[]).forEach((block) => {
+      try {
+        const raw = localStorage.getItem(attachmentsKey(block));
+        if (raw) next[block] = JSON.parse(raw) as Attachment[];
+      } catch {
+        // ignore malformed entries
+      }
+    });
+    setAttachments(next);
+  }, [briefId]);
+
+  function persistAttachments(block: AttachBlock, next: Attachment[]) {
+    setAttachments((cur) => ({ ...cur, [block]: next }));
+    try {
+      // TODO(RIAI-3656): replace localStorage with attachments API.
+      localStorage.setItem(attachmentsKey(block), JSON.stringify(next));
+    } catch {
+      // quota or disabled storage — UI still reflects state in-memory
+    }
+  }
+
+  function addAttachments(block: AttachBlock, items: Attachment[]) {
+    persistAttachments(block, [...attachments[block], ...items]);
+  }
+
+  function removeAttachment(block: AttachBlock, id: string) {
+    persistAttachments(
+      block,
+      attachments[block].filter((a) => a.id !== id),
+    );
+  }
+
+  function genId() {
+    return `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  function handlePickerChoice(block: AttachBlock, choice: UploadSource) {
+    setPickerOpenFor(null);
+    if (choice === 'canon') {
+      setSourceModalFor(block);
+    } else if (choice === 'device') {
+      setDeviceDropFor(block);
+    } else if (choice === 'link') {
+      const url = window.prompt('Paste a URL to attach:');
+      if (url && url.trim().length > 0) {
+        addAttachments(block, [
+          { id: genId(), name: url.trim(), source: 'link' },
+        ]);
+      }
+    }
+  }
+
+  function handleSourceModalAdd(block: AttachBlock, rows: UmpSourceRow[]) {
+    addAttachments(
+      block,
+      rows.map((r) => ({ id: genId(), name: r.name, source: 'canon' as AttachmentSource })),
+    );
+    setSourceModalFor(null);
+  }
+
+  function handleDeviceFiles(block: AttachBlock, files: FileList | null) {
+    if (!files || files.length === 0) return;
+    // TODO(RIAI-3656): actually upload the file payload to the
+    // attachments API. For the demo we only persist the filename.
+    const items: Attachment[] = Array.from(files).map((f) => ({
+      id: genId(),
+      name: f.name,
+      source: 'device',
+    }));
+    addAttachments(block, items);
+    setDeviceDropFor(null);
+  }
 
   // Seed kpiRows from the AI primaries the first time the KPI block is
   // touched. We don't pull from `brief.kpiSuggestions` here because the
@@ -1096,7 +1195,7 @@ export default function UmpBriefEditPage() {
                       <div className="h-3 w-5/6 shimmer rounded" />
                     </div>
                   ) : competitorEditing ? (
-                    <div>
+                    <div className="relative">
                       {/* RIAI-4742 — rich-text editor with floating
                           toolbar (Tiptap). Stores HTML; persists via
                           the same `competitiveContext` string field. */}
@@ -1104,8 +1203,35 @@ export default function UmpBriefEditPage() {
                         value={competitorDraft}
                         onChange={setCompetitorDraft}
                         placeholder="Describe the competitive context — references, positioning, gaps to attack…"
+                        onAttachClick={() => setPickerOpenFor('competitiveContext')}
                         autoFocus
                       />
+                      {/* RIAI-3656 Stream D — UploadPicker anchored under
+                          the editor toolbar for this block. */}
+                      {pickerOpenFor === 'competitiveContext' && (
+                        <UploadPicker
+                          onPick={(choice) => handlePickerChoice('competitiveContext', choice)}
+                          onClose={() => setPickerOpenFor(null)}
+                        />
+                      )}
+                      {deviceDropFor === 'competitiveContext' && (
+                        <DeviceDropZone
+                          onCancel={() => setDeviceDropFor(null)}
+                          onFiles={(files) => handleDeviceFiles('competitiveContext', files)}
+                        />
+                      )}
+                      {attachments.competitiveContext.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-3">
+                          {attachments.competitiveContext.map((a) => (
+                            <AttachmentChip
+                              key={a.id}
+                              attachment={a}
+                              variant="chip"
+                              onRemove={(id) => removeAttachment('competitiveContext', id)}
+                            />
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center justify-end gap-3 mt-3">
                         <button
                           type="button"
@@ -1133,10 +1259,19 @@ export default function UmpBriefEditPage() {
                     /* Tiptap output is sanitised by default (only the
                        allow-listed marks from StarterKit), so we render
                        it directly with dangerouslySetInnerHTML. */
-                    <div
-                      className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
-                      dangerouslySetInnerHTML={{ __html: competitiveContext }}
-                    />
+                    <div>
+                      <div
+                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                        dangerouslySetInnerHTML={{ __html: competitiveContext }}
+                      />
+                      {attachments.competitiveContext.length > 0 && (
+                        <div className="grid grid-cols-2 gap-3 mt-4">
+                          {attachments.competitiveContext.map((a) => (
+                            <AttachmentChip key={a.id} attachment={a} variant="card" />
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <WaitingForInput onClick={startEdit} />
                   )}
@@ -1162,7 +1297,7 @@ export default function UmpBriefEditPage() {
                   onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
-                    <div>
+                    <div className="relative">
                       {/* RIAI-4743 — rich-text editor with floating
                           toolbar (Tiptap). Stores HTML; persists via
                           the same `messaging` string field. */}
@@ -1170,8 +1305,33 @@ export default function UmpBriefEditPage() {
                         value={messagingDraft}
                         onChange={setMessagingDraft}
                         placeholder="Outline the messaging architecture — core message, supporting pillars, proof points…"
+                        onAttachClick={() => setPickerOpenFor('messaging')}
                         autoFocus
                       />
+                      {pickerOpenFor === 'messaging' && (
+                        <UploadPicker
+                          onPick={(choice) => handlePickerChoice('messaging', choice)}
+                          onClose={() => setPickerOpenFor(null)}
+                        />
+                      )}
+                      {deviceDropFor === 'messaging' && (
+                        <DeviceDropZone
+                          onCancel={() => setDeviceDropFor(null)}
+                          onFiles={(files) => handleDeviceFiles('messaging', files)}
+                        />
+                      )}
+                      {attachments.messaging.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-3">
+                          {attachments.messaging.map((a) => (
+                            <AttachmentChip
+                              key={a.id}
+                              attachment={a}
+                              variant="chip"
+                              onRemove={(id) => removeAttachment('messaging', id)}
+                            />
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center justify-end gap-3 mt-3">
                         <button
                           type="button"
@@ -1198,10 +1358,19 @@ export default function UmpBriefEditPage() {
                   ) : done ? (
                     /* Tiptap output is sanitised by default — render
                        directly via dangerouslySetInnerHTML. */
-                    <div
-                      className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
-                      dangerouslySetInnerHTML={{ __html: messaging }}
-                    />
+                    <div>
+                      <div
+                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                        dangerouslySetInnerHTML={{ __html: messaging }}
+                      />
+                      {attachments.messaging.length > 0 && (
+                        <div className="grid grid-cols-2 gap-3 mt-4">
+                          {attachments.messaging.map((a) => (
+                            <AttachmentChip key={a.id} attachment={a} variant="card" />
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <WaitingForInput onClick={startEdit} />
                   )}
@@ -1874,6 +2043,67 @@ export default function UmpBriefEditPage() {
           </div>
         </div>
       )}
+      {/* RIAI-3656 Stream D — UMP Source modal (frame 20). Rendered at
+          the page root so it overlays the canvas regardless of which
+          block opened it. */}
+      {sourceModalFor && (
+        <UmpSourceModal
+          onAdd={(rows) => handleSourceModalAdd(sourceModalFor, rows)}
+          onClose={() => setSourceModalFor(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// RIAI-3656 Stream D — drop-zone surfaced inside the editor when the
+// "From device" choice is picked. Accepts drag-drop OR click-to-pick;
+// the demo persists only the filename. TODO(RIAI-3656): wire to a real
+// upload endpoint.
+function DeviceDropZone({
+  onFiles,
+  onCancel,
+}: {
+  onFiles: (files: FileList | null) => void;
+  onCancel: () => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  return (
+    <div
+      className={`mt-3 rounded-lg border-2 border-dashed px-4 py-6 text-center transition ${
+        dragging ? 'border-violet-500 bg-violet-50' : 'border-ink-200 bg-ink-50/40'
+      }`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        onFiles(e.dataTransfer.files);
+      }}
+    >
+      <p className="text-[12px] text-ink-700">Drop your files here</p>
+      <p className="text-[11px] text-ink-500 mt-1">or</p>
+      <label className="inline-block mt-2 cursor-pointer text-[12px] font-medium text-violet-700 hover:text-violet-900">
+        Browse files
+        <input
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => onFiles(e.target.files)}
+        />
+      </label>
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-[11px] text-ink-500 hover:text-ink-900 transition"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }
