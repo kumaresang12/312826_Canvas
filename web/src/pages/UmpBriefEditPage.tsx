@@ -25,7 +25,7 @@ import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
+import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
 
 // Curated channel catalogue used by the Channels block. Backend may return
 // a subset under `brief.channels`; this mapping pulls brand iconography in
@@ -381,94 +381,43 @@ export default function UmpBriefEditPage() {
   }
 
   const messages: ChatMessage[] = useMemo(() => {
+    // Chat copy aligned with Figma "Delivery V0.1" Flow rows 2-4.
+    // The user's prompt is rendered as the top bubble by ChatPanel directly,
+    // so we don't duplicate it here.
+    //
+    // The flow is intentionally minimal:
+    //   1. Bot asks: Pre-fill or do it yourself?
+    //   2. User picks Pre-fill (today's default — AG-UI auto-populates).
+    //   3. Bot: "Perfect, I'm on it. Give me a second." + live agent progress.
+    //   4. Bot: "Brief generated." once the stream ends.
+    //   5. After that, the chat is reserved for free-form edits via the input.
+    //
+    // TODO(RIAI-3656): expose Pre-fill / Do it myself as live buttons. Today
+    // we always take the Pre-fill path because that's the only one the AG-UI
+    // stream supports; the Do-it-yourself branch (empty waiting cards, no
+    // agents) is a follow-up.
     const m: ChatMessage[] = [];
-    if (initialPrompt) m.push({ from: 'user', text: initialPrompt });
-    m.push({ text: 'This looks like a Campaign Brief, right?', action: { label: 'Continue with this Brief', icon: '✓' } });
+    m.push({ text: 'Would you like me to pre-fill the brief or do it yourself?' });
+    m.push({ from: 'user', text: 'Pre-fill' });
 
-    const log = brief?.orchestrationLog ?? [];
-    const completedSteps = log.filter((e) => e.status === 'completed').map((e) => e.step_name);
-    const objectiveStr = getObjective(brief);
-
-    if (phase === 'generating') {
+    if (briefStream.isRunning) {
       m.push({
-        text: 'Your brief is generating…',
-        agentTask: agentsFromBrief(brief, briefStream.isRunning),
+        text: "Perfect, I'm on it. Give me a second.",
+        agentTask: agentsFromBrief(brief, true),
       });
-      if (completedSteps.includes('intent_extractor') && objectiveStr) {
-        m.push({
-          text: `Objective extracted: "${objectiveStr.slice(0, 100)}${objectiveStr.length > 100 ? '…' : ''}"`,
-        });
-      }
-      if (completedSteps.includes('intent_extractor')) {
-        const { amount, currency } = getBudget(brief);
-        if (amount) {
-          m.push({ text: `Budget identified: ${currency} £${amount.toLocaleString()} — within annual envelope.` });
-        }
-      }
-      if (completedSteps.includes('audience_matcher')) {
-        const count = brief?.audienceOptions?.length ?? 0;
-        const regions = getRegions(brief);
-        const reg = regions.length ? regions[0] : 'UK';
-        m.push({ text: `Found ${count} ${reg} audience segments.` });
-      }
-      return m;
+    } else if (brief?.id) {
+      m.push({ text: "Perfect, I'm on it. Give me a second." });
+      m.push({ text: 'Brief generated.' });
     }
 
-    const stepLabel: Record<string, string> = {
-      intent_extractor: `Objective extracted from your prompt${objectiveStr ? `: "${objectiveStr.slice(0, 80)}${objectiveStr.length > 80 ? '…' : ''}"` : '.'}`,
-      audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments via AI.`,
-      competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
-      kpi_recommender: `KPI suggestions ready.`,
-    };
-    if (completedSteps.length > 0) {
-      completedSteps.forEach((step) => {
-        if (stepLabel[step]) m.push({ text: stepLabel[step] });
-      });
-    } else {
-      m.push({ text: 'Brief created.' });
-    }
-
-    if (phase === 'selectAudience') {
-      m.push({ text: 'Select an audience segment.' });
-    } else {
-      m.push({ text: 'Select an audience segment.', action: { label: 'Audience segment selected', icon: '✓', done: true } });
-    }
-
-    if (['competitive', 'messaging', 'channels', 'kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
-      const compCount = brief?.competitorRefs?.length ?? 2;
-      m.push({
-        text: `${compCount} relevant competitor campaign${compCount !== 1 ? 's' : ''} were found. What's the competitive context?`,
-        action: phase === 'competitive' ? { label: 'I need some help' } : undefined,
-      });
-    }
-    if (['messaging', 'channels', 'kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
-      m.push({ text: 'Describe the messaging architecture for this campaign.' });
-    }
-    if (['channels', 'kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
-      m.push({ text: 'Select channels. Below is last year\'s performance data.', referenceCard: { label: 'Channel performance' } });
-    }
-    if (['kpi', 'timeline', 'complete', 'submitted'].includes(phase)) {
-      m.push({ text: 'Pick KPIs that match your objective. Add your own if needed.' });
-    }
+    // Free-form chat-driven edits (e.g. "Add a KPI: ...").
     if (customKpiUserMessage) m.push({ from: 'user', text: customKpiUserMessage });
-    if (customKpi.trim()) m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
-    if (['timeline', 'complete', 'submitted'].includes(phase)) {
-      const launch = brief?.timeline?.launch;
-      const launchLabel = launch
-        ? new Date(launch).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-        : 'April 1st, 2026';
-      m.push({ text: `Confirmed that Launch date is ${launchLabel}.`, action: { label: 'Yes, continue with this', icon: '✓' } });
+    if (customKpi.trim()) {
+      m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
     }
-    if (phase === 'complete' || phase === 'submitted') {
-      const inFlight = submitting || phase === 'submitted';
-      m.push({
-        text: 'Your brief is completed! Do you want to submit it?',
-        action: { label: inFlight ? 'Submitting…' : 'Yes, I want to submit', icon: '▷', onClick: inFlight ? undefined : () => void handleSubmit() },
-      });
-    }
-    if (phase === 'submitted') m.push({ text: 'Submitted. The approver has been notified.' });
+
     return m;
-  }, [phase, brief, briefStream.isRunning, customKpi, customKpiUserMessage, submitting, initialPrompt]);
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage]);
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
@@ -622,6 +571,19 @@ export default function UmpBriefEditPage() {
 
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
+            {/* Initial loading state — STATE_SNAPSHOT hasn't landed yet, so
+                hasBriefShell is false and none of the real cards render.
+                Show the Figma "Delivery V0.1" loading frame: large rounded
+                grey rectangles standing in for the section cards. Replaced
+                in-place by the populated cards on first STATE_DELTA. */}
+            {!hasBriefShell && isStreaming && (
+              <div className="space-y-4">
+                <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
+                <div className="h-72 bg-ink-100/70 rounded-2xl shimmer" />
+                <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
+              </div>
+            )}
+
             {/* Title block — sub-toolbar (version + last-edited / Automated +
                 Edit Sections) above the campaign name + author + auto-save +
                 collaborator avatars row. */}
