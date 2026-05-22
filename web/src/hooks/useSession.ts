@@ -416,17 +416,25 @@ export const useSession = (
     const handleHitlMcpMessage = (e: Event) => {
       const content = (e as CustomEvent<{ content: string }>).detail?.content;
       if (!content) return;
+      const trimmedContent = content.trim();
       const mcpMessage: ChatMessage = {
         id: `hitl-mcp-${Date.now()}`,
         role: "assistant",
         type: "MCP_UI",
-        content: content.trim(),
+        content: trimmedContent,
         timestamp: new Date(),
         isStreaming: false,
         isFinal: true,
       };
       setSession((prev) => {
         if (!prev) return prev;
+        // Deduplicate: the same mcp-ui event can arrive via both the SSE replay
+        // buffer and the chat history load. Skip if an identical MCP_UI message
+        // is already present in the session.
+        const isDuplicate = prev.messages.some(
+          (m) => m.type === "MCP_UI" && m.content === trimmedContent,
+        );
+        if (isDuplicate) return prev;
         const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
         storeSessionData(updated.sessionId, updated);
         return updated;

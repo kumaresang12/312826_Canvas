@@ -525,12 +525,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       openChatPanel?: boolean;
       selectChatSession?: boolean;
       switchToAskAiTab?: boolean;
+      /** Skip opening a new SSE stream subscription (e.g. when the caller already owns an active stream). */
+      subscribeToStream?: boolean;
     },
   ) => {
     const {
       openChatPanel = true,
       selectChatSession = true,
       switchToAskAiTab = true,
+      subscribeToStream = true,
     } = options ?? {};
 
     setSelectedIncident(incident);
@@ -564,7 +567,12 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     });
 
     // Subscribe to the remediation SSE stream for real-time step updates.
-    // The stream replays buffered events first, so reconnects catch up instantly.
+    // Skip when the caller already owns an active stream (e.g. handleRemediate)
+    // to prevent duplicate HITL dispatches and double event handling.
+    if (!subscribeToStream) {
+      return resolvedState;
+    }
+
     // Abort any previous subscription before opening a new one.
     activeStreamAbortRef.current?.abort();
     const streamAbort = new AbortController();
@@ -876,6 +884,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                 void activateAskAiForIncident(targetIncident, index, nextActionState, {
                   openChatPanel: false,
                   selectChatSession: false,
+                  subscribeToStream: false,
                 });
               }
               setRemediatingIncidents((prev) => {

@@ -55,11 +55,14 @@ interface PullRequestCompareFile {
 const getStepSelectionKey = (step: AmsIncidentJourneyStep): string =>
   step.stepId || step.id;
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const getVisualizationRequestIds = (step: AmsIncidentJourneyStep): string[] => {
   const primary = step.id.trim();
   const secondary = step.stepId.trim();
   return Array.from(new Set([primary, secondary])).filter(
-    (value) => value.length > 0,
+    (value) => value.length > 0 && UUID_REGEX.test(value),
   );
 };
 
