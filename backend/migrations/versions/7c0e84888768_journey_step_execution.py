@@ -1,8 +1,8 @@
-"""journey step
+"""journey step execution
 
-Revision ID: 69e65cbb182e
-Revises: f8aba64586de
-Create Date: 2026-05-19 13:00:19.867820
+Revision ID: 7c0e84888768
+Revises: 2c7a9e4b1d3f
+Create Date: 2026-05-22 08:54:43.820489
 
 """
 
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 import sqlmodel.sql.sqltypes
 from sqlalchemy.dialects import postgresql
 
-revision: str = "69e65cbb182e"
-down_revision: Union[str, Sequence[str], None] = "f8aba64586de"
+revision: str = "7c0e84888768"
+down_revision: Union[str, Sequence[str], None] = "2c7a9e4b1d3f"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
