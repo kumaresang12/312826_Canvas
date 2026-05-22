@@ -670,7 +670,7 @@ export default function UmpBriefEditPage() {
                     </div>
                   </div>
                 </div>
-                <h1 className="text-[34px] leading-tight font-bold text-ink-900 tracking-tight">
+                <h1 className="text-[40px] leading-[1.1] font-bold text-ink-900 tracking-tight">
                   {briefDisplayName}
                 </h1>
                 <div className="flex items-center justify-between mt-2">
