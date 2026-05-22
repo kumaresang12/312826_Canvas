@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LuArchive,
+  LuCheck,
   LuChevronDown,
+  LuChevronRight,
   LuHouse,
   LuPaperclip,
   LuSend,
   LuSettings,
   LuX,
 } from 'react-icons/lu';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 // Brief intake — RIAI-4963 redesign. Matches "Delivery V0.1" Flow page
 // Row 1 (Hello, Amara welcome screen). This screen is a pure intake
@@ -23,6 +25,20 @@ const SUGGESTIONS = [
   'Mood board, Brand1 spring, earthy minimal',
 ];
 
+// Stub data for Being-shell quick-access popovers (RIAI-3656 demo).
+// Replaced with real project list + app registry once the Being shell ships.
+const STUB_PROJECTS = [
+  { id: 'brand-1-spring-2025', name: 'Brand 1 — Spring 2025' },
+  { id: 'brand-2-summer-2025', name: 'Brand 2 — Summer 2025' },
+  { id: 'being-q3-2026', name: 'Being — Q3 2026' },
+];
+
+const STUB_APPS = [
+  { name: 'Briefing', path: '/home', current: true },
+  { name: 'Memory', path: '/home/memory', current: false },
+  { name: 'Workflow', path: '/home/workflow', current: false },
+];
+
 // SC-6: draft recovery — survive a tab close/disconnect between intake
 // and the streamed brief completing.
 const DRAFT_BRIEF_KEY = 'ump_draft_brief_id';
@@ -34,6 +50,36 @@ export default function UmpBriefNewPage() {
   const navigate = useNavigate();
   const [prompt, setPrompt] = useState('');
   const [draftRecovery, setDraftRecovery] = useState<{ briefId: string; projectId: string } | null>(null);
+  // Being-shell quick-access popover state — only one open at a time.
+  const [openPopover, setOpenPopover] = useState<'profile' | 'projects' | 'apps' | null>(null);
+  const popoverRootRef = useRef<HTMLDivElement | null>(null);
+
+  // Close any open popover on outside click / Escape.
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (!popoverRootRef.current) return;
+      if (!popoverRootRef.current.contains(e.target as Node)) setOpenPopover(null);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenPopover(null);
+    }
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  function toggle(name: 'profile' | 'projects' | 'apps') {
+    setOpenPopover((cur) => (cur === name ? null : name));
+  }
+
+  function handleSignOut() {
+    // TODO(RIAI-3656): wire to real auth flow / logout endpoint.
+    console.warn('TODO RIAI-3656: sign-out');
+    setOpenPopover(null);
+  }
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
   const canonDownParam = searchParams.get('canon') === 'down';
@@ -81,22 +127,60 @@ export default function UmpBriefNewPage() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen flex bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
-      {/* Being-app sidebar rail. TODO(RIAI-3656): wire icons to real
-          destinations once the Being shell is integrated — Archive,
-          Settings, Home, profile menu. Today they're decorative. */}
-      <aside className="w-14 flex flex-col items-center py-5 gap-5 border-r border-ink-100">
-        <button className="text-ink-500 hover:text-ink-900 transition" aria-label="Archive">
+    <div ref={popoverRootRef} className="min-h-screen flex bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
+      {/* Being-app sidebar rail. RIAI-3656: icons wired to stub destinations
+          ahead of the Being shell integration. */}
+      <aside className="w-14 flex flex-col items-center py-5 gap-5 border-r border-ink-100 relative">
+        <button
+          type="button"
+          onClick={() => navigate('/home/archive')}
+          className="text-ink-500 hover:text-ink-900 transition"
+          aria-label="Archive"
+        >
           <LuArchive size={18} strokeWidth={1.5} />
         </button>
-        <button className="text-ink-500 hover:text-ink-900 transition" aria-label="Settings">
+        <button
+          type="button"
+          onClick={() => navigate('/home/settings')}
+          className="text-ink-500 hover:text-ink-900 transition"
+          aria-label="Settings"
+        >
           <LuSettings size={18} strokeWidth={1.5} />
         </button>
-        <button className="text-ink-500 hover:text-ink-900 transition" aria-label="Home">
+        <button
+          type="button"
+          onClick={() => navigate('/home')}
+          className="text-ink-500 hover:text-ink-900 transition"
+          aria-label="Home"
+        >
           <LuHouse size={18} strokeWidth={1.5} />
         </button>
-        <div className="mt-auto w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700">
-          S
+        <div className="mt-auto relative">
+          <button
+            type="button"
+            onClick={() => toggle('profile')}
+            className="w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700 hover:bg-ink-200 transition"
+            aria-label="Profile menu"
+            aria-haspopup="menu"
+            aria-expanded={openPopover === 'profile'}
+          >
+            S
+          </button>
+          {openPopover === 'profile' && (
+            <div
+              role="menu"
+              className="absolute left-10 bottom-0 w-40 bg-white border border-ink-200 rounded-md shadow-lg py-1 text-xs text-ink-700 z-50"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleSignOut}
+                className="w-full text-left px-3 py-2 hover:bg-ink-50 transition"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -182,25 +266,110 @@ export default function UmpBriefNewPage() {
           </div>
         </main>
 
-        {/* Bottom strip — Project list + Apps quick access.
-            TODO(RIAI-3656): wire these to the Being shell's project list
-            and app launcher once integrated. Decorative for now. */}
-        <footer className="px-8 pt-4 pb-2 flex items-center gap-4 text-xs text-ink-500">
-          <span>Project list</span>
-          <span className="ml-auto cursor-pointer hover:text-ink-700 transition">See all</span>
-          <span className="text-ink-300">·</span>
-          <span>Apps</span>
-          <span className="cursor-pointer hover:text-ink-700 transition">See all</span>
+        {/* Bottom strip — Project list (left) + Apps quick access (right).
+            RIAI-3656: chevrons toggle real popovers anchored above. */}
+        <footer className="px-8 pt-4 pb-5 flex items-end justify-between text-xs text-ink-500">
+          {/* Project list — bottom-left */}
+          <div className="relative flex items-center gap-2">
+            <span>Project list</span>
+            <button
+              type="button"
+              onClick={() => toggle('projects')}
+              className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
+              aria-label="Expand project list"
+              aria-haspopup="menu"
+              aria-expanded={openPopover === 'projects'}
+            >
+              <LuChevronDown size={12} />
+            </button>
+            {openPopover === 'projects' && (
+              <div
+                role="menu"
+                className="absolute left-0 bottom-9 w-64 bg-white border border-ink-200 rounded-md shadow-lg z-50"
+              >
+                <ul className="divide-y divide-ink-100">
+                  {STUB_PROJECTS.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenPopover(null);
+                          navigate(`/home/projects/${p.id}`);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-ink-700 hover:bg-ink-50 transition"
+                      >
+                        {p.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-ink-100 px-3 py-2 text-right">
+                  <Link
+                    to="/home/projects"
+                    onClick={() => setOpenPopover(null)}
+                    className="text-[11px] text-ink-600 hover:text-ink-900 underline underline-offset-2"
+                  >
+                    See all
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Apps — bottom-right */}
+          <div className="relative flex items-center gap-2">
+            <span>Apps</span>
+            <button
+              type="button"
+              onClick={() => toggle('apps')}
+              className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
+              aria-label="Open apps launcher"
+              aria-haspopup="menu"
+              aria-expanded={openPopover === 'apps'}
+            >
+              <LuChevronDown size={12} />
+            </button>
+            {openPopover === 'apps' && (
+              <div
+                role="menu"
+                className="absolute right-0 bottom-9 w-64 bg-white border border-ink-200 rounded-md shadow-lg z-50"
+              >
+                <ul className="divide-y divide-ink-100">
+                  {STUB_APPS.map((app) => (
+                    <li key={app.name}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenPopover(null);
+                          if (!app.current) navigate(app.path);
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs text-ink-700 hover:bg-ink-50 transition"
+                      >
+                        <span>{app.name}</span>
+                        {app.current ? (
+                          <LuCheck size={12} className="text-ink-700" />
+                        ) : (
+                          <LuChevronRight size={12} className="text-ink-400" />
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-ink-100 px-3 py-2 text-right">
+                  <Link
+                    to="/home/apps"
+                    onClick={() => setOpenPopover(null)}
+                    className="text-[11px] text-ink-600 hover:text-ink-900 underline underline-offset-2"
+                  >
+                    See all
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
         </footer>
-        <div className="pb-5 flex justify-center">
-          <button
-            type="button"
-            className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
-            aria-label="Expand"
-          >
-            <LuChevronDown size={12} />
-          </button>
-        </div>
       </div>
     </div>
   );
