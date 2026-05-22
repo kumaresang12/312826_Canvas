@@ -207,7 +207,7 @@ export function useHierarchicalJourneyFlow(
       const cachedForContext = contextKey
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;
-      setDocument(() => {
+      setDocument((prev) => {
         // If we have a cached document for this specific context key, restore it.
         if (cachedForContext) return cachedForContext;
         // Context changed (e.g. switched to a new/pending tab that has no journey) →
@@ -216,7 +216,7 @@ export function useHierarchicalJourneyFlow(
         if (contextChanged) return null;
         // Same context, no journey yet – keep whatever is already shown (avoids
         // clearing the view mid-session before a journeyId arrives).
-        return null;
+        return prev ?? null;
       });
       setIsLoading(false);
       setError(null);
