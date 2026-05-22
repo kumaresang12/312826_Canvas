@@ -16,6 +16,7 @@ export const ROUTE_PATHS = {
   EXPLORE_FINANCE: '/explore/finance',
   EXPLORE_INDUSTRY_ENTERPRISE: '/explore/industry-enterprise',
   EXPLORE_SUPPLY_CHAIN: '/explore/supply-chain',
+  EXPLORE_SONG: '/explore/song',
   AUTH_CALLBACK: '/auth/callback',
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',

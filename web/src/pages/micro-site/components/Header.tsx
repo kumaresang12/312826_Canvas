@@ -6,9 +6,10 @@ import { ROUTE_PATHS } from "../../../router/routes";
 
 interface HeaderProps {
   isScrolled?: boolean;
+  className?: string;
 }
 
-const Header: React.FC<HeaderProps> = ({ isScrolled = false }) => {
+const Header: React.FC<HeaderProps> = ({ isScrolled = false, className }) => {
   const { mode } = useTheme();
   const location = useLocation();
   const [showExploreDropdown, setShowExploreDropdown] = React.useState(false);
@@ -22,10 +23,11 @@ const Header: React.FC<HeaderProps> = ({ isScrolled = false }) => {
     { label: "Finance", path: ROUTE_PATHS.EXPLORE_FINANCE },
     { label: "Industry & Enterprise", path: ROUTE_PATHS.EXPLORE_INDUSTRY_ENTERPRISE },
     { label: "Supply Chain & Engineering", path: ROUTE_PATHS.EXPLORE_SUPPLY_CHAIN },
+    { label: "Song", path: ROUTE_PATHS.EXPLORE_SONG },
   ];
 
   return (
-    <header className={`microsite-header ${isScrolled ? "scrolled" : ""}`}>
+    <header className={["microsite-header", isScrolled ? "scrolled" : "", className].filter(Boolean).join(" ")}>
       <div className="container microsite-header-inner py-4">
         <Link to={ROUTE_PATHS.MICROSITE} className="microsite-brand-link flex items-center gap-2">
           <img
@@ -44,7 +46,7 @@ const Header: React.FC<HeaderProps> = ({ isScrolled = false }) => {
 
           {/* Explore Dropdown */}
           <div
-            className="relative group inline-flex items-center"
+            className="microsite-explore-dropdown relative group inline-flex items-center"
             onMouseEnter={() => setShowExploreDropdown(true)}
             onMouseLeave={() => setShowExploreDropdown(false)}
           >
@@ -69,13 +71,13 @@ const Header: React.FC<HeaderProps> = ({ isScrolled = false }) => {
 
             {/* Dropdown Menu */}
             {showExploreDropdown && (
-              <div className="absolute left-0 top-full pt-2 w-56 z-50">
+              <div className="microsite-explore-dropdown-menu absolute left-0 top-full pt-2 w-56 z-50">
                 <div className="bg-white dark:bg-gray-900 rounded" style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.10)" }}>
                   {exploreOptions.map((option) => (
                     <Link
                       key={option.path}
                       to={option.path}
-                      className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-300 first:rounded-t last:rounded-b"
+                      className="microsite-explore-dropdown-item block px-4 py-2 text-sm text-gray-700 dark:text-gray-300 first:rounded-t last:rounded-b"
                     >
                       {option.label}
                     </Link>

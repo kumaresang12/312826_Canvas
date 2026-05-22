@@ -3,17 +3,23 @@ import React from "react";
 interface IntroBlockProps {
   kicker: React.ReactNode;
   title: React.ReactNode;
-  description: React.ReactNode;
-  variant?: "explore" | "difference" | "capabilities";
+  description?: React.ReactNode;
   align?: "left" | "center" | "right";
+  className?: string;
+  kickerClassName?: string;
+  titleClassName?: string;
+  descriptionClassName?: string;
 }
 
 const IntroBlock: React.FC<IntroBlockProps> = ({
   kicker,
   title,
   description,
-  variant = "explore",
   align = "left",
+  className,
+  kickerClassName,
+  titleClassName,
+  descriptionClassName,
 }) => {
   const alignmentClasses = {
     left: "is-left",
@@ -21,41 +27,30 @@ const IntroBlock: React.FC<IntroBlockProps> = ({
     right: "is-right",
   } as const;
 
-  const blockClass =
-    variant === "difference"
-      ? "microsite-capabilities-difference-block"
-      : variant === "capabilities"
-        ? "microsite-capabilities-content"
-        : "microsite-capabilities-explore-block";
-
-  const kickerClass =
-    variant === "difference"
-      ? "microsite-capabilities-difference-kicker"
-      : variant === "capabilities"
-        ? "microsite-capabilities-kicker"
-        : "microsite-capabilities-explore-kicker";
-
-  const titleClass =
-    variant === "difference"
-      ? "microsite-capabilities-difference-title"
-      : variant === "capabilities"
-        ? "microsite-capabilities-title"
-        : "microsite-capabilities-explore-title";
-
-  const descriptionClass =
-    variant === "difference"
-      ? "microsite-capabilities-difference-description"
-      : variant === "capabilities"
-        ? "microsite-capabilities-description"
-        : "microsite-capabilities-explore-description";
+  const blockClass = "microsite-capabilities-explore-block";
+  const kickerClass = "microsite-capabilities-explore-kicker";
+  const titleClass = "microsite-capabilities-explore-title";
+  const descriptionClass = "microsite-capabilities-explore-description";
 
   const alignClass = alignmentClasses[align];
+  const wrapperClassName = [blockClass, alignClass, className]
+    .filter(Boolean)
+    .join(" ");
+  const resolvedKickerClassName = [kickerClass, kickerClassName]
+    .filter(Boolean)
+    .join(" ");
+  const resolvedTitleClassName = [titleClass, titleClassName]
+    .filter(Boolean)
+    .join(" ");
+  const resolvedDescriptionClassName = [descriptionClass, descriptionClassName]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <div className={`${blockClass} ${alignClass}`.trim()}>
-      <p className={kickerClass}>{kicker}</p>
-      <h2 className={titleClass}>{title}</h2>
-      <p className={descriptionClass}>{description}</p>
+    <div className={wrapperClassName}>
+      <p className={resolvedKickerClassName}>{kicker}</p>
+      <h2 className={resolvedTitleClassName}>{title}</h2>
+      {description ? <p className={resolvedDescriptionClassName}>{description}</p> : null}
     </div>
   );
 };

@@ -2,91 +2,195 @@ import React from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import JourneyCTA from "./components/JourneyCTA";
+import ArrowButton from "./components/ArrowButton";
+import IntroBlock from "./components/IntroBlock";
+import Home2Card from "./components/Home2Card";
+import StatsCardsSection from "./components/StatsCardsSection";
+import OutcomeCardsSection from "./components/OutcomeCardsSection";
 import ReinventionModelSection from "./components/ReinventionModelSection";
 import DomainCardsSection from "./components/DomainCardsSection";
-import bgSection_5 from "./assert/BG_Section_5.svg";
 import "./microSite.css";
+import BusinessCaseCardsSection from "./components/BusinessCaseCardsSection";
+import CapabilityCardsRail from "./components/CapabilityCardsRail";
+import DownArrowIndicator from "./components/DownArrowIndicator";
+import useFinancePageData from "./useFinancePageData";
 
 const FinancePage: React.FC = () => {
-  const [isHeaderScrolled, setIsHeaderScrolled] = React.useState(false);
+	const [isHeaderScrolled, setIsHeaderScrolled] = React.useState(false);
+	const pageData = useFinancePageData();
 
-  const handlePageScroll = (event: React.UIEvent<HTMLDivElement>) => {
-    setIsHeaderScrolled(event.currentTarget.scrollTop > 0);
-  };
+	const handlePageScroll = (event: React.UIEvent<HTMLDivElement>) => {
+		setIsHeaderScrolled(event.currentTarget.scrollTop > 0);
+	};
 
-  return (
-    <div
-      className="microsite-page min-h-screen bg-white dark:bg-gray-900 overflow-y-auto h-screen"
-      onScroll={handlePageScroll}
-    >
-      <Header isScrolled={isHeaderScrolled} />
+	const digitalCoreBackgroundStyle: React.CSSProperties = {
+		backgroundImage: `url(${pageData.backgroundImageSrc})`,
+		backgroundSize: "cover",
+		backgroundRepeat: "no-repeat",
+	};
 
-      {/* Hero Section */}
-      <section className="microsite-hero" style={{ minHeight: "600px" }}>
-        <div className="container mx-auto px-6 py-20">
-          <div className="max-w-3xl">
-            <p className="text-sm font-semibold text-[#46AFB8] uppercase mb-4">Finance</p>
-            <h1 className="text-5xl font-bold mb-6">
-              Autonomous Finance Operations & Real-Time Decision Intelligence
-            </h1>
-            <p className="text-xl text-gray-600 dark:text-gray-400 mb-8">
-              Transform financial operations with AI-driven automation and intelligent decision-making.
-            </p>
-          </div>
-        </div>
-      </section>
+	return (
+		<div
+			className="microsite-page min-h-screen bg-white dark:bg-gray-900 overflow-y-auto h-screen"
+			onScroll={handlePageScroll}
+		>
+			<Header isScrolled={isHeaderScrolled} />
 
-      {/* Content Section */}
-      <section className="py-20 bg-gray-50 dark:bg-gray-800">
-        <div className="container mx-auto px-6">
-          <div className="max-w-4xl mx-auto">
-            <h2 className="text-3xl font-bold mb-8">Finance Capabilities</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div>
-                <h3 className="text-xl font-semibold mb-4">Autonomous Operations</h3>
-                <p className="text-gray-600 dark:text-gray-400">
-                  Automate routine financial processes with intelligent agents that work 24/7.
-                </p>
-              </div>
-              <div>
-                <h3 className="text-xl font-semibold mb-4">Real-Time Analytics</h3>
-                <p className="text-gray-600 dark:text-gray-400">
-                  Get instant insights into financial performance with AI-powered analytics.
-                </p>
-              </div>
-              <div>
-                <h3 className="text-xl font-semibold mb-4">Risk Management</h3>
-                <p className="text-gray-600 dark:text-gray-400">
-                  Identify and mitigate financial risks with predictive AI models.
-                </p>
-              </div>
-              <div>
-                <h3 className="text-xl font-semibold mb-4">Forecast Accuracy</h3>
-                <p className="text-gray-600 dark:text-gray-400">
-                  Improve financial forecasting with machine learning-driven predictions.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+			<div
+				className="digital-core-all-sections-bg"
+				style={digitalCoreBackgroundStyle}
+			>
+				<section className="digital-core-hero-section">
+					<div className="container mx-auto digital-core-hero-container">
+						<div className="digital-core-hero-copy">
+							<IntroBlock
+								align="left"
+								kicker={pageData.hero.kicker}
+								title={
+									<>
+										{pageData.hero.title}
+										{pageData.hero.subtitle ? <><br />{pageData.hero.subtitle}</> : null}
+									</>
+								}
+								description={pageData.hero.description}
+							/>
+							<div className="digital-core-hero-cta">
+								<ArrowButton label={pageData.ctaLabel} />
+							</div>
+						</div>
+						<div className="digital-core-hero-visual" aria-hidden="true">
+							<img src={pageData.hero.bannerSrc} alt={pageData.hero.bannerAlt} className="digital-core-hero-image" loading="eager" />
+						</div>
+					</div>
+				</section>
+				<section className="pb-20">
+					<DownArrowIndicator imageSrc={pageData.downArrowImageSrc} />
+				</section>
 
-      <section
-        className="microsite-model-section"
-        style={{
-          backgroundImage: `url(${bgSection_5})`,
-          backgroundSize: "cover",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
-        <ReinventionModelSection />
-      </section>
+				<section className="digital-core-agentic-section">
+					<div className="container mx-auto px-12">
+						<div className="mx-auto pb-20">
+							<IntroBlock
+								align="center"
+								kicker={pageData.agentic.kicker}
+								title={
+									<>
+										{pageData.agentic.title}
+										{pageData.agentic.subtitle ? <><br />{pageData.agentic.subtitle}</> : null}
+									</>
+								}
+								description={pageData.agentic.description}
+							/>
+						</div>
+						<StatsCardsSection items={pageData.agenticStats} />
+					</div>
+				</section>
 
-      <DomainCardsSection />
-      <JourneyCTA />
-      <Footer />
-    </div>
-  );
+				<section className="digital-core-rebuild-section">
+					<div className="container mx-auto px-12 mb-20">
+						<IntroBlock
+							align="center"
+							className="digital-core-rebuild-intro"
+							titleClassName="digital-core-rebuild-title"
+							descriptionClassName="digital-core-rebuild-description"
+							kicker={pageData.rebuild.kicker}
+							title={
+								<>
+									{pageData.rebuild.title}
+									{pageData.rebuild.subtitle ? <><br />{pageData.rebuild.subtitle}</> : null}
+								</>
+							}
+							description={pageData.rebuild.description}
+						/>
+					</div>
+					<ReinventionModelSection model={pageData.rebuildModel} />
+				</section>
+
+				<section className="microsite-model-section">
+					<IntroBlock
+						align="center"
+						kicker={pageData.offerings.kicker}
+						title={pageData.offerings.title}
+						description={pageData.offerings.description}
+					/>
+					<DomainCardsSection items={pageData.offerings.cards} showExplore={false} />
+				</section>
+
+				<section className="digital-core-engage-section">
+					<div className="container mx-auto px-12">
+						<IntroBlock
+							align="center"
+							kicker={pageData.engage.kicker}
+							title={pageData.engage.title}
+							description={pageData.engage.description}
+							className="digital-core-engage-intro"
+						/>
+
+						<Home2Card
+							imageSrc={pageData.engage.cardImageSrc}
+							imageAlt={pageData.engage.cardImageAlt}
+							title={pageData.engage.cardTitle}
+							className="digital-core-engage-home2-wrap"
+							body={
+								<ul className="digital-core-engage-list">
+									{pageData.engage.bulletItems.map((item) => (
+										<li key={item}>{item}</li>
+									))}
+								</ul>
+							}
+						/>
+					</div>
+				</section>
+
+				<section className="digital-core-outcomes-section">
+					<div className="container mx-auto px-12">
+						<IntroBlock
+							align="center"
+							kicker={pageData.outcomes.kicker}
+							title={
+								<>
+									{pageData.outcomes.title}
+									{pageData.outcomes.subtitle ? <><br />{pageData.outcomes.subtitle}</> : null}
+								</>
+							}
+							description={pageData.outcomes.description}
+							className="digital-core-outcomes-intro"
+						/>
+					</div>
+
+					<OutcomeCardsSection items={pageData.outcomes.cards} />
+				</section>
+
+				<section className="digital-core-business-case-section">
+					<div className="mx-20 px-20">
+						<IntroBlock
+							align="center"
+							kicker={pageData.businessCase.kicker}
+							title={pageData.businessCase.title}
+							description={pageData.businessCase.description}
+						/>
+						<BusinessCaseCardsSection items={pageData.businessCase.items} className="bc-cards-grid--section" />
+					</div>
+				</section>
+
+				<section className="digital-core-next-step-section">
+					<div className="mx-20 px-20">
+						<IntroBlock
+							align="left"
+							descriptionClassName="digital-core-next-step-description"
+							kicker={pageData.nextStep.kicker}
+							title={pageData.nextStep.title}
+							description={pageData.nextStep.description}
+						/>
+						<CapabilityCardsRail items={pageData.nextStep.cards} layout="grid" gridOverlap className="digital-core-how-start-rail" />
+					</div>
+				</section>
+			</div>
+
+			<JourneyCTA />
+			<Footer />
+		</div>
+	);
 };
 
 export default FinancePage;

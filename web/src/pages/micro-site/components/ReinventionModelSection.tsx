@@ -1,19 +1,33 @@
 import React from "react";
 
-const ReinventionModelSection: React.FC = () => {
+interface ReinventionModelData {
+  wordPrefix: string;
+  wordGradient: string;
+  title?: string;
+  description: string;
+}
+
+interface ReinventionModelSectionProps {
+  model?: ReinventionModelData;
+}
+
+const defaultModel: ReinventionModelData = {
+  wordPrefix: "Co-",
+  wordGradient: "Execute",
+  description:
+    "AI agents orchestrate delivery across systems, tools and teams while humans govern decisions.",
+};
+
+const ReinventionModelSection: React.FC<ReinventionModelSectionProps> = ({ model }) => {
+  const currentModel = model ?? defaultModel;
+
   return (
     <div className="container mx-auto px-6">
-      <p className="microsite-model-kicker">THE REINVENTION.AI MODEL</p>
-      <h2 className="microsite-model-title">
-        Human + AI collaboration turn
-        <br />
-        reinvention into a continuous capability
-      </h2>
       <div className="microsite-model-card-wrap">
         <div className="microsite-model-card">
           <h3 className="microsite-model-word">
-            <span className="microsite-model-word-prefix">Co-</span>
-            <span className="microsite-model-word-gradient">Execute</span>
+            <span className="microsite-model-word-prefix">{currentModel.wordPrefix}</span>
+            <span className="microsite-model-word-gradient">{currentModel.wordGradient}</span>
           </h3>
 
           <div className="microsite-model-curves" aria-hidden="true">
@@ -21,9 +35,12 @@ const ReinventionModelSection: React.FC = () => {
             <span className="microsite-model-curve microsite-model-curve-teal"></span>
           </div>
 
-          <p className="microsite-model-description">
-            AI agents orchestrate delivery across systems, tools and teams while humans govern decisions.
-          </p>
+          <div className="microsite-model-copy">
+            {currentModel.title ? (
+              <h4 className="microsite-model-copy-title">{currentModel.title}</h4>
+            ) : null}
+            <p className="microsite-model-description">{currentModel.description}</p>
+          </div>
         </div>
 
         <div className="microsite-model-dots" aria-hidden="true">

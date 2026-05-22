@@ -1,4 +1,5 @@
 export type CapabilityKey = "bulb" | "agent" | "grid" | "gear";
+export type CapabilitiesMode = "rail" | "offerings";
 
 export interface Capability {
   id: string;
@@ -9,8 +10,7 @@ export interface Capability {
 }
 
 // Simple mock data for the capabilities rail. Replace with real data or a fetch later.
-export const useCapabilities = (): Capability[] => {
-  return [
+const railCapabilities: Capability[] = [
     {
       id: "cap-1",
       key: "bulb",
@@ -41,6 +41,39 @@ export const useCapabilities = (): Capability[] => {
         "Seamless connectivity across systems, teams, and data for governed execution.",
     },
   ];
+
+const offeringsCapabilities: Capability[] = [
+  {
+    id: "offer-1",
+    key: "bulb",
+    title: "Agentic SDLC Transformation",
+    description: "AI-native ERP, cloud, data and platform transformation.",
+  },
+  {
+    id: "offer-2",
+    key: "agent",
+    title: "AI-Powered Modernization",
+    description:
+      "Legacy stops defining your technology ceiling. Agents analyze, decompose and migrate in parallel.",
+  },
+  {
+    id: "offer-3",
+    key: "grid",
+    title: "Platform Engineering with AI",
+    description:
+      "Platforms that build themselves. Observability that never sleeps. Developer self-service by default.",
+  },
+  {
+    id: "offer-4",
+    key: "gear",
+    title: "Agentic Testing & Quality Engineering",
+    description:
+      "Quality is no longer a phase. It is continuous, autonomous and embedded in every delivery step.",
+  },
+];
+
+export const useCapabilities = (mode: CapabilitiesMode = "rail"): Capability[] => {
+  return mode === "offerings" ? offeringsCapabilities : railCapabilities;
 };
 
 export default useCapabilities;

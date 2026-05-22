@@ -56,7 +56,8 @@
     justify-self: end;
 }
 
-.microsite-nav a,
+.microsite-nav>a,
+.microsite-nav>.microsite-explore-dropdown>a,
 .microsite-connect-btn {
     display: inline-flex;
     align-items: center;
@@ -68,7 +69,8 @@
     border: 2px solid #46AFB8;
 }
 
-.microsite-nav a {
+.microsite-nav>a,
+.microsite-nav>.microsite-explore-dropdown>a {
     position: relative;
     font-size: 0.8125rem;
     font-weight: 400;
@@ -78,7 +80,8 @@
     transition: color 0.2s ease;
 }
 
-.microsite-nav a::after {
+.microsite-nav>a::after,
+.microsite-nav>.microsite-explore-dropdown>a::after {
     content: '';
     position: absolute;
     bottom: 0;
@@ -90,23 +93,48 @@
     transition: width 0.25s ease;
 }
 
-.microsite-nav a:hover {
+.microsite-nav>a:hover,
+.microsite-nav>.microsite-explore-dropdown>a:hover {
     color: #1f1b4b;
 }
 
-.microsite-nav a:hover::after {
+.microsite-nav>a:hover::after,
+.microsite-nav>.microsite-explore-dropdown>a:hover::after {
     width: 100%;
 }
 
-.microsite-nav a.active,
-.microsite-nav a[aria-current='page'] {
+.microsite-nav>a.active,
+.microsite-nav>a[aria-current='page'],
+.microsite-nav>.microsite-explore-dropdown>a.active,
+.microsite-nav>.microsite-explore-dropdown>a[aria-current='page'] {
     color: #1f1b4b;
     font-weight: 500;
 }
 
-.microsite-nav a.active::after,
-.microsite-nav a[aria-current='page']::after {
+.microsite-nav>a.active::after,
+.microsite-nav>a[aria-current='page']::after,
+.microsite-nav>.microsite-explore-dropdown>a.active::after,
+.microsite-nav>.microsite-explore-dropdown>a[aria-current='page']::after {
     width: 1.1em;
+}
+
+.microsite-explore-dropdown-menu .microsite-explore-dropdown-item {
+    display: block;
+    width: 100%;
+    position: static;
+    text-decoration: none;
+    color: #4a5568;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.microsite-explore-dropdown-menu .microsite-explore-dropdown-item::after {
+    display: none;
+}
+
+.microsite-explore-dropdown-menu .microsite-explore-dropdown-item:hover,
+.microsite-explore-dropdown-menu .microsite-explore-dropdown-item:focus-visible {
+    background-color: #f3f5f6;
+    color: #1f1b4b;
 }
 
 /* Hero Section */
@@ -525,7 +553,7 @@
 
 /* Section 4 - Reinvention model */
 .microsite-model-section {
-    padding: 3.25rem 0 6.5rem;
+    padding: 0rem 0 6.5rem;
 }
 
 .microsite-model-kicker {
@@ -582,6 +610,49 @@
     margin-right: auto;
 }
 
+.microsite-intro-block {
+    width: 100%;
+}
+
+.microsite-intro-kicker,
+.microsite-intro-title,
+.microsite-intro-description {
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+}
+
+/* Default landing-page typography fallback for IntroBlock.
+   Variant-specific classes can override any of these values. */
+.microsite-intro-kicker {
+    margin: 0;
+    display: inline-block;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.microsite-intro-title {
+    margin: 0.9rem 0 1.4rem;
+    max-width: 18.5em;
+    font-size: 38px;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.microsite-intro-description {
+    margin: 0;
+    max-width: 62ch;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+}
+
 .microsite-capabilities-kicker {
     margin: 0;
     text-align: left;
@@ -601,7 +672,7 @@
 
 .microsite-capabilities-title {
     margin: 0.35rem 0 1.3rem;
-    max-width: 14.5em;
+    /* max-width: 14.5em; */
     text-align: left;
     font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 38px;
@@ -619,6 +690,404 @@
     line-height: 1.45;
     color: #74777A;
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+}
+
+.microsite-capabilities-content.is-left {
+    margin-left: 0;
+    margin-right: auto;
+    text-align: left;
+}
+
+.microsite-capabilities-content.is-center {
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
+}
+
+.microsite-capabilities-content.is-center .microsite-capabilities-title {
+    margin: 0.35rem auto 1.3rem;
+    text-align: center;
+}
+
+.microsite-capabilities-content.is-center .microsite-capabilities-description {
+    margin: 0 auto;
+    text-align: center;
+}
+
+.microsite-capabilities-content.is-right {
+    margin-left: auto;
+    margin-right: 0;
+    text-align: right;
+}
+
+.microsite-capabilities-content.is-right .microsite-capabilities-title {
+    margin: 0.35rem 0 1.3rem auto;
+    text-align: right;
+}
+
+.microsite-capabilities-content.is-right .microsite-capabilities-description {
+    margin: 0 0 0 auto;
+    text-align: right;
+}
+
+/* Digital Core hero */
+.digital-core-hero-section {
+    padding: 4rem 0 3.5rem;
+    background: #f3f5f6;
+}
+
+.digital-core-hero-section .container.digital-core-hero-container {
+    max-width: 1480px;
+    display: grid;
+    grid-template-columns: minmax(320px, 1fr) minmax(380px, 1fr);
+    align-items: center;
+    gap: 2rem;
+    padding-left: 9.5rem;
+    padding-right: 9.5rem;
+}
+
+.digital-core-hero-copy {
+    max-width: 740px;
+}
+
+.microsite-digital-core-block {
+    margin: 0;
+    max-width: none;
+    text-align: left;
+}
+
+.microsite-digital-core-kicker {
+    margin: 0;
+    display: inline-block;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.microsite-digital-core-title {
+    margin: 0.9rem 0 1.4rem;
+    max-width: 9.2ch;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 64px;
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.microsite-digital-core-description {
+    margin: 0;
+    max-width: 34ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 21px;
+    line-height: 1.18;
+    color: #74777A;
+}
+
+.microsite-digital-core-block.is-center {
+    text-align: center;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.microsite-digital-core-block.is-right {
+    text-align: right;
+    margin-left: auto;
+}
+
+.microsite-digital-core-block.is-center .microsite-digital-core-title,
+.microsite-digital-core-block.is-right .microsite-digital-core-title {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.microsite-digital-core-block.is-center .microsite-digital-core-description,
+.microsite-digital-core-block.is-right .microsite-digital-core-description {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.digital-core-hero-cta {
+    margin-top: 3rem;
+}
+
+.digital-core-hero-visual {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.digital-core-hero-image {
+    width: 72%;
+    max-width: 820px;
+    height: auto;
+    object-fit: contain;
+}
+
+.digital-core-agentic-section {
+    padding: 0 0 5.5rem;
+    background: #f3f5f6;
+}
+
+.digital-core-rebuild-section {
+    padding: 0 0 4.5rem;
+    background: #f3f5f6;
+}
+
+.digital-core-rebuild-intro {
+    max-width: 1220px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.digital-core-rebuild-title {
+    margin: 0.7rem auto 2rem;
+    max-width: 60rem;
+    font-size: 64px;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+}
+
+.digital-core-rebuild-description {
+    margin: 0 auto;
+    max-width: 70ch;
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.digital-core-all-sections-bg .digital-core-hero-section,
+.digital-core-all-sections-bg .digital-core-agentic-section,
+.digital-core-all-sections-bg .digital-core-rebuild-section,
+.digital-core-all-sections-bg .digital-core-stats-section,
+.digital-core-all-sections-bg .microsite-model-section,
+.digital-core-all-sections-bg .digital-core-engage-section,
+.digital-core-all-sections-bg .digital-core-outcomes-section,
+.digital-core-all-sections-bg .digital-core-business-case-section,
+.digital-core-all-sections-bg .digital-core-next-step-section {
+    background: transparent;
+}
+
+.digital-core-stats-section {
+    padding: 0 0 4.5rem;
+    background: #f3f5f6;
+}
+
+.digital-core-stats-grid {
+    max-width: 1420px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.digital-core-stat-card {
+    position: relative;
+    min-height: 250px;
+    border-radius: 15px;
+    padding: 2.1rem 2.25rem 2rem;
+    background: #f7f8f9;
+    border: 1px solid rgba(205, 220, 227, 0.65);
+    overflow: hidden;
+}
+
+.digital-core-stat-value-wrap {
+    position: relative;
+    height: 100px;
+    margin-bottom: 1.1rem;
+}
+
+.digital-core-stat-value-shadow {
+    position: absolute;
+    top: -38px;
+    left: 35px;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 138px;
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    font-weight: 400;
+    color: rgba(29, 22, 61, 0.035);
+    user-select: none;
+    pointer-events: none;
+}
+
+.digital-core-stat-value {
+    position: absolute;
+    top: 34px;
+    left: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 50px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-weight: 400;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.digital-core-stat-description {
+    margin: 0;
+    max-width: 27ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.35;
+    color: #74777A;
+}
+
+.digital-core-agentic-intro {
+    max-width: 1260px;
+}
+
+.digital-core-agentic-intro .microsite-digital-core-kicker {
+    font-size: 15px;
+}
+
+.digital-core-agentic-title {
+    max-width: none;
+    margin: 1rem auto 2rem;
+    font-size: 64px;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+}
+
+.digital-core-agentic-description {
+    max-width: 58ch;
+    margin: 0 auto 4rem;
+    font-size: 15px;
+    line-height: 1.28;
+}
+
+.digital-core-agentic-intro.is-center .digital-core-agentic-title,
+.digital-core-agentic-intro.is-center .digital-core-agentic-description {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+@media (max-width: 1180px) {
+    .microsite-digital-core-title {
+        font-size: 54px;
+    }
+
+    .microsite-digital-core-description {
+        font-size: 18px;
+    }
+}
+
+@media (max-width: 920px) {
+    .digital-core-hero-section .container.digital-core-hero-container {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+    }
+
+    .microsite-digital-core-title {
+        font-size: 46px;
+        max-width: none;
+    }
+
+    .microsite-digital-core-description {
+        font-size: 17px;
+        max-width: 42ch;
+    }
+
+    .digital-core-hero-cta {
+        margin-top: 1.8rem;
+    }
+
+    .digital-core-hero-visual {
+        justify-content: center;
+    }
+
+    .digital-core-hero-image {
+        max-width: 680px;
+    }
+
+    .digital-core-agentic-section {
+        padding: 0 0 5.5rem;
+    }
+
+    .digital-core-rebuild-section {
+        padding: 0 0 3rem;
+    }
+
+    .digital-core-stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .digital-core-stat-card {
+        min-height: 248px;
+    }
+
+    .digital-core-stat-description {
+        font-size: 15px;
+        max-width: 31ch;
+    }
+
+    .digital-core-agentic-title {
+        font-size: 50px;
+        max-width: none;
+    }
+
+    .digital-core-agentic-description {
+        font-size: 15px;
+        max-width: 52ch;
+        margin-bottom: 3rem;
+    }
+
+    .digital-core-rebuild-title {
+        font-size: 48px;
+        max-width: 24ch;
+    }
+}
+
+@media (max-width: 680px) {
+    .digital-core-agentic-title {
+        font-size: 40px;
+        line-height: 1.02;
+    }
+
+    .digital-core-agentic-description {
+        font-size: 14px;
+        max-width: 44ch;
+    }
+
+    .digital-core-rebuild-title {
+        font-size: 36px;
+        max-width: 20ch;
+    }
+
+    .digital-core-rebuild-description {
+        max-width: 42ch;
+        font-size: 14px;
+    }
+
+    .digital-core-stat-card {
+        padding: 1.8rem 1.5rem 1.6rem;
+        min-height: 224px;
+    }
+
+    .digital-core-stat-value-wrap {
+        height: 104px;
+        margin-bottom: 0.7rem;
+    }
+
+    .digital-core-stat-value-shadow {
+        font-size: 112px;
+        top: -16px;
+    }
+
+    .digital-core-stat-value {
+        font-size: 58px;
+        top: 30px;
+    }
 }
 
 .microsite-capabilities-difference-block {
@@ -714,7 +1183,7 @@
 
 .microsite-capabilities-explore-title {
     margin: 0.9rem auto 1.4rem;
-    max-width: 18.5em;
+    /* max-width: 18.5em; */
     font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 38px;
     line-height: 1.06;
@@ -725,7 +1194,7 @@
 
 .microsite-capabilities-explore-description {
     margin: 0 auto;
-    max-width: 62ch;
+    /* max-width: 62ch; */
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 15px;
     line-height: 1.45;
@@ -733,7 +1202,7 @@
 }
 
 .microsite-capabilities-explore-block.is-left {
-    margin: 5rem 0 0;
+    margin: 1rem 0 0;
     text-align: left;
 }
 
@@ -746,7 +1215,7 @@
 }
 
 .microsite-capabilities-explore-block.is-center {
-    margin: 5rem auto 0;
+    margin: 0rem auto 0;
     text-align: center;
 }
 
@@ -765,7 +1234,7 @@
 
 /* Domain Cards Section */
 .microsite-domains-section {
-    margin: 5rem auto;
+    margin: 5rem 0 0 0;
     max-width: 100%;
 }
 
@@ -781,15 +1250,14 @@
 .microsite-domain-card {
     position: relative;
     padding: 2px;
-    border-radius: 18px;
+    border-radius: 14px;
     background: linear-gradient(135deg, #46AFB8 0%, #D9A439 100%);
 }
 
 .microsite-domain-card-inner {
-    min-height: 265px;
     height: 100%;
-    border-radius: 17px;
-    padding: 2rem 2rem 1.6rem;
+    border-radius: 12px;
+    padding: 1.5rem 1.3rem;
     background: #ffffff;
     display: flex;
     flex-direction: column;
@@ -802,8 +1270,8 @@
 }
 
 .microsite-domain-icon {
-    width: 30px;
-    height: 30px;
+    width: 22px;
+    height: 22px;
     margin-bottom: 1.2rem;
     display: flex;
     align-items: center;
@@ -866,7 +1334,6 @@
 /* Journey CTA Section */
 .microsite-journey-section {
     position: relative;
-    margin-top: 4.5rem;
     min-height: 275px;
     height: 260px;
     display: flex;
@@ -956,6 +1423,7 @@
     margin-top: 2.5rem;
     position: relative;
     padding: 0 3rem;
+    --microsite-capability-gradient: linear-gradient(117.68deg, #46AFB8 5.26%, #D9A439 98.49%);
 }
 
 .microsite-capabilities-scroll {
@@ -968,7 +1436,8 @@
     padding-bottom: 0;
     scrollbar-width: none;
     -ms-overflow-style: none;
-    --cap-overlap: 110px; /* amount cards overlap by default */
+    --cap-overlap: 110px;
+    /* amount cards overlap by default */
 }
 
 .microsite-capabilities-scroll::-webkit-scrollbar {
@@ -987,7 +1456,7 @@
     border: 1px solid transparent;
     background:
         linear-gradient(#ffffff, #ffffff) padding-box,
-        linear-gradient(90deg, #46AFB8 0%, #D9A439 100%) border-box;
+        var(--microsite-capability-gradient) border-box;
     color: #1D163D;
     display: inline-flex;
     align-items: center;
@@ -1045,13 +1514,14 @@
     flex: 0 0 min(460px, 70vw);
     min-height: 240px;
     border-radius: 17px;
-    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
-    padding: 2px; /* border thickness */
+    background: var(--microsite-capability-gradient);
+    padding: 2px;
+    /* border thickness */
     scroll-snap-align: start;
     position: relative;
     z-index: 1;
     overflow: hidden;
-    transition: transform 0.28s cubic-bezier(.2,.9,.2,1), box-shadow 0.28s ease;
+    transition: transform 0.28s cubic-bezier(.2, .9, .2, 1), box-shadow 0.28s ease;
 }
 
 .microsite-capability-card::after {
@@ -1069,7 +1539,7 @@
     transform: translateY(8px);
     pointer-events: none;
     z-index: 0;
-    transition: opacity 0.28s cubic-bezier(.2,.9,.2,1), transform 0.28s cubic-bezier(.2,.9,.2,1);
+    transition: opacity 0.28s cubic-bezier(.2, .9, .2, 1), transform 0.28s cubic-bezier(.2, .9, .2, 1);
 }
 
 .microsite-capability-card:nth-child(1) {
@@ -1088,7 +1558,7 @@
     z-index: 4;
 }
 
-.microsite-capability-card + .microsite-capability-card {
+.microsite-capability-card+.microsite-capability-card {
     margin-left: calc(var(--cap-overlap) * -1);
 }
 
@@ -1102,9 +1572,23 @@
     z-index: 1;
 }
 
+.microsite-capability-card.is-active {
+    background: var(--microsite-capability-gradient);
+    box-shadow: 0 12px 30px rgba(31, 27, 75, 0.12);
+}
+
+.microsite-capability-card.is-active::after {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.microsite-capability-card.is-active .microsite-capability-card-inner {
+    background: transparent;
+}
+
 .microsite-capability-card:hover {
-    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
-    box-shadow: 0 12px 30px rgba(31,27,75,0.12);
+    background: var(--microsite-capability-gradient);
+    box-shadow: 0 12px 30px rgba(31, 27, 75, 0.12);
 }
 
 .microsite-capability-card:hover::after {
@@ -1155,7 +1639,7 @@
     height: 100%;
     display: block;
     object-fit: contain;
-    transition: filter 0.28s cubic-bezier(.2,.9,.2,1);
+    transition: filter 0.28s cubic-bezier(.2, .9, .2, 1);
 }
 
 .microsite-capability-icon svg {
@@ -1171,9 +1655,9 @@
 .microsite-capability-card-title {
     margin: 0;
     font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
-    font-size: 28px;
+    font-size: 23px;
     line-height: 1.06;
-    font-weight: 300;
+    font-weight: 400;
     letter-spacing: -0.03em;
     color: #1D163D;
 }
@@ -1184,7 +1668,8 @@
 
 .microsite-capability-card-text {
     margin: 1rem 7em 0 0;
-    max-width: 36ch;
+    /* max-width: 36ch; */
+    width: 80%;
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
     font-size: 15px;
     line-height: 1.45;
@@ -1202,8 +1687,113 @@
     z-index: 1;
 }
 
+.microsite-capability-card.is-active .microsite-capability-card-title,
+.microsite-capability-card.is-active .microsite-capability-card-text {
+    color: #ffffff;
+    position: relative;
+    z-index: 1;
+}
+
+.microsite-capability-card.is-active .microsite-capability-icon img {
+    filter: brightness(0) invert(1);
+}
+
+.microsite-capability-badge {
+    margin: 0 0 1.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* min-height: 34px; */
+    width: fit-content;
+    padding: 0.3rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background:
+        linear-gradient(#ffffff, #ffffff) padding-box,
+        var(--microsite-capability-gradient) border-box;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1;
+    color: #74777A;
+}
+
+.microsite-capability-card.is-active .microsite-capability-badge,
+.microsite-capability-card:hover .microsite-capability-badge {
+    background: #ffffff;
+    border-color: transparent;
+    color: #74777A;
+}
+
+.microsite-capabilities-scroll-wrap.is-grid {
+    margin-top: 2.9rem;
+    padding: 0;
+}
+
+.microsite-capabilities-scroll.is-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+    --cap-overlap: 0;
+    border-radius: 22px;
+    padding: 2px;
+    /* background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%); */
+}
+
+.microsite-capabilities-scroll-wrap.is-grid.has-grid-overlap .microsite-capabilities-scroll.is-grid {
+    display: flex;
+    --cap-overlap: 38px;
+}
+
+.microsite-capabilities-scroll.is-grid .microsite-capability-card {
+    flex: 1 1 auto;
+    /* min-height: 326px; */
+}
+
+.microsite-capabilities-scroll-wrap.is-grid.has-grid-overlap .microsite-capabilities-scroll.is-grid .microsite-capability-card {
+    min-width: 0;
+}
+
+.microsite-capabilities-scroll.is-grid .microsite-capability-card+.microsite-capability-card {
+    margin-left: 0;
+}
+
+.microsite-capabilities-scroll-wrap.is-grid.has-grid-overlap .microsite-capabilities-scroll.is-grid .microsite-capability-card+.microsite-capability-card {
+    margin-left: calc(var(--cap-overlap) * -1);
+}
+
+.microsite-capabilities-scroll.is-grid .microsite-capability-card::after {
+    top: -8px;
+    right: 38px;
+}
+
+@media (max-width: 768px) {
+    .microsite-capabilities-scroll-wrap.is-grid {
+        padding: 0;
+    }
+
+    .microsite-capabilities-scroll.is-grid {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .microsite-capabilities-scroll-wrap.is-grid.has-grid-overlap .microsite-capabilities-scroll.is-grid {
+        display: grid;
+    }
+
+    .microsite-capabilities-scroll.is-grid .microsite-capability-card {
+        min-height: 0;
+    }
+
+    .microsite-capabilities-scroll-wrap.is-grid.has-grid-overlap .microsite-capabilities-scroll.is-grid .microsite-capability-card+.microsite-capability-card {
+        margin-left: 0;
+    }
+
+}
+
 .microsite-model-card {
-    max-width: 880px;
+    max-width: 885px;
     margin: 0;
     border-radius: 20px;
     background: #ffffff;
@@ -1276,6 +1866,21 @@
     font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
 }
 
+.microsite-model-copy {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.microsite-model-copy-title {
+    margin: 0;
+    /* max-width: 20ch; */
+    color: #1D163D;
+    font-size: 20px;
+    line-height: 1.14;
+    font-weight: 400;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+}
+
 .microsite-model-dots {
     display: flex;
     flex-direction: column;
@@ -1310,7 +1915,7 @@
 .microsite-home2-card {
     min-height: 380px;
     border-radius: 24px;
-    background: rgb(255 255 255 / 21%);
+    background: rgb(255 255 255 / 66%);
     box-shadow: 0px 0px 5px #cbcbcb;
     padding: 0px 5em 0 0;
     display: grid;
@@ -1382,6 +1987,181 @@
     background: linear-gradient(180deg, #46AFB8 0%, #D9A439 100%);
 }
 
+.digital-core-engage-section {
+    padding: 0 0 6rem;
+    background: #f3f5f6;
+}
+
+.digital-core-engage-intro {
+    margin-top: 0;
+}
+
+.digital-core-engage-home2-wrap {
+    max-width: 915px;
+    margin-top: 6rem;
+}
+
+.digital-core-engage-home2-card {
+    min-height: 520px;
+    grid-template-columns: minmax(500px, 1.12fr) minmax(330px, 0.88fr);
+    padding-right: 6rem;
+}
+
+.digital-core-engage-home2-content {
+    max-width: 520px;
+}
+
+.digital-core-engage-home2-title {
+    font-size: 52px;
+    line-height: 1.04;
+}
+
+.digital-core-engage-home2-description {
+    max-width: none;
+    margin-top: 1.2rem;
+}
+
+.digital-core-engage-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    list-style: disc;
+    list-style-position: outside;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+}
+
+.digital-core-engage-list li {
+    display: list-item;
+    list-style: disc;
+}
+
+.digital-core-engage-list li::marker {
+    color: #74777A;
+}
+
+.digital-core-engage-home2-dots {
+    right: -22px;
+}
+
+.digital-core-outcomes-section {
+    /* padding: 0rem 0 5.2rem; */
+    background: #f3f5f6;
+}
+
+.digital-core-outcomes-intro {
+    margin-top: 0;
+}
+
+.microsite-outcomes-cards-section {
+    margin-top: 2.5rem;
+    padding: 0 0 6rem;
+}
+
+.microsite-outcomes-cards-section .container {
+    max-width: 100%;
+    padding: 1.7rem 7.7rem;
+}
+
+.microsite-outcomes-cards-grid {
+    max-width: 100%;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.microsite-outcome-card {
+    position: relative;
+    min-height: 500px;
+    border-radius: 14px;
+    background: #fbfcfc;
+    /* border: 1px solid rgba(213, 223, 228, 0.75); */
+    overflow: hidden;
+}
+
+.microsite-outcome-card-content {
+    position: relative;
+    z-index: 2;
+    padding: 1.5rem 1.5rem 1rem;
+    max-width: 67%;
+}
+
+.microsite-outcome-card-number {
+    margin: 0;
+    display: inline-block;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 36px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.microsite-outcome-card-title {
+    margin: 0.5rem 0 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 20px;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-weight: 400;
+    color: #1D163D;
+}
+
+.microsite-outcome-card-description {
+    margin: 0.55rem 0 0;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.35;
+    color: #74777A;
+    max-width: 42ch;
+}
+
+.microsite-outcome-card-metrics {
+    margin-top: 1.1rem;
+    padding-left: 0.8rem;
+    border-left: 2px solid #e1e8eb;
+    display: grid;
+    gap: 0.6rem;
+}
+
+.microsite-outcome-card-metric-value {
+    margin: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.15;
+    font-weight: 400;
+    color: #1D163D;
+}
+
+.microsite-outcome-card-metric-label {
+    margin: 0.1rem 0 0;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.2;
+    color: #74777A;
+}
+
+.microsite-outcome-card-image-wrap {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 70%;
+    height: 87%;
+    clip-path: polygon(29% 0%, 100% 0%, 100% 100%, 0% 100%);
+}
+
+.microsite-outcome-card-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 /* Dark mode support */
 @media (prefers-color-scheme: dark) {
     .microsite-header {
@@ -1418,6 +2198,363 @@
 @media (min-width: 1024px) {
     .container {
         max-width: 1280px;
+    }
+}
+
+@media (max-width: 1024px) {
+    .digital-core-engage-home2-card {
+        min-height: 0;
+        grid-template-columns: 1fr;
+        padding: 1.6rem;
+        gap: 1.6rem;
+    }
+
+    .digital-core-engage-home2-title {
+        font-size: 40px;
+    }
+
+    .microsite-outcomes-cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .microsite-outcome-card {
+        min-height: 420px;
+    }
+
+    .microsite-outcome-card-content {
+        max-width: 70%;
+    }
+}
+
+/* Business Case Section */
+.digital-core-business-case-section {
+    padding: 0 0 5.5rem;
+    background: #ffffff;
+}
+
+/* Business Case Cards Grid */
+.bc-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 3.5rem;
+}
+
+.bc-card {
+    position: relative;
+    background: #ffffff;
+    border-radius: 11px;
+    box-shadow: 0 2px 14px rgba(29, 22, 61, 0.05);
+    padding: 2rem 2rem 1.75rem;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.bc-card-category {
+    margin: 0 0 0.9rem;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: #9aa7ad;
+}
+
+.bc-card-value-wrap {
+    position: relative;
+    height: 88px;
+    /* margin-bottom: 1rem; */
+    overflow: hidden;
+}
+
+.bc-card-value-shadow {
+    position: absolute;
+    top: -13px;
+    left: 44px;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 120px;
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    font-weight: 400;
+    color: rgba(29, 22, 61, 0.04);
+    white-space: nowrap;
+    user-select: none;
+    pointer-events: none;
+}
+
+.bc-card-value {
+    position: absolute;
+    top: 25px;
+    left: 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 35px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-weight: 400;
+    display: inline-block;
+    background: linear-gradient(75deg, #46AFB8 27%, #D9A439 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.bc-card-description {
+    margin: 0 0 1.5rem;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    color: #74777A;
+    max-width: 34ch;
+    font-weight: 400;
+}
+
+.bc-card-metrics {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: auto;
+}
+
+.bc-card-metric {
+    display: flex;
+    flex-direction: column;
+    padding: 0.7rem 0;
+    border-top: 1px solid #e8eef0;
+}
+
+.bc-card-metric-label {
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: #9aa7ad;
+    margin-bottom: 0.2rem;
+}
+
+.bc-card-metric-value {
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.3;
+    font-weight: 400;
+    color: #1D163D;
+}
+
+@media (max-width: 1024px) {
+    .bc-cards-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+
+    .bc-card-value {
+        font-size: 44px;
+    }
+
+    .bc-card-value-shadow {
+        font-size: 90px;
+    }
+
+    .bc-card-value-wrap {
+        height: 72px;
+    }
+}
+
+.digital-core-business-case-section .microsite-intro-title {
+    max-width: 18ch;
+    margin-left: auto;
+    margin-right: auto;
+    font-size: 52px;
+    line-height: 1.06;
+    letter-spacing: -0.04em;
+}
+
+.digital-core-business-case-section .microsite-intro-description {
+    max-width: 60ch;
+    margin-left: auto;
+    margin-right: auto;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.digital-core-next-step-section {
+    padding: 0 0 3.4rem;
+    background-color: #f4f7f8;
+}
+
+.digital-core-next-step-intro {
+    margin: 0;
+    max-width: 74rem;
+}
+
+.digital-core-next-step-kicker {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    font-weight: 600;
+}
+
+.digital-core-next-step-title {
+    margin: 0.55rem 0 1.1rem;
+    max-width: none;
+    font-size: 64px;
+    line-height: 1.02;
+    letter-spacing: -0.05em;
+    font-weight: 300;
+    color: #1D163D;
+}
+
+.digital-core-next-step-description {
+    margin: 0;
+    max-width: 48ch;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #74777A;
+}
+
+.digital-core-how-start-steps {
+    margin-top: 2.9rem;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    border-radius: 20px;
+    overflow: hidden;
+    padding: 2px;
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+}
+
+.digital-core-how-start-step-card {
+    position: relative;
+    min-height: 326px;
+    padding: 2.2rem 2.35rem 2.05rem;
+    background: #ffffff;
+    transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+}
+
+.digital-core-how-start-step-card+.digital-core-how-start-step-card {
+    border-left: 1px solid rgba(217, 228, 231, 0.75);
+}
+
+.digital-core-how-start-step-card.is-highlighted {
+    background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+}
+
+.digital-core-how-start-step-chip {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    padding: 0.35rem 0.8rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: #ffffff;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1;
+    color: #74777A;
+    transition: color 0.25s ease, background 0.25s ease;
+}
+
+.digital-core-how-start-step-card:not(.is-highlighted) .digital-core-how-start-step-chip {
+    background:
+        linear-gradient(#ffffff, #ffffff) padding-box,
+        linear-gradient(90deg, #46AFB8 0%, #D9A439 100%) border-box;
+    border-color: transparent;
+}
+
+.digital-core-how-start-step-title {
+    margin: 1.55rem 0 0;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 44px;
+    line-height: 1.05;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    color: #1D163D;
+}
+
+.digital-core-how-start-step-description {
+    margin: 1.15rem 0 0;
+    max-width: 26ch;
+    font-family: "Graphik", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    color: #74777A;
+    transition: color 0.25s ease;
+}
+
+.digital-core-how-start-step-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 26px rgba(29, 22, 61, 0.12);
+}
+
+.digital-core-how-start-step-card.is-highlighted:hover {
+    background: linear-gradient(90deg, #3EAAB3 0%, #CEA034 100%);
+}
+
+.digital-core-how-start-step-card.is-highlighted .digital-core-how-start-step-title,
+.digital-core-how-start-step-card.is-highlighted .digital-core-how-start-step-description {
+    color: #ffffff;
+}
+
+.digital-core-how-start-step-watermark {
+    position: absolute;
+    top: 0.6rem;
+    right: 1.85rem;
+    font-family: "Graphik", "Aptos Display", "Aptos", "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 112px;
+    line-height: 1;
+    letter-spacing: -0.05em;
+    font-weight: 300;
+    color: rgba(255, 255, 255, 0.22);
+    pointer-events: none;
+    user-select: none;
+}
+
+@media (max-width: 1024px) {
+    .digital-core-next-step-section {
+        padding: 0 0 2.8rem;
+    }
+
+    .digital-core-next-step-kicker {
+        font-size: 15px;
+    }
+
+    .digital-core-next-step-title {
+        font-size: 48px;
+    }
+
+    .digital-core-next-step-description {
+        max-width: 42ch;
+        font-size: 14px;
+    }
+
+    .digital-core-how-start-steps {
+        grid-template-columns: 1fr;
+    }
+
+    .digital-core-how-start-step-card {
+        min-height: 0;
+    }
+
+    .digital-core-how-start-step-card+.digital-core-how-start-step-card {
+        border-left: 0;
+        border-top: 1px solid rgba(217, 228, 231, 0.75);
+    }
+
+    .digital-core-how-start-step-title {
+        font-size: 38px;
+    }
+
+    .digital-core-how-start-step-description {
+        font-size: 15px;
+    }
+
+    .digital-core-how-start-step-watermark {
+        font-size: 92px;
     }
 }
 
@@ -1508,6 +2645,10 @@ a {
 
     .microsite-model-description {
         max-width: 30ch;
+    }
+
+    .microsite-model-copy-title {
+        font-size: 34px;
     }
 
     .microsite-model-dots {
@@ -1695,10 +2836,11 @@ svg polygon {
 }
 
 /* Footer inner container spacing to match design */
-.microsite-footer > .container,
+.microsite-footer>.container,
 .microsite-footer .container {
-     padding: 2em 8em 0;
+    padding: 2em 8em 0;
 }
+
 .microsite-footer-topline {
     height: 1px;
     background: #d7e3e6;

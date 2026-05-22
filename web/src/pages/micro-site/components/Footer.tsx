@@ -7,9 +7,13 @@ import iconLinkedin from "../assert/icon-linkedin.svg";
 import iconGoogle from "../assert/icon-google.svg";
 import iconYoutube from "../assert/icon-youtube.svg";
 
-const Footer: React.FC = () => {
+interface FooterProps {
+  className?: string;
+}
+
+const Footer: React.FC<FooterProps> = ({ className }) => {
   return (
-    <footer className="microsite-footer">
+    <footer className={["microsite-footer", className].filter(Boolean).join(" ")}>
       <div className="container mx-auto px-6">
         <div className="microsite-footer-main">
           <div className="microsite-footer-brand-wrap">

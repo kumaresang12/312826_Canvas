@@ -25,6 +25,7 @@ const CybersecurityPage = lazy(() => import('../pages/micro-site/CybersecurityPa
 const FinancePage = lazy(() => import('../pages/micro-site/FinancePage'));
 const IndustryEnterprisePage = lazy(() => import('../pages/micro-site/IndustryEnterprisePage'));
 const SupplyChainEngineeringPage = lazy(() => import('../pages/micro-site/SupplyChainEngineeringPage'));
+const SongPage = lazy(() => import('../pages/micro-site/SongPage'));
 
 let hasPreloadedJourneyPage = false;
 const preloadJourneyPage = () => {
@@ -142,6 +143,13 @@ export const routes: RouteObject[] = [
   { 
     path: ROUTE_PATHS.EXPLORE_SUPPLY_CHAIN, 
     element: <SupplyChainEngineeringPage />,
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: ROUTE_PATHS.EXPLORE_SONG,
+    element: <SongPage />,
     handle: {
       bypassLayout: true,
     },

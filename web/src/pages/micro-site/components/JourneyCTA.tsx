@@ -3,9 +3,13 @@ import { Link } from "react-router-dom";
 import { ROUTE_PATHS } from "../../../router/routes";
 import lineDesign from "../assert/line_design.svg";
 
-const JourneyCTA: React.FC = () => {
+interface JourneyCTAProps {
+  className?: string;
+}
+
+const JourneyCTA: React.FC<JourneyCTAProps> = ({ className }) => {
   return (
-    <section className="microsite-journey-section">
+    <section className={["microsite-journey-section", className].filter(Boolean).join(" ")}>
       <img
         src={lineDesign}
         alt=""

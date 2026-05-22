@@ -2,18 +2,19 @@ import React from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import JourneyCTA from "./components/JourneyCTA";
+import ArrowButton from "./components/ArrowButton";
 import ReinventionModelSection from "./components/ReinventionModelSection";
 import DomainCardsSection from "./components/DomainCardsSection";
 import IntroBlock from "./components/IntroBlock";
+import Home2Card from "./components/Home2Card";
+import CapabilityCardsRail from "./components/CapabilityCardsRail";
+import DownArrowIndicator from "./components/DownArrowIndicator";
 import bannerImage from "./assert/Banner.png";
-import bgSection1 from "./assert/BG_Section1_2.png";
+import bgLanding from "./assert/BG_Landing 2.svg";
 import downArrowImage from "./assert/down_arrow.png";
 import reinventionHomeImage from "./assert/re_invention_home_page.png";
 import compassSvg from "./assert/compass_1.svg";
 import checkCircleBroken from "./assert/check-circle-broken.svg";
-import bgSection3 from "./assert/BG_Section3_4.svg";
-import bgSection5 from "./assert/BG_Section_5_6.svg";
-import bgSection_5 from "./assert/BG_Section_5.svg";
 import strategyIcon from "./assert/strategy.svg";
 import marketplaceIcon from "./assert/marketplace.svg";
 import settingsIcon from "./assert/settings-01.svg";
@@ -33,56 +34,17 @@ const capabilityIcons: Record<string, string> = {
 
 const MicroSitePage: React.FC = () => {
   const [isHeaderScrolled, setIsHeaderScrolled] = React.useState(false);
-  const capabilitiesScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const [canScrollLeft, setCanScrollLeft] = React.useState(false);
-  const [canScrollRight, setCanScrollRight] = React.useState(true);
+  const landingCapabilities = useCapabilities();
 
   const handlePageScroll = (event: React.UIEvent<HTMLDivElement>) => {
     setIsHeaderScrolled(event.currentTarget.scrollTop > 0);
   };
 
-  const updateCapabilitiesScrollState = React.useCallback(() => {
-    const el = capabilitiesScrollRef.current;
-    if (!el) {
-      return;
-    }
-
-    const maxLeft = el.scrollWidth - el.clientWidth;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft < maxLeft - 4);
-  }, []);
-
-  const scrollCapabilities = React.useCallback((direction: "left" | "right") => {
-    const el = capabilitiesScrollRef.current;
-    if (!el) {
-      return;
-    }
-
-    const amount = Math.max(320, el.clientWidth * 0.72);
-    el.scrollBy({
-      left: direction === "left" ? -amount : amount,
-      behavior: "smooth",
-    });
-  }, []);
-
-  React.useEffect(() => {
-    const el = capabilitiesScrollRef.current;
-    if (!el) {
-      return;
-    }
-
-    updateCapabilitiesScrollState();
-    const onScroll = () => updateCapabilitiesScrollState();
-    const onResize = () => updateCapabilitiesScrollState();
-
-    el.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onResize);
-
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [updateCapabilitiesScrollState]);
+  const landingBackgroundStyle: React.CSSProperties = {
+    backgroundImage: `url(${bgLanding})`,
+    backgroundSize: "cover",
+    backgroundRepeat: "no-repeat",
+  };
 
   return (
     <div
@@ -91,16 +53,12 @@ const MicroSitePage: React.FC = () => {
     >
       <Header isScrolled={isHeaderScrolled} />
 
-      {/* Hero Section */}
-      <section
-        id="home"
-        className="microsite-hero"
-        style={{
-          backgroundImage: `url(${bgSection1})`,
-          backgroundSize: "cover",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
+      <div style={landingBackgroundStyle}>
+        {/* Hero Section */}
+        <section
+          id="home"
+          className="microsite-hero"
+        >
         <div className="container mx-auto px-6">
           <div style={{ position: "relative" }}>
             <img
@@ -131,44 +89,13 @@ const MicroSitePage: React.FC = () => {
                   another tool. It is the operating system for reinvention.
                 </p>
                 <div className="flex gap-4">
-                  <button className="microsite-cta-btn" type="button">
-                    <span>Start Reinventing</span>
-                    <span>
-                      <svg
-                        width="28"
-                        height="8"
-                        viewBox="0 0 28 20"
-                        xmlns="http://www.w3.org/2000/svg"
-                        aria-hidden="true"
-                        focusable="false"
-                      >
-                        <rect
-                          x="0"
-                          y="7"
-                          width="16"
-                          height="6"
-                          fill="currentColor"
-                          rx="1"
-                        />
-                        <polygon
-                          points="16,0 28,10 16,20"
-                          fill="currentColor"
-                        />
-                      </svg>
-                    </span>
-                  </button>
+                  <ArrowButton label="Start Reinventing" />
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <div className="microsite-down-arrow-wrap">
-          <img
-            src={downArrowImage}
-            alt="Scroll down"
-            className="microsite-down-arrow"
-          />
-        </div>
+        <DownArrowIndicator imageSrc={downArrowImage} />
         <div className="microsite-action-intro">
           <div className="microsite-action-intro-inner">
             <p className="microsite-action-kicker">
@@ -191,17 +118,11 @@ const MicroSitePage: React.FC = () => {
             />
           </div>
         </div>
-      </section>
+        </section>
 
-      {/* Section 3 - From work as tasks to work as orchestration */}
-      <section
-        style={{
-          backgroundImage: `url(${bgSection3})`,
-          backgroundSize: "cover",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
-        <div className="microsite-section-3 py-20">
+        {/* Section 3 - From work as tasks to work as orchestration */}
+        <section>
+        <div className="microsite-section-3 pb-20">
           <div className="container mx-auto px-6">
             <div className="microsite-section-3-content flex items-center gap-12">
               {/* Left Side - Content */}
@@ -278,19 +199,25 @@ const MicroSitePage: React.FC = () => {
             </div>
           </div>
         </div>
-      </section>
+        </section>
 
-      {/* Section 4 - Reinvention model */}
-      <section
-        className="microsite-model-section"
-        style={{
-          backgroundImage: `url(${bgSection_5})`,
-          backgroundSize: "cover",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
+        {/* Section 4 - Reinvention model */}
+        <section
+          className="microsite-model-section"
+        >
+        <IntroBlock
+          align="center"
+          kicker="THE REINVENTION.AI MODEL"
+          title={
+            <>
+              Human + AI collaboration turn
+              <br />
+              reinvention into a continuous capability
+            </>
+          }
+        />
         <ReinventionModelSection />
-      </section>
+        </section>
 
       {/* Section 5 - Next heading block */}
       {/* <section
@@ -304,15 +231,10 @@ const MicroSitePage: React.FC = () => {
        
       </section> */}
 
-      {/* Section 6 - Capabilities intro */}
-      <section
-        className="microsite-capabilities-section"
-        style={{
-          backgroundImage: `url(${bgSection5})`,
-          backgroundSize: "cover",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
+        {/* Section 6 - Capabilities intro */}
+        <section
+          className="microsite-capabilities-section"
+        >
         <div className="container mx-auto px-6">
           <p className="microsite-model-kicker">STEP INTO REINVENTION.AI</p>
           <h2 className="microsite-model-title microsite-model-title-single">
@@ -327,7 +249,6 @@ const MicroSitePage: React.FC = () => {
         <div className="pl-12 pr-4 mt-24">
           <div className="container mx-auto px-6">
             <IntroBlock
-              variant="capabilities"
               kicker="5 CORE PLATFORM CAPABILITIES"
               title={
                 <>
@@ -340,134 +261,45 @@ const MicroSitePage: React.FC = () => {
               align="left"
             />
 
-            <div className="microsite-capabilities-scroll-wrap">
-              <button
-                type="button"
-                className="microsite-cap-scroll-nav microsite-cap-scroll-nav-left"
-                aria-label="Scroll capabilities left"
-                onClick={() => scrollCapabilities("left")}
-                disabled={!canScrollLeft}
-              >
-                <svg
-                  className="microsite-cap-scroll-arrow"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                  style={{ transform: "rotate(180deg)" }}
-                >
-                  <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                  <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-
-              <div
-                className="microsite-capabilities-scroll"
-                role="list"
-                ref={capabilitiesScrollRef}
-              >
-                {useCapabilities().map((cap, index) => (
-                  <article
-                    key={cap.id}
-                    className={`microsite-capability-card ${cap.isActive ? "is-active" : ""}`}
-                    data-cap-number={`${index + 1}`.padStart(2, "0")}
-                    role="listitem"
-                  >
-                    <div className="microsite-capability-card-inner">
-                      <div
-                        className="microsite-capability-icon"
-                        aria-hidden="true"
-                      >
-                        <img
-                          src={capabilityIcons[cap.key]}
-                          alt=""
-                          loading="lazy"
-                        />
-                      </div>
-                      <h3 className="microsite-capability-card-title">
-                        {cap.title}
-                      </h3>
-                      <p className="microsite-capability-card-text">
-                        {cap.description}
-                      </p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                className="microsite-cap-scroll-nav microsite-cap-scroll-nav-right"
-                aria-label="Scroll capabilities right"
-                onClick={() => scrollCapabilities("right")}
-                disabled={!canScrollRight}
-              >
-                <svg
-                  className="microsite-cap-scroll-arrow"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                >
-                  <path d="M3.5 12h15" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-                  <path d="M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            </div>
+            <CapabilityCardsRail
+              items={landingCapabilities.map((cap, index) => ({
+                id: cap.id,
+                title: cap.title,
+                description: cap.description,
+                isActive: cap.isActive,
+                number: `${index + 1}`.padStart(2, "0"),
+                iconSrc: capabilityIcons[cap.key],
+                iconAlt: "",
+              }))}
+            />
           </div>
         </div>
         <div className="microsite-capabilities-difference-block">
           <IntroBlock
-            variant="difference"
             kicker="WHY REINVENTION.AI IS DIFFERENT"
             title="When Humans and AI Lead Together, Enterprises Move Differently"
             description="Reinvention.AI brings humans and AI together in a new operating model - where AI agents continuously sense, reason, execute, and improve across the enterprise. The result is not just faster work. It is a fundamentally different way to lead, operate, and deliver value."
             align="center"
           />
-          <div className="microsite-home2-card-wrap">
-            <div className="microsite-home2-card">
-              <div className="microsite-home2-image-wrap">
-                <img
-                  src={homePage2Image}
-                  alt="Reinvention AI multi-model intelligence"
-                  className="microsite-home2-image"
-                />
-              </div>
-
-              <div className="microsite-home2-content">
-                <h2 className="microsite-home2-title">
-                  Multi-model intelligence
-                </h2>
-                <p className="microsite-home2-description">
-                  Reinvention.AI can orchestrate the best models for the work -
-                  matching intelligence to outcome instead of locking teams into
-                  one path.
-                </p>
-              </div>
-            </div>
-
-            <div className="microsite-home2-dots" aria-hidden="true">
-              <span></span>
-              <span className="is-active"></span>
-              <span></span>
-            </div>
-          </div>
-
+          <Home2Card
+            imageSrc={homePage2Image}
+            imageAlt="Reinvention AI multi-model intelligence"
+            title="Multi-model intelligence"
+            description="Reinvention.AI can orchestrate the best models for the work - matching intelligence to outcome instead of locking teams into one path."
+          />
+        </div>
+        {/* Section 7 - Domain Cards */}
+        <div className="mt-20">
           <IntroBlock
             kicker="EXPLORE THE WORLD OF REINVENTION.AI"
             title="One platform. Many futures."
             description="Reinvention.AI becomes the connective tissue across the enterprise - adapting to the domain, grounding in context and delivering outcomes at speed."
             align="center"
           />
+          <DomainCardsSection />
         </div>
-      </section>
-
-      {/* Section 7 - Domain Cards */}
-      <DomainCardsSection />
+        </section>
+      </div>
 
       {/* Section 8 - Journey CTA */}
       <JourneyCTA />
