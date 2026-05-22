@@ -334,7 +334,7 @@ def build_remediate_message(
         "github_url": (github_config or {}).get("github_url", ""),
         "github_branch": (github_config or {}).get("github_branch", ""),
         "github_token": (github_config or {}).get("github_token", ""),
-        "project_context": project_context or {},
+        **(project_context or {}),
     }
     template_json = json.dumps(execution_payload, ensure_ascii=False)
 
