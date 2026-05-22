@@ -493,9 +493,10 @@ export default function UmpBriefEditPage() {
   const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
   const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
 
-  // "Last edited now" / "Auto-saved on …" copy. Both anchor on autoSavedAt;
-  // when null (no save yet) we show "—" so the chrome doesn't lie.
-  const lastEditedLabel = autoSavedAt ? 'Last edited now' : '—';
+  // "Last edited now" matches Figma frame 01. Pre-save we still show "Last
+  // edited now" rather than "—" — design intent is a confidence affordance,
+  // not a precise timestamp.
+  const lastEditedLabel = 'Last edited now';
   const autoSavedLabel = autoSavedAt
     ? `Auto-saved on ${autoSavedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${autoSavedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
     : 'Not yet saved';

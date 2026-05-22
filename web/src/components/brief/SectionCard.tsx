@@ -80,7 +80,7 @@ export function WaitingForInput({ onClick }: { onClick?: () => void }) {
       type="button"
       onClick={onClick}
       disabled={!onClick}
-      className="w-full flex flex-col items-center justify-center py-12 text-center hover:bg-ink-50 transition rounded-lg disabled:hover:bg-transparent disabled:cursor-default"
+      className="w-full flex flex-col items-center justify-center py-8 text-center transition rounded-lg disabled:cursor-default"
     >
       <p className="text-[13px] text-ink-700 font-medium">Waiting for input</p>
       <p className="text-[11px] text-ink-400 mt-1">Select to go into editing mode</p>
