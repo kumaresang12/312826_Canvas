@@ -53,7 +53,7 @@ interface PullRequestCompareFile {
 }
 
 const getStepSelectionKey = (step: AmsIncidentJourneyStep): string =>
-  step.stepId || step.id;
+  step.id || step.stepId;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,7 +84,10 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
 
   if (
     normalized === "completed" ||
+    normalized === "complete" ||
     normalized === "execution_completed" ||
+    normalized === "execution complete" ||
+    normalized === "execution-completed" ||
     normalized === "resolved" ||
     normalized === "success" ||
     normalized === "done"
@@ -94,9 +97,13 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
 
   if (
     normalized === "in_progress" ||
+    normalized === "inprogress" ||
+    normalized === "execution_in_progress" ||
+    normalized === "execution-in-progress" ||
     normalized === "in progress" ||
     normalized === "running" ||
     normalized === "execution_started" ||
+    normalized === "execution-started" ||
     normalized === "partially_executed"
   ) {
     return "in_progress";
@@ -132,6 +139,54 @@ const getStepDotColor = (status: string): string => {
     return "var(--color-danger)";
   }
   return "var(--color-text-tertiary)";
+};
+
+const getStepStatusIdentity = (step: JourneyStepStatusFromApi): string => {
+  const stepUuid = String(step.step_uuid ?? "").trim();
+  if (stepUuid.length > 0) return `uuid:${stepUuid}`;
+
+  const stepId = String(step.step_id ?? "").trim();
+  if (stepId.length > 0) return `id:${stepId}`;
+
+  return `index:${String(step.step_index ?? "")}`;
+};
+
+const mergeStepStatusesForRealtimePersistence = (
+  prev: JourneyStepStatusFromApi[] | undefined,
+  incoming: JourneyStepStatusFromApi[] | undefined,
+): JourneyStepStatusFromApi[] | undefined => {
+  if (!Array.isArray(incoming)) return incoming;
+  if (!Array.isArray(prev) || prev.length === 0) return incoming;
+
+  const prevByIdentity = new Map<string, JourneyStepStatusFromApi>();
+  for (const step of prev) {
+    prevByIdentity.set(getStepStatusIdentity(step), step);
+  }
+
+  return incoming.map((current) => {
+    const previous = prevByIdentity.get(getStepStatusIdentity(current));
+    if (!previous) return current;
+
+    const prevVisual = toPreviewStepStatus(String(previous.status ?? ""));
+    const currVisual = toPreviewStepStatus(String(current.status ?? ""));
+
+    const keepCompletedOrError =
+      (prevVisual === "completed" || prevVisual === "error") &&
+      currVisual !== "completed" &&
+      currVisual !== "error";
+
+    const keepInProgress =
+      prevVisual === "in_progress" && currVisual === "default";
+
+    if (keepCompletedOrError || keepInProgress) {
+      return {
+        ...current,
+        status: previous.status,
+      };
+    }
+
+    return current;
+  });
 };
 
 const normalizeVisualizationType = (value: unknown): string =>
@@ -231,7 +286,8 @@ const getPullRequestCompareFilesFromVisualization = (
       continue;
     }
 
-    const action = typeof row.action === "string" ? row.action.toLowerCase() : "";
+    const action =
+      typeof row.action === "string" ? row.action.toLowerCase() : "";
     const status: PullRequestCompareFile["status"] =
       action === "created" || action === "add"
         ? "added"
@@ -321,8 +377,7 @@ export function AmsAskAiStepOnlyPreview({
         status: String(step.status ?? "").trim(),
       }))
       .filter(
-        (step) =>
-          getStepSelectionKey(step).length > 0 && step.title.length > 0,
+        (step) => getStepSelectionKey(step).length > 0 && step.title.length > 0,
       )
       .sort((left, right) => left.stepIndex - right.stepIndex);
   }, [stepStatuses]);
@@ -342,8 +397,7 @@ export function AmsAskAiStepOnlyPreview({
     return (
       orderedSteps.find(
         (step) => getStepSelectionKey(step) === selectedStepId,
-      ) ??
-      defaultSelectableStep
+      ) ?? defaultSelectableStep
     );
   }, [orderedSteps, selectedStepId, defaultSelectableStep]);
 
@@ -476,7 +530,9 @@ export function AmsAskAiStepOnlyPreview({
               return;
             }
             const message =
-              error instanceof Error ? error.message : "Failed to load visualization";
+              error instanceof Error
+                ? error.message
+                : "Failed to load visualization";
             if (isVisualizationNotFoundMessage(message)) {
               continue;
             }
@@ -510,7 +566,9 @@ export function AmsAskAiStepOnlyPreview({
           return;
         }
         const message =
-          error instanceof Error ? error.message : "Failed to load visualization";
+          error instanceof Error
+            ? error.message
+            : "Failed to load visualization";
         if (isVisualizationNotFoundMessage(message)) {
           visualizationCacheRef.current.set(cacheKey, {
             visualization: null,
@@ -536,14 +594,35 @@ export function AmsAskAiStepOnlyPreview({
   }, [selectedStep?.id, selectedStep?.stepId, selectedStep?.status]);
 
   useEffect(() => {
-    setStepStatuses(initialStepStatuses);
+    setStepStatuses((prev) =>
+      mergeStepStatusesForRealtimePersistence(prev, initialStepStatuses),
+    );
   }, [initialStepStatuses]);
 
   // Auto-select and fetch viz when a step transitions to completed in real-time.
   useEffect(() => {
     const prev = prevStepStatusesRef.current;
     prevStepStatusesRef.current = stepStatuses ?? undefined;
-    if (!prev || !stepStatuses) return;
+    if (!stepStatuses) return;
+
+    // Keep the currently executing step active in the sidebar title.
+    const inProgressSteps = stepStatuses.filter(
+      (curr) => toPreviewStepStatus(curr.status) === "in_progress",
+    );
+    if (inProgressSteps.length > 0) {
+      const executingStep = inProgressSteps.reduce((a, b) =>
+        a.step_index > b.step_index ? a : b,
+      );
+      const executingStepId = String(
+        executingStep.step_uuid ?? executingStep.step_id ?? "",
+      ).trim();
+      if (executingStepId.length > 0) {
+        setSelectedStepId(executingStepId);
+      }
+      return;
+    }
+
+    if (!prev) return;
 
     const newlyCompleted = stepStatuses.filter((curr) => {
       const prevStep = prev.find((p) => p.step_index === curr.step_index);
@@ -573,7 +652,7 @@ export function AmsAskAiStepOnlyPreview({
 
     // Check if journey is still in progress
     const hasInProgressSteps = stepStatuses.some(
-      (s) => s.status === "in_progress" || s.status === "not_started"
+      (s) => s.status === "in_progress" || s.status === "not_started",
     );
     if (!hasInProgressSteps) return;
 
@@ -597,7 +676,9 @@ export function AmsAskAiStepOnlyPreview({
     if (selectedStep?.title !== "Generate Fix Plan") {
       return visualizationContent;
     }
-    return tryConvertJsonToMarkdown(visualizationContent) ?? visualizationContent;
+    return (
+      tryConvertJsonToMarkdown(visualizationContent) ?? visualizationContent
+    );
   }, [selectedStep?.title, visualizationContent]);
   const pullRequestInfo = useMemo(
     () => getPullRequestInfoFromVisualization(selectedVisualization),
@@ -658,22 +739,27 @@ export function AmsAskAiStepOnlyPreview({
         <ul>
           {orderedSteps.map((step) => {
             const isActive = selectedStep?.id === step.id;
+            const visualStatus = toPreviewStepStatus(step.status);
+            const shouldHighlightOuter =
+              isActive || visualStatus === "in_progress";
+            const isPending = visualStatus === "default";
             const selectable = isStepSelectable(step.status);
             const dotColor = getStepDotColor(step.status);
+            const selectionKey = getStepSelectionKey(step);
             return (
-              <li key={step.id}>
+              <li key={selectionKey}>
                 <button
                   type="button"
                   onClick={() => handleStepClick(step)}
                   className={`flex w-full items-center gap-4 rounded-md px-0 py-2 text-left transition-colors
                     ${selectable ? "hover:text-text-primary" : ""}
-                    ${!selectable ? "opacity-60" : ""}
+                    ${isPending ? "opacity-60" : ""}
                   `}
                 >
                   <span
                     className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
                     style={{
-                      backgroundColor: isActive
+                      backgroundColor: shouldHighlightOuter
                         ? `color-mix(in srgb, ${dotColor} 20%, transparent)`
                         : "transparent",
                     }}
@@ -682,10 +768,15 @@ export function AmsAskAiStepOnlyPreview({
                     <span
                       className="h-2 w-2 rounded-full border"
                       style={{
-                        backgroundColor: isActive ? dotColor : "transparent",
-                        borderColor: isActive
-                          ? dotColor
-                          : "var(--color-border-default)",
+                        backgroundColor:
+                          visualStatus === "default"
+                            ? "var(--color-text-tertiary)"
+                            : dotColor,
+                        borderColor:
+                          visualStatus === "default"
+                            ? "var(--color-border-default)"
+                            : dotColor,
+                        boxShadow: isActive ? dotColor : "none",
                       }}
                     />
                   </span>
@@ -882,25 +973,33 @@ export function AmsAskAiStepOnlyPreview({
                 <div className="mb-4 space-y-2 text-sm text-text-secondary">
                   {pullRequestInfo.title ? (
                     <p>
-                      <span className="font-medium text-text-primary">Title:</span>{" "}
+                      <span className="font-medium text-text-primary">
+                        Title:
+                      </span>{" "}
                       {pullRequestInfo.title}
                     </p>
                   ) : null}
                   {pullRequestInfo.number != null ? (
                     <p>
-                      <span className="font-medium text-text-primary">PR Number:</span>{" "}
+                      <span className="font-medium text-text-primary">
+                        PR Number:
+                      </span>{" "}
                       #{pullRequestInfo.number}
                     </p>
                   ) : null}
                   {pullRequestInfo.branch ? (
                     <p>
-                      <span className="font-medium text-text-primary">Branch:</span>{" "}
+                      <span className="font-medium text-text-primary">
+                        Branch:
+                      </span>{" "}
                       {pullRequestInfo.branch}
                     </p>
                   ) : null}
                   {pullRequestInfo.base_branch ? (
                     <p>
-                      <span className="font-medium text-text-primary">Base Branch:</span>{" "}
+                      <span className="font-medium text-text-primary">
+                        Base Branch:
+                      </span>{" "}
                       {pullRequestInfo.base_branch}
                     </p>
                   ) : null}
@@ -955,7 +1054,8 @@ export function AmsAskAiStepOnlyPreview({
               </section>
             ) : (
               <div className="rounded-md border border-border-light bg-bg-muted p-3 text-sm text-text-secondary">
-                Unable to render inline diff viewer because repository or branch info is missing in pull request metadata.
+                Unable to render inline diff viewer because repository or branch
+                info is missing in pull request metadata.
               </div>
             )}
           </>
