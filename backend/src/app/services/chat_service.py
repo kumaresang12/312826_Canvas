@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Project, Tenant, JourneyChatSession, JourneyCollaborator
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -751,6 +751,14 @@ def update_journey_execution_status(
 
             now = datetime.now(timezone.utc)
             journey.status = status
+            if status == JOURNEY_STATUS_EXECUTION_STARTED:
+                if getattr(journey, "execution_started_at", None) is None:
+                    journey.execution_started_at = now
+                journey.execution_ended_at = None
+            elif status in {JOURNEY_STATUS_EXECUTION_COMPLETED, JOURNEY_STATUS_EXECUTION_FAILED}:
+                journey.execution_ended_at = now
+                if getattr(journey, "execution_started_at", None) is None:
+                    journey.execution_started_at = now
             journey.updated_at = now
             session.add(journey)
 
@@ -776,7 +784,7 @@ def update_journey_step_status(
     status: str,
     journey_id: UUID | None = None,
 ) -> UUID | None:
-    """Persist per-step execution status in latest draft flow_json."""
+    """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution."""
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
         return None
@@ -805,6 +813,7 @@ def update_journey_step_status(
 
             flow = _coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
+
             normalized_step_identifier = str(step_identifier).strip() if step_identifier is not None else ""
             numeric_identifier = _extract_numeric_step_index(step_identifier)
 
@@ -859,9 +868,9 @@ def update_journey_step_status(
 
             execution = dict(flow.get("execution") or {})
             step_states = dict(execution.get("stepStates") or {})
-            step_uuid = matched_step.get("id")
-            if step_uuid:
-                step_states[str(step_uuid)] = {
+            step_uuid_val = matched_step.get("id")
+            if step_uuid_val:
+                step_states[str(step_uuid_val)] = {
                     "status": status,
                     "updatedAt": now.isoformat(),
                     "stepIndex": matched_step.get("stepIndex") if matched_step.get("stepIndex") is not None else matched_step.get("order"),
@@ -874,6 +883,46 @@ def update_journey_step_status(
             draft.flow_json = flow_out
             draft.updated_at = now
             session.add(draft)
+
+            # Additional persistence: dedicated per-step execution lifecycle row.
+            try:
+                step_uuid = UUID(str(step_uuid_val)) if step_uuid_val else None
+            except Exception:
+                step_uuid = None
+
+            if step_uuid is not None:
+                exec_row = session.exec(
+                    select(JourneyStepExecution)
+                    .where(JourneyStepExecution.journey_id == target_journey_id)
+                    .where(JourneyStepExecution.step_id == step_uuid)
+                ).first()
+
+                if exec_row is None:
+                    exec_row = JourneyStepExecution(
+                        journey_id=target_journey_id,
+                        step_id=step_uuid,
+                        status=status,
+                        step_metadata=None,
+                    )
+
+                exec_row.status = status
+                if status == "started":
+                    if exec_row.execution_started_at is None:
+                        exec_row.execution_started_at = now
+                    exec_row.execution_ended_at = None
+                elif status in {"completed", "failed"}:
+                    if exec_row.execution_started_at is None:
+                        exec_row.execution_started_at = now
+                    exec_row.execution_ended_at = now
+                exec_row.updated_at = now
+                session.add(exec_row)
+            else:
+                logger.info(
+                    "Skipping JourneyStepExecution upsert for journey %s: non-UUID step id=%s",
+                    target_journey_id,
+                    step_uuid_val,
+                )
+
             session.commit()
             return target_journey_id
     except Exception:
