@@ -658,6 +658,14 @@ async def deploy_http_agent_to_lambda(
     function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
     image_name = f"canvas-{protocol}-agent-{agent_name.lower().replace(' ', '-')}"
 
+    auth_audiences = [
+        item for item in {
+            (settings.keycloak_client_id or "").strip(),
+            (settings.keycloak_bff_client_id or "").strip(),
+            (settings.agentcore_qa_client_id or "").strip(),
+        } if item
+    ]
+
     env_variables = {
         "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
         "LLM_PROXY_API_KEY": settings.llm_proxy_api_key or "",
@@ -666,6 +674,11 @@ async def deploy_http_agent_to_lambda(
         "AGENT_NAME": agent_name,
         "DEPLOYMENT_TYPE": "lambda",
         "DEPLOYMENT_METHOD": "ecr",
+        "KEYCLOAK_URL": settings.keycloak_url or "",
+        "KEYCLOAK_REALM": settings.keycloak_realm or "",
+        "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+        "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
     }
 
     if em_config:
@@ -678,11 +691,7 @@ async def deploy_http_agent_to_lambda(
             "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
             "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids", [])),
             "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
-            "KEYCLOAK_URL": settings.keycloak_url or "",
-            "KEYCLOAK_REALM": settings.keycloak_realm or "",
-            "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
             "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
-            "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
             "KEYCLOAK_ENABLED": "true",
         })
 
