@@ -763,10 +763,20 @@ export default function UmpBriefEditPage() {
                         <div>
                           <label className="block text-[12px] text-ink-700 mb-1">Amount</label>
                           <input
-                            type="number"
-                            min={0}
+                            // text + inputMode=numeric keeps the soft-keyboard
+                            // numeric on mobile but lets us scrub thousands
+                            // separators (Number("250,000") is NaN under
+                            // type=number too — the locale comma never sticks).
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             value={budgetDraft.amount}
-                            onChange={(e) => setBudgetDraft((d) => ({ ...d, amount: e.target.value }))}
+                            onChange={(e) =>
+                              setBudgetDraft((d) => ({
+                                ...d,
+                                amount: e.target.value.replace(/[^0-9]/g, ''),
+                              }))
+                            }
                             autoFocus
                             placeholder="400000"
                             className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
@@ -803,7 +813,11 @@ export default function UmpBriefEditPage() {
                             void autoSave({ budget: nextBudget });
                             setBudgetEditing(false);
                           }}
-                          disabled={!budgetDraft.amount || Number(budgetDraft.amount) <= 0}
+                          disabled={
+                            !budgetDraft.amount ||
+                            !Number.isFinite(Number(budgetDraft.amount)) ||
+                            Number(budgetDraft.amount) <= 0
+                          }
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
                           Save
