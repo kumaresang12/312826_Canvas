@@ -120,9 +120,12 @@ const UK_SILHOUETTE_SVG = (
   </svg>
 );
 
-// Stub audience-segment detail keyed by segment name (UMP seed data uses
-// these three Being-tenant names). Pre-populates the photo / age / metrics
-// table per Figma frame 03 until Canon serves richer audience records.
+// Stub audience-segment detail keyed by segment name (lowercased). The UMP
+// seed (seed_being_demo_data) returns "Conscious 30s" / "Curl Conscious" /
+// "Soft Ritualists"; we also keep the original Figma-named entries so the
+// lookup is forward-compatible if the seed is later updated to match Figma.
+// Pre-populates the photo / age / metrics table per Figma frame 03 until
+// Canon serves richer audience records.
 // TODO(RIAI-3656): replace with API-sourced fields when the audience
 // ontology extends. Keep ordering deterministic — 5 metric rows per Figma.
 const DEMO_AUDIENCE_DETAIL: Record<
@@ -134,7 +137,46 @@ const DEMO_AUDIENCE_DETAIL: Record<
     primary?: boolean;
   }
 > = {
-  'Preventative Skincare Seekers': {
+  // API-real segment names (seed_being_demo_data)
+  'conscious 30s': {
+    ageRange: '25-34',
+    description:
+      'Young professionals focused on prevention, hydration, and maintaining healthy skin through simple daily routines and accessible products.',
+    primary: true,
+    metrics: [
+      { label: 'Monthly Spend', value: '€45' },
+      { label: 'Science-Led', value: '61%' },
+      { label: 'Social Discovery', value: '82%' },
+      { label: 'Sustainable Packaging', value: '58%' },
+      { label: 'Pays for Simplicity', value: '49%' },
+    ],
+  },
+  'curl conscious': {
+    ageRange: '25-35',
+    description:
+      'Consumers prioritising gentle formulations, simplified routines, and reliable products that support long-term skin comfort and balance.',
+    metrics: [
+      { label: 'Monthly Spend', value: '€58' },
+      { label: 'Science-Led', value: '61%' },
+      { label: 'Social Discovery', value: '82%' },
+      { label: 'Sustainable Packaging', value: '58%' },
+      { label: 'Pays for Simplicity', value: '49%' },
+    ],
+  },
+  'soft ritualists': {
+    ageRange: '30-45',
+    description:
+      'Affluent consumers viewing skincare as part of a broader wellness lifestyle centered around quality, rituals, and self-care.',
+    metrics: [
+      { label: 'Monthly Spend', value: '€110' },
+      { label: 'Science-Led', value: '61%' },
+      { label: 'Social Discovery', value: '82%' },
+      { label: 'Sustainable Packaging', value: '58%' },
+      { label: 'Pays for Simplicity', value: '49%' },
+    ],
+  },
+  // Figma-named segments (kept for forward-compat if seed updates)
+  'preventative skincare seekers': {
     ageRange: '20-30',
     description:
       'Early-career professionals starting a long-term skincare routine. They follow dermatologist creators on TikTok and Instagram, prefer minimal-ingredient products, and use Being primarily for SPF, retinoids, and barrier-repair serums.',
@@ -147,7 +189,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
       { label: 'Pays for Simplicity', value: 'High' },
     ],
   },
-  'Sensitive Skin Minimalists': {
+  'sensitive skin minimalists': {
     ageRange: '28-42',
     description:
       'Reactive-skin consumers who curate a short, fragrance-free routine. They trust dermatology endorsements and clinical claims, avoid trend-driven launches, and reach for Being’s barrier-repair and ceramide ranges.',
@@ -159,7 +201,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
       { label: 'Pays for Simplicity', value: 'Very High' },
     ],
   },
-  'Premium Wellness Consumers': {
+  'premium wellness consumers': {
     ageRange: '35-55',
     description:
       'Affluent buyers who treat skincare as part of a broader wellness routine — pair Being with high-end supplements and treatments. Respond to provenance, sustainability credentials, and clinical efficacy data over price.',
@@ -1220,7 +1262,7 @@ export default function UmpBriefEditPage() {
                           // source today; the rest is stubbed here.
                           // TODO(RIAI-3656): drop the merge once Canon serves
                           // photo/age/description/metrics on the segment.
-                          const detail = DEMO_AUDIENCE_DETAIL[seg.name];
+                          const detail = DEMO_AUDIENCE_DETAIL[seg.name.toLowerCase()];
                           const a = { ...seg, ...detail } as typeof seg & Partial<typeof detail>;
                           const sel = activeIds.includes(seg.id);
                           // Truncate long descriptions defensively (Figma
