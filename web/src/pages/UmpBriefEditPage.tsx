@@ -230,7 +230,18 @@ export default function UmpBriefEditPage() {
   // right-rail content. Set by hover or click on a SectionCard.
   const [focusedBlock, setFocusedBlock] = useState<FocusedBlock>(null);
   const [phase, setPhase] = useState<Phase>('generating');
-  const [selectedAudience, setSelectedAudience] = useState<string | undefined>();
+  // RIAI-3656 (Stream G) — Multi-select audience. Backend currently exposes
+  // a singular `selectedAudience` field; we keep an array in UI state and
+  // fall back to writing the first id when the backend rejects the array.
+  // TODO(RIAI-3656): backend schema change to accept `selectedAudiences`.
+  const [selectedAudiences, setSelectedAudiences] = useState<string[]>([]);
+  // RIAI-3656 (Stream G) — Pre-fill / Do-it-yourself chat choice. `null`
+  // means the bot is still asking; once set we kick off (or have kicked off)
+  // the matching flow. DIY suppresses auto-populated values on the cards.
+  const [prefillChoice, setPrefillChoice] = useState<'prefill' | 'diy' | null>(null);
+  // Draft state for in-progress audience selection — committed on Submit.
+  const [audienceEditing, setAudienceEditing] = useState(false);
+  const [audienceDraft, setAudienceDraft] = useState<string[]>([]);
   const [competitiveContext, setCompetitiveContext] = useState('');
   const [messaging, setMessaging] = useState('');
   const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
@@ -448,7 +459,14 @@ export default function UmpBriefEditPage() {
       .then((b) => {
         setBrief(b);
         setLoadError(null);
-        if (b.selectedAudience) setSelectedAudience(b.selectedAudience);
+        // RIAI-3656 (Stream G) — read singular field until backend ships
+        // a `selectedAudiences` array, then prefer the array if present.
+        const persistedMulti = (b as unknown as { selectedAudiences?: string[] }).selectedAudiences;
+        if (persistedMulti && persistedMulti.length) {
+          setSelectedAudiences(persistedMulti);
+        } else if (b.selectedAudience) {
+          setSelectedAudiences([b.selectedAudience]);
+        }
         if (b.competitiveContext) setCompetitiveContext(b.competitiveContext);
         if (b.messaging) setMessaging(b.messaging);
         if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
@@ -495,23 +513,60 @@ export default function UmpBriefEditPage() {
 
   const completeness = useMemo(() => {
     let n = 0;
-    if (selectedAudience) n++;
+    if (selectedAudiences.length >= 1) n++;
     if (competitiveContext.trim().length > 0) n++;
     if (messaging.trim().length > 0) n++;
     if (selectedChannels.length > 0) n++;
     if (selectedKpis.length >= 2) n++;
     if (region.length > 0) n++;
     return Math.round((n / 6) * 100);
-  }, [selectedAudience, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
+  }, [selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
 
   useEffect(() => {
     if (completeness === 100 && phase !== 'complete' && phase !== 'submitted') setPhase('complete');
   }, [completeness, phase]);
 
-  function selectAudience(id: string) {
-    setSelectedAudience(id);
-    void autoSave({ selectedAudience: id });
-    setPhase('competitive');
+  // RIAI-3656 (Stream G) — toggle a card in the in-progress draft selection.
+  function toggleAudienceDraft(id: string) {
+    setAudienceDraft((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
+  }
+
+  // RIAI-3656 (Stream G) — autoSave the new array key first; if backend
+  // doesn't yet accept it, fall back to the singular field so the demo
+  // still persists at least one audience id.
+  // TODO(RIAI-3656): drop the fallback once backend ships the array schema.
+  async function autoSaveAudiences(ids: string[]) {
+    if (!briefId || briefId === 'pending') return;
+    try {
+      await patchBrief(briefId, { selectedAudiences: ids } as unknown as Partial<Brief>);
+      setAutoSavedAt(new Date());
+    } catch {
+      try {
+        await patchBrief(briefId, { selectedAudience: ids[0] ?? null } as Partial<Brief>);
+        setAutoSavedAt(new Date());
+      } catch {
+        // both attempts failed — optimistic UI keeps the local change
+      }
+    }
+  }
+
+  function commitAudienceSelection() {
+    setSelectedAudiences(audienceDraft);
+    setAudienceEditing(false);
+    void autoSaveAudiences(audienceDraft);
+    if (phase === 'selectAudience' || phase === 'generating') setPhase('competitive');
+  }
+
+  function cancelAudienceEditing() {
+    setAudienceDraft(selectedAudiences);
+    setAudienceEditing(false);
+  }
+
+  function startAudienceEditing() {
+    setAudienceDraft(selectedAudiences);
+    setAudienceEditing(true);
   }
 
   function toggleChannel(id: string) {
@@ -591,17 +646,33 @@ export default function UmpBriefEditPage() {
     // stream supports; the Do-it-yourself branch (empty waiting cards, no
     // agents) is a follow-up.
     const m: ChatMessage[] = [];
-    m.push({ text: 'Would you like me to pre-fill the brief or do it yourself?' });
-    m.push({ from: 'user', text: 'Pre-fill' });
-
-    if (briefStream.isRunning) {
+    // RIAI-3656 (Stream G) — bot asks Pre-fill vs Do-it-yourself.
+    if (prefillChoice === null) {
       m.push({
-        text: "Perfect, I'm on it. Give me a second.",
-        agentTask: agentsFromBrief(brief, true),
+        text: 'Would you like me to pre-fill the brief or do it yourself?',
+        actions: [
+          { label: 'Pre-fill', onClick: () => setPrefillChoice('prefill') },
+          { label: 'Do it myself', onClick: () => setPrefillChoice('diy') },
+        ],
       });
-    } else if (brief?.id) {
-      m.push({ text: "Perfect, I'm on it. Give me a second." });
-      m.push({ text: 'Brief generated.' });
+    } else {
+      m.push({ text: 'Would you like me to pre-fill the brief or do it yourself?' });
+      m.push({ from: 'user', text: prefillChoice === 'prefill' ? 'Pre-fill' : 'Do it myself' });
+
+      if (prefillChoice === 'prefill') {
+        if (briefStream.isRunning) {
+          m.push({
+            text: "Perfect, I'm on it. Give me a second.",
+            agentTask: agentsFromBrief(brief, true),
+          });
+        } else if (brief?.id) {
+          m.push({ text: "Perfect, I'm on it. Give me a second." });
+          m.push({ text: 'Brief generated.' });
+        }
+      } else {
+        // DIY — no agent progress shown. Still persist the brief shell.
+        m.push({ text: 'Great — the brief shell is ready. Fill in each section when you are.' });
+      }
     }
 
     // Free-form chat-driven edits (e.g. "Add a KPI: ...").
@@ -611,7 +682,7 @@ export default function UmpBriefEditPage() {
     }
 
     return m;
-  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage]);
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice]);
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
@@ -634,11 +705,15 @@ export default function UmpBriefEditPage() {
   // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
   // Each row mirrors a block on the canvas; status is derived from the same
   // signals the block headers use (Done = field populated / selection made).
+  // RIAI-3656 (Stream G) — DIY mode suppresses the auto-populated values
+  // on the cards. We only allow auto-fill signals to count as "done" when
+  // the user chose Pre-fill (or hasn't yet chosen, the default path).
+  const autoFillAllowed = prefillChoice !== 'diy';
   const sectionTOC = useMemo(() => {
     const items: { id: string; label: string; done: boolean }[] = [
-      { id: 'objective', label: 'Objective', done: !!getObjective(brief) },
-      { id: 'budget', label: 'Budget', done: !!getBudget(brief).amount },
-      { id: 'audience', label: 'Audience', done: !!selectedAudience },
+      { id: 'objective', label: 'Objective', done: autoFillAllowed && !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: autoFillAllowed && !!getBudget(brief).amount },
+      { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
       { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
       { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
       { id: 'channels', label: 'Channels', done: selectedChannels.length > 0 },
@@ -647,7 +722,7 @@ export default function UmpBriefEditPage() {
       { id: 'region', label: 'Region', done: region.length > 0 },
     ];
     return items;
-  }, [brief, selectedAudience, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed]);
   const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
   const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
 
@@ -870,7 +945,9 @@ export default function UmpBriefEditPage() {
                 upstream node didn't surface a value (current state for many
                 prompts). Kebab re-enters editing on the done card. */}
             {hasBriefShell && (() => {
-              const objective = getObjective(brief);
+              // RIAI-3656 (Stream G) — DIY suppresses the AG-UI auto-populated
+              // value so the card sits in Waiting state until the user fills it.
+              const objective = autoFillAllowed ? getObjective(brief) : '';
               const done = !!objective;
               const startEdit = () => {
                 setObjectiveDraft(objective);
@@ -936,7 +1013,9 @@ export default function UmpBriefEditPage() {
                 intent_extractor surfaces brief.budget.amount, otherwise
                 click-to-edit. Currency dropdown for GBP/USD/EUR. */}
             {hasBriefShell && (() => {
-              const { amount, currency, envelope } = getBudget(brief);
+              // RIAI-3656 (Stream G) — DIY suppresses the auto-populated budget.
+              const { amount: rawAmount, currency, envelope } = getBudget(brief);
+              const amount = autoFillAllowed ? rawAmount : 0;
               const done = !!amount;
               const startEdit = () => {
                 setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
@@ -1086,18 +1165,27 @@ export default function UmpBriefEditPage() {
               );
             })()}
 
-            {/* Audience */}
+            {/* Audience — RIAI-3656 (Stream G) — multi-select.
+                Editing mode: clicking cards toggles inclusion in the draft;
+                Submit commits + autoSaves (with array→singular fallback);
+                Cancel discards the draft.
+                Done mode: only selected cards shown (filtered grid). */}
             {hasBriefShell && (() => {
-              const segments = brief?.audienceOptions ?? [];
-              const segmentsFound = segments.length;
-              const done = !!selectedAudience;
+              // RIAI-3656 (Stream G) — DIY hides AG-UI segments until user
+              // enters editing; we still let them open the block to pick.
+              const allSegments = (autoFillAllowed ? (brief?.audienceOptions ?? []) : []);
+              const segmentsFound = allSegments.length;
+              const done = selectedAudiences.length >= 1;
+              const inEditing = audienceEditing || (!done && segmentsFound > 0);
+              const activeIds = audienceEditing ? audienceDraft : selectedAudiences;
               return (
                 <SectionCard
                   label="Audience"
-                  status={audienceShimmer ? 'editing' : done ? 'done' : 'required'}
+                  status={audienceShimmer || inEditing ? 'editing' : done ? 'done' : 'required'}
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
-                  saved={done && !!autoSavedAt}
+                  saved={done && !audienceEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startAudienceEditing()}
                   onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
@@ -1112,7 +1200,7 @@ export default function UmpBriefEditPage() {
                     <div>
                       <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
                       <div className="grid grid-cols-3 gap-3">
-                        {segments.map((seg) => {
+                        {(inEditing ? allSegments : allSegments.filter((s) => activeIds.includes(s.id))).map((seg) => {
                           // Merge demo detail keyed by segment name. The UMP
                           // audience_matcher returns id/name/engagementRate/
                           // source today; the rest is stubbed here.
@@ -1120,7 +1208,7 @@ export default function UmpBriefEditPage() {
                           // photo/age/description/metrics on the segment.
                           const detail = DEMO_AUDIENCE_DETAIL[seg.name];
                           const a = { ...seg, ...detail } as typeof seg & Partial<typeof detail>;
-                          const sel = selectedAudience === seg.id;
+                          const sel = activeIds.includes(seg.id);
                           // Truncate long descriptions defensively (Figma
                           // frame 03 caps at ~3 lines / ~180 chars).
                           const desc = a.description
@@ -1132,8 +1220,12 @@ export default function UmpBriefEditPage() {
                             <button
                               key={seg.id}
                               type="button"
-                              onClick={() => selectAudience(seg.id)}
-                              disabled={isGenerating}
+                              onClick={() => {
+                                if (!inEditing) return;
+                                if (!audienceEditing) startAudienceEditing();
+                                toggleAudienceDraft(seg.id);
+                              }}
+                              disabled={isGenerating || !inEditing}
                               className={`flex flex-col text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
                             >
                               {/* Photo — TODO(RIAI-3656): use a.imageUrl
@@ -1196,9 +1288,34 @@ export default function UmpBriefEditPage() {
                           );
                         })}
                       </div>
-                      {/* TODO(RIAI-3656): Regenerate / Cancel / Submit footer with
-                          the rich Canon-side comparison panel — defer until the
-                          multi-select audience model lands. */}
+                      {/* RIAI-3656 (Stream G) — Submit footer per Figma frame 06:
+                          count badge on the left, Cancel + Submit on the right.
+                          Only shown while editing the selection. */}
+                      {audienceEditing && (
+                        <div className="flex items-center justify-between mt-4 pt-3 border-t border-ink-100">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-cream-100 border border-ink-200 rounded-full text-[11px] text-ink-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-ink-900" />
+                            {audienceDraft.length} selected
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={cancelAudienceEditing}
+                              className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={commitAudienceSelection}
+                              disabled={audienceDraft.length === 0}
+                              className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                            >
+                              Submit
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </SectionCard>

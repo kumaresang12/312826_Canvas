@@ -167,6 +167,20 @@ export default function ChatPanel({
                       </button>
                     );
                   })()}
+                {m.actions && m.actions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {m.actions.map((a, ai) => (
+                      <button
+                        key={ai}
+                        type="button"
+                        onClick={a.onClick}
+                        className="px-3.5 py-1.5 bg-white border border-ink-200 hover:bg-cream-50 hover:border-ink-300 rounded-full text-[11px] text-ink-900 font-medium transition cursor-pointer"
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {m.referenceCard && (
                   <div className="mt-2 w-32 h-20 bg-cream-50 border border-ink-100 rounded-xl flex items-center justify-center">
                     <button className="inline-flex items-center gap-1 px-3 py-1.5 bg-ink-900 text-white rounded-full text-[11px]">
