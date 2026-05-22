@@ -147,6 +147,10 @@ export default function UmpBriefEditPage() {
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   const [editSectionsOpen, setEditSectionsOpen] = useState(false);
   const [channelsEditing, setChannelsEditing] = useState(false);
+  const [competitorEditing, setCompetitorEditing] = useState(false);
+  const [competitorDraft, setCompetitorDraft] = useState('');
+  const [messagingEditing, setMessagingEditing] = useState(false);
+  const [messagingDraft, setMessagingDraft] = useState('');
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
@@ -857,47 +861,126 @@ export default function UmpBriefEditPage() {
               );
             })()}
 
-            {/* Competitor Context — user-authored rich text. Saves on chat
-                submit. TODO(RIAI-3656): inline rich-text editor with
-                Rewrite/B/I/U/list/link toolbar — currently filled via chat. */}
+            {/* Competitor Context — Figma frame 07. Three states: shimmer
+                during stream → WaitingForInput (click to edit) → inline
+                textarea editor with Save/Cancel → saved paragraph. Kebab
+                re-enters editing. Rich-text toolbar deferred to RIAI-3656. */}
             {hasBriefShell && (() => {
               const refsCount = brief?.competitorRefs?.length ?? 0;
               const done = competitiveContext.length > 0;
+              const startEdit = () => {
+                setCompetitorDraft(competitiveContext);
+                setCompetitorEditing(true);
+              };
               return (
                 <SectionCard
                   label="Competitor Context"
-                  status={competitorShimmer ? 'editing' : done ? 'done' : 'required'}
+                  status={competitorShimmer || competitorEditing ? 'editing' : done ? 'done' : 'required'}
                   source="canon"
                   meta={competitorShimmer ? 'Searching…' : refsCount > 0 ? `${refsCount} Competitor references found` : undefined}
-                  saved={done && !!autoSavedAt}
+                  saved={done && !competitorEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
                 >
                   {competitorShimmer ? (
                     <div className="space-y-2">
                       <div className="h-3 w-full shimmer rounded" />
                       <div className="h-3 w-5/6 shimmer rounded" />
                     </div>
+                  ) : competitorEditing ? (
+                    <div>
+                      <textarea
+                        value={competitorDraft}
+                        onChange={(e) => setCompetitorDraft(e.target.value)}
+                        rows={6}
+                        autoFocus
+                        placeholder="Describe the competitive context — references, positioning, gaps to attack…"
+                        className="w-full text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none resize-y leading-relaxed"
+                      />
+                      <div className="flex items-center justify-end gap-3 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setCompetitorEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = competitorDraft.trim();
+                            setCompetitiveContext(next);
+                            void autoSave({ competitiveContext: next });
+                            setCompetitorEditing(false);
+                          }}
+                          disabled={competitorDraft.trim().length === 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
                   ) : done ? (
                     <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-line">{competitiveContext}</p>
                   ) : (
-                    <WaitingForInput />
+                    <WaitingForInput onClick={startEdit} />
                   )}
                 </SectionCard>
               );
             })()}
 
-            {/* Messaging Architecture */}
+            {/* Messaging Architecture — Figma frame 10. Inline textarea
+                editor with Save/Cancel. Canon brand-pack right panel
+                deferred to RIAI-3656. */}
             {hasBriefShell && (() => {
               const done = messaging.length > 0;
+              const startEdit = () => {
+                setMessagingDraft(messaging);
+                setMessagingEditing(true);
+              };
               return (
                 <SectionCard
                   label="Messaging Architecture"
-                  status={done ? 'done' : 'required'}
-                  saved={done && !!autoSavedAt}
+                  status={messagingEditing ? 'editing' : done ? 'done' : 'required'}
+                  saved={done && !messagingEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
                 >
-                  {done ? (
+                  {messagingEditing ? (
+                    <div>
+                      <textarea
+                        value={messagingDraft}
+                        onChange={(e) => setMessagingDraft(e.target.value)}
+                        rows={6}
+                        autoFocus
+                        placeholder="Outline the messaging architecture — core message, supporting pillars, proof points…"
+                        className="w-full text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none resize-y leading-relaxed"
+                      />
+                      <div className="flex items-center justify-end gap-3 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setMessagingEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = messagingDraft.trim();
+                            setMessaging(next);
+                            void autoSave({ messaging: next });
+                            setMessagingEditing(false);
+                          }}
+                          disabled={messagingDraft.trim().length === 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
                     <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-line">{messaging}</p>
                   ) : (
-                    <WaitingForInput />
+                    <WaitingForInput onClick={startEdit} />
                   )}
                 </SectionCard>
               );
