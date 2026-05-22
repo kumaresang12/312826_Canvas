@@ -67,6 +67,18 @@ type KpiRow = {
   displayAs: string;
 };
 
+// Curated region chips for the Region block. UK is the AI-recommended
+// primary (sparkle). Matches Figma "Delivery V0.1" Flow row 11.
+const REGION_CATALOGUE: { id: string; name: string; primary?: boolean }[] = [
+  { id: 'uk', name: 'UK', primary: true },
+  { id: 'us', name: 'US' },
+  { id: 'asia', name: 'Asia' },
+  { id: 'north-america', name: 'North America' },
+  { id: 'japan', name: 'Japan' },
+  { id: 'china', name: 'China' },
+  { id: 'canada', name: 'Canada' },
+];
+
 // AG-UI streaming is the only brief-creation path. Brief is created and
 // enriched via POST /v1/briefs:stream; per-block shimmer hydrates as
 // STATE_DELTA events arrive from intent_extractor → audience_matcher →
@@ -129,7 +141,6 @@ export default function UmpBriefEditPage() {
   const [customKpi, setCustomKpi] = useState('');
   const [customKpiUserMessage, setCustomKpiUserMessage] = useState('');
   const [region, setRegion] = useState<string[]>([]);
-  const [regionDraft, setRegionDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -139,6 +150,13 @@ export default function UmpBriefEditPage() {
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
+  const [timelineEditing, setTimelineEditing] = useState(false);
+  const [timelineDraft, setTimelineDraft] = useState<{ launch: string; start: string; end: string }>({
+    launch: '',
+    start: '',
+    end: '',
+  });
+  const [regionEditing, setRegionEditing] = useState(false);
 
   // Seed kpiRows from the AI primaries the first time the KPI block is
   // touched. We don't pull from `brief.kpiSuggestions` here because the
@@ -313,13 +331,6 @@ export default function UmpBriefEditPage() {
       setCustomKpiUserMessage(text);
       setCustomKpi(cleaned.length > 30 ? cleaned.slice(0, 30) : cleaned || 'Custom KPI');
     }
-  }
-
-  function commitRegion() {
-    const tag = regionDraft.trim();
-    if (!tag) return;
-    if (!region.includes(tag)) setRegion((r) => [...r, tag]);
-    setRegionDraft('');
   }
 
   async function handleSubmit() {
@@ -1132,65 +1143,239 @@ export default function UmpBriefEditPage() {
               );
             })()}
 
-            {/* Timeline — TODO(RIAI-3656): real date-picker editor; today
-                renders the launch date from the streamed brief or
-                a placeholder. */}
+            {/* Timeline — Figma row 10. Editor has three date fields
+                (Launch, Start, End). Native HTML date inputs used for now;
+                TODO(RIAI-3656) custom calendar popover matching the Figma
+                month-grid picker. */}
             {hasBriefShell && (() => {
               const launch = brief?.timeline?.launch;
-              const done = !!launch;
+              const start = brief?.timeline?.start;
+              const end = brief?.timeline?.end;
+              const done = !!(launch || start || end);
+              const fmt = (d: string | undefined) =>
+                d
+                  ? new Date(d).toLocaleDateString('en-GB', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })
+                  : '—';
               return (
                 <SectionCard
                   label="Timeline"
-                  status={done ? 'done' : 'required'}
-                  saved={done && !!autoSavedAt}
+                  status={timelineEditing ? 'editing' : done ? 'done' : 'required'}
+                  source="canon"
+                  meta={done ? '1 Scheduling reference found' : undefined}
+                  saved={done && !timelineEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setTimelineEditing(true)}
                 >
-                  {done ? (
-                    <div className="text-sm text-ink-700">
-                      <span className="font-medium text-ink-900">Launch:</span>{' '}
-                      {new Date(launch).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  {timelineEditing ? (
+                    <div>
+                      <div className="mb-4">
+                        <label className="block text-[12px] text-ink-700 mb-1">Launch Date</label>
+                        <input
+                          type="date"
+                          value={timelineDraft.launch}
+                          onChange={(e) => setTimelineDraft((d) => ({ ...d, launch: e.target.value }))}
+                          className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 mb-4">
+                        <div>
+                          <label className="block text-[12px] text-ink-700 mb-1">Start Date</label>
+                          <input
+                            type="date"
+                            value={timelineDraft.start}
+                            onChange={(e) => setTimelineDraft((d) => ({ ...d, start: e.target.value }))}
+                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] text-ink-700 mb-1">End Date</label>
+                          <input
+                            type="date"
+                            value={timelineDraft.end}
+                            onChange={(e) => setTimelineDraft((d) => ({ ...d, end: e.target.value }))}
+                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          0
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setTimelineEditing(false)}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void autoSave({
+                                timeline: {
+                                  launch: timelineDraft.launch || undefined,
+                                  start: timelineDraft.start || undefined,
+                                  end: timelineDraft.end || undefined,
+                                },
+                              });
+                              setTimelineEditing(false);
+                            }}
+                            disabled={!timelineDraft.launch && !timelineDraft.start && !timelineDraft.end}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : done ? (
+                    <div className="space-y-3 text-sm">
+                      <div>
+                        <div className="text-[12px] text-ink-500 mb-0.5">Launch Date</div>
+                        <div className="text-ink-900">{fmt(launch)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[12px] text-ink-500 mb-0.5">Start Date</div>
+                        <div className="text-ink-900">{fmt(start)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[12px] text-ink-500 mb-0.5">End Date</div>
+                        <div className="text-ink-900">{fmt(end)}</div>
+                      </div>
                     </div>
                   ) : (
-                    <WaitingForInput />
+                    <WaitingForInput
+                      onClick={() => {
+                        setTimelineDraft({
+                          launch: launch?.slice(0, 10) ?? '',
+                          start: start?.slice(0, 10) ?? '',
+                          end: end?.slice(0, 10) ?? '',
+                        });
+                        setTimelineEditing(true);
+                      }}
+                    />
                   )}
                 </SectionCard>
               );
             })()}
 
-            {/* Region */}
+            {/* Region — Figma row 11. Curated chip selector. */}
             {hasBriefShell && (() => {
               const tags = brief?.region ?? region;
               const done = tags.length > 0;
+              const toggleRegion = (name: string) => {
+                const next = tags.includes(name) ? tags.filter((r) => r !== name) : [...tags, name];
+                setRegion(next);
+                void autoSave({ region: next });
+              };
               return (
                 <SectionCard
                   label="Region"
-                  status={done ? 'done' : 'required'}
-                  saved={done && !!autoSavedAt}
+                  status={regionEditing || !done ? (done ? 'editing' : 'required') : 'done'}
+                  source="canon"
+                  meta={done ? '1 Regional reference found' : undefined}
+                  saved={done && !regionEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setRegionEditing(true)}
                 >
-                  {done ? (
-                    <div className="flex flex-wrap gap-2">
-                      {tags.map((r) => (
-                        <span key={r} className="px-3 py-1 bg-ink-900 text-white rounded-full text-xs font-medium">{r}</span>
-                      ))}
-                    </div>
-                  ) : (
+                  {regionEditing || !done ? (
                     <div>
-                      <WaitingForInput />
-                      <div className="flex items-center gap-2 mt-3">
-                        <input
-                          value={regionDraft}
-                          onChange={(e) => setRegionDraft(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRegion(); } }}
-                          placeholder="Add region…"
-                          className="flex-1 px-4 py-2 bg-white border border-ink-200 rounded-xl text-sm text-ink-900 placeholder:text-ink-400 outline-none focus:border-ink-400 transition"
-                        />
+                      <p className="text-sm text-ink-900 mb-4">Select region(s).</p>
+                      {/* Selected pill row — matches the input-like row in Figma */}
+                      <div className="min-h-[40px] px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4 flex flex-wrap items-center gap-2">
+                        {tags.length === 0 ? (
+                          <span className="text-[12px] text-ink-300">No regions selected</span>
+                        ) : (
+                          tags.map((r) => (
+                            <span
+                              key={r}
+                              className="inline-flex items-center gap-1 px-3 py-1 bg-ink-100 rounded-full text-xs text-ink-900"
+                            >
+                              {r}
+                              <button
+                                type="button"
+                                onClick={() => toggleRegion(r)}
+                                className="text-ink-400 hover:text-ink-900 transition"
+                                aria-label={`Remove ${r}`}
+                              >
+                                <LuX size={10} />
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+                      {/* Suggestion chips */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {REGION_CATALOGUE.map((r) => {
+                          const sel = tags.includes(r.name);
+                          return (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => toggleRegion(r.name)}
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs transition ${
+                                sel
+                                  ? 'bg-ink-900 text-white border-ink-900'
+                                  : 'bg-white text-ink-700 border-ink-200 hover:border-ink-300'
+                              }`}
+                            >
+                              {r.name}
+                              {r.primary && (
+                                <LuSparkles
+                                  size={11}
+                                  className={sel ? 'text-violet-200' : 'text-violet-500'}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
                         <button
                           type="button"
-                          onClick={commitRegion}
-                          className="px-4 py-2 bg-ink-900 text-white rounded-xl text-xs hover:bg-ink-700 transition"
+                          className="px-3 py-1.5 rounded-full border border-ink-200 bg-white text-xs text-ink-500 hover:border-ink-300 transition"
                         >
-                          Add
+                          See All
                         </button>
                       </div>
+                      <div className="flex items-center justify-between mt-5">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          {tags.length}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setRegionEditing(false)}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRegionEditing(false)}
+                            disabled={tags.length === 0}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Done — Figma shows a region map + canon copy + stats per
+                       selected region. TODO(RIAI-3656): real map rendering;
+                       for now a simple stats list per tag. */
+                    <div className="space-y-4">
+                      {tags.map((r) => (
+                        <div key={r}>
+                          <div className="text-sm font-semibold text-ink-900 mb-1">{r}</div>
+                          <p className="text-[12px] text-ink-500 leading-relaxed mb-2">
+                            Customer Base, sales and market context for {r} flow from Canon —
+                            see the side panel for full data.
+                          </p>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </SectionCard>
