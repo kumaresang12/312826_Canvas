@@ -26,14 +26,21 @@ export default {
       // do not affect the main Canvas design system.
       colors: {
         cream: { 50: '#FAF8F3', 100: '#F5F1E8', 200: '#EDE6D5' },
+        // Aligned to Figma design system (file TOPXfvGf5IBw7JRnX5nkx9
+        // "UMP - White Label" variable collection, Light mode):
+        // Content/Primary #1D1D1F, Content/Secondary #5A5D6E,
+        // Content/Tertiary #64676F, Border/Secondary #D5D8DE,
+        // Border/Primary #E8E9EE. Cool grays with subtle blue undertones —
+        // replacing the warm neutral scale the brief pages shipped with.
         ink: {
-          900: '#0A0A0A',
-          700: '#2A2A2A',
-          500: '#6B6B6B',
-          400: '#9A9A9A',
-          300: '#C7C7C7',
-          200: '#E5E5E5',
-          100: '#F0F0F0',
+          900: '#1D1D1F',
+          700: '#2F2F35',
+          500: '#5A5D6E',
+          400: '#64676F',
+          300: '#9FA8B8',
+          200: '#D5D8DE',
+          100: '#E8E9EE',
+          50: '#F4F5F7',
         },
       },
     },
