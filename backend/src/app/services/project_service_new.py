@@ -266,16 +266,29 @@ def _sync_rbac_assignments(
 ) -> None:
     """Sync RBAC assignments to match team member list.
     
-    Deactivates assignments for users not in the incoming list.
+    Deactivates assignments for users not in the incoming list and removes stale
+    role assignments for users whose role changed.
     """
     from app.db.models import RbacRoleAssignment
     
-    # Collect user IDs in incoming team_members
-    incoming_user_ids = set()
+    # Collect incoming user -> role mapping from team_members payload.
+    # If a user has no role_id in payload, they should have no active assignment.
+    incoming_user_to_role: dict[str, UUID | None] = {}
     for member in incoming_team_members:
         user_id = member.get("user_id") or member.get("id")
-        if user_id:
-            incoming_user_ids.add(str(user_id))
+        if not user_id:
+            continue
+
+        user_id_str = str(user_id)
+        raw_role_id = member.get("role_id")
+        parsed_role_id: UUID | None = None
+        if raw_role_id:
+            try:
+                parsed_role_id = raw_role_id if isinstance(raw_role_id, UUID) else UUID(str(raw_role_id))
+            except (TypeError, ValueError):
+                parsed_role_id = None
+
+        incoming_user_to_role[user_id_str] = parsed_role_id
     
     # Find all active assignments for this project
     existing_assignments = session.exec(
@@ -287,9 +300,18 @@ def _sync_rbac_assignments(
         )
     ).all()
     
-    # Deactivate assignments for users no longer in team
+    # Deactivate assignments for:
+    # 1) users removed from team
+    # 2) users whose role changed (old role assignment becomes stale)
+    # 3) users with no role_id in payload
     for assignment in existing_assignments:
-        if assignment.user_id not in incoming_user_ids:
+        incoming_role_id = incoming_user_to_role.get(assignment.user_id)
+        should_deactivate = (
+            assignment.user_id not in incoming_user_to_role
+            or incoming_role_id is None
+            or assignment.role_id != incoming_role_id
+        )
+        if should_deactivate:
             assignment.is_active = False
             assignment.updated_at = datetime.now(timezone.utc)
             session.add(assignment)

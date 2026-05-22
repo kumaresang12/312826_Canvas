@@ -8,6 +8,8 @@ import { useAuth } from '../auth/hooks/useAuth';
 import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
+import type { RbacRoleOption, ProjectRbacRole } from '../api/rbac-api';
+import { normalizeProjectRbacRole } from '../api/rbac-api';
 
 export type TeamMemberRole =
   | 'Sub Journey Owner'
@@ -19,7 +21,9 @@ export type TeamMemberRole =
 export interface TeamMember extends StrategyFlowStepUser {
   first_name: string;
   last_name: string;
-  role?: TeamMemberRole;
+  role?: TeamMemberRole | string;
+  /** RBAC role UUID — used for project-scoped role assignment. */
+  role_id?: string;
   email?: string;
 }
 
@@ -79,12 +83,18 @@ interface TeamMembersManagerProps {
   initialMembers?: TeamMember[];
   onMembersChange?: (members: TeamMember[]) => void;
   variant?: 'default' | 'project';
+  /** Available RBAC role options fetched from /v1/rbac/roles/options (project variant). */
+  rbacRoleOptions?: RbacRoleOption[];
+  /** Current user's RBAC role on this project. Controls add/remove/role-change permissions. */
+  currentUserProjectRole?: ProjectRbacRole | null;
 }
 
 const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   initialMembers,
   onMembersChange,
   variant = 'default',
+  rbacRoleOptions,
+  currentUserProjectRole,
 }) => {
   const { user: currentUser } = useAuth();
 
@@ -196,15 +206,22 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     );
   }, [query, teamMembers, availableUsers]);
 
-  const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
+  const handleRoleChange = (memberId: string, newRole: string) => {
     // Prevent changing the owner's role
     const member = teamMembers.find((m) => m.id === memberId);
-    if (member?.role === 'Sub Journey Owner') {
+    if (isMemberOwner(member as TeamMember)) {
       return;
     }
 
+    // Find matching RBAC role_id when in project variant
+    const matchedRoleId = isProjectVariant
+      ? rbacRoleOptions?.find((r) => r.role_name === newRole)?.role_id
+      : undefined;
+
     const updated = teamMembers.map((existingMember) =>
-      existingMember.id === memberId ? { ...existingMember, role: newRole } : existingMember
+      existingMember.id === memberId
+        ? { ...existingMember, role: newRole as TeamMemberRole, ...(matchedRoleId ? { role_id: matchedRoleId } : {}) }
+        : existingMember
     );
     setTeamMembers(updated);
     onMembersChange?.(updated);
@@ -219,7 +236,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       first_name: u.first_name,
       last_name: u.last_name,
       email: u.email,
-      role: 'Reviewer' as TeamMemberRole,
+      // For project variant, default new members to Member RBAC role; otherwise Reviewer.
+      role: (isProjectVariant ? defaultNewMemberRole : 'Reviewer') as TeamMemberRole,
+      ...(isProjectVariant && defaultNewMemberRoleId ? { role_id: defaultNewMemberRoleId } : {}),
     }));
 
     const updated = [...teamMembers, ...usersToAdd];
@@ -275,8 +294,37 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
   const isProjectVariant = variant === 'project';
   const visibleMembers = teamMembers;
-  const ownerMembers = visibleMembers.filter((m) => m.role === 'Sub Journey Owner');
-  const nonOwnerMembers = visibleMembers.filter((m) => m.role !== 'Sub Journey Owner');
+
+  // For project variant: classify members by RBAC role; legacy "Sub Journey Owner" also maps to Owner.
+  const isMemberOwner = (m: TeamMember) =>
+    isProjectVariant
+      ? normalizeProjectRbacRole(m.role) === 'Owner' || m.role === 'Sub Journey Owner'
+      : m.role === 'Sub Journey Owner';
+
+  const ownerMembers = visibleMembers.filter(isMemberOwner);
+  const nonOwnerMembers = visibleMembers.filter((m) => !isMemberOwner(m));
+
+  // Build RBAC dropdown options for non-owner members (Editor and Member only — Owner is not assignable).
+  const rbacNonOwnerOptions: DropdownOption[] = useMemo(() => {
+    if (!isProjectVariant || !rbacRoleOptions?.length) return [];
+    return rbacRoleOptions
+      .filter((r) => {
+        const name = r.role_name.trim().toLowerCase();
+        return name === 'editor' || name === 'member';
+      })
+      .map((r) => ({ id: r.role_id, label: r.role_name, value: r.role_name }));
+  }, [isProjectVariant, rbacRoleOptions]);
+
+  // When RBAC options are available for project variant, default new members to "Member" role.
+  const defaultNewMemberRole = rbacNonOwnerOptions.find((o) => o.value.toLowerCase() === 'member')?.value ?? 'Reviewer';
+  const defaultNewMemberRoleId = rbacRoleOptions?.find((r) => r.role_name.toLowerCase() === 'member')?.role_id;
+
+  // Permission flags for project variant.
+  const canManageMembers =
+    !isProjectVariant ||
+    currentUserProjectRole === 'Owner' ||
+    currentUserProjectRole === 'Editor';
+  const isReadOnly = isProjectVariant && currentUserProjectRole === 'Member';
 
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
@@ -318,12 +366,12 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               </div>
               <div className="min-w-[120px] shrink-0">
                 <Dropdown
-                  options={[OWNER_ROLE_OPTION]}
+                  options={[{ id: 'owner', label: 'Owner', value: 'Owner' }]}
                   size="sm"
-                  value={member.role || 'Sub Journey Owner'}
-                  onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+                  value="Owner"
+                  onChange={() => undefined}
                   className="w-full"
-                  placeholder="Select role"
+                  placeholder="Owner"
                   disabled={true}
                 />
               </div>
@@ -343,6 +391,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       >
         {isProjectVariant ? (
           <>
+            {canManageMembers && (
+            <>
             <label htmlFor={inputId} className="text-xs text-[color:var(--color-text-primary)]">
               Add Members
             </label>
@@ -367,6 +417,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
               />
             </div>
+            </>
+            )}
           </>
         ) : (
           <div className="flex items-end gap-spacing-sm">
@@ -437,14 +489,26 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 
                     <div className="flex shrink-0 items-center gap-4">
                       <div className="min-w-[120px]">
-                        <Dropdown
-                          options={PROJECT_ROLE_OPTIONS}
-                          size="sm"
-                          value={member.role ?? ''}
-                          onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
-                          className="w-full"
-                          placeholder="Select role"
-                        />
+                        {(() => {
+                          // For project variant use RBAC options; Editor can't downgrade their own role to Member.
+                          const dropdownOptions =
+                            rbacNonOwnerOptions.length > 0 ? rbacNonOwnerOptions : PROJECT_ROLE_OPTIONS;
+                          const isSelf = member.id === currentUser?.id;
+                          const isEditorSelf = isSelf && currentUserProjectRole === 'Editor';
+                          // Editor cannot change their own role (prevent self-demotion)
+                          const roleIsLocked = !canManageMembers || isEditorSelf;
+                          return (
+                            <Dropdown
+                              options={dropdownOptions}
+                              size="sm"
+                              value={member.role ?? ''}
+                              onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+                              className="w-full"
+                              placeholder="Select role"
+                              disabled={roleIsLocked}
+                            />
+                          );
+                        })()}
                       </div>
                       <button
                         type="button"
@@ -453,6 +517,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       >
                         <FiCalendar className="h-4 w-4" />
                       </button>
+                      {canManageMembers && (
                       <button
                         type="button"
                         onClick={() => handleRemoveMember(member.id)}
@@ -461,6 +526,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       >
                         <FiTrash2 className="h-4 w-4" />
                       </button>
+                      )}
                     </div>
                   </div>
                 );

@@ -433,6 +433,8 @@ export interface ProjectChatSessionInfo {
   chat_id: string;
   title?: string | null;
   last_accessed?: string | null;
+  user_id?: string | null;
+  created_by?: string | null;
 }
 
 /** Single item returned by GET /v1/projects/ */
@@ -1205,6 +1207,8 @@ export interface CreateProjectCreateTeamMember {
   first_name: string;
   last_name: string;
   role: string;
+  /** RBAC role UUID — links this member to a project-scoped RBAC assignment. */
+  role_id?: string;
 }
 
 export interface CreateProjectCreateRequest {
@@ -2239,7 +2243,17 @@ export interface GetProjectTeamMember {
   first_name: string;
   last_name: string;
   role?: string | null;
+  /** RBAC role UUID assigned to this member for the project scope. */
+  role_id?: string | null;
   email?: string | null;
+  /** Backend-evaluated capability flags for this member on this project. */
+  capabilities?: {
+    view_metadata?: boolean;
+    edit_metadata?: boolean;
+    manage_members?: boolean;
+    archive_project?: boolean;
+    delete_project?: boolean;
+  } | null;
 }
 
 export interface GetProjectResponse {

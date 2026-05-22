@@ -9,6 +9,7 @@ import {
   useListFavorites,
   useListProjects,
 } from '../api/session-api';
+import { useAuth } from '../auth/hooks/useAuth';
 import AppTooltip from '../components/AppTooltip';
 import TransparentSection from '../components/TransparentSection';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
@@ -43,6 +44,7 @@ interface Project {
   teamMembers: TeamMember[];
   createdByMe?: boolean;
   assignedToMe?: boolean;
+  rawTeamMembers?: Array<{ id: string; role?: string }>;
 }
 
 function formatDate(dateString: string | null | undefined): string {
@@ -78,12 +80,14 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
     teamMembers,
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
+    rawTeamMembers: apiProject.team_members?.map((m) => ({ id: m.id, role: m.role })),
   };
 }
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const [activeFilter, setActiveFilter] = useState<'all' | 'created-by-me' | 'assigned-to-me'>(
     'all'
   );
@@ -172,6 +176,18 @@ export default function ProjectsPage() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [openDropdownId]);
+
+  // Check if the current user is the Owner of a given project (for archive permission)
+  const isCurrentUserProjectOwner = (project: Project): boolean => {
+    if (!user?.id) return false;
+    const member = project.rawTeamMembers?.find((m) => m.id === user.id);
+    if (member) {
+      const role = (member.role ?? '').trim().toLowerCase();
+      return role === 'owner' || role === 'project owner';
+    }
+    // Fall back to createdByMe
+    return project.createdByMe ?? false;
+  };
 
   const getFilteredProjects = () => {
     let filtered = [...projects];
@@ -482,7 +498,7 @@ export default function ProjectsPage() {
                             </button>
                             <button
                               type="button"
-                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
@@ -493,7 +509,8 @@ export default function ProjectsPage() {
                                 });
                               }}
                               disabled={
-                                isDeletingProject && projectDeleteTarget?.projectId === project.id
+                                (isDeletingProject && projectDeleteTarget?.projectId === project.id) ||
+                                !isCurrentUserProjectOwner(project)
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id

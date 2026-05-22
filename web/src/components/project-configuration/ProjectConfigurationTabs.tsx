@@ -21,6 +21,12 @@ import {
   type ProjectModelOption,
   type ProjectTypeOption,
 } from "../../api/session-api";
+import {
+  fetchRbacRoleOptions,
+  normalizeProjectRbacRole,
+  type ProjectRbacRole,
+  type RbacRoleOption,
+} from "../../api/rbac-api";
 import { useAuth } from "../../auth/hooks/useAuth";
 import type { User } from "../../auth/types";
 import DuplicateProjectNameDialog from "../../components/DuplicateProjectNameDialog";
@@ -439,6 +445,10 @@ const VALID_TEAM_MEMBER_ROLES = new Set([
   "Step Owner",
   "Step Executor",
   "Reviewer",
+  // RBAC roles
+  "Owner",
+  "Editor",
+  "Member",
 ]);
 
 function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
@@ -448,7 +458,7 @@ function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
   return role as TeamMember["role"];
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Sub Journey Owner";
+const PROJECT_OWNER_TEAM_ROLE = "Owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
   const raw = (user.name || "").trim();
@@ -599,6 +609,36 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+
+  // --- RBAC roles ---
+  const [rbacRoleOptions, setRbacRoleOptions] = useState<RbacRoleOption[]>([]);
+  const [currentUserProjectRole, setCurrentUserProjectRole] =
+    useState<ProjectRbacRole | null>(null);
+  const rbacRolesFetchedRef = useRef(false);
+
+  useEffect(() => {
+    if (rbacRolesFetchedRef.current) return;
+    rbacRolesFetchedRef.current = true;
+    fetchRbacRoleOptions('project')
+      .then(setRbacRoleOptions)
+      .catch(() => {
+        /* best-effort: fall back to no RBAC roles */
+      });
+  }, []);
+
+  // Determine current user's project role from team members (reactive).
+  useEffect(() => {
+    if (!user?.id) {
+      setCurrentUserProjectRole(null);
+      return;
+    }
+    const member = teamMembers.find((m) => m.id === user.id);
+    if (!member?.role) {
+      setCurrentUserProjectRole(null);
+      return;
+    }
+    setCurrentUserProjectRole(normalizeProjectRbacRole(member.role));
+  }, [teamMembers, user?.id]);
 
   // --- Duplicate name modal state ---
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
@@ -990,13 +1030,30 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     setSaveError(null);
     if (!validate()) return;
 
-    const mappedTeamMembers = teamMembers.map((member) => ({
-      id: member.id,
-      first_name: member.first_name,
-      last_name: member.last_name,
-      role: member.role ?? "",
-      email: member.email ?? "",
-    }));
+    // Resolve Owner role_id from RBAC roles for the creator
+    const ownerRoleId = rbacRoleOptions.find(
+      (r) => r.role_name.toLowerCase() === 'owner',
+    )?.role_id;
+
+    const mappedTeamMembers = teamMembers.map((member) => {
+      const isOwnerMember =
+        member.role === 'Owner' ||
+        member.role === 'Sub Journey Owner' ||
+        member.id === user?.id;
+      const roleForApi = member.role === 'Sub Journey Owner' ? 'Owner' : (member.role ?? '');
+      const roleIdForApi =
+        member.role_id ??
+        (isOwnerMember && ownerRoleId ? ownerRoleId : undefined) ??
+        rbacRoleOptions.find((r) => r.role_name === member.role)?.role_id;
+      return {
+        id: member.id,
+        first_name: member.first_name,
+        last_name: member.last_name,
+        role: roleForApi,
+        email: member.email ?? "",
+        ...(roleIdForApi ? { role_id: roleIdForApi } : {}),
+      };
+    });
     const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
 
     const formData = {
@@ -1623,6 +1680,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               <ProjectTeamMembers
                 teamMembers={teamMembers}
                 onTeamMembersChange={setTeamMembers}
+                rbacRoleOptions={rbacRoleOptions}
+                currentUserProjectRole={currentUserProjectRole}
               />
             )}
             {activeTab === "properties" && (

@@ -34,6 +34,7 @@ import {
   useUpdateProject,
   useEditProjectContext,
 } from '../api/session-api';
+import { fetchRbacRoleOptions, type ProjectRbacRole, type RbacRoleOption } from '../api/rbac-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
 import AppTooltip from '../components/AppTooltip';
@@ -509,8 +510,7 @@ function getInitials(firstName: string, lastName: string): string {
 }
 
 const LEGACY_ROLE_MAP: Record<string, TeamMember['role']> = {
-  Owner: 'Sub Journey Owner',
-  Editor: 'Step Executor',
+  // Keep old synonyms for backward compatibility; do not remap RBAC roles.
   Contributor: 'Step Owner',
   Viewer: 'Reviewer',
 };
@@ -525,6 +525,10 @@ function apiTeamMembersToTeamMemberFormat(
     'Step Owner',
     'Step Executor',
     'Reviewer',
+    // RBAC project roles
+    'Owner',
+    'Editor',
+    'Member',
   ]);
   return members.map((m) => {
     const firstName = m.first_name ?? '';
@@ -744,6 +748,7 @@ export default function ProjectDetailPage() {
     { id: string; name: string }[]
   >([]);
   const [archivedProjectNames, setArchivedProjectNames] = useState<string[]>([]);
+  const [rbacRoleOptions, setRbacRoleOptions] = useState<RbacRoleOption[]>([]);
   const [showDuplicateNameModal, setShowDuplicateNameModal] = useState(false);
   const [duplicateEnteredName, setDuplicateEnteredName] = useState('');
   const [duplicateSuggestedName, setDuplicateSuggestedName] = useState('');
@@ -760,11 +765,75 @@ export default function ProjectDetailPage() {
   const isCurrentUserProjectOwner = useMemo(() => {
     const currentUserId = (user?.id ?? '').trim();
     if (!currentUserId) return false;
-    return teamMembers.some(
-      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
-    );
+    return teamMembers.some((member) => {
+      if ((member.id ?? '').trim() !== currentUserId) return false;
+      const role = (member.role ?? '').trim().toLowerCase();
+      return (
+        role === 'sub journey owner' ||
+        role === 'owner' ||
+        role === 'project owner'
+      );
+    });
   }, [teamMembers, user?.id]);
+
+  const currentUserProjectRole = useMemo<ProjectRbacRole | null>(() => {
+    const currentUserId = (user?.id ?? '').trim();
+    if (!currentUserId) return null;
+    const member = teamMembers.find((m) => (m.id ?? '').trim() === currentUserId);
+    const role = (member?.role ?? '').trim().toLowerCase();
+    if (role === 'owner' || role === 'project owner' || role === 'sub journey owner') {
+      return 'Owner';
+    }
+    if (role === 'editor' || role === 'project editor') {
+      return 'Editor';
+    }
+    if (role === 'member' || role === 'project member') {
+      return 'Member';
+    }
+    return null;
+  }, [teamMembers, user?.id]);
+
+  // Editor or Owner can edit metadata; Member is read-only
+  const isCurrentUserEditorOrOwner = useMemo(() => {
+    if (isCurrentUserProjectOwner) return true;
+    const currentUserId = (user?.id ?? '').trim();
+    if (!currentUserId) return false;
+    return teamMembers.some((member) => {
+      if ((member.id ?? '').trim() !== currentUserId) return false;
+      const role = (member.role ?? '').trim().toLowerCase();
+      return role === 'editor' || role === 'project editor';
+    });
+  }, [teamMembers, user?.id, isCurrentUserProjectOwner]);
+
+  // Only Owner/Editor should see the project options menu in active view.
+  const canShowProjectOptionsMenu = !isReadOnlyArchive && isCurrentUserEditorOrOwner;
+
+  // Only show chat sessions the current user can open.
+  // If the backend sends ownership metadata, hide sessions owned by other users.
+  const visibleChatSessions = useMemo(() => {
+    const currentUserId = (user?.id ?? '').trim();
+    return chatSessions.filter((session) => {
+      const ownerId = (session.user_id ?? session.created_by ?? '').trim();
+      if (!ownerId) return true;
+      if (!currentUserId) return false;
+      return ownerId === currentUserId;
+    });
+  }, [chatSessions, user?.id]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+
+  useEffect(() => {
+    fetchRbacRoleOptions('project')
+      .then(setRbacRoleOptions)
+      .catch(() => {
+        // best-effort: TeamMembersManager falls back to legacy options
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!canShowProjectOptionsMenu) {
+      setIsMenuOpen(false);
+    }
+  }, [canShowProjectOptionsMenu]);
 
   const closeAddContextModal = useCallback(() => {
     setIsAddContextModalOpen(false);
@@ -1655,20 +1724,22 @@ export default function ProjectDetailPage() {
             fill="none"
             className="text-primary shrink-0"
           >
-            <path
-              d="M8.75 3.5L5.25 7L8.75 10.5"
-              stroke="currentColor"
-              strokeWidth="1.17"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          All Projects
-        </button>
-
-        {/* Card: px-6 py-6 (project header) */}
-        <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden px-6 py-6">
-          <div className="flex items-start justify-between gap-4">
+              {canShowProjectOptionsMenu && (
+                <button
+                  ref={menuButtonRef}
+                  type="button"
+                  className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
+                  aria-label="More options"
+                  aria-expanded={isMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsMenuOpen((prev) => !prev);
+                  }}
+                >
+                  <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
+                </button>
+              )}
             <div className="flex items-start gap-4 min-w-0">
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-bg-muted)]">
                 <img src={FolderOpenIcon} className="w-5 h-5" alt="" />
@@ -1729,7 +1800,7 @@ export default function ProjectDetailPage() {
             </div>
           </div>
           {isMenuOpen &&
-            !isReadOnlyArchive &&
+            canShowProjectOptionsMenu &&
             menuButtonRef.current &&
             createPortal(
               <>
@@ -1750,7 +1821,7 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    disabled={isGeneralEditing}
+                    disabled={isGeneralEditing || !isCurrentUserEditorOrOwner}
                     className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1764,7 +1835,8 @@ export default function ProjectDetailPage() {
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
+                    disabled={!isCurrentUserProjectOwner}
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
@@ -1837,7 +1909,7 @@ export default function ProjectDetailPage() {
           <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden mb-5">
             <ChatSessionsList
               projectId={project.id}
-              chatSessions={chatSessions}
+              chatSessions={visibleChatSessions}
               favoritedChatSessionIds={favoritedChatSessionIds}
               onChatSessionFavoriteToggle={handleChatSessionFavoriteToggle}
               readOnly={isReadOnlyArchive}
@@ -2349,6 +2421,8 @@ export default function ProjectDetailPage() {
                               <ProjectTeamMembers
                                 teamMembers={teamMembers}
                                 onTeamMembersChange={setTeamMembers}
+                                rbacRoleOptions={rbacRoleOptions}
+                                currentUserProjectRole={currentUserProjectRole}
                               />
                             ) : (
                               <div className="grid grid-cols-1 gap-3">

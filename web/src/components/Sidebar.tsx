@@ -1159,10 +1159,22 @@ const Sidebar: React.FC<SidebarProps> = ({
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
 
-  // Archive is owner-only: disable for projects the current user did not create.
-  const isContextMenuProjectOwner =
-    sidebarContextMenu?.kind !== "project" ||
-    createdByMeProjectIds.has(sidebarContextMenu.projectId);
+  // Archive is owner-only: check RBAC role from team_members, fall back to createdByMe.
+  const isContextMenuProjectOwner = (() => {
+    if (sidebarContextMenu?.kind !== 'project') return true;
+    const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
+    if (!project) return createdByMeProjectIds.has(sidebarContextMenu.projectId);
+    // Check team_members for RBAC Owner role
+    const member = (project.team_members ?? []).find(
+      (m) => (m.id ?? (m as { user_id?: string }).user_id) === user?.id,
+    );
+    if (member) {
+      const role = (member.role ?? '').trim().toLowerCase();
+      return role === 'owner' || role === 'project owner';
+    }
+    // Fall back to createdByMe
+    return createdByMeProjectIds.has(sidebarContextMenu.projectId);
+  })();
 
   // Restore is owner-only: check team_members role for archived projects.
   const isArchivedContextMenuProjectOwner = (() => {
@@ -1171,10 +1183,27 @@ const Sidebar: React.FC<SidebarProps> = ({
       (p) => p.project_id === archivedProjectContextMenu.projectId,
     );
     return (
-      project?.team_members?.some(
-        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
-      ) ?? false
+      project?.team_members?.some((m) => {
+        if (m.id !== user?.id) return false;
+        const role = (m.role ?? '').trim().toLowerCase();
+        return role === 'sub journey owner' || role === 'owner' || role === 'project owner';
+      }) ?? false
     );
+  })();
+
+  // Rename is allowed for Owner and Editor (not Member).
+  const isContextMenuProjectCanRename = (() => {
+    if (sidebarContextMenu?.kind !== 'project') return true;
+    const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
+    if (!project) return createdByMeProjectIds.has(sidebarContextMenu.projectId);
+    const member = (project.team_members ?? []).find(
+      (m) => (m.id ?? (m as { user_id?: string }).user_id) === user?.id,
+    );
+    if (member) {
+      const role = (member.role ?? '').trim().toLowerCase();
+      return role === 'owner' || role === 'project owner' || role === 'editor' || role === 'project editor' || role === 'sub journey owner';
+    }
+    return createdByMeProjectIds.has(sidebarContextMenu.projectId);
   })();
 
   useEffect(() => {
@@ -2480,7 +2509,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {(
               [
-                { label: "Rename" },
+                {
+                  label: "Rename",
+                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectCanRename,
+                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectCanRename,
+                },
                 { label: "Share", muted: true, disabled: true },
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
