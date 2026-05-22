@@ -21,6 +21,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
+import CalendarPicker from '../components/brief/CalendarPicker';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
 import { RichTextEditor } from '../components/brief/RichTextEditor';
@@ -224,6 +225,7 @@ export default function UmpBriefEditPage() {
   const [approverInput, setApproverInput] = useState('');
   const [submitNotes, setSubmitNotes] = useState('');
   const [timelineEditing, setTimelineEditing] = useState(false);
+  const [timelinePickerOpen, setTimelinePickerOpen] = useState<null | 'launch' | 'start' | 'end'>(null);
   const [timelineDraft, setTimelineDraft] = useState<{ launch: string; start: string; end: string }>({
     launch: '',
     start: '',
@@ -1679,33 +1681,63 @@ export default function UmpBriefEditPage() {
                 >
                   {timelineEditing ? (
                     <div>
-                      <div className="mb-4">
+                      <div className="mb-4 relative">
                         <label className="block text-[12px] text-ink-700 mb-1">Launch Date</label>
-                        <input
-                          type="date"
-                          value={timelineDraft.launch}
-                          onChange={(e) => setTimelineDraft((d) => ({ ...d, launch: e.target.value }))}
-                          className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTimelinePickerOpen((p) => (p === 'launch' ? null : 'launch'))
+                          }
+                          className="w-full text-left px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                        >
+                          {timelineDraft.launch ? fmt(timelineDraft.launch) : 'DD/MM/YYYY'}
+                        </button>
+                        {timelinePickerOpen === 'launch' && (
+                          <CalendarPicker
+                            value={timelineDraft.launch}
+                            onChange={(iso) => setTimelineDraft((d) => ({ ...d, launch: iso }))}
+                            onClose={() => setTimelinePickerOpen(null)}
+                          />
+                        )}
                       </div>
                       <div className="grid grid-cols-2 gap-3 mb-4">
-                        <div>
+                        <div className="relative">
                           <label className="block text-[12px] text-ink-700 mb-1">Start Date</label>
-                          <input
-                            type="date"
-                            value={timelineDraft.start}
-                            onChange={(e) => setTimelineDraft((d) => ({ ...d, start: e.target.value }))}
-                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
-                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTimelinePickerOpen((p) => (p === 'start' ? null : 'start'))
+                            }
+                            className="w-full text-left px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          >
+                            {timelineDraft.start ? fmt(timelineDraft.start) : 'DD/MM/YYYY'}
+                          </button>
+                          {timelinePickerOpen === 'start' && (
+                            <CalendarPicker
+                              value={timelineDraft.start}
+                              onChange={(iso) => setTimelineDraft((d) => ({ ...d, start: iso }))}
+                              onClose={() => setTimelinePickerOpen(null)}
+                            />
+                          )}
                         </div>
-                        <div>
+                        <div className="relative">
                           <label className="block text-[12px] text-ink-700 mb-1">End Date</label>
-                          <input
-                            type="date"
-                            value={timelineDraft.end}
-                            onChange={(e) => setTimelineDraft((d) => ({ ...d, end: e.target.value }))}
-                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
-                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTimelinePickerOpen((p) => (p === 'end' ? null : 'end'))
+                            }
+                            className="w-full text-left px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          >
+                            {timelineDraft.end ? fmt(timelineDraft.end) : 'DD/MM/YYYY'}
+                          </button>
+                          {timelinePickerOpen === 'end' && (
+                            <CalendarPicker
+                              value={timelineDraft.end}
+                              onChange={(iso) => setTimelineDraft((d) => ({ ...d, end: iso }))}
+                              onClose={() => setTimelinePickerOpen(null)}
+                            />
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center justify-between">
