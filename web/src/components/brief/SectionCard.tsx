@@ -20,6 +20,12 @@ interface SectionCardProps {
   meta?: ReactNode;
   saved?: boolean;
   onMenuClick?: () => void;
+  /**
+   * RIAI-4755 — fire when the user hovers or clicks anywhere on the card,
+   * so the parent can promote this block as the "focused" one and swap the
+   * right-rail Canon panel content. Optional — defaults to no-op.
+   */
+  onFocus?: () => void;
   children: ReactNode;
   className?: string;
 }
@@ -37,11 +43,16 @@ export default function SectionCard({
   meta,
   saved,
   onMenuClick,
+  onFocus,
   children,
   className = '',
 }: SectionCardProps) {
   return (
-    <section className={`bg-white border border-ink-100 rounded-xl px-6 py-5 ${className}`}>
+    <section
+      className={`bg-white border border-ink-100 rounded-xl px-6 py-5 ${className}`}
+      onMouseEnter={onFocus}
+      onClick={onFocus}
+    >
       <header className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2 text-[12px] min-w-0">
           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${DOT[status]}`} />

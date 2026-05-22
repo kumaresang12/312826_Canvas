@@ -20,6 +20,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
 import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
@@ -132,6 +133,9 @@ export default function UmpBriefEditPage() {
 
   const [brief, setBrief] = useState<Brief | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // RIAI-4755 — which section card is currently focused; drives the Canon
+  // right-rail content. Set by hover or click on a SectionCard.
+  const [focusedBlock, setFocusedBlock] = useState<FocusedBlock>(null);
   const [phase, setPhase] = useState<Phase>('generating');
   const [selectedAudience, setSelectedAudience] = useState<string | undefined>();
   const [competitiveContext, setCompetitiveContext] = useState('');
@@ -904,6 +908,7 @@ export default function UmpBriefEditPage() {
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !!autoSavedAt}
+                  onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -970,6 +975,7 @@ export default function UmpBriefEditPage() {
                   meta={competitorShimmer ? 'Searching…' : refsCount > 0 ? `${refsCount} Competitor references found` : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
+                  onFocus={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
                     <div className="space-y-2">
@@ -1033,6 +1039,7 @@ export default function UmpBriefEditPage() {
                   status={messagingEditing ? 'editing' : done ? 'done' : 'required'}
                   saved={done && !messagingEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
+                  onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
                     <div>
@@ -1095,6 +1102,7 @@ export default function UmpBriefEditPage() {
                   label="Channels"
                   status={channelsShimmer ? 'editing' : done ? 'done' : 'required'}
                   source="canon"
+                  onFocus={() => setFocusedBlock('channels')}
                   meta={
                     channelsShimmer
                       ? 'Ranking…'
@@ -1372,6 +1380,7 @@ export default function UmpBriefEditPage() {
                   meta={done ? '1 Scheduling reference found' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
                   onMenuClick={() => done && setTimelineEditing(true)}
+                  onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
                     <div>
@@ -1493,6 +1502,7 @@ export default function UmpBriefEditPage() {
                   meta={done ? '1 Regional reference found' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
                   onMenuClick={() => done && setRegionEditing(true)}
+                  onFocus={() => setFocusedBlock('region')}
                 >
                   {regionEditing || !done ? (
                     <div>
@@ -1609,6 +1619,10 @@ export default function UmpBriefEditPage() {
             )}
           </div>
         </div>
+
+        {/* RIAI-4755 — Canon right-rail panel. Third lane from Figma frames 03,
+            11, 15. Content swaps based on which section card is focused. */}
+        <CanonPanel block={focusedBlock} brief={brief} />
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
             Complete bar with Submit CTA when all required sections done. */}
