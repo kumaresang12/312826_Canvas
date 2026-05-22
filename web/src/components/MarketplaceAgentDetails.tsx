@@ -526,6 +526,13 @@ const MarketplaceAgentDetails: FC = () => {
                 })}
               </div>
 
+              <div className="self-stretch justify-start text-zinc-800 text-base font-medium font-['Inter'] leading-8 tracking-tight">
+                Preview
+              </div>
+              <div className="mb-8 text-left text-[14px] font-normal font-['Inter'] leading-[21px] text-[var(--text-Tertiary-text-colour,#74777A)]">
+                No Preview
+              </div>
+
               {/* Example Use Cases */}
               <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
                 Example Use Cases
@@ -658,7 +665,7 @@ const MarketplaceAgentDetails: FC = () => {
           {activeTab === 'technical' && (
             <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted overflow-hidden">
               <div className="px-6 py-5">
-                <h3 className="text-3xl font-normal font-['Inter'] leading-5 text-indigo-950 dark:text-text-primary">Version History</h3>
+                <h3 className="text-2xl font-normal font-['Inter'] leading-5 text-indigo-950 dark:text-text-primary">Version History</h3>
                 <p className="mt-2 text-[16px] font-normal font-['Inter'] leading-5 text-text-secondary">All releases for {name}</p>
               </div>
 
