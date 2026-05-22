@@ -8,13 +8,87 @@
 
 import { decodeStreamText } from './streamDecoder';
 
-function hasEscapedSequences(value: string): boolean {
-  return /\\(?:n|r|t|f|b|u[0-9a-fA-F]{4}|"|'|\\)/.test(value);
+function indentMarkdown(value: string, spaces: number): string {
+  const indent = ' '.repeat(spaces);
+  return value
+    .split('\n')
+    .map((line) => (line.length > 0 ? `${indent}${line}` : line))
+    .join('\n');
 }
 
-function decodeForDisplay(value: string): string {
-  if (!hasEscapedSequences(value)) return value;
-  return decodeStreamText(value);
+function normalizeDisplayText(value: string): string {
+  const decoded = /\\(?:n|r|t|f|b|u[0-9a-fA-F]{4}|"|'|\\)/.test(value)
+    ? decodeStreamText(value)
+    : value;
+  const trimmed = decoded.trim();
+  // Strip outer triple-backtick fences
+  const fenced = trimmed.match(/^```(?:[a-zA-Z0-9_-]+)?\s*([\s\S]*?)\s*```$/);
+  if (fenced?.[1]) return fenced[1].trim();
+  // Strip outer single-backtick wrapping (inline code values from API)
+  const inlined = trimmed.match(/^`([^`]+)`$/);
+  if (inlined?.[1]) return inlined[1].trim();
+
+  // Strip line-level inline-code wrappers so markdown prose does not render
+  // with nested code backgrounds inside block containers.
+  return trimmed
+    .split('\n')
+    .map((line) => {
+      const lineTrimmed = line.trim();
+      const inlineLine = lineTrimmed.match(/^`([^`]+)`$/);
+      if (!inlineLine?.[1]) return line;
+
+      const leading = line.match(/^\s*/)?.[0] ?? '';
+      const trailing = line.match(/\s*$/)?.[0] ?? '';
+      return `${leading}${inlineLine[1]}${trailing}`;
+    })
+    .join('\n');
+}
+
+function renderObjectFieldLabel(key: string, value: unknown, depth: number): string {
+  const indent = '  '.repeat(depth);
+  const label = keyToLabel(key);
+
+  if (typeof value === 'string') {
+    const text = normalizeDisplayText(value);
+    if (!text) return '';
+    // Only use a code fence for actual code keys whose content doesn't look like markdown
+    if (isCodeKey(key) && !looksLikeMarkdown(text)) {
+      return `${indent}- **${label}:**\n\n${indentMarkdown(`\`\`\`\n${text}\n\`\`\``, (depth + 1) * 2)}`;
+    }
+    if (text.length > 120 || text.includes('\n')) {
+      return `${indent}- **${label}:**\n\n${indentMarkdown(text, (depth + 1) * 2)}`;
+    }
+    return `${indent}- **${label}:** ${text}`;
+  }
+
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return `${indent}- **${label}:** ${String(value)}`;
+  }
+
+  return '';
+}
+
+function renderArrayValue(value: unknown[], depth: number): string {
+  const indent = '  '.repeat(depth);
+  const lines = value
+    .map((item) => {
+      if (item === null || item === undefined || item === '') return '';
+
+      if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
+        return `${indent}- ${typeof item === 'string' ? normalizeDisplayText(item) : String(item)}`;
+      }
+
+      if (Array.isArray(item)) {
+        return renderArrayValue(item, depth + 1);
+      }
+
+      const nested = objectToMarkdown(item as Record<string, unknown>, depth + 1);
+      if (!nested.trim()) return '';
+      return `${indent}-\n${indentMarkdown(nested, 2)}`;
+    })
+    .filter(Boolean);
+
+  return lines.join('\n');
 }
 
 /** Convert snake_case / camelCase key to Title Case label */
@@ -32,47 +106,65 @@ function isCodeKey(key: string): boolean {
     k.includes('diff') || k.includes('patch') || k.includes('command');
 }
 
+/** Returns true when the string looks like markdown prose, not raw code */
+function looksLikeMarkdown(text: string): boolean {
+  return /(^#{1,6}\s|^[-*]\s|^\d+\.\s|\*\*|__)/m.test(text);
+}
+
 function valueToMarkdown(key: string, value: unknown, depth: number): string {
   if (value === null || value === undefined) return '';
 
-  const heading = '#'.repeat(Math.min(depth + 2, 6));
-
   if (Array.isArray(value)) {
-    return value
-      .map((item) =>
-        item && typeof item === 'object'
-          ? objectToMarkdown(item as Record<string, unknown>, depth + 1)
-          : `- ${typeof item === 'string' ? decodeForDisplay(item) : String(item)}`
-      )
-      .join('\n\n---\n\n');
+    return renderArrayValue(value, depth);
   }
 
   if (typeof value === 'object') {
     return objectToMarkdown(value as Record<string, unknown>, depth + 1);
   }
 
-  const str = decodeForDisplay(String(value));
-
-  if (isCodeKey(key)) {
-    // Guess language from path context or leave blank
-    return `\`\`\`\n${str}\n\`\`\``;
-  }
-
-  return str;
+  return renderObjectFieldLabel(key, value, depth);
 }
 
 function objectToMarkdown(obj: Record<string, unknown>, depth = 0): string {
-  return Object.entries(obj)
+  const entries = Object.entries(obj)
     .filter(([, v]) => v !== null && v !== undefined && v !== '')
     .map(([k, v]) => {
       const label = keyToLabel(k);
-      const heading = '#'.repeat(Math.min(depth + 2, 6));
-      const body = valueToMarkdown(k, v, depth);
-      if (!body.trim()) return '';
-      return `${heading} ${label}\n\n${body}`;
+
+      if (depth === 0) {
+        // For scalars at root level, render the value as plain text (heading already provides the label).
+        let body: string;
+        if (Array.isArray(v)) {
+          body = renderArrayValue(v, 0);
+        } else if (typeof v === 'object') {
+          body = objectToMarkdown(v as Record<string, unknown>, 1);
+        } else if (isCodeKey(k) && typeof v === 'string' && !looksLikeMarkdown(normalizeDisplayText(v))) {
+          body = `\`\`\`\n${normalizeDisplayText(v)}\n\`\`\``;
+        } else {
+          body = normalizeDisplayText(String(v));
+        }
+        if (!body.trim()) return '';
+        return `## ${label}\n\n${body}`;
+      }
+
+      if (Array.isArray(v)) {
+        const body = renderArrayValue(v, depth);
+        if (!body.trim()) return '';
+        return `${'  '.repeat(depth)}- **${label}:**\n\n${body}`;
+      }
+
+      if (typeof v === 'object') {
+        const body = objectToMarkdown(v as Record<string, unknown>, depth + 1);
+        if (!body.trim()) return '';
+        return `${'  '.repeat(depth)}### ${label}\n\n${body}`;
+      }
+
+      const body = renderObjectFieldLabel(k, v, depth);
+      return body.trim();
     })
-    .filter(Boolean)
-    .join('\n\n');
+    .filter(Boolean);
+
+  return entries.join('\n\n');
 }
 
 /**

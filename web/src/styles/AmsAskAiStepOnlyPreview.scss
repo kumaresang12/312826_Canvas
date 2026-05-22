@@ -31,13 +31,24 @@
     border-radius: 8px;
   }
 
-  code {
+  :not(pre) > code,
+  p code,
+  li code,
+  td code,
+  th code {
     background-color: color-mix(
       in srgb,
       var(--color-text-primary) 8%,
       transparent
     );
     color: var(--color-text-primary);
+  }
+
+  pre code {
+    background-color: transparent;
+    color: inherit;
+    padding: 0;
+    border-radius: 0;
   }
 
   table {
