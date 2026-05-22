@@ -19,9 +19,40 @@ function umpBase(): string {
   }
 }
 
+// Dev-only stub Bearer — UMP API's auth gate still requires an
+// Authorization header even when UMP_AUTH_STUB=1 is set on the backend.
+// The signature isn't verified in stub mode but the JWT shape + claims
+// must be present (groups for require_marketeer_group).
+function devStubToken(): string {
+  const enc = (s: string) =>
+    btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const header = enc('{"alg":"none","typ":"JWT"}');
+  const payload = enc(
+    JSON.stringify({
+      sub: 'amara@being.com',
+      realm_access: { roles: ['planner'] },
+      groups: ['312826-RIAI-ump-N-marketeer'],
+    }),
+  );
+  return `${header}.${payload}.sig`;
+}
+
 function authHeaders(): Record<string, string> {
-  const token = getAccessToken();
+  let token: string | null = null;
+  try {
+    token = getAccessToken();
+  } catch {
+    // getAccessToken may throw if no Keycloak instance is wired up; fall through.
+  }
+  if (!token && import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true') {
+    token = devStubToken();
+  }
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// Exported for the AG-UI stream hook so it can attach the same Bearer.
+export function umpAuthHeaders(): Record<string, string> {
+  return authHeaders();
 }
 
 async function umpFetch(path: string, init?: RequestInit): Promise<Response> {

@@ -11,6 +11,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { State } from '@ag-ui/client';
 
+import { umpAuthHeaders } from '../../api/ump-api';
 import { BriefStreamAgent } from './briefStreamAgent';
 import { EMPTY_BRIEF, type AGUIEventLogEntry, type BriefState } from './types';
 
@@ -109,7 +110,7 @@ export function useBriefStream({
         threadId: projectId,
         projectId,
         prompt,
-        headers: { 'X-Tenant-ID': tenantId },
+        headers: { 'X-Tenant-ID': tenantId, ...umpAuthHeaders() },
       });
       agentRef.current = agent;
 
