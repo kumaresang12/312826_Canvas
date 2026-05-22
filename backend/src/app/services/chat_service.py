@@ -2440,11 +2440,11 @@ async def stream_and_log_chat_completion(
 
                         _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
-                    journey_created_for_persist = (
-                        False
-                        if ask_mode
-                        else _stream_state.get("journey_created_event_received", False)
-                    )
+                        journey_created_for_persist = (
+                            False
+                            if ask_mode
+                            else _stream_state.get("journey_created_event_received", False)
+                        )
 
                         journey_id, journey_message_id = await handleIHResponse(
                             chatResponse=chat_response_for_persist,
@@ -2496,7 +2496,7 @@ async def stream_and_log_chat_completion(
                             ask_mode=_effective_ask_mode,
                             flow_name=flow_name,
                             external_ref=_stream_context.get("external_ref"),
-                    )
+                        )
 
                     try:
                         flush_deferred_chat_mcp_ui(
