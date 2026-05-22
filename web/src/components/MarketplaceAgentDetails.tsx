@@ -6,7 +6,6 @@ import {
   useMarketplaceAgentsStore,
   type MarketplaceAgentRecord,
 } from '../stores/marketplaceAgentsStore';
-import { API_BASE_URL } from '../api/auth-fetch';
 import botAgentIcon from '../icons/bot-agent.svg';
 import leftArrowIcon from '../icons/left-arrow.svg';
 import lockIcon from '../icons/lock.svg';
@@ -33,7 +32,7 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'roi', label: 'ROI & Value' },
   { key: 'pricing', label: 'Pricing' },
-  { key: 'technical', label: 'Technical' },
+  { key: 'technical', label: 'Versions' },
   { key: 'compliance', label: 'Compliance' },
   { key: 'wiki', label: 'Wiki' },
   { key: 'techdocs', label: 'Tech Docs' },
@@ -62,26 +61,34 @@ const KEY_CAPABILITIES = [
   },
 ];
 
-type PreviewItem = {
-  src: string;
-  type: 'video' | 'image';
-  poster?: string;
+type PricingDetails = {
+  pricingModel?: string;
+  basePrice?: string;
+  pricePerRun?: string;
+  estimatedMonthlyPrice?: string;
+  benefits?: {
+    label?: string;
+    value?: string[];
+  };
+  costBreakdown?: {
+    compute?: string;
+    apiCalls?: string;
+    storage?: string;
+    support?: string;
+  };
 };
 
-const toMarketplacePreviewUrl = (value: unknown): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
+type ComplianceCheck = {
+  name: string;
+  status: string;
+  version: string;
+  lastAudit: string;
+};
 
-  const s3Match = /^s3:\/\/([^/]+)\/(.+)$/i.exec(trimmed);
-  if (s3Match) {
-    const bucket = encodeURIComponent(s3Match[1]);
-    const key = encodeURIComponent(s3Match[2]);
-    return `${API_BASE_URL}/v1/marketplace/assets/preview-url?bucket_name=${bucket}&object_key=${key}&inline=true`;
-  }
-
-  return undefined;
+type CapabilityCard = {
+  title: string;
+  description: string;
+  icon: string;
 };
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined => {
@@ -100,22 +107,6 @@ const getStringField = (
     }
   }
   return undefined;
-};
-
-const getStringArrayField = (
-  obj: Record<string, unknown> | undefined,
-  keys: string[],
-): string[] => {
-  if (!obj) return [];
-  for (const key of keys) {
-    const value = obj[key];
-    if (Array.isArray(value)) {
-      return value
-        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        .map((item) => item.trim());
-    }
-  }
-  return [];
 };
 
 const getAgentName = (record: MarketplaceAgentRecord): string => {
@@ -218,15 +209,6 @@ const MarketplaceAgentDetails: FC = () => {
     return String(item);
   });
 
-  const capabilitiesRaw = Array.isArray(record.capabilities)
-    ? record.capabilities
-    : KEY_CAPABILITIES.map((c) => c.title);
-  const _capabilities: string[] = capabilitiesRaw.map((item: unknown) => {
-    if (typeof item === 'string') return item;
-    if (item && typeof item === 'object' && 'title' in item) return String((item as { title: unknown }).title);
-    return String(item);
-  });
-
   const useCasesRaw = Array.isArray(record.useCases)
     ? record.useCases
     : Array.isArray(record.usecases)
@@ -242,6 +224,51 @@ const MarketplaceAgentDetails: FC = () => {
     if (item && typeof item === 'object' && 'description' in item) return String((item as { description: unknown }).description);
     return String(item);
   });
+  const keyCapabilities: CapabilityCard[] = (useCasesRaw.length > 0 ? useCasesRaw : KEY_CAPABILITIES).map(
+    (item: unknown, index: number) => {
+      const fallbackCapability = KEY_CAPABILITIES[index] ?? KEY_CAPABILITIES[0];
+
+      if (typeof item === 'string') {
+        const matchedCapability = KEY_CAPABILITIES.find((capability) => capability.title === item);
+        return {
+          title: item,
+          description: matchedCapability?.description ?? fallbackCapability.description,
+          icon: matchedCapability?.icon ?? fallbackCapability.icon,
+        };
+      }
+
+      if (item && typeof item === 'object') {
+        const capability = item as {
+          title?: unknown;
+          name?: unknown;
+          description?: unknown;
+          summary?: unknown;
+          icon?: unknown;
+        };
+        const title =
+          typeof capability.title === 'string' && capability.title.trim().length > 0
+            ? capability.title.trim()
+            : typeof capability.name === 'string' && capability.name.trim().length > 0
+              ? capability.name.trim()
+              : fallbackCapability.title;
+        const matchedCapability = KEY_CAPABILITIES.find((defaultCapability) => defaultCapability.title === title);
+        const description =
+          typeof capability.description === 'string' && capability.description.trim().length > 0
+            ? capability.description.trim()
+            : typeof capability.summary === 'string' && capability.summary.trim().length > 0
+              ? capability.summary.trim()
+              : matchedCapability?.description ?? fallbackCapability.description;
+
+        return {
+          title,
+          description,
+          icon: matchedCapability?.icon ?? fallbackCapability.icon,
+        };
+      }
+
+      return fallbackCapability;
+    },
+  );
 
   const _performanceStats = Array.isArray(record.performanceStats)
     ? record.performanceStats
@@ -255,8 +282,36 @@ const MarketplaceAgentDetails: FC = () => {
           { label: 'Adoption Rate', value: '50%' },
         ];
 
-  const pricePerRun = record.roiAndValue?.pricing?.pricePerRun ?? '$0.023';
-  const estimatedMonthlyCost = record.roiAndValue?.pricing?.basePrice ?? '$3,340';
+  const pricing = record.roiAndValue?.pricing as PricingDetails | undefined;
+  const pricePerRun = pricing?.pricePerRun ?? '$0.023';
+  const pricingModel = pricing?.pricingModel ?? 'Subscription-based';
+  const basePrice = pricing?.basePrice ?? '$10';
+  const pricingPricePerRun = pricing?.pricePerRun ?? '$0.00';
+  const estimatedMonthlyPrice = pricing?.estimatedMonthlyPrice ?? '$3,340';
+  const pricingBenefitsLabel = pricing?.benefits?.label ?? 'Enterprise Tier';
+  const pricingBenefits = Array.isArray(pricing?.benefits?.value)
+    ? pricing.benefits.value.filter(
+        (item: string): item is string => typeof item === 'string' && item.trim().length > 0,
+      )
+    : ['Unlimited users', 'Audit logging', 'HR policy support'];
+  const costBreakdown = pricing?.costBreakdown ?? {
+    compute: '30%',
+    apiCalls: '30%',
+    storage: '20%',
+    support: '20%',
+  };
+  const pricingBreakdownItems = [
+    { label: 'Compute', value: costBreakdown.compute ?? '30%' },
+    { label: 'Api Calls', value: costBreakdown.apiCalls ?? '30%' },
+    { label: 'Storage', value: costBreakdown.storage ?? '20%' },
+    { label: 'Support', value: costBreakdown.support ?? '20%' },
+  ].map((item) => {
+    const numericValue = Number.parseInt(String(item.value).replace(/[^\d]/g, ''), 10);
+    return {
+      ...item,
+      percentage: Number.isFinite(numericValue) ? Math.max(0, Math.min(100, numericValue)) : 0,
+    };
+  });
 
   const roi = record.roiAndValue?.roi;
   const monthlySavings = roi?.monthlyCostSaved ?? '$5,000';
@@ -264,116 +319,65 @@ const MarketplaceAgentDetails: FC = () => {
   const errorReduction = roi?.errorReduction ?? '60%';
   const paybackPeriod = roi?.paybackPeriod ?? '1 month';
   const adoptionRate = roi?.adoptionRate ?? '50%';
+  const satisfaction = roi?.satisfaction ?? '4.5/5.0';
+  const roiImpactSummary = roi?.roiImpactSummary ?? '';
 
   const descriptionText = about.length > 200 && !showFullDescription
     ? `${about.slice(0, 200)}...`
     : about;
 
-  const previewItems = useMemo<PreviewItem[]>(() => {
-    // Pull from catalogPolicies.media first (support shape variations)
-    const recordData = record as Record<string, unknown>;
-    const catalogPoliciesValue = recordData.catalogPolicies;
-    const parsedCatalogPolicies =
-      typeof catalogPoliciesValue === 'string'
-        ? (() => {
-            try {
-              const parsed = JSON.parse(catalogPoliciesValue) as unknown;
-              return asRecord(parsed);
-            } catch {
-              return undefined;
-            }
-          })()
-        : asRecord(catalogPoliciesValue);
-
-    const media =
-      asRecord(parsedCatalogPolicies?.media) ??
-      asRecord(parsedCatalogPolicies?.Media) ??
-      asRecord(recordData.media);
-
-    if (media) {
-      const items: PreviewItem[] = [];
-      const demoVideo = getStringField(media, ['demoVideo', 'demo_video', 'video', 'videoUrl', 'video_url']);
-      const coverImage = getStringField(media, ['coverImage', 'cover_image', 'thumbnail', 'poster']);
-      const architecturalDiagram = getStringField(media, [
-        'architecturalDiagram',
-        'architectural_diagram',
-        'architectureDiagram',
-      ]);
-      const galleryImages = getStringArrayField(media, ['galleryImages', 'gallery_images', 'images']);
-
-      const resolvedDemoVideo = toMarketplacePreviewUrl(demoVideo);
-      const resolvedCoverImage = toMarketplacePreviewUrl(coverImage);
-
-      if (resolvedDemoVideo) {
-        items.push({ src: resolvedDemoVideo, type: 'video', poster: resolvedCoverImage });
-      }
-      if (resolvedCoverImage) {
-        items.push({ src: resolvedCoverImage, type: 'image' });
-      }
-      galleryImages.forEach((img) => {
-        const resolvedImage = toMarketplacePreviewUrl(img);
-        if (resolvedImage) {
-          items.push({ src: resolvedImage, type: 'image' });
-        }
-      });
-      const resolvedArchitecturalDiagram = toMarketplacePreviewUrl(architecturalDiagram);
-      if (resolvedArchitecturalDiagram) {
-        items.push({ src: resolvedArchitecturalDiagram, type: 'image' });
-      }
-      if (items.length > 0) return items.slice(0, 3);
-    }
-
-    // Fallback: look for generic preview fields
-    const candidates = [
-      recordData.previews,
-      recordData.previewVideos,
-      recordData.previewVideoUrls,
-      recordData.videos,
-      recordData.videoUrls,
-      recordData.thumbnails,
-      recordData.previewImages,
-    ];
-
-    const firstArray = candidates.find((candidate) => Array.isArray(candidate)) as unknown[] | undefined;
-    if (!firstArray) {
-      return [];
-    }
-
-    return firstArray
-      .map((item): PreviewItem | null => {
-        if (typeof item === 'string') {
-          const resolvedSrc = toMarketplacePreviewUrl(item);
-          if (!resolvedSrc) return null;
-          const isVideo = /\.(mp4|webm|ogg)(\?|#|$)/i.test(resolvedSrc);
-          return { src: resolvedSrc, type: isVideo ? 'video' : 'image' };
-        }
-
-        if (item && typeof item === 'object') {
-          const obj = item as Record<string, unknown>;
-          const srcValue = obj.src ?? obj.url ?? obj.videoUrl ?? obj.imageUrl;
-          const src = toMarketplacePreviewUrl(srcValue);
-          if (!src) {
+  const recordData = record as Record<string, unknown>;
+  const releaseDateRaw =
+    (typeof recordData.lastUpdated === 'string' ? recordData.lastUpdated : undefined) ??
+    (typeof record.updatedAt === 'string' ? record.updatedAt : undefined) ??
+    (typeof record.updated_at === 'string' ? record.updated_at : undefined) ??
+    '';
+  const releaseDate =
+    releaseDateRaw && Number.isFinite(Date.parse(releaseDateRaw))
+      ? new Date(releaseDateRaw).toISOString().slice(0, 10)
+      : 'N/A';
+  const versionValue = version.startsWith('v') ? version.slice(1) : version;
+  const versionAuthor =
+    typeof recordData.publisher === 'string' && recordData.publisher.trim().length > 0
+      ? recordData.publisher.trim()
+      : provider;
+  const versionChanges =
+    typeof record.shortDescription === 'string' && record.shortDescription.trim().length > 0
+      ? record.shortDescription.trim()
+      : about;
+  const validations = asRecord(recordData.validations);
+  const complianceChecks = Array.isArray(validations?.complianceChecks)
+    ? validations.complianceChecks
+        .map((item): ComplianceCheck | null => {
+          const complianceCheck = asRecord(item);
+          if (!complianceCheck) {
             return null;
           }
 
-          const explicitType = obj.type;
-          const inferredVideo = /\.(mp4|webm|ogg)(\?|#|$)/i.test(src);
-          const type = explicitType === 'video' || inferredVideo ? 'video' : 'image';
-          const posterValue = typeof obj.poster === 'string'
-            ? obj.poster
-            : typeof obj.thumbnail === 'string'
-              ? obj.thumbnail
-              : undefined;
-          const poster = toMarketplacePreviewUrl(posterValue);
+          const name = getStringField(complianceCheck, ['name']) ?? 'N/A';
+          const status = getStringField(complianceCheck, ['status']) ?? 'n/a';
+          const version = getStringField(complianceCheck, ['version']) ?? 'N/A';
+          const lastAuditRaw = getStringField(complianceCheck, ['last_audit', 'lastAudit']) ?? 'N/A';
+          const lastAudit =
+            lastAuditRaw !== 'N/A' && Number.isFinite(Date.parse(lastAuditRaw))
+              ? new Date(lastAuditRaw).toISOString().slice(0, 10)
+              : lastAuditRaw;
 
-          return { src, type, poster };
-        }
-
-        return null;
-      })
-      .filter((item): item is PreviewItem => item !== null)
-      .slice(0, 3);
-  }, [record]);
+          return { name, status, version, lastAudit };
+        })
+        .filter((item): item is ComplianceCheck => item !== null)
+    : [];
+  const compliancePassedCount = complianceChecks.filter(
+    (item) => item.status.trim().toLowerCase() === 'passed',
+  ).length;
+  const complianceWarningCount = complianceChecks.filter((item) => {
+    const normalizedStatus = item.status.trim().toLowerCase();
+    return normalizedStatus === 'warning' || normalizedStatus === 'warnings';
+  }).length;
+  const complianceNaCount = complianceChecks.filter((item) => {
+    const normalizedStatus = item.status.trim().toLowerCase();
+    return normalizedStatus === 'n/a' || normalizedStatus === 'na' || normalizedStatus === 'not applicable';
+  }).length;
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden p-3 sm:p-4 lg:p-6">
@@ -447,7 +451,7 @@ const MarketplaceAgentDetails: FC = () => {
             <span className="text-base font-semibold text-text-primary">Per Run</span>
             <span className="text-[32px] font-bold text-text-primary">{pricePerRun}</span>
           </div>
-          <p className="text-text-secondary text-base font-normal font-['Inter'] leading-8 tracking-tight">Estimated monthly cost <span className="font-semibold text-text-primary">{estimatedMonthlyCost}</span></p>
+          <p className="text-text-secondary text-base font-normal font-['Inter'] leading-8 tracking-tight">Estimated monthly cost <span className="font-semibold text-text-primary">{estimatedMonthlyPrice}</span></p>
           <button
             type="button"
             className="mt-3 inline-flex h-11 w-36 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-teal-400 to-orange-400 px-4 py-3"
@@ -500,7 +504,7 @@ const MarketplaceAgentDetails: FC = () => {
                 Key Capabilities
               </h3>
               <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {KEY_CAPABILITIES.map((cap, _idx) => {
+                {keyCapabilities.map((cap) => {
                   return (
                     <div
                       key={cap.title}
@@ -522,46 +526,6 @@ const MarketplaceAgentDetails: FC = () => {
                 })}
               </div>
 
-              {/* Preview */}
-              <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
-                Preview
-              </h3>
-              <div className="mb-8 flex gap-4 overflow-x-auto">
-                {(previewItems.length > 0 ? previewItems : [null, null, null]).map((previewItem, i) => {
-                  const thumbnailSrc =
-                    previewItem?.poster ??
-                    (previewItem?.type === 'image' ? previewItem?.src : undefined);
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => {
-                        if (previewItem?.type === 'video' && previewItem.src) {
-                          window.open(previewItem.src, '_blank', 'noopener,noreferrer');
-                        }
-                      }}
-                      className="relative flex h-24 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-default bg-bg-muted"
-                    >
-                      {thumbnailSrc ? (
-                        <img
-                          className="absolute inset-0 h-full w-full object-cover"
-                          src={thumbnailSrc}
-                          alt="Preview thumbnail"
-                        />
-                      ) : (
-                        <div className="absolute inset-0 bg-gradient-to-br from-[#EAF4FF] via-[#F9FCFF] to-[#ECF8EE]" />
-                      )}
-
-                      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(19,33,68,0.14)_100%)]" />
-
-                      <div className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white/90 bg-white/10 backdrop-blur-[1px]">
-                        <span className="text-white">&#9654;</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
               {/* Example Use Cases */}
               <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
                 Example Use Cases
@@ -575,7 +539,228 @@ const MarketplaceAgentDetails: FC = () => {
             </div>
           )}
 
-          {activeTab !== 'overview' && (
+          {activeTab === 'roi' && (
+            <div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-5">
+                  <img src={dollorIcon} alt="" aria-hidden="true" className="h-6 w-6 dark:invert" />
+                  <p className="mt-5 justify-center text-lg font-semibold font-['Inter'] text-text-primary">{monthlySavings}</p>
+                  <p className="mt-2 self-stretch justify-center text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Monthly Savings</p>
+                </div>
+
+                <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-5">
+                  <img src={clockIcon} alt="" aria-hidden="true" className="h-6 w-6 dark:invert" />
+                  <p className="mt-5 justify-center text-lg font-semibold font-['Inter'] text-text-primary">{hoursSaved}</p>
+                  <p className="mt-2 self-stretch justify-center text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Hours Saved/Month</p>
+                </div>
+
+                <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-5">
+                  <img src={upArrowIcon} alt="" aria-hidden="true" className="h-6 w-6 dark:invert" />
+                  <p className="mt-5 justify-center text-lg font-semibold font-['Inter'] text-text-primary">{errorReduction}</p>
+                  <p className="mt-2 self-stretch justify-center text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Error Reduction</p>
+                </div>
+
+                <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-5">
+                  <img src={vectorIcon} alt="" aria-hidden="true" className="h-6 w-6 dark:invert" />
+                  <p className="mt-5 justify-center text-lg font-semibold font-['Inter'] text-text-primary">{paybackPeriod}</p>
+                  <p className="mt-2 self-stretch justify-center text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Payback Period</p>
+                </div>
+
+                <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-5">
+                  <img src={circleCheckIcon} alt="" aria-hidden="true" className="h-6 w-6 dark:invert" />
+                  <p className="mt-5 justify-center text-lg font-semibold font-['Inter'] text-text-primary">{adoptionRate}</p>
+                  <p className="mt-2 self-stretch justify-center text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Adoption Rate</p>
+                </div>
+
+                <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-5">
+                  <IoStar className="h-6 w-6 text-[#F59E0B]" aria-hidden="true" />
+                  <p className="mt-5 justify-center text-lg font-semibold font-['Inter'] text-text-primary">{satisfaction}</p>
+                  <p className="mt-2 self-stretch justify-center text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Satisfaction</p>
+                </div>
+              </div>
+
+              {roiImpactSummary && (
+                <div className="mt-6 rounded-3xl border border-border-default bg-white dark:bg-bg-muted p-6">
+                  <h3 className="text-base font-semibold text-text-primary">ROI Impact Summary</h3>
+                  <p className="mt-3 text-sm leading-6 text-text-secondary">{roiImpactSummary}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'pricing' && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+              <div className="rounded-[28px] border border-border-default bg-white dark:bg-bg-muted p-6">
+                <h3 className="text-[20px] font-medium text-text-primary">Pricing Model</h3>
+
+                <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
+                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Pricing Model</p>
+                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{pricingModel}</p>
+                  </div>
+
+                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
+                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Base Price</p>
+                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{basePrice}</p>
+                  </div>
+
+                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
+                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Per Run</p>
+                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{pricingPricePerRun}</p>
+                  </div>
+
+                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
+                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Est. Monthly Cost</p>
+                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{estimatedMonthlyPrice}</p>
+                  </div>
+                </div>
+
+                <div className="mt-6 rounded-3xl border border-[#45C3D1] bg-[#EEF8F8] p-5 dark:border-[#45C3D1] dark:bg-[#103237]">
+                  <div className="flex items-center gap-3">
+                    <img src={fileBadgeIcon} alt="" aria-hidden="true" className="h-5 w-5 dark:invert" />
+                    <p className="text-[18px] font-medium text-text-primary">{pricingBenefitsLabel}</p>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {pricingBenefits.map((benefit: string) => (
+                      <div key={benefit} className="flex items-center gap-3">
+                        <img src={circleCheckIcon} alt="" aria-hidden="true" className="h-4 w-4" />
+                        <span className="text-base font-normal text-text-primary">{benefit}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-[28px] border border-border-default bg-white dark:bg-bg-muted p-6">
+                <h3 className="text-[20px] font-medium text-text-primary">Cost Breakdown</h3>
+
+                <div className="mt-6 space-y-5">
+                  {pricingBreakdownItems.map((item) => (
+                    <div key={item.label}>
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <span className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">{item.label}</span>
+                        <span className="text-sm font-normal font-['Inter'] leading-5 text-text-primary">{item.value}</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-[#E6ECEF] dark:bg-[#2A3137]">
+                        <div
+                          className="h-2 rounded-full bg-[#45C3D1]"
+                          style={{ width: `${item.percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'technical' && (
+            <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-muted overflow-hidden">
+              <div className="px-6 py-5">
+                <h3 className="text-3xl font-normal font-['Inter'] leading-5 text-indigo-950 dark:text-text-primary">Version History</h3>
+                <p className="mt-2 text-[16px] font-normal font-['Inter'] leading-5 text-text-secondary">All releases for {name}</p>
+              </div>
+
+              <div className="grid grid-cols-[1.1fr_1.2fr_1.5fr_3.6fr_2fr] gap-4 border-t border-border-default px-6 py-4 text-sm font-medium font-['Inter'] leading-5 text-text-secondary">
+                <div>Version</div>
+                <div>Status</div>
+                <div>Release Date</div>
+                <div>Changes</div>
+                <div>Author</div>
+              </div>
+
+              <div className="grid grid-cols-[1.1fr_1.2fr_1.5fr_3.6fr_2fr] gap-4 border-t border-border-default px-6 py-5 items-center text-[16px] font-normal font-['Inter'] leading-6 text-text-primary">
+                <div className="font-normal">{versionValue}</div>
+                <div>
+                  <span className="inline-flex items-center rounded-full bg-[#45C3D1] px-3 py-1 text-xs font-semibold font-['Inter'] leading-none text-white">Current</span>
+                </div>
+                <div>{releaseDate}</div>
+                <div className="truncate">{versionChanges && ''}</div>
+                <div className="truncate text-text-secondary">{versionAuthor}</div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'compliance' && (
+            <div className="space-y-7">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="rounded-[24px] border border-border-default bg-white px-6 py-7 text-center dark:bg-bg-muted">
+                  <p className="text-[34px] font-normal font-['Inter'] leading-none text-[#34B26F]">
+                    {compliancePassedCount}
+                  </p>
+                  <p className="mt-3 text-[16px] font-normal font-['Inter'] leading-5 text-[#9AA3B2] dark:text-text-secondary">
+                    Passed
+                  </p>
+                </div>
+
+                <div className="rounded-[24px] border border-border-default bg-white px-6 py-7 text-center dark:bg-bg-muted">
+                  <p className="text-[34px] font-normal font-['Inter'] leading-none text-[#E69A10]">
+                    {complianceWarningCount}
+                  </p>
+                  <p className="mt-3 text-[16px] font-normal font-['Inter'] leading-5 text-[#9AA3B2] dark:text-text-secondary">
+                    Warnings
+                  </p>
+                </div>
+
+                <div className="rounded-[24px] border border-border-default bg-white px-6 py-7 text-center dark:bg-bg-muted">
+                  <p className="text-[34px] font-normal font-['Inter'] leading-none text-[#9AA3B2] dark:text-text-secondary">
+                    {complianceNaCount}
+                  </p>
+                  <p className="mt-3 text-[16px] font-normal font-['Inter'] leading-5 text-[#9AA3B2] dark:text-text-secondary">
+                    N/A
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-[24px] border border-border-default bg-white dark:bg-bg-muted">
+                <div className="grid grid-cols-[2.2fr_1.3fr_1.8fr_1.3fr] gap-6 border-b border-border-default px-7 py-5 text-[16px] font-medium font-['Inter'] leading-5 text-[#9AA3B2] dark:text-text-secondary">
+                  <div>Check</div>
+                  <div>Status</div>
+                  <div>Standard/Version</div>
+                  <div>Last Audit</div>
+                </div>
+
+                {complianceChecks.length > 0 ? (
+                  complianceChecks.map((item) => {
+                    const normalizedStatus = item.status.trim().toLowerCase();
+                    const statusLabel =
+                      normalizedStatus === 'n/a' || normalizedStatus === 'na'
+                        ? 'N/A'
+                        : item.status.charAt(0).toUpperCase() + item.status.slice(1);
+                    const statusClassName =
+                      normalizedStatus === 'passed'
+                        ? 'bg-[#E8F8F0] text-[#22835B] dark:bg-[#163327] dark:text-[#7EDAA8]'
+                        : normalizedStatus === 'warning' || normalizedStatus === 'warnings'
+                          ? 'bg-[#FFF4DF] text-[#B77912] dark:bg-[#3A2A11] dark:text-[#F1C46A]'
+                          : 'bg-[#EFF1F4] text-[#7C8798] dark:bg-[#2A3137] dark:text-[#C7CED9]';
+
+                    return (
+                      <div
+                        key={`${item.name}-${item.version}-${item.lastAudit}`}
+                        className="grid grid-cols-[2.2fr_1.3fr_1.8fr_1.3fr] gap-6 px-7 py-5 text-[16px] font-normal font-['Inter'] leading-6 text-text-primary"
+                      >
+                        <div className="truncate">{item.name}</div>
+                        <div>
+                          <span className={`inline-flex items-center rounded-full px-3 py-1 text-[14px] font-medium font-['Inter'] leading-5 ${statusClassName}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <div>{item.version}</div>
+                        <div className="text-[#9AA3B2] dark:text-text-secondary">{item.lastAudit}</div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="px-7 py-6 text-[16px] font-normal font-['Inter'] leading-6 text-text-secondary">
+                    No compliance checks available.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab !== 'overview' && activeTab !== 'roi' && activeTab !== 'pricing' && activeTab !== 'technical' && activeTab !== 'compliance' && (
             <div className="rounded-xl border border-border-default bg-white dark:bg-bg-muted p-6 text-sm text-text-secondary">
               Content for {TABS.find((t) => t.key === activeTab)?.label} coming soon.
             </div>
@@ -583,9 +768,12 @@ const MarketplaceAgentDetails: FC = () => {
         </div>
 
         {/* Vertical Divider */}
-        <div className="hidden lg:block w-px bg-border-default self-stretch"></div>
+        {activeTab === 'overview' && (
+          <div className="hidden lg:block w-px bg-border-default self-stretch"></div>
+        )}
 
         {/* Sidebar */}
+        {activeTab === 'overview' && (
         <aside className="w-full shrink-0 lg:w-72">
           {/* ROI Summary & Integrations */}
           <div className="">
@@ -654,6 +842,7 @@ const MarketplaceAgentDetails: FC = () => {
             </div>
           </div>
         </aside>
+        )}
       </div>
       </div>
     </div>

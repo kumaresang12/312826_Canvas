@@ -25,9 +25,12 @@ type MarketplaceCardAgent = {
   name: string;
   description: string;
   category: string;
+  accentureSkill: string;
+  accentureTools: string[];
   provider: string;
   version: string;
-  rating: number;
+  ratingValue: number;
+  ratingDisplay: string;
   updatedAt: number;
   integrations: string[];
   tags: string[];
@@ -42,6 +45,25 @@ const SORT_OPTIONS: Array<{ value: SortOption; label: string }> = [
   { value: 'rating', label: 'Top rated' },
   { value: 'name', label: 'Name A-Z' },
 ];
+
+const SYSTEM_OPTIONS = ['GIS', 'OMS', 'SAP', 'SCADA', 'ServiceNow'] as const;
+
+const ACCENTURE_SKILL_OPTIONS = [
+  'Strategy & Consulting',
+  'Experience Design',
+  'Technology & Engineering',
+  'Delivery & Operations',
+  'Change & Transformation',
+] as const;
+
+const ACCENTURE_TOOL_OPTIONS = [
+  'ART',
+  'GenWizard',
+  'MethodOne',
+  'MyISP',
+  'SynOps',
+  'Reinvention',
+] as const;
 
 type FilterSectionProps = {
   title: string;
@@ -94,6 +116,38 @@ const getCategory = (record: MarketplaceAgentRecord): string => {
   return 'General';
 };
 
+const getAccentureSkill = (record: MarketplaceAgentRecord): string => {
+  if (typeof record.department === 'string' && record.department.trim().length > 0) {
+    return record.department.trim();
+  }
+  if (typeof record.categoryValue === 'string' && record.categoryValue.trim().length > 0) {
+    return record.categoryValue.trim();
+  }
+  return '';
+};
+
+const getAccentureTools = (record: MarketplaceAgentRecord): string[] => {
+  const normalizedLookup = new Map(
+    ACCENTURE_TOOL_OPTIONS.map((tool) => [tool.toLowerCase(), tool] as const),
+  );
+  const values = [
+    ...(Array.isArray(record.capabilities) ? record.capabilities : []),
+    ...(Array.isArray(record.integrations) ? record.integrations : []),
+    ...(Array.isArray(record.integration) ? record.integration : []),
+    ...(Array.isArray(record.tag) ? record.tag : []),
+    typeof record.categoryValue === 'string' ? [record.categoryValue] : [],
+    typeof record.category === 'string' ? [record.category] : [],
+  ];
+
+  return Array.from(
+    new Set(
+      values
+        .map((value) => normalizedLookup.get(String(value).trim().toLowerCase()))
+        .filter((value): value is (typeof ACCENTURE_TOOL_OPTIONS)[number] => Boolean(value)),
+    ),
+  );
+};
+
 const getDescription = (record: MarketplaceAgentRecord): string => {
   if (
     typeof record.shortDescription === 'string' &&
@@ -109,6 +163,62 @@ const getDescription = (record: MarketplaceAgentRecord): string => {
     return summary.trim();
   }
   return 'No description available.';
+};
+
+const getRatingData = (
+  record: MarketplaceAgentRecord,
+): { ratingValue: number; ratingDisplay: string } => {
+  const recordData = record as Record<string, unknown>;
+  const usage =
+    recordData.usage && typeof recordData.usage === 'object'
+      ? (recordData.usage as Record<string, unknown>)
+      : undefined;
+  const usageRating = usage?.rating;
+  const directRating = recordData.rating;
+  const candidate = usageRating ?? directRating;
+
+  if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+    return { ratingValue: candidate, ratingDisplay: `${candidate.toFixed(1)}/5.0` };
+  }
+
+  if (typeof candidate === 'string') {
+    const normalized = candidate.trim();
+    const parsed = Number.parseFloat(normalized);
+    if (Number.isFinite(parsed)) {
+      return {
+        ratingValue: parsed,
+        ratingDisplay: normalized.includes('/') ? normalized : `${parsed.toFixed(1)}/5.0`,
+      };
+    }
+  }
+
+  return { ratingValue: 4, ratingDisplay: '4.0/5.0' };
+};
+
+const getVersion = (record: MarketplaceAgentRecord): string => {
+  const recordData = record as Record<string, unknown>;
+  const source =
+    recordData.source && typeof recordData.source === 'object'
+      ? (recordData.source as Record<string, unknown>)
+      : undefined;
+  const sourceBranch =
+    typeof source?.branch === 'string'
+      ? source.branch.trim()
+      : '';
+
+  if (sourceBranch.length > 0) {
+    const branchToken = sourceBranch.split('/').filter(Boolean).at(-1) ?? sourceBranch;
+    if (/^v?\d+(?:\.\d+){1,3}$/i.test(branchToken)) {
+      return branchToken.startsWith('v') ? branchToken : `v${branchToken}`;
+    }
+  }
+
+  if (typeof record.version === 'string' && record.version.trim().length > 0) {
+    const trimmedVersion = record.version.trim();
+    return trimmedVersion.startsWith('v') ? trimmedVersion : `v${trimmedVersion}`;
+  }
+
+  return 'v1.2';
 };
 
 const toMarketplaceCardAgents = (
@@ -136,6 +246,7 @@ const toMarketplaceCardAgents = (
       : Array.isArray(record.integration)
         ? record.integration
         : [];
+    const { ratingValue, ratingDisplay } = getRatingData(record);
 
     return {
       id: `marketplace-card-${identifier}`,
@@ -143,20 +254,15 @@ const toMarketplaceCardAgents = (
       name: getAgentName(record),
       description: getDescription(record),
       category: getCategory(record),
+      accentureSkill: getAccentureSkill(record),
+      accentureTools: getAccentureTools(record),
       provider:
         typeof record.provider === 'string' && record.provider.trim().length > 0
           ? record.provider.trim()
           : 'SAP',
-      version:
-        typeof record.version === 'string' && record.version.trim().length > 0
-          ? record.version.trim()
-          : 'v1.2',
-      rating:
-        typeof record.rating === 'number'
-          ? record.rating
-          : typeof record.usage?.rating === 'number'
-            ? record.usage.rating
-            : 4,
+      version: getVersion(record),
+      ratingValue,
+      ratingDisplay,
       updatedAt: Number.isFinite(parsedUpdatedAt) ? parsedUpdatedAt : 0,
       integrations:
         integrationsRaw.length > 0
@@ -189,6 +295,9 @@ const MarketplaceCatalog: FC = () => {
 
   const [selectedTypes, setSelectedTypes] = useState<string[]>(['all']);
   const [selectedBusinessAreas, setSelectedBusinessAreas] = useState<string[]>(['all']);
+  const [selectedSystems, setSelectedSystems] = useState<string[]>([]);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
 
   useEffect(() => {
     const loadMarketplaceAgents = async () => {
@@ -281,6 +390,23 @@ const MarketplaceCatalog: FC = () => {
       list = list.filter((agent) => businessAreaFilters.includes(agent.category));
     }
 
+    if (selectedSystems.length > 0) {
+      list = list.filter((agent) => {
+        const normalizedIntegrations = agent.integrations.map((integration) => integration.toLowerCase());
+        return selectedSystems.some((system) => normalizedIntegrations.includes(system.toLowerCase()));
+      });
+    }
+
+    if (selectedSkills.length > 0) {
+      list = list.filter((agent) => selectedSkills.includes(agent.accentureSkill));
+    }
+
+    if (selectedTools.length > 0) {
+      list = list.filter((agent) =>
+        selectedTools.some((tool) => agent.accentureTools.includes(tool)),
+      );
+    }
+
     if (normalizedQuery) {
       list = list.filter((agent) => {
         const text = `${agent.name} ${agent.description} ${agent.category} ${agent.provider}`.toLowerCase();
@@ -290,7 +416,7 @@ const MarketplaceCatalog: FC = () => {
 
     const sorted = [...list];
     if (sortBy === 'rating') {
-      sorted.sort((left, right) => right.rating - left.rating);
+      sorted.sort((left, right) => right.ratingValue - left.ratingValue);
     } else if (sortBy === 'name') {
       sorted.sort((left, right) => left.name.localeCompare(right.name));
     } else {
@@ -298,15 +424,21 @@ const MarketplaceCatalog: FC = () => {
     }
 
     return sorted;
-  }, [marketplaceAgents, normalizedQuery, selectedBusinessAreas, selectedTypes, sortBy]);
+  }, [marketplaceAgents, normalizedQuery, selectedBusinessAreas, selectedSkills, selectedSystems, selectedTools, selectedTypes, sortBy]);
 
   const hasActiveFilters =
     selectedTypes.some((value) => value !== 'all') ||
-    selectedBusinessAreas.some((value) => value !== 'all');
+    selectedBusinessAreas.some((value) => value !== 'all') ||
+    selectedSystems.length > 0 ||
+    selectedSkills.length > 0 ||
+    selectedTools.length > 0;
 
   const _activeFilterCount = [
     selectedTypes.some((value) => value !== 'all') ? 1 : 0,
     selectedBusinessAreas.some((value) => value !== 'all') ? 1 : 0,
+    selectedSystems.length > 0 ? 1 : 0,
+    selectedSkills.length > 0 ? 1 : 0,
+    selectedTools.length > 0 ? 1 : 0,
   ].reduce((sum, value) => sum + value, 0);
 
   const toggleType = (value: string) => {
@@ -341,9 +473,36 @@ const MarketplaceCatalog: FC = () => {
     });
   };
 
+  const toggleSystem = (value: string) => {
+    setSelectedSystems((previous) =>
+      previous.includes(value)
+        ? previous.filter((item) => item !== value)
+        : [...previous, value],
+    );
+  };
+
+  const toggleSkill = (value: string) => {
+    setSelectedSkills((previous) =>
+      previous.includes(value)
+        ? previous.filter((item) => item !== value)
+        : [...previous, value],
+    );
+  };
+
+  const toggleTool = (value: string) => {
+    setSelectedTools((previous) =>
+      previous.includes(value)
+        ? previous.filter((item) => item !== value)
+        : [...previous, value],
+    );
+  };
+
   const clearFilters = () => {
     setSelectedTypes(['all']);
     setSelectedBusinessAreas(['all']);
+    setSelectedSystems([]);
+    setSelectedSkills([]);
+    setSelectedTools([]);
   };
 
   const getFilterOptionTextClass = (selected: boolean): string =>
@@ -446,7 +605,22 @@ const MarketplaceCatalog: FC = () => {
               title="Systems"
               open={openSection === 'systems'}
               onToggle={() => toggleSection('systems')}
-            />
+            >
+              {SYSTEM_OPTIONS.map((system) => {
+                const checked = selectedSystems.includes(system);
+                return (
+                  <label key={system} className="flex cursor-pointer items-center gap-3 py-1">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSystem(system)}
+                      className="h-4 w-4 rounded-[3px] border-[#98A2B3] text-indigo-950 accent-indigo-950 focus:ring-indigo-950"
+                    />
+                    <span className={getFilterOptionTextClass(checked)}>{system}</span>
+                  </label>
+                );
+              })}
+            </FilterSection>
             <FilterSection
               title="Agent Capabilities"
               open={openSection === 'capabilities'}
@@ -456,12 +630,42 @@ const MarketplaceCatalog: FC = () => {
               title="Accenture Skills"
               open={openSection === 'skills'}
               onToggle={() => toggleSection('skills')}
-            />
+            >
+              {ACCENTURE_SKILL_OPTIONS.map((skill) => {
+                const checked = selectedSkills.includes(skill);
+                return (
+                  <label key={skill} className="flex cursor-pointer items-start gap-3 py-1">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSkill(skill)}
+                      className="mt-0.5 h-4 w-4 rounded-[3px] border-[#98A2B3] text-indigo-950 accent-indigo-950 focus:ring-indigo-950"
+                    />
+                    <span className={getFilterOptionTextClass(checked)}>{skill}</span>
+                  </label>
+                );
+              })}
+            </FilterSection>
             <FilterSection
               title="Accenture tools"
               open={openSection === 'tools'}
               onToggle={() => toggleSection('tools')}
-            />
+            >
+              {ACCENTURE_TOOL_OPTIONS.map((tool) => {
+                const checked = selectedTools.includes(tool);
+                return (
+                  <label key={tool} className="flex cursor-pointer items-start gap-3 py-1">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleTool(tool)}
+                      className="mt-0.5 h-4 w-4 rounded-[3px] border-[#98A2B3] text-indigo-950 accent-indigo-950 focus:ring-indigo-950"
+                    />
+                    <span className={getFilterOptionTextClass(checked)}>{tool}</span>
+                  </label>
+                );
+              })}
+            </FilterSection>
           </div>
         </aside>
 
@@ -586,12 +790,12 @@ const MarketplaceCatalog: FC = () => {
                       <span>{agent.provider}</span>
                       <span className="text-text-secondary">•</span>
                       <span className="justify-center text-text-Secondary-text-colour text-xs font-normal font-['Inter']">
-                        {agent.version.startsWith('v') ? agent.version : `v${agent.version}`}
+                        {agent.version}
                       </span>
                       <span className="h-3 w-px bg-border-default" aria-hidden="true" />
                       <span className="inline-flex items-center gap-1">
                         <IoStar className="h-3 w-3 text-[#F4C54A]" aria-hidden="true" />
-                        {agent.rating.toFixed(1)}
+                        {agent.ratingDisplay}
                       </span>
                     </div>
 

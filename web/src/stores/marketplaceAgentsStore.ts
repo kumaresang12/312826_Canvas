@@ -44,6 +44,7 @@ export type MarketplaceAgentRecord = {
   rating?: number;
   userCount?: number;
   category?: string;
+  categoryValue?: string;
   /** e.g. `"Finance"` — used on dashboard for industry counts. */
   department?: string;
   /** ISO or parseable date strings from API (snake_case or camelCase). */
@@ -74,8 +75,22 @@ export type MarketplaceAgentRecord = {
   };
   roiAndValue?: {
     pricing?: {
+      pricingModel?: string;
       pricePerRun?: string;
       basePrice?: string;
+      timeSavedPerRun?: string;
+      estimatedRunsPerMonth?: string;
+      estimatedMonthlyPrice?: string;
+      benefits?: {
+        label?: string;
+        value?: string[];
+      };
+      costBreakdown?: {
+        compute?: string;
+        apiCalls?: string;
+        storage?: string;
+        support?: string;
+      };
     };
     roi?: {
       monthlyCostSaved?: string;
