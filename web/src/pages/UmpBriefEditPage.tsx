@@ -85,6 +85,41 @@ const REGION_CATALOGUE: { id: string; name: string; primary?: boolean }[] = [
   { id: 'canada', name: 'Canada' },
 ];
 
+// Stub Customer Base + Sales stats per selected region, matches Figma frame
+// 22 numbers for UK / US / Asia. Other regions get placeholder TBC values.
+// TODO(RIAI-3656): replace with Canon-sourced regional facts.
+const REGION_STATS: Record<string, { customerBase: string; sales: string }> = {
+  UK: { customerBase: '1.1M', sales: '£2.1M' },
+  US: { customerBase: '0.9M', sales: '£1.8M' },
+  Asia: { customerBase: '5.1M', sales: '£4.2M' },
+  Japan: { customerBase: 'TBC', sales: 'TBC' },
+  China: { customerBase: 'TBC', sales: 'TBC' },
+  Canada: { customerBase: 'TBC', sales: 'TBC' },
+  'North America': { customerBase: 'TBC', sales: 'TBC' },
+};
+
+// Inline UK silhouette SVG. Stylised blob shape — matches the Figma frame 22
+// map graphic which is itself a stylised silhouette, not an OS-grade map.
+// Kept inline (≪100 LOC) per orchestration plan; extract to RegionMap.tsx
+// only if this grows.
+const UK_SILHOUETTE_SVG = (
+  <svg
+    viewBox="0 0 200 260"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-label="UK map"
+    role="img"
+    className="w-full h-auto max-h-48 mx-auto"
+  >
+    <path
+      d="M104 8 C112 12 116 22 114 32 C120 36 126 44 124 54 C130 60 134 70 130 80 C140 84 148 94 144 104 C152 110 156 122 150 132 C158 140 158 154 148 162 C156 172 152 188 140 194 C144 204 136 216 124 218 C124 230 114 240 102 240 C96 250 82 252 74 244 C64 248 52 244 48 234 C36 234 28 224 30 212 C20 208 16 196 22 186 C12 180 10 166 18 158 C10 150 12 134 22 128 C14 118 18 102 30 98 C24 88 30 74 42 72 C40 60 50 48 62 50 C62 38 74 30 86 34 C88 22 96 12 104 8 Z M156 78 C162 76 168 82 166 88 C164 94 156 94 154 88 C152 84 152 80 156 78 Z M52 248 C58 246 64 250 62 256 C60 260 52 260 50 254 C48 252 50 250 52 248 Z"
+      fill="#E5E7EB"
+      stroke="#111827"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 // Stub audience-segment detail keyed by segment name (UMP seed data uses
 // these three Being-tenant names). Pre-populates the photo / age / metrics
 // table per Figma frame 03 until Canon serves richer audience records.
@@ -1913,19 +1948,44 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : (
-                    /* Done — Figma shows a region map + canon copy + stats per
-                       selected region. TODO(RIAI-3656): real map rendering;
-                       for now a simple stats list per tag. */
+                    /* Done — Figma frame 22 shows a UK silhouette map above
+                       per-region Customer Base + Sales stats. Map only renders
+                       when UK is among the selected tags; other regions fall
+                       back to the label-only stats list.
+                       TODO(RIAI-3656): real Canon wiring for stats + map. */
                     <div className="space-y-4">
-                      {tags.map((r) => (
-                        <div key={r}>
-                          <div className="text-sm font-semibold text-ink-900 mb-1">{r}</div>
-                          <p className="text-[12px] text-ink-500 leading-relaxed mb-2">
-                            Customer Base, sales and market context for {r} flow from Canon —
-                            see the side panel for full data.
-                          </p>
+                      {tags.some((r) => r.toUpperCase().includes('UK')) && (
+                        <div className="px-2 py-2 bg-cream-50 rounded-lg flex justify-center">
+                          {UK_SILHOUETTE_SVG}
                         </div>
-                      ))}
+                      )}
+                      {tags.map((r) => {
+                        const stats = REGION_STATS[r];
+                        return (
+                          <div key={r}>
+                            <div className="text-sm font-semibold text-ink-900 mb-1">{r}</div>
+                            {stats ? (
+                              <div className="grid grid-cols-2 gap-3 text-[12px]">
+                                <div>
+                                  <div className="text-ink-300">Customer Base</div>
+                                  <div className="text-ink-500">2025</div>
+                                  <div className="text-ink-900 font-medium">{stats.customerBase}</div>
+                                </div>
+                                <div>
+                                  <div className="text-ink-300">Sales</div>
+                                  <div className="text-ink-500">2025</div>
+                                  <div className="text-ink-900 font-medium">{stats.sales}</div>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-[12px] text-ink-500 leading-relaxed">
+                                Customer Base, sales and market context for {r} flow from Canon —
+                                see the side panel for full data.
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </SectionCard>
