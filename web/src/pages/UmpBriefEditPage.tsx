@@ -1383,11 +1383,16 @@ export default function UmpBriefEditPage() {
 
             {/* Region — Figma row 11. Curated chip selector. */}
             {hasBriefShell && (() => {
-              const tags = brief?.region ?? region;
+              // brief.region from the streamed snapshot is an empty array,
+              // so `brief?.region ?? region` falls through to `[]` and masks
+              // the local `region` state. Prefer local state when it has
+              // content; same pattern as Timeline's setBrief mirror.
+              const tags = region.length > 0 ? region : brief?.region ?? region;
               const done = tags.length > 0;
               const toggleRegion = (name: string) => {
                 const next = tags.includes(name) ? tags.filter((r) => r !== name) : [...tags, name];
                 setRegion(next);
+                setBrief((b) => (b ? { ...b, region: next } : b));
                 void autoSave({ region: next });
               };
               return (
