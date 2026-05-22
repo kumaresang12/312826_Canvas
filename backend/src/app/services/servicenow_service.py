@@ -5,7 +5,6 @@ Centralizes orchestration so the FastAPI route handlers in
 queries, ticket lookups, and the ITSM remediation flow all live here.
 """
 
-import asyncio
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -429,153 +428,7 @@ def prepare_remediation(
     }
 
 
-# Holds refs to asyncio tasks so they aren't garbage-collected after the
-# request handler returns — the IH stream must survive client disconnect.
-_REMEDIATION_TASKS: set[asyncio.Task] = set()
-
-
-async def _drain_ih_into_queue(
-    *,
-    message: str,
-    access_token: str,
-    chat_id: UUID,
-    project_id: UUID | None,
-    tenant_id: str,
-    user_id: str,
-    external_ref: dict | None,
-    queue: asyncio.Queue,
-    log_tag: str = "remediation",
-    log_incident_id: str | None = None,
-    follow_up_messages: list[str] | None = None,
-) -> None:
-    """Drain the IH stream into ``queue``; post ``None`` sentinel on exit.
-    """
-    incident_id = log_incident_id or (external_ref or {}).get("incident_id")
-    messages = [message, *(follow_up_messages or [])]
-    _execution_started = False
-    try:
-        for idx, msg in enumerate(messages):
-            _user_msg_type = REMEDIATE_CONTEXT_MESSAGE_TYPE if not _execution_started else "chat_message"
-            user_message_id: str | None = None
-            try:
-                user_message_id = log_conversation_message(
-                    chat_id=chat_id,
-                    project_id=project_id,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    message=msg,
-                    raw_message=msg,
-                    role="User",
-                    message_type=_user_msg_type,
-                )
-            except Exception:
-                logger.exception(
-                    "%s failed to log user message %d/%d for incident=%s chat=%s",
-                    log_tag,
-                    idx + 1,
-                    len(messages),
-                    incident_id,
-                    chat_id,
-                )
-
-            async for event in stream_and_log_chat_completion(
-                message=msg,
-                access_token=access_token,
-                chat_id=chat_id,
-                project_id=project_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                external_ref=external_ref,
-                user_message_id=user_message_id,
-            ):
-                await queue.put(event)
-            logger.info(
-                "%s IH stream %d/%d completed for incident=%s chat=%s",
-                log_tag,
-                idx + 1,
-                len(messages),
-                incident_id,
-                chat_id,
-            )
-            if not _execution_started:
-                _execution_started = True
-    except Exception:
-        logger.exception(
-            "%s IH stream failed for incident=%s chat=%s",
-            log_tag,
-            incident_id,
-            chat_id,
-        )
-    finally:
-        await queue.put(None)
-
-
-def _spawn_decoupled_stream(
-    *,
-    message: str,
-    access_token: str,
-    chat_id: UUID,
-    project_id: UUID | None,
-    tenant_id: str,
-    user_id: str,
-    external_ref: dict | None,
-    log_tag: str,
-    log_incident_id: str | None = None,
-    follow_up_messages: list[str] | None = None,
-    chat_title: str | None = None,
-) -> AsyncGenerator[str, None]:
-    """Spawn the IH consumer as a detached task and fan events to an SSE
-    generator. SSE cancellation does not cancel the producer task.
-    """
-    queue: asyncio.Queue = asyncio.Queue()
-    task = asyncio.create_task(
-        _drain_ih_into_queue(
-            message=message,
-            access_token=access_token,
-            chat_id=chat_id,
-            project_id=project_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            external_ref=external_ref,
-            queue=queue,
-            log_tag=log_tag,
-            log_incident_id=log_incident_id,
-            follow_up_messages=follow_up_messages,
-        )
-    )
-    _REMEDIATION_TASKS.add(task)
-    task.add_done_callback(_REMEDIATION_TASKS.discard)
-
-    incident_id = log_incident_id or (external_ref or {}).get("incident_id")
-
-    async def sse_generator() -> AsyncGenerator[str, None]:
-        try:
-            _session_meta: dict = {"event": "chat_session_created", "chat_id": str(chat_id)}
-            if chat_title:
-                _session_meta["chat_title"] = chat_title
-            if incident_id:
-                _session_meta["incident_id"] = incident_id
-            if project_id:
-                _session_meta["project_id"] = str(project_id)
-            yield "data: " + json.dumps({"type": "system_generated", "metadata": _session_meta}) + "\n\n"
-
-            while True:
-                event = await queue.get()
-                if event is None:
-                    return
-                yield event
-        except asyncio.CancelledError:
-            logger.info(
-                "%s SSE consumer disconnected; IH task continues for incident=%s",
-                log_tag,
-                incident_id,
-            )
-            raise
-
-    return sse_generator()
-
-
-def start_remediation_stream(
+async def start_remediation_stream(
     *,
     message: str,
     access_token: str,
@@ -586,19 +439,71 @@ def start_remediation_stream(
     external_ref: dict,
     chat_title: str | None = None,
 ) -> AsyncGenerator[str, None]:
-    """SSE generator for the Remediate action."""
-    _incident_id = external_ref.get("incident_id", "")
-    return _spawn_decoupled_stream(
-        message=message,
-        access_token=access_token,
-        chat_id=chat_id,
-        project_id=project_id,
-        tenant_id=tenant_id,
-        user_id=user_id,
-        external_ref=external_ref,
-        log_tag="Remediation",
-        follow_up_messages=[f"Execute journey to resolve incident {_incident_id}"],
-        chat_title=chat_title,
-    )
+    """SSE generator for the Remediate action.
+
+    Runs two IH calls sequentially:
+      1. The project-context / planning message.
+      2. The execution trigger message.
+    """
+    incident_id = external_ref.get("incident_id", "")
+    messages = [
+        message,
+        f"Execute journey to resolve incident {incident_id}",
+    ]
+
+    _session_meta: dict = {"event": "chat_session_created", "chat_id": str(chat_id)}
+    if chat_title:
+        _session_meta["chat_title"] = chat_title
+    if incident_id:
+        _session_meta["incident_id"] = incident_id
+    if project_id:
+        _session_meta["project_id"] = str(project_id)
+    yield "data: " + json.dumps({"type": "system_generated", "metadata": _session_meta}) + "\n\n"
+
+    _execution_started = False
+    for idx, msg in enumerate(messages):
+        _user_msg_type = REMEDIATE_CONTEXT_MESSAGE_TYPE if not _execution_started else "chat_message"
+        user_message_id: str | None = None
+        try:
+            user_message_id = log_conversation_message(
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                message=msg,
+                raw_message=msg,
+                role="User",
+                message_type=_user_msg_type,
+            )
+        except Exception:
+            logger.exception(
+                "Remediation failed to log user message %d/%d for incident=%s chat=%s",
+                idx + 1,
+                len(messages),
+                incident_id,
+                chat_id,
+            )
+
+        async for event in stream_and_log_chat_completion(
+            message=msg,
+            access_token=access_token,
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            external_ref=external_ref,
+            user_message_id=user_message_id,
+            itsm_mode=True,
+        ):
+            yield event
+
+        logger.info(
+            "Remediation IH stream %d/%d completed for incident=%s chat=%s",
+            idx + 1,
+            len(messages),
+            incident_id,
+            chat_id,
+        )
+        _execution_started = True
 
 

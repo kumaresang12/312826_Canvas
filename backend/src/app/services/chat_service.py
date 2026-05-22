@@ -1798,6 +1798,7 @@ async def stream_and_log_chat_completion(
     model: str | None = None,
     ask_mode: bool = False,
     external_ref: dict | None = None,
+    itsm_mode: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1904,6 +1905,8 @@ async def stream_and_log_chat_completion(
         "journey_builder_mode": "conversational",
         "model": model_for_payload,
     }
+    if itsm_mode:
+        payload["itsm_mode"] = True
 
     if documents:
         payload["documents"] = documents
