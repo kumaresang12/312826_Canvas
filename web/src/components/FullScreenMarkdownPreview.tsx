@@ -1562,6 +1562,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     canEditSelectedStep === true && selectedStepEditMode === "collab";
   const shouldShowManageButton =
     shouldShowEditButton && canManageSelectedStep === true;
+  const finalSubmitOnSave =
+    selectedStepEditMode === "non-collab" ||
+    (selectedStepEditMode === "collab" && canManageSelectedStep === true);
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
@@ -1856,6 +1859,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 }
                 language="markdown"
                 enableRealtime={shouldUseCollaborativeRealtime}
+                finalSubmitOnSave={finalSubmitOnSave}
                 onDirtyChange={setHasUnsavedEdits}
                 onSaved={handleEditorSaved}
                 style={{ height: "100%" }}

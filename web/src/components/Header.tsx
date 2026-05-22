@@ -1,4 +1,5 @@
 import React from "react";
+import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
@@ -79,6 +80,14 @@ const Header: React.FC<HeaderProps> = ({
 
         {showRightActions && (
           <div className="flex items-center gap-[var(--spacing-md)]">
+            <Link
+              to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`}
+              className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
+              aria-label="Support"
+            >
+              <BiBuoy className="w-4 h-4" aria-hidden="true" />
+              <span>Support</span>
+            </Link>
             {/* <button type="button" aria-label="Search" className={actionButtonClassName}>
               <svg
                 viewBox="0 0 24 24"
