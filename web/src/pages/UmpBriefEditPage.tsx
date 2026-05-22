@@ -151,6 +151,10 @@ export default function UmpBriefEditPage() {
   const [competitorDraft, setCompetitorDraft] = useState('');
   const [messagingEditing, setMessagingEditing] = useState(false);
   const [messagingDraft, setMessagingDraft] = useState('');
+  const [objectiveEditing, setObjectiveEditing] = useState(false);
+  const [objectiveDraft, setObjectiveDraft] = useState('');
+  const [budgetEditing, setBudgetEditing] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState<{ amount: string; currency: string }>({ amount: '', currency: 'GBP' });
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
@@ -698,18 +702,60 @@ export default function UmpBriefEditPage() {
               </div>
             )}
 
-            {/* Objective */}
+            {/* Objective — NLP-pre-populated from the prompt when intent_extractor
+                writes to brief.objective. Falls back to click-to-edit when the
+                upstream node didn't surface a value (current state for many
+                prompts). Kebab re-enters editing on the done card. */}
             {hasBriefShell && (() => {
               const objective = getObjective(brief);
               const done = !!objective;
+              const startEdit = () => {
+                setObjectiveDraft(objective);
+                setObjectiveEditing(true);
+              };
               return (
                 <SectionCard
                   label="Objective"
-                  status={done ? 'done' : isStreaming ? 'editing' : 'required'}
+                  status={objectiveEditing ? 'editing' : done ? 'done' : isStreaming ? 'editing' : 'required'}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
+                  saved={done && !objectiveEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
                 >
-                  {done ? (
+                  {objectiveEditing ? (
+                    <div>
+                      <textarea
+                        value={objectiveDraft}
+                        onChange={(e) => setObjectiveDraft(e.target.value)}
+                        rows={4}
+                        autoFocus
+                        placeholder="State the campaign objective — what success looks like…"
+                        className="w-full text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none resize-y leading-relaxed"
+                      />
+                      <div className="flex items-center justify-end gap-3 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setObjectiveEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = objectiveDraft.trim();
+                            setBrief((b) => (b ? { ...b, objective: next } : b));
+                            void autoSave({ objective: next });
+                            setObjectiveEditing(false);
+                          }}
+                          disabled={objectiveDraft.trim().length === 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
                     <p className="text-sm text-ink-700 leading-relaxed">{objective}</p>
                   ) : isStreaming ? (
                     <div className="space-y-2">
@@ -717,24 +763,85 @@ export default function UmpBriefEditPage() {
                       <div className="h-3 w-3/4 shimmer rounded" />
                     </div>
                   ) : (
-                    <WaitingForInput />
+                    <WaitingForInput onClick={startEdit} />
                   )}
                 </SectionCard>
               );
             })()}
 
-            {/* Budget */}
+            {/* Budget — same pattern as Objective: NLP-pre-populated when
+                intent_extractor surfaces brief.budget.amount, otherwise
+                click-to-edit. Currency dropdown for GBP/USD/EUR. */}
             {hasBriefShell && (() => {
               const { amount, currency, envelope } = getBudget(brief);
               const done = !!amount;
+              const startEdit = () => {
+                setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
+                setBudgetEditing(true);
+              };
               return (
                 <SectionCard
                   label="Budget"
-                  status={done ? 'done' : isStreaming ? 'editing' : 'required'}
+                  status={budgetEditing ? 'editing' : done ? 'done' : isStreaming ? 'editing' : 'required'}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
+                  saved={done && !budgetEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
                 >
-                  {done ? (
+                  {budgetEditing ? (
+                    <div>
+                      <div className="grid grid-cols-[1fr_120px] gap-3 mb-4">
+                        <div>
+                          <label className="block text-[12px] text-ink-700 mb-1">Amount</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={budgetDraft.amount}
+                            onChange={(e) => setBudgetDraft((d) => ({ ...d, amount: e.target.value }))}
+                            autoFocus
+                            placeholder="400000"
+                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] text-ink-700 mb-1">Currency</label>
+                          <select
+                            value={budgetDraft.currency}
+                            onChange={(e) => setBudgetDraft((d) => ({ ...d, currency: e.target.value }))}
+                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          >
+                            <option value="GBP">GBP</option>
+                            <option value="USD">USD</option>
+                            <option value="EUR">EUR</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setBudgetEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const n = Number(budgetDraft.amount);
+                            if (!Number.isFinite(n) || n <= 0) return;
+                            const nextBudget = { amount: n, currency: budgetDraft.currency, envelope: envelope || 0 };
+                            setBrief((b) => (b ? { ...b, budget: nextBudget } : b));
+                            void autoSave({ budget: nextBudget });
+                            setBudgetEditing(false);
+                          }}
+                          disabled={!budgetDraft.amount || Number(budgetDraft.amount) <= 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
                     <div>
                       <div className="text-2xl font-semibold text-ink-900">
                         {currency} £ {amount.toLocaleString()}
@@ -757,7 +864,7 @@ export default function UmpBriefEditPage() {
                       <div className="h-1.5 w-full shimmer rounded-full" />
                     </div>
                   ) : (
-                    <WaitingForInput />
+                    <WaitingForInput onClick={startEdit} />
                   )}
                 </SectionCard>
               );
