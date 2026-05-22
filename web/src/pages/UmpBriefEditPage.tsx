@@ -22,6 +22,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
+import { RichTextEditor } from '../components/brief/RichTextEditor';
 import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
@@ -1096,13 +1097,14 @@ export default function UmpBriefEditPage() {
                     </div>
                   ) : competitorEditing ? (
                     <div>
-                      <textarea
+                      {/* RIAI-4742 — rich-text editor with floating
+                          toolbar (Tiptap). Stores HTML; persists via
+                          the same `competitiveContext` string field. */}
+                      <RichTextEditor
                         value={competitorDraft}
-                        onChange={(e) => setCompetitorDraft(e.target.value)}
-                        rows={6}
-                        autoFocus
+                        onChange={setCompetitorDraft}
                         placeholder="Describe the competitive context — references, positioning, gaps to attack…"
-                        className="w-full text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none resize-y leading-relaxed"
+                        autoFocus
                       />
                       <div className="flex items-center justify-end gap-3 mt-3">
                         <button
@@ -1120,7 +1122,7 @@ export default function UmpBriefEditPage() {
                             void autoSave({ competitiveContext: next });
                             setCompetitorEditing(false);
                           }}
-                          disabled={competitorDraft.trim().length === 0}
+                          disabled={competitorDraft.replace(/<[^>]+>/g, '').trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
                           Save
@@ -1128,7 +1130,13 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : done ? (
-                    <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-line">{competitiveContext}</p>
+                    /* Tiptap output is sanitised by default (only the
+                       allow-listed marks from StarterKit), so we render
+                       it directly with dangerouslySetInnerHTML. */
+                    <div
+                      className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                      dangerouslySetInnerHTML={{ __html: competitiveContext }}
+                    />
                   ) : (
                     <WaitingForInput onClick={startEdit} />
                   )}
@@ -1155,13 +1163,14 @@ export default function UmpBriefEditPage() {
                 >
                   {messagingEditing ? (
                     <div>
-                      <textarea
+                      {/* RIAI-4743 — rich-text editor with floating
+                          toolbar (Tiptap). Stores HTML; persists via
+                          the same `messaging` string field. */}
+                      <RichTextEditor
                         value={messagingDraft}
-                        onChange={(e) => setMessagingDraft(e.target.value)}
-                        rows={6}
-                        autoFocus
+                        onChange={setMessagingDraft}
                         placeholder="Outline the messaging architecture — core message, supporting pillars, proof points…"
-                        className="w-full text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none resize-y leading-relaxed"
+                        autoFocus
                       />
                       <div className="flex items-center justify-end gap-3 mt-3">
                         <button
@@ -1179,7 +1188,7 @@ export default function UmpBriefEditPage() {
                             void autoSave({ messaging: next });
                             setMessagingEditing(false);
                           }}
-                          disabled={messagingDraft.trim().length === 0}
+                          disabled={messagingDraft.replace(/<[^>]+>/g, '').trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
                           Save
@@ -1187,7 +1196,12 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : done ? (
-                    <p className="text-sm text-ink-700 leading-relaxed whitespace-pre-line">{messaging}</p>
+                    /* Tiptap output is sanitised by default — render
+                       directly via dangerouslySetInnerHTML. */
+                    <div
+                      className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                      dangerouslySetInnerHTML={{ __html: messaging }}
+                    />
                   ) : (
                     <WaitingForInput onClick={startEdit} />
                   )}

@@ -1230,3 +1230,67 @@ body.login-no-scroll::-webkit-scrollbar {
 .toast-enter {
   animation: toastSlideIn 0.3s ease-out;
 }
+
+/* RIAI-4742 / RIAI-4743 — Tiptap rich-text editor styles for the brief
+   Competitor Context + Messaging blocks. Mostly minimal: placeholder
+   behaviour, list reset (so bullets + numbers actually render inside a
+   Tailwind-preflight tree) and a small bottom margin on paragraphs. */
+.tiptap-editor {
+  &:focus {
+    outline: none;
+  }
+
+  .ProseMirror,
+  &.ProseMirror {
+    outline: none;
+    min-height: 6rem;
+  }
+
+  p {
+    margin: 0 0 0.5rem 0;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: #c8c8d0;
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+}
+
+/* Render Tiptap HTML in done-state via dangerouslySetInnerHTML — same
+   list/paragraph rules apply. */
+.tiptap-rendered {
+  p {
+    margin: 0 0 0.5rem 0;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+  ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+  ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+}
