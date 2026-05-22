@@ -11,10 +11,12 @@ import {
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
+  useGetProjectRoles,
   useGetProjectModels,
   useGetProjectTypes,
   useUpdateProject,
   type GetProjectResponse,
+  type GetProjectRoleOption,
   type ProjectAgentSelectionPolicyOption,
   type ProjectClientOption,
   type ProjectIndustryOption,
@@ -478,11 +480,33 @@ type TeamMemberApiPayload = {
   email: string;
 };
 
+function resolveOwnerRoleId(roleOptions: GetProjectRoleOption[]): string | null {
+  const ownerRole = roleOptions.find((option) => {
+    const roleName = (option.role_name ?? "").trim().toLowerCase();
+    return roleName === "owner" || roleName === "project owner" || roleName === "project-owner";
+  });
+
+  return ownerRole?.role_id ?? null;
+}
+
 function resolveTeamMembersForApi(
   mapped: TeamMemberApiPayload[],
   authUser: User | null,
+  ownerRoleId: string | null = null,
 ): TeamMemberApiPayload[] {
-  if (mapped.length > 0) return mapped;
+  if (mapped.length > 0) {
+    if (!ownerRoleId) return mapped;
+    return mapped.map((member) => {
+      if (member.role !== PROJECT_OWNER_TEAM_ROLE) {
+        return member;
+      }
+      return {
+        ...member,
+        role_id: member.role_id ?? ownerRoleId,
+      };
+    });
+  }
+
   if (authUser) {
     const o = teamMemberFromAuthUser(authUser);
     return [
@@ -491,6 +515,7 @@ function resolveTeamMembersForApi(
         first_name: o.first_name,
         last_name: o.last_name,
         role: o.role ?? PROJECT_OWNER_TEAM_ROLE,
+        role_id: ownerRoleId,
         email: o.email ?? "",
       },
     ];
@@ -554,6 +579,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
+  const getProjectRoles = useGetProjectRoles();
   const getProjectModels = useGetProjectModels();
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
@@ -573,6 +599,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const projectFetchedRef = useRef<string | null>(null);
   const prefillingProjectIdRef = useRef<string | null>(null);
   const editBaselineRef = useRef<string | null>(null);
+  const ownerRoleIdRef = useRef<string | null>(null);
 
   // --- Form state (declare before any effect that calls these setters — avoids broken updates / silent save) ---
   const [projectName, setProjectName] = useState("");
@@ -984,6 +1011,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     setSaveError(null);
     if (!validate()) return;
 
+    let ownerRoleIdForCreate: string | null = null;
+    if (!isEditMode) {
+      if (!ownerRoleIdRef.current) {
+        try {
+          const roleOptions = await getProjectRoles();
+          ownerRoleIdRef.current = resolveOwnerRoleId(roleOptions);
+        } catch (error) {
+          console.warn("[ProjectConfigurationTabs] Failed to fetch project roles for owner role_id", error);
+        }
+      }
+      ownerRoleIdForCreate = ownerRoleIdRef.current;
+    }
+
     const mappedTeamMembers = teamMembers.map((member) => ({
       id: member.id,
       first_name: member.first_name,
@@ -992,7 +1032,11 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       role_id: member.role_id ?? null,
       email: member.email ?? "",
     }));
-    const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
+    const teamMembersForApi = resolveTeamMembersForApi(
+      mappedTeamMembers,
+      user,
+      ownerRoleIdForCreate
+    );
 
     const formData = {
       projectName: projectName.trim(),

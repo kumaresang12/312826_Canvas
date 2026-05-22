@@ -44,7 +44,11 @@ import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
-import { canArchiveProject, canEditProjectMetadata, isOwnerRole } from "../utils/projectRbac";
+import {
+  canArchiveProjectForUser,
+  canEditProjectMetadataForUser,
+  isOwnerRole,
+} from "../utils/projectRbac";
 import { getRoleByEmail } from "../utils/userRoles";
 import ClampedText from "./ClampedText";
 import AppTooltip from "./AppTooltip"
@@ -102,52 +106,6 @@ const SIDEBAR_INTERACTIVE_SELECTOR = [
   '[role="menuitem"]',
   '[contenteditable="true"]',
 ].join(",");
-
-function canArchiveProjectFromListItem(
-  project:
-    | {
-        team_members?: {
-          id?: string | null;
-          role?: string | null;
-          capabilities?: { archive_project?: boolean | null } | null;
-        }[];
-      }
-    | undefined,
-  userId: string | null | undefined,
-): boolean {
-  const normalizedUserId = (userId ?? "").trim();
-  if (!normalizedUserId || !project?.team_members?.length) return false;
-
-  const currentMember = project.team_members.find(
-    (member) => (member.id ?? "").trim() === normalizedUserId,
-  );
-  if (!currentMember) return false;
-
-  return canArchiveProject(currentMember.capabilities, currentMember.role);
-}
-
-function canEditProjectMetadataFromListItem(
-  project:
-    | {
-        team_members?: {
-          id?: string | null;
-          role?: string | null;
-          capabilities?: { edit_metadata?: boolean | null } | null;
-        }[];
-      }
-    | undefined,
-  userId: string | null | undefined,
-): boolean {
-  const normalizedUserId = (userId ?? "").trim();
-  if (!normalizedUserId || !project?.team_members?.length) return false;
-
-  const currentMember = project.team_members.find(
-    (member) => (member.id ?? "").trim() === normalizedUserId,
-  );
-  if (!currentMember) return false;
-
-  return canEditProjectMetadata(currentMember.capabilities, currentMember.role);
-}
 
 type ChatRenameSource = "project" | "recent";
 
@@ -1208,13 +1166,13 @@ const Sidebar: React.FC<SidebarProps> = ({
   const isContextMenuProjectOwner = (() => {
     if (sidebarContextMenu?.kind !== "project") return true;
     const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
-    return canArchiveProjectFromListItem(project, user?.id);
+    return canArchiveProjectForUser(project?.team_members, user?.id);
   })();
 
   const canContextMenuEditProjectMetadata = (() => {
     if (sidebarContextMenu?.kind !== "project") return true;
     const project = projects.find((p) => p.project_id === sidebarContextMenu.projectId);
-    return canEditProjectMetadataFromListItem(project, user?.id);
+    return canEditProjectMetadataForUser(project?.team_members, user?.id);
   })();
 
   // Restore is owner-only: check team_members role for archived projects.
@@ -1682,8 +1640,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                           sidebarContextMenu?.kind === "project" &&
                           sidebarContextMenu.projectId === project.project_id;
                         const canOpenProjectMenu =
-                          canEditProjectMetadataFromListItem(project, user?.id) ||
-                          canArchiveProjectFromListItem(project, user?.id);
+                          canEditProjectMetadataForUser(project.team_members, user?.id) ||
+                          canArchiveProjectForUser(project.team_members, user?.id);
 
                         return (
                           <div
