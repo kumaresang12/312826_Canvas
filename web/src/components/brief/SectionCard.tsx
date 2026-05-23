@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { LuEllipsisVertical } from 'react-icons/lu';
 
+import type { CardState, CardStateVisual } from './sectionState';
+import { cardStateConfig } from './sectionState';
+
 // Universal section-card primitive used by every block on the brief canvas
 // (Objective, Budget, Audience, Competitor Context, Messaging, Channels,
 // KPI, Timeline, Region). Matches Figma "Delivery V0.1" Flow rows 3-12 —
@@ -15,7 +18,14 @@ type Status = 'done' | 'required' | 'editing';
 
 interface SectionCardProps {
   label: string;
-  status: Status;
+  /**
+   * Unified card state (Wave 4b). When provided, overrides the legacy
+   * `status` + `saved` props and drives the dot colour, Saved pill, and
+   * default meta string via `cardStateConfig`.
+   */
+  state?: CardState;
+  /** @deprecated use `state` — kept as a fallback for unmigrated callers. */
+  status?: Status;
   source?: 'canon' | 'nlp';
   meta?: ReactNode;
   /**
@@ -26,6 +36,7 @@ interface SectionCardProps {
    * once the backend emits it.
    */
   attribution?: string;
+  /** @deprecated use `state` — Saved pill visibility is derived from `state`. */
   saved?: boolean;
   onMenuClick?: () => void;
   /**
@@ -38,14 +49,25 @@ interface SectionCardProps {
   className?: string;
 }
 
-const DOT: Record<Status, string> = {
-  done: 'bg-emerald-500',
-  required: 'bg-amber-500',
-  editing: 'bg-ink-300',
+// Legacy status -> dot token (used only when `state` prop is absent).
+const LEGACY_DOT: Record<Status, string> = {
+  done: 'bg-figma-status-done',
+  required: 'bg-figma-status-required',
+  editing: 'bg-figma-status-editing',
+};
+
+// Semantic dot map keyed by `CardStateVisual['dot']`.
+const STATE_DOT: Record<CardStateVisual['dot'], string> = {
+  done: 'bg-figma-status-done',
+  active: 'bg-figma-status-editing',
+  warning: 'bg-figma-status-required',
+  error: 'bg-figma-status-error',
+  idle: 'bg-figma-text-subtle',
 };
 
 export default function SectionCard({
   label,
+  state,
   status,
   source,
   meta,
@@ -56,42 +78,49 @@ export default function SectionCard({
   children,
   className = '',
 }: SectionCardProps) {
+  const visual: CardStateVisual | undefined = state ? cardStateConfig[state] : undefined;
+  const dotClass = visual
+    ? STATE_DOT[visual.dot]
+    : LEGACY_DOT[status ?? 'editing'];
+  const showSaved = visual ? visual.showSavedPill : !!saved;
+  const effectiveMeta = meta ?? visual?.defaultMeta;
+
   return (
     <section
-      className={`bg-white border border-ink-100 rounded-xl px-6 py-5 ${className}`}
+      className={`bg-figma-surface-card border border-figma-border rounded-figma-lg p-10 font-figma ${className}`}
       onMouseEnter={onFocus}
       onClick={onFocus}
     >
       <header className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2 text-[12px] min-w-0">
-          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${DOT[status]}`} />
-          <span className="font-semibold uppercase tracking-wider text-ink-900">{label}</span>
+        <div className="flex items-center gap-2 text-figma-base min-w-0">
+          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotClass}`} />
+          <span className="font-medium uppercase tracking-figma-tight text-figma-text-secondary">{label}</span>
           {source === 'canon' && (
-            <span className="ml-1 text-ink-400 text-[11px]">Canon</span>
+            <span className="ml-1 text-figma-2xs text-figma-text-subtle">Canon</span>
           )}
           {source === 'nlp' && (
-            <span className="ml-1 text-ink-400 text-[11px]">NLP</span>
+            <span className="ml-1 text-figma-2xs text-figma-text-subtle">NLP</span>
           )}
-          {meta && (
-            <span className="ml-1 text-ink-400 text-[11px] truncate">{meta}</span>
+          {effectiveMeta && (
+            <span className="ml-1 text-figma-2xs text-figma-text-subtle truncate">{effectiveMeta}</span>
           )}
           {attribution && (
             <>
-              {meta && (
-                <span className="ml-1 text-ink-400 text-[11px]" aria-hidden="true">
+              {effectiveMeta && (
+                <span className="ml-1 text-figma-2xs text-figma-text-subtle" aria-hidden="true">
                   ·
                 </span>
               )}
-              <span className="ml-1 text-ink-400 text-[11px] truncate">{attribution}</span>
+              <span className="ml-1 text-figma-2xs text-figma-text-subtle truncate">{attribution}</span>
             </>
           )}
         </div>
         <div className="flex items-center gap-3 flex-shrink-0">
-          {saved && <span className="text-[11px] text-ink-400">Saved</span>}
+          {showSaved && <span className="text-figma-2xs text-figma-text-muted">Saved</span>}
           <button
             type="button"
             onClick={onMenuClick}
-            className="text-ink-400 hover:text-ink-700 transition"
+            className="text-figma-text-subtle hover:text-figma-text-primary transition"
             aria-label="More actions"
           >
             <LuEllipsisVertical size={16} strokeWidth={1.5} />
@@ -106,14 +135,16 @@ export default function SectionCard({
 // Centred placeholder body for a block waiting on user input.
 export function WaitingForInput({ onClick }: { onClick?: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      className="w-full flex flex-col items-center justify-center py-8 text-center transition rounded-lg disabled:cursor-default"
-    >
-      <p className="text-[13px] text-ink-700 font-medium">Waiting for input</p>
-      <p className="text-[11px] text-ink-400 mt-1">Select to go into editing mode</p>
-    </button>
+    <div className="border border-figma-border-subtle rounded-figma-lg p-5 bg-figma-surface-card">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={!onClick}
+        className="w-full flex flex-col items-center justify-center py-8 text-center transition rounded-lg disabled:cursor-default"
+      >
+        <p className="text-[13px] text-ink-700 font-medium">Waiting for input</p>
+        <p className="text-[11px] text-ink-400 mt-1">Select to go into editing mode</p>
+      </button>
+    </div>
   );
 }

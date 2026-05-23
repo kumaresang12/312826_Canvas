@@ -1,5 +1,7 @@
 /** Brief domain types — mirrored from UMP API models.py and prototype types/brief.ts */
 
+import type { SectionId, SectionStatus } from '../features/agui/types';
+
 export type BriefState = 'Draft' | 'InReview' | 'Approved' | 'Locked';
 
 export interface AudienceSegment {
@@ -81,4 +83,10 @@ export interface Brief {
    * based on a Canon health-check at brief-creation time.
    */
   canonAvailable?: boolean;
+  /**
+   * Wave 4b — A2UI per-section lifecycle status emitted by the agent.
+   * Populated from `BriefState.sectionStatus` snapshots; optional because
+   * older briefs and unmigrated sections won't carry it.
+   */
+  sectionStatus?: Partial<Record<SectionId, SectionStatus>>;
 }

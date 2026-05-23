@@ -18,8 +18,28 @@ export default {
   ],
   theme: {
     extend: {
+      // keep in sync with design-tokens.ts (Figma file TOPXfvGf5IBw7JRnX5nkx9, Flow page)
       fontFamily: {
         sans: ['Inter', 'var(--font-family-primary)', 'sans-serif'],
+        figma: ['Graphik', 'Inter', 'sans-serif'],
+      },
+      fontSize: {
+        'figma-2xs': '10px',
+        'figma-xs': '12px',
+        'figma-sm': '14px',
+        'figma-base': '16px',
+        'figma-4xl': '40px',
+      },
+      letterSpacing: {
+        'figma-tight': '-0.16px',
+        'figma-tighter': '-0.12px',
+        'figma-tightest': '-0.1px',
+      },
+      borderRadius: {
+        'figma-sm': '8px',
+        'figma-md': '12px',
+        'figma-lg': '16px',
+        'figma-pill': '9999px',
       },
       // UMP brief authoring pages use the storyboard's warm-cream aesthetic.
       // These tokens are scoped to the brief pages (bypassLayout: true) and
@@ -50,6 +70,35 @@ export default {
           200: '#D5D8DE',
           100: '#E8E9EE',
           50: '#F4F5F7',
+        },
+        // keep in sync with design-tokens.ts (Figma file TOPXfvGf5IBw7JRnX5nkx9, Flow page)
+        // Namespaced under `figma.*` to avoid collision with Tailwind defaults
+        // and the existing `ink-*` scale. Wave 3a: tokens layer only — no
+        // consumers migrated yet (that lands in Wave 4).
+        figma: {
+          surface: {
+            card: '#FFFFFF',
+            muted: '#F4F4F6',
+          },
+          border: {
+            DEFAULT: '#D6D6DA',
+            subtle: '#E5E5E8',
+            strong: '#D4D4D4',
+          },
+          text: {
+            primary: '#1D1D1F',
+            secondary: '#3A3A3E',
+            tertiary: '#5A5D6E',
+            muted: '#B1B1B7',
+            subtle: '#C0C2CA',
+          },
+          status: {
+            done: '#52C36C',
+            required: '#E57A2A',
+            editing: '#9FA8B8',
+            error: '#D0342C',
+            clarifying: '#E5A82A',
+          },
         },
       },
     },

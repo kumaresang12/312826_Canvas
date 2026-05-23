@@ -26,6 +26,7 @@ import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
 import { RichTextEditor } from '../components/brief/RichTextEditor';
 import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
+import { deriveCardState } from '../components/brief/sectionState';
 import UmpSourceModal, { type UmpSourceRow } from '../components/brief/UmpSourceModal';
 import UploadPicker, { type UploadSource } from '../components/brief/UploadPicker';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
@@ -1403,6 +1404,12 @@ export default function UmpBriefEditPage() {
                 <SectionCard
                   label="Competitor Context"
                   status={competitorShimmer || competitorEditing ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.competitor?.status,
+                    isEditing: competitorEditing,
+                    isSaving: false,
+                    hasContent: competitiveContext.length > 0,
+                  })}
                   source="canon"
                   meta={competitorShimmer ? 'Searching…' : refsCount > 0 ? `${refsCount} Competitor references found` : undefined}
                   // RIAI-5033 — hardcoded attribution for the demo.

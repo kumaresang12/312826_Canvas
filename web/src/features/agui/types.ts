@@ -38,6 +38,25 @@ export interface KpiSuggestion {
   label: string;
 }
 
+/**
+ * A2UI section-status schema (Wave 3b).
+ *
+ * Mirrors `a2ui-section-status-schema.md` — closed-key set for the four
+ * backend-driven sections only. The five manual sections derive their
+ * state from local React + autosave and are intentionally not part of
+ * this wire contract.
+ */
+export type SectionId = 'audience' | 'competitor' | 'channels' | 'kpi';
+export type SectionStatusValue = 'idle' | 'streaming' | 'streamed' | 'error' | 'clarifying';
+
+export interface SectionStatus {
+  status: SectionStatusValue;
+  agentId?: string;
+  lastUpdated: string;
+  errorMessage?: string;
+  clarifyQuestion?: string;
+}
+
 export interface BriefState {
   id?: string;
   projectId?: string;
@@ -47,6 +66,13 @@ export interface BriefState {
   competitorRefs: CompetitorRef[];
   channels: ChannelOption[];
   kpiSuggestions: KpiSuggestion[];
+  /**
+   * A2UI section status — only present for backend-driven sections
+   * (audience, competitor, channels, kpi). Missing entries default to
+   * `idle` (or `streamed` if the field has content, per the migration
+   * note in the schema spec).
+   */
+  sectionStatus?: Partial<Record<SectionId, SectionStatus>>;
 }
 
 export const EMPTY_BRIEF: BriefState = {
