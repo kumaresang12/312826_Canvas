@@ -135,6 +135,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     description: string;
     metrics: Array<{ label: string; value: string }>;
     primary?: boolean;
+    imageBg?: string;
   }
 > = {
   // API-real segment names (seed_being_demo_data)
@@ -143,6 +144,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     description:
       'Young professionals focused on prevention, hydration, and maintaining healthy skin through simple daily routines and accessible products.',
     primary: true,
+    imageBg: 'linear-gradient(160deg, #e8d5c4 0%, #c9a890 60%, #a07858 100%)',
     metrics: [
       { label: 'Monthly Spend', value: '€45' },
       { label: 'Science-Led', value: '61%' },
@@ -155,6 +157,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     ageRange: '25-35',
     description:
       'Consumers prioritising gentle formulations, simplified routines, and reliable products that support long-term skin comfort and balance.',
+    imageBg: 'linear-gradient(160deg, #c9a88c 0%, #8a6248 60%, #5c3d2a 100%)',
     metrics: [
       { label: 'Monthly Spend', value: '€58' },
       { label: 'Science-Led', value: '61%' },
@@ -167,6 +170,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     ageRange: '30-45',
     description:
       'Affluent consumers viewing skincare as part of a broader wellness lifestyle centered around quality, rituals, and self-care.',
+    imageBg: 'linear-gradient(160deg, #c4b8c4 0%, #7a6878 60%, #4a3d50 100%)',
     metrics: [
       { label: 'Monthly Spend', value: '€110' },
       { label: 'Science-Led', value: '61%' },
@@ -181,6 +185,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     description:
       'Early-career professionals starting a long-term skincare routine. They follow dermatologist creators on TikTok and Instagram, prefer minimal-ingredient products, and use Being primarily for SPF, retinoids, and barrier-repair serums.',
     primary: true,
+    imageBg: 'linear-gradient(160deg, #e2cfc4 0%, #b89080 60%, #8a6055 100%)',
     metrics: [
       { label: 'Monthly Spend', value: '$45-80' },
       { label: 'Science-Led', value: 'High' },
@@ -192,7 +197,8 @@ const DEMO_AUDIENCE_DETAIL: Record<
   'sensitive skin minimalists': {
     ageRange: '28-42',
     description:
-      'Reactive-skin consumers who curate a short, fragrance-free routine. They trust dermatology endorsements and clinical claims, avoid trend-driven launches, and reach for Being’s barrier-repair and ceramide ranges.',
+      "Reactive-skin consumers who curate a short, fragrance-free routine. They trust dermatology endorsements and clinical claims, avoid trend-driven launches, and reach for Being's barrier-repair and ceramide ranges.",
+    imageBg: 'linear-gradient(160deg, #d4cfc9 0%, #a09890 60%, #6e6560 100%)',
     metrics: [
       { label: 'Monthly Spend', value: '$60-110' },
       { label: 'Science-Led', value: 'Very High' },
@@ -205,6 +211,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     ageRange: '35-55',
     description:
       'Affluent buyers who treat skincare as part of a broader wellness routine — pair Being with high-end supplements and treatments. Respond to provenance, sustainability credentials, and clinical efficacy data over price.',
+    imageBg: 'linear-gradient(160deg, #d4b896 0%, #a07840 60%, #6e4e20 100%)',
     metrics: [
       { label: 'Monthly Spend', value: '$150-250' },
       { label: 'Science-Led', value: 'High' },
@@ -1255,7 +1262,7 @@ export default function UmpBriefEditPage() {
                   ) : (
                     <div>
                       <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className={`grid gap-3 ${inEditing ? 'grid-cols-3' : 'grid-cols-1'}`}>
                         {(inEditing ? allSegments : allSegments.filter((s) => activeIds.includes(s.id))).map((seg) => {
                           // Merge demo detail keyed by segment name. The UMP
                           // audience_matcher returns id/name/engagementRate/
@@ -1284,17 +1291,20 @@ export default function UmpBriefEditPage() {
                               disabled={isGenerating || !inEditing}
                               className={`flex flex-col text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
                             >
-                              {/* Photo — TODO(RIAI-3656): use a.imageUrl
-                                  once Canon serves audience imagery; until
-                                  then keep grey placeholder (no hotlinking). */}
+                              {/* Photo — TODO(RIAI-3656): replace imageBg gradient with
+                                  a.imageUrl once Canon serves audience imagery. */}
                               {a.imageUrl ? (
                                 <img
                                   src={a.imageUrl}
                                   alt=""
-                                  className="h-32 w-full object-cover"
+                                  className="h-40 w-full object-cover"
                                 />
                               ) : (
-                                <div className="h-32 bg-ink-100" />
+                                <div
+                                  className="h-40 w-full"
+                                  style={a.imageBg ? { background: a.imageBg } : undefined}
+                                  aria-hidden="true"
+                                />
                               )}
                               <div className="p-3 flex flex-col gap-2 flex-1">
                                 <div>
