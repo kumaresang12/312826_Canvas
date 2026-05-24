@@ -22,11 +22,6 @@ interface ThinkingThreadProps {
   entries: ReasoningEntry[];
 }
 
-function formatModeLabel(mode?: string): string | undefined {
-  if (!mode) return mode;
-  return mode === 'Method1' ? 'Method One' : mode;
-}
-
 export default function ThinkingThread({ entries }: ThinkingThreadProps) {
   const [expandedIndices, setExpandedIndices] = useState<Set<number>>(new Set());
   const [innerExpanded, setInnerExpanded] = useState<Set<string>>(new Set());
@@ -66,8 +61,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
         if (entry.kind === 'journey_source') {
           const links = entry.links ?? [];
           const hasLinks = links.length > 0;
-          const displayMode = formatModeLabel(entry.mode);
-          const hasMeta = !!(displayMode || entry.model || entry.reason);
+          const hasMeta = !!(entry.mode || entry.model || entry.reason);
           const hasExpanded = hasMeta || hasLinks;
 
           return (
@@ -94,11 +88,11 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                     <>
                       <div className="thinking-thread__sources-divider" />
                       <div className="thinking-thread__source-meta">
-                        {(displayMode || entry.model) && (
+                        {(entry.mode || entry.model) && (
                           <div className="thinking-thread__meta-row">
-                            {displayMode && (
+                            {entry.mode && (
                               <div className="thinking-thread__meta-item">
-                                <strong>Mode:</strong> {displayMode}
+                                <strong>Mode:</strong> {entry.mode}
                               </div>
                             )}
                             {entry.model && (

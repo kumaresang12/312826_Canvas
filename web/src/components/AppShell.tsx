@@ -1103,6 +1103,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     console.info("Navigate to settings");
   };
 
+  const handleHelpSupport = () => {
+    setIsUserMenuOpen(false);
+    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`);
+  };
+
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -1293,6 +1298,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
+          onHelpSupport={handleHelpSupport}
         />
       )}
     </>
