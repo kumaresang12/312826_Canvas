@@ -6,12 +6,24 @@
 @use "../../library/styles/tokens.scss" as *;
 @use "../../library/styles/fonts.scss" as *;
 
+/* Application shell layout (grid, header, sidebar, panels, chat) */
+@use "./app-shell.scss" as *;
+/* Journey flow (React Flow flowchart in canvas) */
+@use "./journey-flow.scss" as *;
+
+/* Mock form styles (for LLM form metadata plugin) */
+@use "./mock-form.scss" as *;
+@use "./mock-form-client.scss" as *;
+/* MCP UI (dynamic forms in chat) */
+@use "./mcp.scss" as *;
+@use "./preview.scss" as *;
+@use "./notification-center.scss" as *;
+
 /* ---------------------------------------------------------------------------
- * Graphik webfont (RIAI-4963 brief flow, Wave 3a).
- * Files served from web/public/fonts/graphik/. Placed as early as Sass rules
- * allow (immediately after required @use statements, before any other style
- * rules) so the browser sees the @font-face declarations before any styled
- * content references them.
+ * Graphik webfont (RIAI-5038 brief design tokens).
+ * Files served from web/public/fonts/graphik/. Placed after all @use rules
+ * (Sass requirement) but before @tailwind directives so the browser sees the
+ * @font-face declarations before any styled content references them.
  * ------------------------------------------------------------------------- */
 @font-face {
   font-family: 'Graphik';
@@ -48,19 +60,6 @@
   font-style: normal;
   font-display: swap;
 }
-
-/* Application shell layout (grid, header, sidebar, panels, chat) */
-@use "./app-shell.scss" as *;
-/* Journey flow (React Flow flowchart in canvas) */
-@use "./journey-flow.scss" as *;
-
-/* Mock form styles (for LLM form metadata plugin) */
-@use "./mock-form.scss" as *;
-@use "./mock-form-client.scss" as *;
-/* MCP UI (dynamic forms in chat) */
-@use "./mcp.scss" as *;
-@use "./preview.scss" as *;
-@use "./notification-center.scss" as *;
 
 @tailwind base;
 @tailwind components;
