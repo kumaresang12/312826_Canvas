@@ -70,6 +70,7 @@ import {
 
 import BrainModelMenu from "./BrainModelMenu";
 import AppTooltip from "./AppTooltip";
+import { LinkCard } from "./chat/LinkCard";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
@@ -582,7 +583,11 @@ interface ChatPanelProps {
   onSendMessage?: (
     content: string,
     model?: string,
-    options?: { askMode?: boolean | null },
+    options?: {
+      askMode?: boolean | null;
+      contextSwitchConfirmed?: boolean;
+      resetContext?: boolean;
+    },
   ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
@@ -596,12 +601,16 @@ interface ChatPanelProps {
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
-    options?: { askMode?: boolean | null },
+    options?: {
+      askMode?: boolean | null;
+      contextSwitchConfirmed?: boolean;
+      resetContext?: boolean;
+    },
   ) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
-  onFailUploadStream?: () => void;
+  onFailUploadStream?: (errorMessage?: string) => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
@@ -731,12 +740,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
+  const initializedAgentForChatRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
     Record<string, { id: string; content: string; timestamp: number }[]>
   >({});
+  const [pendingContextSwitch, setPendingContextSwitch] = useState<{
+    warningMessage: string;
+    originalMessage: string;
+    reason: string;
+    files?: File[];
+    selectedOption?: "proceed" | "stay";
+    anchorIndex?: number;
+  } | null>(null);
+
+  const currentContextSwitchAnchorIndex =
+    messages.length +
+    (chatSessionId ? (customEventMessagesByChat[chatSessionId]?.length ?? 0) : 0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -778,10 +800,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Ask";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
+      initializedAgentForChatRef.current = null;
       return;
     }
+
+    // Initialize only once per chat session to avoid mid-conversation
+    // mode flips from external state refreshes.
+    if (initializedAgentForChatRef.current === chatSessionId) {
+      return;
+    }
+
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
     setSelectedAgent(persistedAgent || nextAgent);
+    initializedAgentForChatRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
@@ -989,6 +1020,57 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return () => window.removeEventListener("llm-system-event", handler);
   }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<
+        Record<string, unknown> & {
+          chatSessionId?: string;
+          event?: string;
+          message?: string;
+          original_message?: string;
+          reason?: string;
+          files?: File[];
+        }
+      >;
+      const d = ev.detail;
+      if (!d) return;
+      if (
+        d.chatSessionId != null &&
+        chatSessionId != null &&
+        d.chatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+      if (d.event !== "context_switch_warning") return;
+      const warningMessage =
+        typeof d.message === "string" && d.message.trim()
+          ? d.message.trim()
+          : "This appears to be a context switch. Proceeding may ignore previous context.";
+      const originalMessage =
+        typeof d.original_message === "string" && d.original_message.trim()
+          ? d.original_message.trim()
+          : resolveInputForSend(inputText).trim();
+      const reason = typeof d.reason === "string" ? d.reason : "";
+      const files = Array.isArray(d.files)
+        ? (d.files as File[])
+        : undefined;
+      setPendingContextSwitch({
+        warningMessage,
+        originalMessage,
+        reason,
+        files,
+        anchorIndex: currentContextSwitchAnchorIndex,
+      });
+    };
+    window.addEventListener("llm-system-event", handler);
+    return () => window.removeEventListener("llm-system-event", handler);
+  }, [
+    chatSessionId,
+    inputText,
+    resolveInputForSend,
+    currentContextSwitchAnchorIndex,
+  ]);
+
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
     if (
@@ -1094,7 +1176,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isAskModeSelected = selectedAgent === "Ask";
 
   const uploadFiles = useCallback(
-    async (files: File[], message?: string) => {
+    async (
+      files: File[],
+      message?: string,
+      options?: { contextSwitchConfirmed?: boolean; resetContext?: boolean },
+    ) => {
       if (files.length === 0) return;
       if (!chatSessionId || !processSSEMessage) {
         throw new Error(
@@ -1111,13 +1197,156 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
+      if (options?.contextSwitchConfirmed) {
+        params.set("context_switch_confirmed", "true");
+      }
+      if (options?.resetContext) {
+        params.set("reset_context", "true");
+      }
       params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await authFetch(url, {
         method: "POST",
         body: formData,
       });
-      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+      if (!res.ok) {
+        const makeContextSwitchError = (details?: {
+          message?: string;
+          original_message?: string;
+          reason?: string;
+        }) => {
+          const err = new Error("Context switch confirmation required");
+          (
+            err as Error & {
+              contextSwitchConfirmation?: {
+                warningMessage: string;
+                originalMessage: string;
+                reason: string;
+              };
+            }
+          ).contextSwitchConfirmation = {
+            warningMessage:
+              details?.message ||
+              "This looks like a context switch. Proceeding may ignore previous context.",
+            originalMessage: details?.original_message || message || "",
+            reason: details?.reason || "",
+          };
+          return err;
+        };
+
+        const errorClone = res.clone();
+        try {
+          const errorData = await res.json();
+          const payload =
+            errorData && typeof errorData === "object" && "detail" in errorData
+              ? (errorData as { detail?: Record<string, unknown> }).detail ||
+                errorData
+              : errorData;
+          const code =
+            payload && typeof payload === "object"
+              ? (payload as { code?: string }).code
+              : undefined;
+
+          if (code === "policy_reject") {
+            const details = payload as {
+              category?: string;
+              filename?: string;
+              rule?: string;
+              reason?: string;
+              message?: string;
+            };
+            const category = details.category || "Unknown Policy";
+            const filename = details.filename || "uploaded file";
+            const rule = (details.rule || "").trim();
+            const reason = (details.reason || "").trim();
+            const baseMessage =
+              details.message ||
+              "Canvas safety policy. Please rephrase or contact your administrator.";
+            const hasCategoryInMessage = baseMessage.includes("Blocked Category");
+            const hasRuleInMessage = baseMessage.includes("Failed Rule:");
+            const hasReasonInMessage = baseMessage.includes("Reason:");
+            let composed = baseMessage;
+            if (!hasCategoryInMessage) {
+              composed += `\n\nBlocked Category: ${category}`;
+            }
+            if (rule && !hasRuleInMessage) {
+              composed += `\nFailed Rule: ${rule}`;
+            }
+            if (reason && !hasReasonInMessage) {
+              composed += `\nReason: ${reason}`;
+            }
+            throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
+          }
+          if (code === "context_switch_confirmation_required") {
+            const details = payload as {
+              message?: string;
+              original_message?: string;
+              reason?: string;
+            };
+            throw makeContextSwitchError(details);
+          }
+
+          // Some proxies collapse errors to plain strings in `detail`.
+          if (
+            res.status === 409 &&
+            payload &&
+            typeof payload === "string" &&
+            /context\s*switch|confirmation required/i.test(payload)
+          ) {
+            throw makeContextSwitchError({ message: payload });
+          }
+        } catch (parseError) {
+          if (
+            parseError instanceof Error &&
+            (parseError.message.startsWith("File upload blocked") ||
+              parseError.message.startsWith("Context switch confirmation required"))
+          ) {
+            throw parseError;
+          }
+
+          // Fallback for proxies that rewrite FastAPI error shapes.
+          try {
+            const rawText = await errorClone.text();
+            const parsed = JSON.parse(rawText) as
+              | {
+                  detail?: {
+                    code?: string;
+                    message?: string;
+                    original_message?: string;
+                    reason?: string;
+                  };
+                  code?: string;
+                  message?: string;
+                  original_message?: string;
+                  reason?: string;
+                }
+              | undefined;
+            const detail = parsed?.detail ?? parsed;
+            if (detail?.code === "context_switch_confirmation_required") {
+              throw makeContextSwitchError(detail);
+            }
+            if (
+              res.status === 409 &&
+              typeof rawText === "string" &&
+              /context_switch_confirmation_required|context\s*switch|confirmation required/i.test(
+                rawText,
+              )
+            ) {
+              throw makeContextSwitchError();
+            }
+          } catch {
+            // Fall through to generic status error below.
+          }
+        }
+
+        // Upload endpoint uses 409 only for confirmation-required guardrail
+        // paths; surface the confirmation card even when payload shape is not
+        // structured by intermediate layers.
+        if (res.status === 409) {
+          throw makeContextSwitchError();
+        }
+        throw new Error(`Upload failed: ${res.status}`);
+      }
       if (!res.body) return;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -1130,7 +1359,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         buffer = lines.pop() || "";
         for (const line of lines) {
           if (!line.trim() || !line.startsWith("data: ")) continue;
-          if (line.trim() === "data: [DONE]") return;
+          if (line.trim() === "data: [DONE]") continue;
           try {
             const jsonStr = line.slice(6);
             const data = JSON.parse(
@@ -1166,7 +1395,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       await uploadFiles(filesToUpload);
     } catch (error) {
       console.error("File upload failed", error);
-      onFailUploadStream?.();
+      const maybeContext = (
+        error as Error & {
+          contextSwitchConfirmation?: {
+            warningMessage: string;
+            originalMessage: string;
+            reason: string;
+          };
+        }
+      ).contextSwitchConfirmation;
+      if (maybeContext) {
+        setPendingContextSwitch({
+          ...maybeContext,
+          files: filesToUpload,
+          anchorIndex: currentContextSwitchAnchorIndex,
+        });
+        return;
+      }
+      const errorMessage = error instanceof Error ? error.message : "File upload failed.";
+      onFailUploadStream?.(errorMessage);
     } finally {
       clearUploadStreaming?.();
     }
@@ -1238,11 +1485,97 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const canSend =
     !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
-  const streamOptions = { askMode: isAskModeSelected } as const;
+  const streamOptions = { askMode: isAskModeSelected };
+
+  const handleProceedContextSwitch = useCallback(async () => {
+    if (!pendingContextSwitch || isChatMessageSendBlocked) {
+      return;
+    }
+    // Keep the card visible in the thread and mark the selected action.
+    const captured = pendingContextSwitch;
+    setPendingContextSwitch((cs) =>
+      cs ? { ...cs, selectedOption: "proceed" } : null,
+    );
+
+    if (captured.files && captured.files.length > 0) {
+      if (onStartUploadStream) {
+        onStartUploadStream();
+      }
+      try {
+        await uploadFiles(
+          captured.files,
+          captured.originalMessage || undefined,
+          {
+            contextSwitchConfirmed: true,
+            resetContext: true,
+          },
+        );
+      } catch (error) {
+        console.error("File upload retry failed", error);
+        const errorMessage =
+          error instanceof Error ? error.message : "File upload failed.";
+        onFailUploadStream?.(errorMessage);
+      } finally {
+        clearUploadStreaming?.();
+      }
+    } else {
+      const content = captured.originalMessage.trim();
+      if (!content) {
+        return;
+      }
+      // Use startTextStreamOnly so we don't add a duplicate user bubble —
+      // the original message is already in the chat from the initial send.
+      if (startTextStreamOnly) {
+        startTextStreamOnly(content, undefined, {
+          askMode: isAskModeSelected,
+          contextSwitchConfirmed: true,
+          resetContext: true,
+        });
+      } else if (onSendMessage) {
+        await onSendMessage(content, selectedModel, {
+          askMode: isAskModeSelected,
+          contextSwitchConfirmed: true,
+          resetContext: true,
+        });
+      }
+    }
+    resetInputText();
+    if (chatSessionId) {
+      setChatInputDraft(chatSessionId, "");
+    }
+  }, [
+    pendingContextSwitch,
+    onSendMessage,
+    startTextStreamOnly,
+    isChatMessageSendBlocked,
+    onStartUploadStream,
+    uploadFiles,
+    onFailUploadStream,
+    clearUploadStreaming,
+    selectedModel,
+    isAskModeSelected,
+    resetInputText,
+    chatSessionId,
+    setChatInputDraft,
+  ]);
+
+  const handleDeclineContextSwitch = useCallback(() => {
+    // Keep card visible, persist selected option, and stop any active loader.
+    setPendingContextSwitch((cs) =>
+      cs ? { ...cs, selectedOption: "stay" } : null,
+    );
+    clearUploadStreaming?.();
+  }, [clearUploadStreaming]);
 
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
+
+    // Keep answered confirmation cards in the thread. Only clear an
+    // unanswered pending card when user starts a new send.
+    if (pendingContextSwitch && !pendingContextSwitch.selectedOption) {
+      setPendingContextSwitch(null);
+    }
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
@@ -1258,7 +1591,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           await uploadFiles(filesToUpload, content || undefined);
         } catch (error) {
           console.error("File upload failed", error);
-          onFailUploadStream?.();
+          const maybeContext = (
+            error as Error & {
+              contextSwitchConfirmation?: {
+                warningMessage: string;
+                originalMessage: string;
+                reason: string;
+              };
+            }
+          ).contextSwitchConfirmation;
+          if (maybeContext) {
+            setPendingContextSwitch({
+              ...maybeContext,
+              files: filesToUpload,
+              anchorIndex: currentContextSwitchAnchorIndex,
+            });
+            return;
+          }
+          const errorMessage = error instanceof Error ? error.message : "File upload failed.";
+          onFailUploadStream?.(errorMessage);
           return;
         }
         // Only stream text separately when no message was sent with the upload.
@@ -1288,7 +1639,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             await uploadFiles(filesToUpload, content);
           } catch (error) {
             console.error("File upload failed", error);
-            onFailUploadStream?.();
+            const maybeContext = (
+              error as Error & {
+                contextSwitchConfirmation?: {
+                  warningMessage: string;
+                  originalMessage: string;
+                  reason: string;
+                };
+              }
+            ).contextSwitchConfirmation;
+            if (maybeContext) {
+              setPendingContextSwitch({
+                ...maybeContext,
+                files: filesToUpload,
+                anchorIndex: currentContextSwitchAnchorIndex,
+              });
+              return;
+            }
+            const errorMessage = error instanceof Error ? error.message : "File upload failed.";
+            onFailUploadStream?.(errorMessage);
           } finally {
             clearUploadStreaming?.();
           }
@@ -1895,6 +2264,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       );
       const hasMetadataForms =
         visibleMessageForms.length > 0 && !message.isStreaming;
+      const hasTextParts = message.parts.some(
+        (part) => part.type === "text" && part.value.trim().length > 0,
+      );
+      const shouldShowAskCanvasFallbackText =
+        !hasTextParts &&
+        !(message.content && message.content.trim().length > 0) &&
+        message.canvasData?.kind === "ask";
 
       const messageContent = (
         <div
@@ -1915,17 +2291,30 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 <MarkdownRenderer content={message.content} />
               </div>
             )}
+          {shouldShowAskCanvasFallbackText && (
+            <div className="app-chat__message-content">
+              <MarkdownRenderer content="I added a detailed markdown response in Canvas. You can open it from the card below." />
+            </div>
+          )}
           {/* Render parts in stream order (text first, metadata below) */}
           {message.parts.map((part, index) => {
             const key =
               part.type === "metadata"
                 ? `meta-${message.id}-${part.value.instanceId || index}`
-                : `text-${message.id}-${index}`;
+                : `${part.type}-${message.id}-${index}`;
 
             if (part.type === "text") {
               return (
                 <div key={key} className="app-chat__message-content">
                   <MarkdownRenderer content={part.value || "\u00A0"} />
+                </div>
+              );
+            }
+
+            if (part.type === "link") {
+              return (
+                <div key={key} className="app-chat__message-content">
+                  <LinkCard links={part.value} />
                 </div>
               );
             }
@@ -2156,6 +2545,96 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     });
   }, [messages, customEventMessages]);
 
+  const pendingContextSwitchAnchorIndex = pendingContextSwitch
+    ? Math.max(
+        0,
+        Math.min(
+          pendingContextSwitch.anchorIndex ?? allMessages.length,
+          allMessages.length,
+        ),
+      )
+    : allMessages.length;
+
+  const renderPendingContextSwitchCard = () => {
+    if (!pendingContextSwitch) return null;
+
+    return (
+      <div
+        style={{
+          margin: "8px 12px 0 12px",
+          padding: "12px",
+          border: "1px solid var(--color-border-default)",
+          borderRadius: 10,
+          background: "var(--color-background-subtle, #f8fafb)",
+        }}
+      >
+        <div
+          style={{
+            fontSize: 12,
+            color: "var(--color-text-primary)",
+            marginBottom: pendingContextSwitch.selectedOption ? 8 : 12,
+            whiteSpace: "pre-wrap",
+            lineHeight: 1.4,
+          }}
+        >
+          {pendingContextSwitch.warningMessage}
+          {pendingContextSwitch.reason
+            ? `\n\nReason: ${pendingContextSwitch.reason}`
+            : ""}
+        </div>
+        {pendingContextSwitch.selectedOption && (
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              padding: "4px 10px",
+              borderRadius: 999,
+              border:
+                pendingContextSwitch.selectedOption === "proceed"
+                  ? "1px solid #86efac"
+                  : "1px solid var(--color-border-default)",
+              color:
+                pendingContextSwitch.selectedOption === "proceed"
+                  ? "#166534"
+                  : "var(--color-text-secondary)",
+              background:
+                pendingContextSwitch.selectedOption === "proceed"
+                  ? "#dcfce7"
+                  : "var(--color-background-muted, #f3f4f6)",
+              marginBottom: 8,
+            }}
+          >
+            Selected:
+            {pendingContextSwitch.selectedOption === "proceed"
+              ? "Yes, proceed"
+              : "No, stay here"}
+          </div>
+        )}
+        {!pendingContextSwitch.selectedOption && (
+          <div className="button-group" style={{ margin: 0 }}>
+            <button
+              type="button"
+              className="button-group__option active"
+              onClick={handleProceedContextSwitch}
+            >
+              <div className="button-group__title">Yes, proceed</div>
+            </button>
+            <button
+              type="button"
+              className="button-group__option"
+              onClick={handleDeclineContextSwitch}
+            >
+              <div className="button-group__title">No, stay here</div>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // Fix 4: refresh version list when a new version is saved from the diagram view
   useEffect(() => {
     const handleVersionSaved = () => {
@@ -2326,7 +2805,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           </div>
         ) : allMessages.length > 0 ? (
           <>
-            {allMessages.map((item) =>
+            {allMessages.slice(0, pendingContextSwitchAnchorIndex).map((item) =>
+              item.type === "standard" ? (
+                renderMessage(item.data)
+              ) : (
+                <div
+                  key={item.data.id}
+                  className="app-chat__message app-chat__message--user app-chat__message--user-left"
+                  role="article"
+                >
+                  <p className="app-chat__message-text">{item.data.content}</p>
+                </div>
+              ),
+            )}
+            {renderPendingContextSwitchCard()}
+            {allMessages.slice(pendingContextSwitchAnchorIndex).map((item) =>
               item.type === "standard" ? (
                 renderMessage(item.data)
               ) : (

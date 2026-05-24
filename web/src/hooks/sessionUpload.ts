@@ -52,7 +52,10 @@ export interface SessionUploadActions {
     askMode?: boolean,
     model?: string,
   ) => Promise<void>;
-  failUploadStream: () => void;
+  failUploadStream: (
+    errorMessage?: string,
+    options?: { silent?: boolean },
+  ) => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
 
@@ -181,7 +184,143 @@ export function createSessionUploadActions(
       body: formData,
       credentials: "include",
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    if (!res.ok) {
+      const makeContextSwitchError = (details?: {
+        message?: string;
+        original_message?: string;
+        reason?: string;
+      }) => {
+        const err = new Error("Context switch confirmation required");
+        (
+          err as Error & {
+            contextSwitchConfirmation?: {
+              warningMessage: string;
+              originalMessage: string;
+              reason: string;
+            };
+          }
+        ).contextSwitchConfirmation = {
+          warningMessage:
+            details?.message ||
+            "This looks like a context switch. Proceeding may ignore previous context.",
+          originalMessage: details?.original_message || message || "",
+          reason: details?.reason || "",
+        };
+        return err;
+      };
+
+      const errorClone = res.clone();
+      try {
+        const errorData = await res.json();
+        const payload =
+          errorData && typeof errorData === "object" && "detail" in errorData
+            ? (errorData as { detail?: Record<string, unknown> }).detail ||
+              errorData
+            : errorData;
+        const code =
+          payload && typeof payload === "object"
+            ? (payload as { code?: string }).code
+            : undefined;
+
+        if (code === "policy_reject") {
+          const details = payload as {
+            category?: string;
+            filename?: string;
+            rule?: string;
+            reason?: string;
+            message?: string;
+          };
+          const category = details.category || "Unknown Policy";
+          const filename = details.filename || "uploaded file";
+          const rule = (details.rule || "").trim();
+          const reason = (details.reason || "").trim();
+          const baseMessage =
+            details.message ||
+            "Canvas safety policy. Please rephrase or contact your administrator.";
+          // Backend already concatenates Category + Reason into `message`,
+          // but fall back to building the suffix here when only the raw
+          // fields are available (older backend versions).
+          const hasCategoryInMessage = baseMessage.includes("Blocked Category");
+          const hasRuleInMessage = baseMessage.includes("Failed Rule:");
+          const hasReasonInMessage = baseMessage.includes("Reason:");
+          let composed = baseMessage;
+          if (!hasCategoryInMessage) {
+            composed += `\n\nBlocked Category: ${category}`;
+          }
+          if (rule && !hasRuleInMessage) {
+            composed += `\nFailed Rule: ${rule}`;
+          }
+          if (reason && !hasReasonInMessage) {
+            composed += `\nReason: ${reason}`;
+          }
+          throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
+        }
+        if (code === "context_switch_confirmation_required") {
+          const details = payload as {
+            message?: string;
+            original_message?: string;
+            reason?: string;
+          };
+          throw makeContextSwitchError(details);
+        }
+
+        if (
+          res.status === 409 &&
+          payload &&
+          typeof payload === "string" &&
+          /context\s*switch|confirmation required/i.test(payload)
+        ) {
+          throw makeContextSwitchError({ message: payload });
+        }
+      } catch (parseError) {
+        if (
+          parseError instanceof Error &&
+          (parseError.message.startsWith("File upload blocked") ||
+            parseError.message.startsWith("Context switch confirmation required"))
+        ) {
+          throw parseError;
+        }
+
+        // Fallback for proxies that rewrite FastAPI error shapes.
+        try {
+          const rawText = await errorClone.text();
+          const parsed = JSON.parse(rawText) as
+            | {
+                detail?: {
+                  code?: string;
+                  message?: string;
+                  original_message?: string;
+                  reason?: string;
+                };
+                code?: string;
+                message?: string;
+                original_message?: string;
+                reason?: string;
+              }
+            | undefined;
+          const detail = parsed?.detail ?? parsed;
+          if (detail?.code === "context_switch_confirmation_required") {
+            throw makeContextSwitchError(detail);
+          }
+          if (
+            res.status === 409 &&
+            typeof rawText === "string" &&
+            /context_switch_confirmation_required|context\s*switch|confirmation required/i.test(
+              rawText,
+            )
+          ) {
+            throw makeContextSwitchError();
+          }
+        } catch {
+          // Fall through to generic status error below.
+        }
+      }
+
+      if (res.status === 409) {
+        throw makeContextSwitchError();
+      }
+      throw new Error(`Upload failed: ${res.status}`);
+    }
     if (!res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -194,7 +333,7 @@ export function createSessionUploadActions(
       buffer = lines.pop() || "";
       for (const line of lines) {
         if (!line.trim() || !line.startsWith("data: ")) continue;
-        if (line.trim() === "data: [DONE]") return;
+        if (line.trim() === "data: [DONE]") continue;
         try {
           const jsonStr = line.slice(6);
           const data = JSON.parse(jsonStr) as SSEMessage;
@@ -206,7 +345,10 @@ export function createSessionUploadActions(
     }
   }
 
-  function failUploadStream(): void {
+  function failUploadStream(
+    errorMessage?: string,
+    options?: { silent?: boolean },
+  ): void {
     setActiveStreams((prev) => Math.max(0, prev - 1));
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
@@ -216,6 +358,12 @@ export function createSessionUploadActions(
       if (!prev) return prev;
       const idx = prev.messages.findIndex((m) => m.id === messageId);
       if (idx === -1) return prev;
+
+      if (options?.silent) {
+        const updated = prev.messages.filter((m) => m.id !== messageId);
+        return { ...prev, messages: updated };
+      }
+
       const updated = [...prev.messages];
       updated[idx] = {
         ...updated[idx],
@@ -223,7 +371,7 @@ export function createSessionUploadActions(
         isFinal: true,
         content: updated[idx].content?.trim()
           ? updated[idx].content
-          : "File upload failed.",
+          : errorMessage || "File upload failed.",
       };
       return { ...prev, messages: updated };
     });
