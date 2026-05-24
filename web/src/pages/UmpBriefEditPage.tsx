@@ -972,7 +972,7 @@ export default function UmpBriefEditPage() {
                     </div>
                   </div>
                 </div>
-                <h1 className="text-[40px] leading-[1.1] font-bold text-ink-900 tracking-tight">
+                <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
                   {briefDisplayName}
                 </h1>
                 <div className="flex items-center justify-between mt-2">
@@ -2480,7 +2480,7 @@ function SubmittedSuccess({
           </svg>
         </div>
         <p className="text-[12px] text-ink-500 mb-4">Success</p>
-        <h1 className="text-3xl font-semibold text-ink-900 tracking-tight text-center mb-6 max-w-lg">
+        <h1 className="font-figma text-3xl font-semibold text-ink-900 tracking-tight text-center mb-6 max-w-lg">
           {briefDisplayName} has been sent to
         </h1>
         <div className="flex flex-wrap items-center justify-center gap-2 mb-10">
