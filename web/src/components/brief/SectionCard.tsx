@@ -87,13 +87,13 @@ export default function SectionCard({
 
   return (
     <section
-      className={`bg-figma-surface-card border border-figma-border rounded-figma-lg p-10 font-figma ${className}`}
+      className={`bg-figma-surface-muted border border-figma-border-subtle rounded-figma-lg p-10 font-figma ${className}`}
       onMouseEnter={onFocus}
       onClick={onFocus}
     >
       <header className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2 text-figma-base min-w-0">
-          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotClass}`} />
+          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dotClass}`} />
           <span className="font-medium uppercase tracking-figma-tight text-figma-text-secondary">{label}</span>
           {source === 'canon' && (
             <span className="ml-1 text-figma-2xs text-figma-text-subtle">Canon</span>
@@ -135,15 +135,15 @@ export default function SectionCard({
 // Centred placeholder body for a block waiting on user input.
 export function WaitingForInput({ onClick }: { onClick?: () => void }) {
   return (
-    <div className="border border-figma-border-subtle rounded-figma-lg p-5 bg-figma-surface-card">
+    <div className="border border-figma-border-subtle rounded-figma-lg p-5 bg-transparent">
       <button
         type="button"
         onClick={onClick}
         disabled={!onClick}
         className="w-full flex flex-col items-center justify-center py-8 text-center transition rounded-lg disabled:cursor-default"
       >
-        <p className="text-[13px] text-ink-700 font-medium">Waiting for input</p>
-        <p className="text-[11px] text-ink-400 mt-1">Select to go into editing mode</p>
+        <p className="text-figma-xs font-medium tracking-figma-tighter text-figma-text-primary">Waiting for input</p>
+        <p className="text-figma-xs tracking-figma-tighter text-figma-text-primary mt-1">Select to go into editing mode</p>
       </button>
     </div>
   );
