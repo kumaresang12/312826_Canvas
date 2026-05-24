@@ -1020,7 +1020,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Objective"
-                  status={objectiveEditing ? 'editing' : done ? 'done' : isStreaming ? 'editing' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: objectiveEditing,
+                    isSaving: false,
+                    hasContent: autoFillAllowed && !!getObjective(brief),
+                  })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !objectiveEditing && !!autoSavedAt}
@@ -1088,7 +1093,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Budget"
-                  status={budgetEditing ? 'editing' : done ? 'done' : isStreaming ? 'editing' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: budgetEditing,
+                    isSaving: false,
+                    hasContent: autoFillAllowed && !!getBudget(brief).amount,
+                  })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !budgetEditing && !!autoSavedAt}
@@ -1245,7 +1255,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Audience"
-                  status={audienceShimmer || inEditing ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.audience?.status,
+                    isEditing: audienceEditing,
+                    isSaving: false,
+                    hasContent: selectedAudiences.length >= 1,
+                  })}
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
@@ -1521,7 +1536,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Messaging Architecture"
-                  status={messagingEditing ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: messagingEditing,
+                    isSaving: false,
+                    hasContent: messaging.length > 0,
+                  })}
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
@@ -1627,7 +1647,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Channels"
-                  status={channelsShimmer ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.channels?.status,
+                    isEditing: channelsEditing,
+                    isSaving: false,
+                    hasContent: selectedChannels.length > 0,
+                  })}
                   source="canon"
                   onFocus={() => setFocusedBlock('channels')}
                   meta={
@@ -1731,7 +1756,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="KPI"
-                  status={kpisShimmer ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.kpi?.status,
+                    isEditing: kpiEditing,
+                    isSaving: false,
+                    hasContent: kpiRows.length > 0,
+                  })}
                   source="canon"
                   meta={
                     kpisShimmer
@@ -1904,7 +1934,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Timeline"
-                  status={timelineEditing ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: timelineEditing,
+                    isSaving: false,
+                    hasContent: !!(brief?.timeline?.launch || brief?.timeline?.start || brief?.timeline?.end),
+                  })}
                   source="canon"
                   meta={done ? '1 Scheduling reference found' : undefined}
                   // RIAI-5033 — see Competitor Context for the TODO.
@@ -2058,7 +2093,12 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="Region"
-                  status={regionEditing || !done ? (done ? 'editing' : 'required') : 'done'}
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: regionEditing,
+                    isSaving: false,
+                    hasContent: tags.length > 0,
+                  })}
                   source="canon"
                   meta={done ? '1 Regional reference found' : undefined}
                   // RIAI-5033 — see Competitor Context for the TODO.
