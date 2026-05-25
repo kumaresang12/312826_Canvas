@@ -8,7 +8,7 @@ import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
+import { formatBudgetAmount, getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
 
 // RIAI-4161 — flip to true to drive brief creation via the AG-UI
 // streaming endpoint (POST /v1/briefs:stream) instead of the synchronous
@@ -119,6 +119,7 @@ export default function UmpBriefEditPage() {
   const [region, setRegion] = useState<string[]>([]);
   const [regionDraft, setRegionDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
@@ -183,7 +184,7 @@ export default function UmpBriefEditPage() {
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
       });
-  }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [briefId]);
 
   // Staggered reveal during generation — always plays on landing so it
   // feels like agents are working. Real brief data (loaded fast from the API)
@@ -222,7 +223,7 @@ export default function UmpBriefEditPage() {
       `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}&agui=1`,
       { replace: true },
     );
-  }, [briefStream.brief.id, briefId, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [briefStream.brief.id, briefId, projectId]);
 
   // Stream finish short-circuits the 7.2s GEN_TIMELINE clock so phase
   // transitions out of 'generating' as soon as the deltas have landed
@@ -265,20 +266,6 @@ export default function UmpBriefEditPage() {
     setPhase('competitive');
   }
 
-  function commitCompetitive() {
-    if (competitiveContext.trim().length > 10) {
-      if (briefId) void patchBrief(briefId, { competitiveContext });
-      setPhase('messaging');
-    }
-  }
-
-  function commitMessaging() {
-    if (messaging.trim().length > 10) {
-      if (briefId) void patchBrief(briefId, { messaging });
-      setPhase('channels');
-    }
-  }
-
   function toggleChannel(id: string) {
     const next = selectedChannels.includes(id)
       ? selectedChannels.filter((x) => x !== id)
@@ -307,7 +294,7 @@ export default function UmpBriefEditPage() {
       if (briefId) void patchBrief(briefId, { messaging: text });
       setPhase('channels');
     } else if (phase === 'kpi' || phase === 'timeline' || phase === 'complete') {
-      const cleaned = text.replace(/^add a kpi[:\-]?\s*/i, '').trim();
+      const cleaned = text.replace(/^add a kpi[:-]?\s*/i, '').trim();
       setCustomKpiUserMessage(text);
       setCustomKpi(cleaned.length > 30 ? cleaned.slice(0, 30) : cleaned || 'Custom KPI');
     }
@@ -323,14 +310,21 @@ export default function UmpBriefEditPage() {
   async function handleSubmit() {
     if (submitting || !briefId) return;
     setSubmitting(true);
-    await submitBrief(briefId);
-    // Mark project brief as In Review so homepage + project page can show the badge
-    if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
-    // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
-    localStorage.removeItem('ump_draft_brief_id');
-    localStorage.removeItem('ump_draft_project_id');
-    setPhase('submitted');
-    setTimeout(() => navigate('/home/briefs'), 1500);
+    setSubmitError(null);
+    try {
+      await submitBrief(briefId);
+      // Mark project brief as In Review so homepage + project page can show the badge
+      if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
+      // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
+      localStorage.removeItem('ump_draft_brief_id');
+      localStorage.removeItem('ump_draft_project_id');
+      setPhase('submitted');
+      setTimeout(() => navigate('/home/briefs'), 1500);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to submit brief.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const messages: ChatMessage[] = useMemo(() => {
@@ -356,7 +350,7 @@ export default function UmpBriefEditPage() {
           const { amount: amt, currency: cur } = getBudget(brief);
           m.push({
             text: amt
-              ? `Budget identified: ${cur} £${amt.toLocaleString()} — within annual envelope.`
+              ? `Budget identified: ${formatBudgetAmount(amt, cur)} — within annual envelope.`
               : 'Budget identified — within annual envelope.',
           });
         }
@@ -423,7 +417,7 @@ export default function UmpBriefEditPage() {
     }
     if (phase === 'submitted') { m.push({ text: 'Submitted. The approver has been notified.' }); }
     return m;
-  }, [phase, genStep, animDone, brief, customKpi, customKpiUserMessage, submitting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, genStep, animDone, brief, customKpi, customKpiUserMessage, submitting]);
 
   const isGenerating = phase === 'generating';
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
@@ -488,6 +482,13 @@ export default function UmpBriefEditPage() {
           <span>Couldn&apos;t load brief data.</span>
           <button onClick={() => { setLoadError(null); if (briefId && briefId !== 'pending') getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.')); }} className="underline underline-offset-2">Retry</button>
           <button onClick={() => setLoadError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
+        </div>
+      )}
+
+      {submitError && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-rose-600 text-white rounded-full text-xs shadow-lg">
+          <span>{submitError}</span>
+          <button onClick={() => setSubmitError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
         </div>
       )}
 
@@ -582,11 +583,11 @@ export default function UmpBriefEditPage() {
                   <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
                   <div>
                     <div className="text-base font-medium text-ink-900">
-                      {currency} £{amount ? amount.toLocaleString() : '—'}
+                      {formatBudgetAmount(amount, currency)}
                     </div>
                     <div className="mt-3">
                       <div className="text-[11px] text-ink-400 mb-1">
-                        {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Annual envelope'}
+                        {envelope ? `Envelope ${formatBudgetAmount(envelope, currency)} / year` : 'Annual envelope'}
                       </div>
                       <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
                         <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }} />

@@ -27,7 +27,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              name: canvas
+              name: ump-canvas
       ports:
         - protocol: TCP
           port: 8000

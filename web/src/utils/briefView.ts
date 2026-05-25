@@ -71,6 +71,22 @@ export function getBudget(
   };
 }
 
+export function formatBudgetAmount(amount: number, currency: string): string {
+  if (!amount) return '—';
+
+  const normalizedCurrency = currency.toUpperCase();
+
+  try {
+    return new Intl.NumberFormat('en-GB', {
+      style: 'currency',
+      currency: normalizedCurrency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${normalizedCurrency} ${amount.toLocaleString()}`;
+  }
+}
+
 /** Best-effort regions list — prefers extractedFields.markets, falls back to brief.region. */
 export function getRegions(brief: Brief | undefined | null): string[] {
   const ef = getField(brief, 'markets');
