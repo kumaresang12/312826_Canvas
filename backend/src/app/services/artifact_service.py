@@ -124,7 +124,6 @@ class ArtifactService:
         message: str = "",
         access_token: str | None = None,
         ask_mode: bool = False,
-        reset_context: bool = False,
         model: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
@@ -258,12 +257,9 @@ class ArtifactService:
         # --- Build documents payload covering ALL ingestion_ids for this chat ---
         # Include historical ingestion_ids so a single follow-up upload still
         # references previously uploaded documents in the IH context.
-        if reset_context:
-            documents = [{"ingestion_id": ingestion_id}]
-        else:
-            documents = self.get_documents_for_chat(chat_id)
-            if not any(d.get("ingestion_id") == ingestion_id for d in documents):
-                documents.append({"ingestion_id": ingestion_id})
+        documents = self.get_documents_for_chat(chat_id)
+        if not any(d.get("ingestion_id") == ingestion_id for d in documents):
+            documents.append({"ingestion_id": ingestion_id})
 
         if message:
             escaped_documents = ", ".join(
@@ -377,7 +373,6 @@ class ArtifactService:
             document_path=primary_meta["object_path"],
             model=model,
             ask_mode=ask_mode,
-            reset_context=reset_context,
         ):
             yield event
 
@@ -410,15 +405,12 @@ class ArtifactService:
         )
 
     @staticmethod
-    def get_documents_for_chat(
-        chat_id: str | UUID,
-        since: datetime | None = None,
-    ) -> list[dict]:
-        """Return all chat ingestion rows formatted for IH + guardrails.
+    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, str]]:
+        """Return all ingestion_ids associated with a chat_id as IH documents.
 
-        Returns a list of dicts ordered by upload time (oldest first):
-        ``{"ingestion_id": "...", "filenames": ["file1.pdf", ...]}``.
-        Returns an empty list when no ingestions exist or on error.
+        Returns a list of ``{"ingestion_id": "..."}`` dicts ordered by upload
+        time (oldest first).  Returns an empty list when no ingestions exist
+        or on error.
         """
         try:
             chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
@@ -433,16 +425,8 @@ class ArtifactService:
                     .where(ChatIngestion.chat_id == chat_uuid)
                     .order_by(ChatIngestion.created_at)
                 )
-                if since is not None:
-                    stmt = stmt.where(ChatIngestion.created_at > since)
                 rows = session.exec(stmt).all()
-            return [
-                {
-                    "ingestion_id": row.ingestion_id,
-                    "filenames": list(row.filenames or []),
-                }
-                for row in rows
-            ]
+            return [{"ingestion_id": row.ingestion_id} for row in rows]
         except Exception:
             logger.exception("Failed to load chat_ingestion rows for chat_id=%s", chat_id)
             return []

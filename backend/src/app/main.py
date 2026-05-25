@@ -17,7 +17,6 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
 from app.db.init_db import init_db
-from app.guardrails import warmup as warmup_guardrails
 from app.middleware.auth_api_key import APIKeyMiddleware
 from app.services.bff_auth import BFFSessionRefreshMiddleware
 
@@ -46,12 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
-
-    # Warm up NeMo Guardrails so the first user request doesn't pay for
-    # Colang parsing + rails LLM init. Best-effort: a misconfigured rails LLM
-    # must not crash app startup (we run in shadow mode by default anyway).
-    await warmup_guardrails()
-
+    
     # try:
     #     # Incremental schema changes are handled by Alembic migrations
     #     await asyncio.to_thread(init_db)
