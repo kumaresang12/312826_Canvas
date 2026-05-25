@@ -373,6 +373,16 @@ export function createHandleSSEComplete(
             hasMetadata,
           };
         }
+        const finalizedMessage = updatedMessages[messageIndex];
+        const hasVisibleContent =
+          (finalizedMessage.content ?? "").trim().length > 0;
+        const hasParts =
+          Array.isArray(finalizedMessage.parts) &&
+          finalizedMessage.parts.length > 0;
+        const hasStructuredData = Boolean(finalizedMessage.structuredData);
+        if (!hasVisibleContent && !hasParts && !hasMetadata && !hasStructuredData) {
+          updatedMessages.splice(messageIndex, 1);
+        }
         const updated = { ...prev, messages: updatedMessages };
         storeData(updated.sessionId, updated);
         return updated;
