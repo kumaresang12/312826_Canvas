@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
 import AppShell from "../components/AppShell";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 
 /**
  * Strategy Page (Playground)

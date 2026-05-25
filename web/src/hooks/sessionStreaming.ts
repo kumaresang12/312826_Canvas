@@ -302,6 +302,22 @@ export function createHandleSSEComplete(
           "",
         );
         const trimmedForJson = strippedText.trim();
+
+        // If the message never received any content (e.g. context-switch warning
+        // stream), remove the empty placeholder instead of leaving a blank bubble.
+        // IMPORTANT: use session message state for this check, NOT the shared refs
+        // (streamingPartsRef / streamingBufferRef) which may already have been
+        // reset/overwritten by a subsequent stream started via startTextStreamOnly.
+        const sessionContent = (currentMessage.content || "").trim();
+        const sessionHasTextParts = (currentMessage.parts ?? []).some(
+          (p) => p.type === "text" && (p.value || "").trim().length > 0,
+        );
+        if (!sessionContent && !sessionHasTextParts && !currentMessage.canvasData) {
+          const filtered = prev.messages.filter((m) => m.id !== messageId);
+          const updated = { ...prev, messages: filtered };
+          storeData(updated.sessionId, updated);
+          return updated;
+        }
         const hasMetadata =
           (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
         const finalParts = [...streamingPartsRef.current];
@@ -641,6 +657,26 @@ export function createHandleSSEMessage(
       window.dispatchEvent(
         new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
       );
+      return;
+    }
+
+    if (sseMessage.type === "link" && sseMessage.content && streamingMessageIdRef.current) {
+      const links = parseLinkContent(sseMessage.content);
+      if (links.length > 0) {
+        streamingPartsRef.current.push({ type: "link", value: links });
+        const messageId = streamingMessageIdRef.current;
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === messageId);
+          if (idx === -1) return prev;
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            parts: [...streamingPartsRef.current],
+          };
+          return { ...prev, messages: updatedMessages };
+        });
+      }
       return;
     }
 

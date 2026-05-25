@@ -196,9 +196,18 @@ class ProjectModelDropdownResponse(BaseModel):
 
 
 class ProjectRoleDropdownResponse(BaseModel):
-    role_id: int
+    role_id: str | int
     role_name: str
     description: str
+
+
+class ProjectCapabilitiesResponse(BaseModel):
+    project_id: UUID
+    view_metadata: bool
+    edit_metadata: bool
+    manage_members: bool
+    archive_project: bool
+    delete_project: bool
 
 
 class ProjectAgentSelectionPolicyDropdownResponse(BaseModel):
@@ -206,6 +215,16 @@ class ProjectAgentSelectionPolicyDropdownResponse(BaseModel):
     key: str
     value: str
     description: str
+
+
+class ProjectTeamMemberCapabilities(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    view_metadata: bool = False
+    edit_metadata: bool = False
+    manage_members: bool = False
+    archive_project: bool = False
+    delete_project: bool = False
 
 
 class ProjectTeamMember(BaseModel):
@@ -216,7 +235,9 @@ class ProjectTeamMember(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
     last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
     role: str
+    role_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("role_id", "roleId"))
     email: str = Field(validation_alias=AliasChoices("email", "email"))
+    capabilities: Optional[ProjectTeamMemberCapabilities] = None
 
 
 class ProjectTeamMemberDropdownResponse(ProjectTeamMember):

@@ -37,7 +37,7 @@ interface RightPanelProps {
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
     clearUploadStreaming?: () => void;
-    onFailUploadStream?: () => void;
+    onFailUploadStream?: (errorMessage?: string) => void;
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;

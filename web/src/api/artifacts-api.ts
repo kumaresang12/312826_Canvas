@@ -4,6 +4,7 @@
  */
 
 import { getConfig } from '../config/runtime';
+import { authFetch } from './auth-fetch';
 import { downloadFile } from '../utils/downloadFile';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -86,12 +87,11 @@ export async function exportArtifact(
     },
   };
 
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    credentials: 'include',
     body: JSON.stringify(payload),
   });
 

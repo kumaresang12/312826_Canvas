@@ -2,7 +2,7 @@ import { Button, Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 export const AuthLogoutPage: React.FC = () => {
   const navigate = useNavigate();

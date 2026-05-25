@@ -219,7 +219,7 @@ export function useHierarchicalJourneyFlow(
         if (contextChanged) return null;
         // Same context, no journey yet – keep whatever is already shown (avoids
         // clearing the view mid-session before a journeyId arrives).
-        return null;
+        return prev ?? null;
       });
       setIsLoading(false);
       setError(null);

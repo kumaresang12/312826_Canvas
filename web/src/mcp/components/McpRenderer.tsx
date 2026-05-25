@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 
 import { API_BASE_URL } from "../../api/session-api";
+import { authFetch } from "../../api/auth-fetch";
 import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
 import {
@@ -180,61 +181,57 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
-  const handleInvokeTool = useCallback(
-    async (toolName?: string, label?: string) => {
-      if (!chatSessionId) {
+  const handleInvokeTool = useCallback(async (toolName?: string, label?: string) => {
+    if (!chatSessionId) {
+      onGeneratePPTFailed?.();
+      return;
+    }
+
+    if (label) {
+      onAddUserMessageOnly?.(label);
+      void postCustomMessage(label, { addToChat: false });
+    }
+
+    emitAssistantThinkingStart(chatSessionId, { toolName });
+    try {
+      const params = new URLSearchParams();
+      params.set("tool_name", toolName ?? "generate-ppt");
+      params.set("chat_id", chatSessionId);
+      if (projectId) params.set("project_id", projectId);
+      const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+      const res = await authFetch(url, {
+        method: "POST",
+      });
+      if (!res.ok) {
         onGeneratePPTFailed?.();
         return;
       }
-
-      if (label) {
-        onAddUserMessageOnly?.(label);
-        void postCustomMessage(label, { addToChat: false });
-      }
-
-      emitAssistantThinkingStart(chatSessionId, { toolName });
-      try {
-        const params = new URLSearchParams();
-        params.set("tool_name", toolName ?? "generate-ppt");
-        params.set("chat_id", chatSessionId);
-        if (projectId) params.set("project_id", projectId);
-        const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
-        const res = await fetch(url, {
-          method: "POST",
-          credentials: "include",
-        });
-        if (!res.ok) {
-          onGeneratePPTFailed?.();
-          return;
-        }
-        const data = (await res.json()) as {
-          presigned_url?: string;
-          presignedUrl?: string;
-          key?: string;
-          tools_response?: { key?: string };
-        };
-        const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
-        const key = data?.key ?? data?.tools_response?.key;
-        if (presignedUrl && onAppendPPTArtifact) {
-          onAppendPPTArtifact(presignedUrl, key);
-        } else if (!presignedUrl) {
-          onGeneratePPTFailed?.();
-        }
-      } catch {
+      const data = (await res.json()) as {
+        presigned_url?: string;
+        presignedUrl?: string;
+        key?: string;
+        tools_response?: { key?: string };
+      };
+      const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+      const key = data?.key ?? data?.tools_response?.key;
+      if (presignedUrl && onAppendPPTArtifact) {
+        onAppendPPTArtifact(presignedUrl, key);
+      } else if (!presignedUrl) {
         onGeneratePPTFailed?.();
-      } finally {
-        emitAssistantThinkingStop(chatSessionId, { toolName });
       }
-    },
-    [
-      chatSessionId,
-      projectId,
-      onAppendPPTArtifact,
-      onGeneratePPTFailed,
-      onAddUserMessageOnly,
-      postCustomMessage,
-    ],
-  );
+    } catch {
+      onGeneratePPTFailed?.();
+    } finally {
+      emitAssistantThinkingStop(chatSessionId, { toolName });
+    }
+  }, [
+    chatSessionId,
+    projectId,
+    onAppendPPTArtifact,
+    onGeneratePPTFailed,
+    onAddUserMessageOnly,
+    postCustomMessage,
+  ]);
 
   if (parsed == null) {
     return (
