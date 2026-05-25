@@ -19,7 +19,11 @@ from app.core.config import settings
 from app.core.security import extract_tenant_and_user
 from app.services.artifact_service import ArtifactService
 from app.services.chat_service import log_conversation_message
-from app.helpers.conversation_helpers import get_conversation_history
+from app.helpers.conversation_helpers import (
+    get_conversation_history,
+    get_latest_context_reset_at,
+    update_conversation_system_event,
+)
 from app.utils.file_validation import (
     read_upload_file_bytes,
     resolve_content_type_for_validation,
@@ -30,6 +34,7 @@ from app.utils.file_validation import (
 from app.utils.minio_client import build_object_path
 from app.guardrails.extractors import extract_text
 from app.guardrails.runner import check_document, check_user_prompt
+from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
 from app.services.project_service_new import get_project_context_for_ih
 
 logger = logging.getLogger(__name__)
@@ -172,6 +177,12 @@ async def upload_document(
         prepared_files: list[tuple[bytes, str, str]] = []
         filenames: list[str] = []
 
+        reset_since = get_latest_context_reset_at(
+            str(chat_id),
+            tenant_id,
+            user_id=user_id,
+        )
+
         # Build workflow context for document guardrails — must include the
         # same rich project metadata that chat.py provides so the doc_classifier
         # can detect cross-client / cross-domain context switches.  A bare
@@ -201,7 +212,12 @@ async def upload_document(
         # Get last 3 user messages to understand the conversation topic
         conversation_history_text = ""
         try:
-            conv_history = get_conversation_history(str(chat_id), tenant_id, user_id)
+            conv_history = get_conversation_history(
+                str(chat_id),
+                tenant_id,
+                user_id,
+                since=reset_since,
+            )
             recent_user_messages = [
                 msg.get("content", "")
                 for msg in conv_history[-6:]  # Last 6 to get ~3 user messages
@@ -253,6 +269,7 @@ async def upload_document(
                     confidential_confirmed=confidential_confirmed,
                 )
                 if doc_decision.requires_confirmation:
+                    safe_doc_reason = sanitize_user_visible_reason(doc_decision.reason)
                     # Check which type of confirmation is required
                     if doc_decision.rule_violated == "doc_client_confidential" and not confidential_confirmed:
                         raise HTTPException(
@@ -260,7 +277,7 @@ async def upload_document(
                             detail={
                                 "code": "confidential_confirmation_required",
                                 "rule": doc_decision.rule_violated,
-                                "reason": (doc_decision.reason or "").strip(),
+                                "reason": safe_doc_reason,
                                 "message": doc_decision.confirmation_message
                                 or "This document is marked as confidential. Proceed?",
                                 "filename": filename,
@@ -274,7 +291,7 @@ async def upload_document(
                             detail={
                                 "code": "context_switch_confirmation_required",
                                 "rule": doc_decision.rule_violated,
-                                "reason": (doc_decision.reason or "").strip(),
+                                "reason": safe_doc_reason,
                                 "message": doc_decision.confirmation_message
                                 or "This looks like a context switch. Proceed?",
                                 "filename": filename,
@@ -283,7 +300,7 @@ async def upload_document(
                         )
                 if doc_decision.block:
                     category = _format_rule_category(doc_decision.rule_violated)
-                    reason = (doc_decision.reason or "").strip()
+                    reason = sanitize_user_visible_reason(doc_decision.reason)
                     rule = (doc_decision.rule_violated or "").strip()
                     # Compose the user-facing message: prefer the LLM's
                     # rationale when available, fall back to the static
@@ -330,7 +347,10 @@ async def upload_document(
         # This keeps upload-with-text behavior consistent across Ask and Agent modes.
         prompt_text = (message or "").strip()
         if prompt_text:
-            historical_docs = ArtifactService.get_documents_for_chat(chat_id)
+            historical_docs = ArtifactService.get_documents_for_chat(
+                chat_id,
+                since=reset_since,
+            )
             uploaded_document_names: list[str] = []
             for doc in historical_docs:
                 for doc_name in doc.get("filenames") or []:
@@ -354,7 +374,7 @@ async def upload_document(
                     detail={
                         "code": "context_switch_confirmation_required",
                         "rule": prompt_decision.rule_violated,
-                        "reason": (prompt_decision.reason or "").strip(),
+                        "reason": sanitize_user_visible_reason(prompt_decision.reason),
                         "message": prompt_decision.confirmation_message
                         or "This looks like a context switch. Proceed?",
                         "original_message": prompt_text,
@@ -362,7 +382,7 @@ async def upload_document(
                 )
             if prompt_decision.block:
                 category = _format_rule_category(prompt_decision.rule_violated)
-                reason = (prompt_decision.reason or "").strip()
+                reason = sanitize_user_visible_reason(prompt_decision.reason)
                 rule = (prompt_decision.rule_violated or "").strip()
                 if reason and rule:
                     composed_message = (
@@ -414,7 +434,7 @@ async def upload_document(
             upload_message = f"Uploaded document: {primary_filename}"
         else:
             upload_message = "Uploaded documents: " + ", ".join(filenames)
-        log_conversation_message(
+        document_message_id = log_conversation_message(
             chat_id=chat_id,
             project_id=project_id if project_id else None,
             tenant_id=tenant_id,
@@ -429,8 +449,9 @@ async def upload_document(
         )
 
         # Persist the optional prompt as an explicit user chat message row.
+        prompt_message_id: str | None = None
         if prompt_text:
-            log_conversation_message(
+            prompt_message_id = log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id if project_id else None,
                 tenant_id=tenant_id,
@@ -442,6 +463,12 @@ async def upload_document(
                 source="canvas",
                 minio_bucket_name=settings.minio_bucket_name,
                 document_path=document_path,
+            )
+
+        if context_switch_confirmed and reset_context:
+            update_conversation_system_event(
+                prompt_message_id or document_message_id,
+                {"context_reset": True},
             )
 
         return StreamingResponse(
