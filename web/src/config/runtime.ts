@@ -33,6 +33,8 @@ export interface RuntimeConfig {
   VITE_KEYCLOAK_CLIENT_ID?: string;
   VITE_REDIRECT_URI?: string;
   VITE_UMP_API_URL?: string;
+  /** Tenant slug sent as X-Tenant-ID on AG-UI streaming calls (RIAI-4161). */
+  VITE_AGUI_TENANT_SLUG?: string;
   VITE_KEYCLOAK_REDIRECT_URI?: string;
   VITE_POST_LOGOUT_REDIRECT_URI?: string;
   VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI?: string;

@@ -25,5 +25,6 @@ data:
       VITE_USE_PKCE:"true",
       VITE_KEYCLOAK_IDENTITY_PROVIDER:"accenture-oidc",
       VITE_BASE_PATH: "/riai/ump-canvas-web",
-      VITE_COLLAB_WS_URL: "${ENVIRONMENT_URL}/riai/canvas-collab"
+      VITE_COLLAB_WS_URL: "${ENVIRONMENT_URL}/riai/canvas-collab",
+      VITE_AGUI_TENANT_SLUG: "being-global"
     };

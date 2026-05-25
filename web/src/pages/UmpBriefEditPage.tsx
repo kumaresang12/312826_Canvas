@@ -8,6 +8,7 @@ import SectionLabel from '../components/brief/SectionLabel';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
+import { getConfig } from '../config/runtime';
 import { formatBudgetAmount, getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
 
 // RIAI-4161 — flip to true to drive brief creation via the AG-UI
@@ -16,8 +17,10 @@ import { formatBudgetAmount, getBrandPack, getBudget, getObjective, getRegions }
 // is the chat panel hydrates from a real STATE_DELTA stream instead of
 // the fake GEN_TIMELINE shimmer.
 const AGUI_BRIEF_ENABLED = import.meta.env.VITE_AGUI_BRIEF === 'true';
-// Seeded by Sheel's seed_being_demo_data Alembic migration.
-const AGUI_TENANT_SLUG = 'being-global';
+// Read from runtime config (VITE_AGUI_TENANT_SLUG) so the slug can differ
+// per environment without a rebuild. Falls back to 'being-global' for local
+// dev where the ConfigMap is not present.
+const AGUI_TENANT_SLUG = getConfig('VITE_AGUI_TENANT_SLUG') || 'being-global';
 
 
 type Phase =
