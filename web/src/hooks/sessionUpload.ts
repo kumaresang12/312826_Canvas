@@ -36,10 +36,7 @@ export interface SessionUploadActions {
     content?: string,
     isInitialCombined?: boolean,
   ) => void;
-  startUploadStream: (seed?: {
-    mode?: "Ask" | "Build";
-    model?: string;
-  }) => void;
+  startUploadStream: () => void;
   clearUploadStreaming: () => void;
   /**
    * Upload one or more files in a single multipart/form-data request.
@@ -58,17 +55,6 @@ export interface SessionUploadActions {
   failUploadStream: (errorMessage?: string) => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
-
-type UploadConfirmationCode =
-  | "context_switch_confirmation_required"
-  | "confidential_confirmation_required";
-
-type UploadConfirmationPayload = {
-  warningMessage: string;
-  originalMessage: string;
-  reason: string;
-  confirmationCode: UploadConfirmationCode;
-};
 
 function getArtifactTypeFromFileName(fileName: string): string {
   const ext = fileName.split(".").pop()?.toLowerCase();
@@ -129,10 +115,7 @@ export function createSessionUploadActions(
     });
   }
 
-  function startUploadStream(seed?: {
-    mode?: "Ask" | "Build";
-    model?: string;
-  }): void {
+  function startUploadStream(): void {
     setActiveStreams((prev) => prev + 1);
     const assistantMessageId = `assistant-${Date.now()}`;
     const assistantMessage: ChatMessage = {
@@ -142,16 +125,6 @@ export function createSessionUploadActions(
       parts: [],
       timestamp: new Date(),
       isStreaming: true,
-      reasoningThread: [
-        {
-          subject: "Source",
-          content: "",
-          kind: "journey_source",
-          mode: seed?.mode,
-          model: seed?.model,
-          links: [],
-        },
-      ],
     };
     streamingBufferRef.current = "";
     streamingContentRef.current = "";
@@ -209,23 +182,15 @@ export function createSessionUploadActions(
       credentials: "include",
     });
     if (!res.ok) {
-      // Parse policy + confirmation errors from backend.
+      // Try to parse policy_reject error from backend
       try {
-        const errorData = (await res.json()) as Record<string, unknown>;
-        const detail =
-          errorData &&
-          typeof errorData.detail === "object" &&
-          errorData.detail !== null
-            ? (errorData.detail as Record<string, unknown>)
-            : errorData;
-        const code = typeof detail.code === "string" ? detail.code : "";
-
-        if (code === "policy_reject") {
-          const category = (detail.category as string) || "Unknown Policy";
-          const filename = (detail.filename as string) || "uploaded file";
-          const rule = ((detail.rule as string) || "").trim();
-          const reason = ((detail.reason as string) || "").trim();
-          const baseMessage = ((detail.message as string) || "") ||
+        const errorData = await res.json();
+        if (errorData.detail?.code === "policy_reject") {
+          const category = errorData.detail.category || "Unknown Policy";
+          const filename = errorData.detail.filename || "uploaded file";
+          const rule = (errorData.detail.rule || "").trim();
+          const reason = (errorData.detail.reason || "").trim();
+          const baseMessage = errorData.detail.message ||
             "Canvas safety policy. Please rephrase or contact your administrator.";
           // Backend already concatenates Category + Reason into `message`,
           // but fall back to building the suffix here when only the raw
@@ -245,41 +210,10 @@ export function createSessionUploadActions(
           }
           throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
         }
-
-        if (
-          code === "context_switch_confirmation_required" ||
-          code === "confidential_confirmation_required" ||
-          res.status === 409
-        ) {
-          const confirmationCode: UploadConfirmationCode =
-            code === "confidential_confirmation_required"
-              ? "confidential_confirmation_required"
-              : "context_switch_confirmation_required";
-          const err = new Error("Confirmation required");
-          (
-            err as Error & {
-              contextSwitchConfirmation?: UploadConfirmationPayload;
-            }
-          ).contextSwitchConfirmation = {
-            warningMessage:
-              ((detail.message as string) || "") ||
-              (confirmationCode === "confidential_confirmation_required"
-                ? "This document is marked as confidential. Do you want to proceed?"
-                : "This looks like a context switch. Proceeding may ignore previous context."),
-            originalMessage:
-              ((detail.original_message as string) || "") || message || "",
-            reason: ((detail.reason as string) || "") || "",
-            confirmationCode,
-          };
-          throw err;
-        }
       } catch (parseError) {
-        if (
-          parseError instanceof Error &&
-          (parseError.message.startsWith("File upload blocked") ||
-            parseError.message.startsWith("Confirmation required"))
-        ) {
-          throw parseError;
+        // If JSON parsing fails, fall back to generic error
+        if (parseError instanceof Error && parseError.message.startsWith("File upload blocked")) {
+          throw parseError; // Re-throw the formatted policy error
         }
       }
       throw new Error(`Upload failed: ${res.status}`);

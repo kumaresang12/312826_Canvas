@@ -43,12 +43,6 @@ from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
 from app.guardrails.runner import check_user_prompt
-from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
-from app.helpers.conversation_helpers import (
-    get_latest_context_reset_at,
-    get_conversation_history_with_raw_content,
-    update_conversation_system_event,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +120,7 @@ async def _policy_reject_stream(rule: str | None, message: str, reason: str = ""
     not pollute the user-visible message.
     """
     category = _format_rule_category(rule)
-    reason = sanitize_user_visible_reason(reason)
+    reason = (reason or "").strip()
     if reason:
         full_message = (
             f"{message}\n\n**Blocked Category:** {category}\n\n**Reason:** {reason}"
@@ -162,7 +156,6 @@ async def _context_switch_warning_stream(
     Emits stream_start → system_generated (for the Yes/No card) → stream_end → [DONE].
     The warning message is displayed inside the confirmation card, not as a chat bubble.
     """
-    reason = sanitize_user_visible_reason(reason)
     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
     yield "data: " + json.dumps({
         "type": "system_generated",
@@ -886,24 +879,7 @@ async def stream_chat_handler(
         # Retrieve all ingestion rows previously uploaded under this chat so:
         #   1) IH receives every ingestion_id for retrieval context.
         #   2) Guardrails receives human-meaningful filenames (not IDs).
-        try:
-            reset_since = get_latest_context_reset_at(
-                str(chat_id),
-                str(tenant_id),
-                user_id=user_id,
-            )
-        except Exception:
-            logger.warning(
-                "Failed to retrieve context reset marker for chat %s; continuing without scoped history",
-                chat_id,
-                exc_info=True,
-            )
-            reset_since = None
-
-        chat_documents = ArtifactService.get_documents_for_chat(
-            chat_id,
-            since=reset_since,
-        )
+        chat_documents = ArtifactService.get_documents_for_chat(chat_id)
         if chat_documents:
             logger.info(
                 "Including %d ingestion_id(s) as documents for chat %s",
@@ -921,12 +897,7 @@ async def stream_chat_handler(
         # cross-company pivots after uploads.
         conversation_history_text = ""
         try:
-            history_rows = get_conversation_history_with_raw_content(
-                str(chat_id),
-                str(tenant_id),
-                user_id=user_id,
-                since=reset_since,
-            )
+            history_rows = get_conversation_history(str(chat_id), str(tenant_id), user_id=user_id)
             recent_user_messages = [
                 (m.get("content") or "").strip()
                 for m in history_rows[-8:]
@@ -1027,11 +998,6 @@ async def stream_chat_handler(
             message_type="chat_message",
             ask_mode=ask_mode,
         )
-        if payload.context_switch_confirmed and payload.reset_context:
-            update_conversation_system_event(
-                user_message_id,
-                {"context_reset": True},
-            )
 
         # Stream from Integration Hub and log assistant response
         async def _stream_with_optional_warning():

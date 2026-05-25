@@ -410,10 +410,7 @@ class ArtifactService:
         )
 
     @staticmethod
-    def get_documents_for_chat(
-        chat_id: str | UUID,
-        since: datetime | None = None,
-    ) -> list[dict]:
+    def get_documents_for_chat(chat_id: str | UUID) -> list[dict]:
         """Return all chat ingestion rows formatted for IH + guardrails.
 
         Returns a list of dicts ordered by upload time (oldest first):
@@ -433,8 +430,6 @@ class ArtifactService:
                     .where(ChatIngestion.chat_id == chat_uuid)
                     .order_by(ChatIngestion.created_at)
                 )
-                if since is not None:
-                    stmt = stmt.where(ChatIngestion.created_at > since)
                 rows = session.exec(stmt).all()
             return [
                 {

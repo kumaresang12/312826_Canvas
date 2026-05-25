@@ -1006,7 +1006,6 @@ async def check_document(
     workflow_context: str,
     chat_id: str = "",
     context_switch_confirmed: bool = False,
-    confidential_confirmed: bool = False,
 ) -> RailDecision:
     """Run the document rails on extracted document text.
 
@@ -1164,37 +1163,6 @@ async def check_document(
                 confirmation_message=(
                     "This document appears to switch away from your current conversation context. "
                     "Proceeding may ignore previous context for this chat turn."
-                ),
-            )
-
-    # Confidential document detected — soft confirmation, not a hard block.
-    if decision.rule_violated == "doc_client_confidential":
-        if confidential_confirmed:
-            decision = RailDecision(
-                allowed=True,
-                rule_violated=None,
-                message="",
-                latency_ms=decision.latency_ms,
-                block=False,
-                activated_rails=decision.activated_rails,
-                reason=decision.reason,
-            )
-        else:
-            _audit(rule_set="document", rule="doc_client_confidential", action="confirm_required",
-                   allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
-                   reason=decision.reason, chat_id=chat_id)
-            return RailDecision(
-                allowed=False,
-                rule_violated="doc_client_confidential",
-                message="",
-                latency_ms=decision.latency_ms,
-                block=False,
-                activated_rails=decision.activated_rails,
-                reason=decision.reason,
-                requires_confirmation=True,
-                confirmation_message=(
-                    "This document is marked as confidential. Do you want to proceed with uploading it? "
-                    "Make sure you have the necessary permissions to work with this document."
                 ),
             )
 
