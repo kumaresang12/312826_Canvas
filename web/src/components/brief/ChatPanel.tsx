@@ -51,6 +51,8 @@ interface ChatPanelProps {
   onSubmit?: (text: string) => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  /** First initial of the authenticated user, shown in message avatars. */
+  userInitial?: string;
 }
 
 export default function ChatPanel({
@@ -60,6 +62,7 @@ export default function ChatPanel({
   onSubmit,
   collapsed,
   onToggleCollapsed,
+  userInitial = '?',
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -108,7 +111,7 @@ export default function ChatPanel({
         </div>
         <div className="flex justify-end -mt-3">
           <div className="w-5 h-5 rounded-full bg-ink-100 flex items-center justify-center text-[9px] text-ink-500 font-medium">
-            S
+            {userInitial}
           </div>
         </div>
 
@@ -122,7 +125,7 @@ export default function ChatPanel({
               </div>
               <div className="flex justify-end mt-1">
                 <div className="w-5 h-5 rounded-full bg-ink-100 flex items-center justify-center text-[9px] text-ink-500 font-medium">
-                  S
+                  {userInitial}
                 </div>
               </div>
             </div>

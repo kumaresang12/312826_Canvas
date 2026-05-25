@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth/hooks/useAuth';
 import { LuBell, LuLink, LuX } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -106,6 +107,8 @@ export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userInitial = user?.name?.trim()[0]?.toUpperCase() ?? '?';
 
   const [brief, setBrief] = useState<Brief | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -524,6 +527,7 @@ export default function UmpBriefEditPage() {
           collapsed={chatCollapsed}
           onToggleCollapsed={() => setChatCollapsed((v) => !v)}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
+          userInitial={userInitial}
           inputPlaceholder={
             phase === 'competitive' ? 'Write the competitive context…'
             : phase === 'messaging' ? 'Describe the messaging architecture…'
